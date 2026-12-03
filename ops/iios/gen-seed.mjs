@@ -112,8 +112,15 @@ w(`COMMIT;`);
   return out.join("\n") + "\n";
 }
 
-// Emit the SQL only when run directly (so importing this module just exposes the helpers).
+// Emit the SQL only when this file is run directly as the CLI. The basename check matters
+// because esbuild inlines this module into other entries (iios-mock's bundle), where
+// import.meta.url resolves to the bundle — a plain `=== process.argv[1]` would misfire there
+// and print the seed SQL at service startup.
 import { fileURLToPath } from "node:url";
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (
+  import.meta.url.endsWith("/gen-seed.mjs") &&
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === process.argv[1]
+) {
   process.stdout.write(generateSeedSql());
 }

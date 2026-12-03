@@ -1,5 +1,8 @@
 // kernelFromEnv parsing (S3c). Pure — no database.
 import { describe, it, expect } from "vitest";
+import { writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { kernelFromEnv } from "./config.js";
 
 const okOrgs = JSON.stringify({
@@ -18,6 +21,13 @@ describe("kernelFromEnv", () => {
 
   it("builds a directory from a valid env", () => {
     const dir = kernelFromEnv({ OGC_IIOS_KERNEL_HOST: "127.0.0.1", OGC_IIOS_KERNEL_ORGS: okOrgs } as NodeJS.ProcessEnv);
+    expect(dir).toBeDefined();
+  });
+
+  it("reads orgs from OGC_IIOS_KERNEL_ORGS_FILE when given (preferred on the VM)", () => {
+    const f = join(mkdtempSync(join(tmpdir(), "iios-orgs-")), "orgs.json");
+    writeFileSync(f, okOrgs);
+    const dir = kernelFromEnv({ OGC_IIOS_KERNEL_HOST: "127.0.0.1", OGC_IIOS_KERNEL_ORGS_FILE: f } as NodeJS.ProcessEnv);
     expect(dir).toBeDefined();
   });
 

@@ -2,17 +2,23 @@
 // kernel is not configured, so iios-mock falls back to the seed directory (flag off by default).
 //
 // Env:
-//   OGC_IIOS_KERNEL_HOST   — presence enables kernel-backed resolve
-//   OGC_IIOS_KERNEL_PORT   — default 5433
-//   OGC_IIOS_KERNEL_DB     — default 'dak'
-//   OGC_IIOS_KERNEL_ORGS   — JSON: { "<mockOrgId>": { role, password, keyId, key(base64) }, … }
+//   OGC_IIOS_KERNEL_HOST       — presence enables kernel-backed resolve
+//   OGC_IIOS_KERNEL_PORT       — default 5433
+//   OGC_IIOS_KERNEL_DB         — default 'dak'
+//   OGC_IIOS_KERNEL_ORGS       — JSON: { "<mockOrgId>": { role, password, keyId, key(base64) }, … }
+//   OGC_IIOS_KERNEL_ORGS_FILE  — path to a file holding that JSON (preferred on the VM: keeps the
+//                                quoted JSON out of the systemd EnvironmentFile). Takes precedence.
+import { readFileSync } from "node:fs";
 import { KernelDirectory, type KernelOrg } from "./client.js";
 
 export function kernelFromEnv(env: NodeJS.ProcessEnv): KernelDirectory | undefined {
   const host = env.OGC_IIOS_KERNEL_HOST;
   if (!host) return undefined;
-  const raw = env.OGC_IIOS_KERNEL_ORGS;
-  if (!raw) throw new Error("iios-mock: OGC_IIOS_KERNEL_HOST set but OGC_IIOS_KERNEL_ORGS missing");
+  const raw = env.OGC_IIOS_KERNEL_ORGS_FILE
+    ? readFileSync(env.OGC_IIOS_KERNEL_ORGS_FILE, "utf8")
+    : env.OGC_IIOS_KERNEL_ORGS;
+  if (!raw)
+    throw new Error("iios-mock: OGC_IIOS_KERNEL_HOST set but neither OGC_IIOS_KERNEL_ORGS nor OGC_IIOS_KERNEL_ORGS_FILE given");
 
   let parsed: Record<string, { role?: string; password?: string; keyId?: string; key?: string }>;
   try {
