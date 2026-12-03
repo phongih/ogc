@@ -24,7 +24,13 @@ describe("kernelFromEnv", () => {
     expect(dir).toBeDefined();
   });
 
-  it("reads orgs from OGC_IIOS_KERNEL_ORGS_FILE when given (preferred on the VM)", () => {
+  it("reads orgs from OGC_IIOS_KERNEL_ORGS_B64 when given (how the VM delivers them)", () => {
+    const b64 = Buffer.from(okOrgs, "utf8").toString("base64");
+    const dir = kernelFromEnv({ OGC_IIOS_KERNEL_HOST: "127.0.0.1", OGC_IIOS_KERNEL_ORGS_B64: b64 } as NodeJS.ProcessEnv);
+    expect(dir).toBeDefined();
+  });
+
+  it("reads orgs from OGC_IIOS_KERNEL_ORGS_FILE when given", () => {
     const f = join(mkdtempSync(join(tmpdir(), "iios-orgs-")), "orgs.json");
     writeFileSync(f, okOrgs);
     const dir = kernelFromEnv({ OGC_IIOS_KERNEL_HOST: "127.0.0.1", OGC_IIOS_KERNEL_ORGS_FILE: f } as NodeJS.ProcessEnv);

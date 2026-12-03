@@ -52,23 +52,25 @@ seed_key "$NOVA" "$OGC_IIOS_KEY_ALPHA"
 seed_key "$LUMEN" "$OGC_IIOS_KEY_BETA"
 echo "provision-keys: principal_keys upserted (alpha, beta)"
 
-# 3) write the kernel org JSON to its own root-only file (keys base64)
-( umask 077
-  NOVA="$NOVA" LUMEN="$LUMEN" PW_ALPHA="$PW_ALPHA" PW_BETA="$PW_BETA" \
-  KA="$OGC_IIOS_KEY_ALPHA" KB="$OGC_IIOS_KEY_BETA" python3 - "$ORGS_FILE" <<'PY'
+# 3) build the kernel org JSON and base64-encode it (keys base64 within the JSON). Delivered to
+#    iios-mock as an env var via systemd — no on-disk file for the service to open (the earlier
+#    root-only file was unreadable by the non-root service user → EACCES crash-loop).
+ORGS_B64=$(NOVA="$NOVA" LUMEN="$LUMEN" PW_ALPHA="$PW_ALPHA" PW_BETA="$PW_BETA" \
+  KA="$OGC_IIOS_KEY_ALPHA" KB="$OGC_IIOS_KEY_BETA" python3 - <<'PY'
 import json, os, sys, binascii
 b64 = lambda h: binascii.b2a_base64(binascii.unhexlify(h), newline=False).decode()
 orgs = {
     os.environ["NOVA"]:  {"role": "iios_app_o_alpha", "password": os.environ["PW_ALPHA"], "keyId": "k1", "key": b64(os.environ["KA"])},
     os.environ["LUMEN"]: {"role": "iios_app_o_beta",  "password": os.environ["PW_BETA"],  "keyId": "k1", "key": b64(os.environ["KB"])},
 }
-open(sys.argv[1], "w").write(json.dumps(orgs))
+sys.stdout.write(binascii.b2a_base64(json.dumps(orgs).encode(), newline=False).decode())
 PY
 )
-chmod 600 "$ORGS_FILE"
-echo "provision-keys: wrote $ORGS_FILE"
+# Clean up any stale orgs file / FILE pointer from an earlier run of this script.
+rm -f "$ORGS_FILE"
 
-# 4) point iios-mock at the kernel via its EnvironmentFile (simple values only; JSON stays in the file)
+# 4) point iios-mock at the kernel via its EnvironmentFile. All values are quote-free; the base64
+#    orgs blob carries the role passwords + keys, delivered to the process by systemd.
 touch "$MOCK_ENV"
 ( umask 077
   grep -v '^OGC_IIOS_KERNEL_' "$MOCK_ENV" > "$MOCK_ENV.tmp" 2>/dev/null || true
@@ -77,8 +79,8 @@ touch "$MOCK_ENV"
     echo "OGC_IIOS_KERNEL_HOST=$HOST"
     echo "OGC_IIOS_KERNEL_PORT=$PORT"
     echo "OGC_IIOS_KERNEL_DB=$DB"
-    echo "OGC_IIOS_KERNEL_ORGS_FILE=$ORGS_FILE"
+    echo "OGC_IIOS_KERNEL_ORGS_B64=$ORGS_B64"
   } >> "$MOCK_ENV"
 )
-echo "provision-keys: wrote OGC_IIOS_KERNEL_* to $MOCK_ENV"
+echo "provision-keys: wrote OGC_IIOS_KERNEL_* (ORGS_B64) to $MOCK_ENV"
 echo "provision-keys: DONE — restart ogc-iios (S3c1 build) to activate kernel-backed resolve"
