@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@ta
 import { ApiError } from "./client";
 import { loadSession, saveSession, type PlatformSession } from "./session";
 import { OgcLogo } from "../ui";
+import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { TeachingPage } from "./pages/TeachingPage";
@@ -51,9 +52,11 @@ export const homeFor = (role: string) =>
     ? "/schedule"
     : role === "teacher"
       ? "/teaching"
-      : role === "learner" || role === "guardian"
-        ? "/my-makeups"
-        : "/none";
+      : role === "learner"
+        ? "/home"
+        : role === "guardian"
+          ? "/my-makeups"
+          : "/none";
 
 function Protected({ children }: { children: ReactNode }) {
   return useSession().session ? <>{children}</> : <Navigate to="/login" replace />;
@@ -92,6 +95,7 @@ function Shell({ children }: { children: ReactNode }) {
             {session.role === "staff" ? <Link to="/engine">Engine</Link> : null}
             {session.role === "staff" ? <Link to="/growth">Growth</Link> : null}
             {session.role === "staff" ? <Link to="/brand">Brand</Link> : null}
+            {session.role === "learner" ? <Link to="/home">Home</Link> : null}
             {session.role === "learner" || session.role === "guardian" ? (
               <Link to="/my-makeups">Make-ups</Link>
             ) : null}
@@ -166,6 +170,14 @@ export function App() {
               <Route path="/showcase/:org" element={<ShowcaseOrgPage />} />
               <Route path="/showcase/:org/about" element={<ShowcaseBrandPage />} />
               <Route path="/showcase/:org/:ref" element={<ShowcaseCoursePage />} />
+              <Route
+                path="/home"
+                element={
+                  <Protected>
+                    <LearnerHomePage />
+                  </Protected>
+                }
+              />
               <Route
                 path="/my-rewards"
                 element={
