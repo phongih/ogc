@@ -1,34 +1,102 @@
-/* OGC v2 design tokens. Colors defined as CSS variables; dark mode via media query. */
+/* OGC v2 design tokens — production design language (from the OGC v2 design reference).
+ * Brand blue + ink navy + amber, with the Learn→Practice→Assess→Adapt category colors.
+ * Colors are CSS variables; dark mode via media query + explicit [data-theme].
+ * The eight original names (bg/surface/border/fg/muted/brand/brand-fg/danger) are kept so
+ * existing components re-skin with no markup change; the rest are additive. */
 :root {
-  --ogc-bg: #f6f7f9;
+  --ogc-bg: #f3f7ff;
   --ogc-surface: #ffffff;
-  --ogc-border: #e3e6ea;
-  --ogc-fg: #14181f;
-  --ogc-muted: #5b6672;
-  --ogc-brand: #1f6feb;
+  --ogc-surface-2: #f6f9ff;
+  --ogc-border: #e5ecf8;
+  --ogc-fg: #0b1f4b;
+  --ogc-muted: #6b7a99;
+  --ogc-muted-2: #8a97b2;
+  --ogc-brand: #2f5bff;
   --ogc-brand-fg: #ffffff;
-  --ogc-danger: #b42318;
+  --ogc-brand-weak: #e7edff;
+  --ogc-brand-ink: #17398f;
+  --ogc-brand-700: #1a5fd0;
+  --ogc-amber: #f59e0b;
+  --ogc-amber-weak: #fff1c9;
+  --ogc-amber-ink: #8a5a02;
+  --ogc-success: #10b981;
+  --ogc-success-weak: #d8f5ea;
+  --ogc-success-ink: #0a7355;
+  --ogc-danger: #ef4444;
+  --ogc-danger-weak: #fde2e8;
+  --ogc-locked: #9fb0ce;
+  --cat-learn: #2f5bff;
+  --cat-practice: #7c4dff;
+  --cat-assess: #f43f8e;
+  --cat-adapt: #10b981;
+  --cat-learn-weak: #e7edff;
+  --cat-practice-weak: #eee7ff;
+  --cat-assess-weak: #fde2ef;
+  --cat-adapt-weak: #d8f5ea;
 }
+
+/* Dark values, shared by the system-preference query and the explicit [data-theme="dark"]. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --ogc-bg: #0d1117;
-    --ogc-surface: #161b22;
-    --ogc-border: #2b313a;
-    --ogc-fg: #e6edf3;
-    --ogc-muted: #9aa5b1;
-    --ogc-brand: #4f93ff;
-    --ogc-brand-fg: #0d1117;
-    --ogc-danger: #ff6b5e;
+    --ogc-bg: #0a1124;
+    --ogc-surface: #111b36;
+    --ogc-surface-2: #16213e;
+    --ogc-border: #243355;
+    --ogc-fg: #eaf0ff;
+    --ogc-muted: #9aa8c6;
+    --ogc-muted-2: #7e8dae;
+    --ogc-brand: #5b82ff;
+    --ogc-brand-fg: #0a1124;
+    --ogc-brand-weak: #1a2749;
+    --ogc-brand-ink: #b9c9ff;
+    --ogc-brand-700: #5b82ff;
+    --ogc-amber: #fbbf24;
+    --ogc-amber-weak: #3a2d0e;
+    --ogc-amber-ink: #fcd98b;
+    --ogc-success: #34d3a2;
+    --ogc-success-weak: #113a30;
+    --ogc-success-ink: #8fe9cc;
+    --ogc-danger: #f87171;
+    --ogc-danger-weak: #3a1e22;
+    --ogc-locked: #4c5b7c;
+    --cat-learn: #5b82ff;
+    --cat-practice: #a78bfa;
+    --cat-assess: #f871a8;
+    --cat-adapt: #34d3a2;
+    --cat-learn-weak: #1a2749;
+    --cat-practice-weak: #271e4a;
+    --cat-assess-weak: #3a1e31;
+    --cat-adapt-weak: #113a30;
   }
 }
-/* Explicit dark theme (forces dark regardless of the system preference). */
 :root[data-theme="dark"] {
-  --ogc-bg: #0d1117;
-  --ogc-surface: #161b22;
-  --ogc-border: #2b313a;
-  --ogc-fg: #e6edf3;
-  --ogc-muted: #9aa5b1;
-  --ogc-brand: #4f93ff;
-  --ogc-brand-fg: #0d1117;
-  --ogc-danger: #ff6b5e;
+  --ogc-bg: #0a1124;
+  --ogc-surface: #111b36;
+  --ogc-surface-2: #16213e;
+  --ogc-border: #243355;
+  --ogc-fg: #eaf0ff;
+  --ogc-muted: #9aa8c6;
+  --ogc-muted-2: #7e8dae;
+  --ogc-brand: #5b82ff;
+  --ogc-brand-fg: #0a1124;
+  --ogc-brand-weak: #1a2749;
+  --ogc-brand-ink: #b9c9ff;
+  --ogc-brand-700: #5b82ff;
+  --ogc-amber: #fbbf24;
+  --ogc-amber-weak: #3a2d0e;
+  --ogc-amber-ink: #fcd98b;
+  --ogc-success: #34d3a2;
+  --ogc-success-weak: #113a30;
+  --ogc-success-ink: #8fe9cc;
+  --ogc-danger: #f87171;
+  --ogc-danger-weak: #3a1e22;
+  --ogc-locked: #4c5b7c;
+  --cat-learn: #5b82ff;
+  --cat-practice: #a78bfa;
+  --cat-assess: #f871a8;
+  --cat-adapt: #34d3a2;
+  --cat-learn-weak: #1a2749;
+  --cat-practice-weak: #271e4a;
+  --cat-assess-weak: #3a1e31;
+  --cat-adapt-weak: #113a30;
 }
