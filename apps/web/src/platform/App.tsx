@@ -7,6 +7,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { ApiError } from "./client";
 import { loadSession, saveSession, type PlatformSession } from "./session";
+import { OgcLogo } from "../ui";
 import { LoginPage } from "./pages/LoginPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { TeachingPage } from "./pages/TeachingPage";
@@ -67,8 +68,12 @@ function Shell({ children }: { children: ReactNode }) {
         STAGING · synthetic data · mock IIOS · not for real learner data
       </div>
       <header className="flex items-center justify-between border-b border-border px-6 py-3">
-        <Link to={session ? homeFor(session.role) : "/login"} className="font-semibold">
-          OGC Platform
+        <Link
+          to={session ? homeFor(session.role) : "/login"}
+          aria-label="OGC Platform"
+          className="font-semibold"
+        >
+          <OgcLogo wordmark="Platform" />
         </Link>
         {session ? (
           <nav aria-label="Platform" className="flex gap-4 text-sm">

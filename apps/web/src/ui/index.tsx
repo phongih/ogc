@@ -2,6 +2,11 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+export { OgcLogo } from "./OgcLogo";
+
+// Soft, brand-tinted elevation reused by cards and tiles (OGC v2 design language).
+const CARD_SHADOW = "shadow-[0_6px_24px_-6px_rgba(40,70,140,0.10)]";
+
 export interface Crumb {
   label: string;
   to?: string;
@@ -38,24 +43,26 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" }) {
   const base =
-    "inline-flex items-center justify-center rounded-ogc px-4 py-2 text-sm font-medium transition disabled:opacity-50 disabled:cursor-not-allowed";
+    "inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed";
   const styles =
     variant === "primary"
-      ? "bg-brand text-brand-fg hover:opacity-90"
-      : "bg-transparent text-fg border border-border hover:bg-surface";
+      ? "bg-brand text-brand-fg shadow-sm hover:bg-brand-700"
+      : "bg-transparent text-fg border border-border hover:bg-surface-2";
   return <button className={`${base} ${styles} ${className}`} {...props} />;
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-ogc border border-border bg-surface p-4 ${className}`}>{children}</div>
+    <div className={`rounded-ogc border border-border bg-surface p-5 ${CARD_SHADOW} ${className}`}>
+      {children}
+    </div>
   );
 }
 
 export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <header className="mb-6">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
     </header>
   );
@@ -110,7 +117,7 @@ export function ProgressBar({
   const v = Math.max(0, Math.min(100, Math.round(pct)));
   return (
     <div
-      className={`h-2 w-full overflow-hidden rounded-full bg-border ${className}`.trim()}
+      className={`h-2 w-full overflow-hidden rounded-full bg-brand-weak ${className}`.trim()}
       role="progressbar"
       aria-valuenow={v}
       aria-valuemin={0}
@@ -148,7 +155,7 @@ export function ProgressRing({
       aria-label={label ?? `Progress ${v}%`}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-border" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-brand-weak" />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -181,9 +188,9 @@ export function Badge({ children }: { children: ReactNode }) {
 /** Compact labelled metric for dashboard summaries. Shared across feature dashboards. */
 export function StatTile({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="rounded-ogc border border-border bg-surface p-4">
-      <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">{value}</p>
+    <div className={`rounded-ogc border border-border bg-surface p-5 ${CARD_SHADOW}`}>
+      <p className="text-xs text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-bold tracking-tight">{value}</p>
       {hint ? <p className="mt-0.5 text-xs text-muted">{hint}</p> : null}
     </div>
   );

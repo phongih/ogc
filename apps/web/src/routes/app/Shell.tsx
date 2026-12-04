@@ -6,7 +6,7 @@ import { sectionLabel, sectionRoute } from "../../app/nav";
 import { KeyboardHelp } from "../../app/KeyboardHelp";
 import { ThemeToggle } from "../../app/ThemeToggle";
 import { RequireIiosContext } from "../../app/iiosGate";
-import { Button } from "../../ui";
+import { Button, OgcLogo } from "../../ui";
 import { resetDemoAndReload } from "../../lib/adapters/persist";
 
 // Demo data is kept in this browser (persist.ts). Two-step reset, no browser dialog.
@@ -110,8 +110,8 @@ export function Shell() {
             >
               <span aria-hidden="true">{menuOpen ? "✕" : "☰"}</span>
             </button>
-            <Link to="/app" className="font-semibold">
-              OGC Learning
+            <Link to="/app" aria-label="OGC Learning" className="font-semibold">
+              <OgcLogo wordmark="Learning" />
             </Link>
             <nav aria-label="Primary" className="hidden gap-1 sm:flex">
               {sections.map((s) => (
