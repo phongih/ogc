@@ -17,6 +17,7 @@
  */
 import {
   authorize,
+  computeConfidence,
   DEFAULT_SUPPORT_THRESHOLDS,
   seedProfile,
   skillLabel,
@@ -29,6 +30,7 @@ import type {
   CareRecommendation,
   CourseLevel,
   LearnerProfile,
+  MasteryConfidence,
   PlacementResult,
   SkillEvidence,
   StudentCard,
@@ -38,6 +40,8 @@ import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { tuitionByLearner } from "./billing.js";
 import {
+  assessableFor,
+  qualityEvidence,
   quizEvidence,
   speakingEvidence,
   speakingReturned,
@@ -397,6 +401,29 @@ export function registerStudents(app: Api): void {
         mergeEvidence(await quizEvidence(tx), await speakingEvidence(tx)).get(me.id) ?? [],
       );
       return profile;
+    }),
+  );
+
+  // A learner's own mastery CONFIDENCE (LI-2): how strongly the evidence supports each skill's
+  // level, computed separately from the level. Reading rests on the placement seed only, so it
+  // stays low-confidence until class-course evidence accrues.
+  app.secured("GET", "/v1/me/confidence", async (caller, _req, reply) =>
+    caller.tenant(async (tx) => {
+      if (caller.ctx.role !== "learner") return reply.code(403).send({ error: "not_a_learner" });
+      const me = await tx
+        .selectFrom("learner")
+        .select("id")
+        .where("principal_id", "=", caller.ctx.principalId)
+        .executeTakeFirst();
+      if (!me) return reply.code(404).send({ error: "no_learner" });
+      const evidence = (await qualityEvidence(tx)).get(me.id) ?? [];
+      const assessable = await assessableFor(tx, me.id);
+      const out: MasteryConfidence = {
+        learnerId: me.id,
+        orgId: caller.ctx.orgId,
+        skills: computeConfidence(evidence, assessable),
+      };
+      return out;
     }),
   );
 }
