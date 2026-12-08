@@ -13,6 +13,7 @@ import type {
   RuleUpdate,
   RuleUpdateResult,
   LearnerProfile,
+  MasteryConfidence,
   StudentCard,
   LearnerStudioProgress,
   MyClassCourse,
@@ -452,6 +453,12 @@ export const platformApi = {
     if (r.status === 404 || r.status === 403) return null;
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as LearnerProfile;
+  },
+  myConfidence: async (s: PlatformSession) => {
+    const r = await send(s, "GET", "/v1/me/confidence");
+    if (r.status === 404 || r.status === 403) return null;
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as MasteryConfidence;
   },
 
   // Class courses (class teachers propose, staff with courses:link decide) and My Learning

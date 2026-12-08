@@ -11,7 +11,7 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
-import { masteryWord } from "../../features/learning/intelligence/friendly";
+import { confidenceWord, masteryWord } from "../../features/learning/intelligence/friendly";
 import { Button, Card, EmptyState, ErrorState, PageHeader, ProgressBar, ProgressRing, Spinner, StatTile } from "../../ui";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
@@ -21,6 +21,7 @@ export function LearnerHomePage() {
   const skills = useQuery({ queryKey: ["my-skills", s.principalId], queryFn: () => platformApi.mySkills(s) });
   const rewards = useQuery({ queryKey: ["my-rewards", s.principalId], queryFn: () => platformApi.myRewards(s) });
   const courses = useQuery({ queryKey: ["my-class-courses", s.principalId], queryFn: () => platformApi.myClassCourses(s) });
+  const confidence = useQuery({ queryKey: ["my-confidence", s.principalId], queryFn: () => platformApi.myConfidence(s) });
 
   if (skills.isLoading || courses.isLoading) return <Spinner label="Loading your learning" />;
   if (skills.isError) return <ErrorState message="Could not load your learning." onRetry={() => skills.refetch()} />;
@@ -108,12 +109,14 @@ export function LearnerHomePage() {
             <ul className="space-y-3" aria-label="Skill mastery">
               {ALL_SKILLS.map((sk) => {
                 const m = skills.data!.skills[sk];
+                const conf = confidence.data?.skills[sk];
                 return (
                   <li key={sk}>
-                    <div className="flex items-baseline justify-between text-sm">
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
                       <span className="font-medium">{skillLabel(sk)}</span>
-                      <span>
+                      <span className="text-right">
                         <span className="font-semibold">{masteryWord(m.level)}</span>
+                        {conf ? <span className="text-muted"> · {confidenceWord(conf.band)}</span> : null}
                         <span className="ml-1 text-xs text-muted opacity-70">({m.level})</span>
                       </span>
                     </div>

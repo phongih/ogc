@@ -27,6 +27,7 @@ import {
   speakingScore,
 } from "@ogc/contracts";
 import type {
+  AssessmentType,
   BlockOf,
   ClassCourseLink,
   CourseSpeakingReviewItem,
@@ -38,6 +39,8 @@ import type {
   LinkStatus,
   MyClassCourse,
   MyLessonView,
+  QualityEvidence,
+  Skill,
   SkillEvidence,
   SpeakingAttemptView,
   SpeakingReviewQueue,
@@ -387,6 +390,52 @@ export async function speakingEvidence(tx: TenantTx): Promise<Map<string, SkillE
       },
     ]);
   return out;
+}
+
+/*
+ * LI-2 confidence inputs (owner 04/12). QualityEvidence per learner: scored quizzes are
+ * OBJECTIVE, approved speaking rehearsals are SUBJECTIVE — tagged by source, reusing the same
+ * two producers that feed mastery, so the two stay in lock-step. All are scored/approved →
+ * valid. A skill with no evidence (e.g. Reading, which has only a placement seed) gets none,
+ * so its confidence stays low.
+ */
+export async function qualityEvidence(tx: TenantTx): Promise<Map<string, QualityEvidence[]>> {
+  const [quiz, spoken] = await Promise.all([quizEvidence(tx), speakingEvidence(tx)]);
+  const out = new Map<string, QualityEvidence[]>();
+  const push = (id: string, list: SkillEvidence[], assessmentType: AssessmentType) => {
+    const prev = out.get(id) ?? [];
+    for (const e of list)
+      prev.push({ attemptId: e.attemptId, skill: e.skill, assessmentType, valid: true, at: e.at });
+    out.set(id, prev);
+  };
+  for (const [id, list] of quiz) push(id, list, "objective");
+  for (const [id, list] of spoken) push(id, list, "subjective");
+  return out;
+}
+
+/*
+ * The assessable surface per skill for one learner: how many assessable items exist across
+ * the learner's open class-courses — the denominator for the confidence engine's coverage
+ * dimension. Quiz lessons count toward Use of English; speaking blocks toward Speaking;
+ * Reading has no class-course assessment, so its surface is 0.
+ */
+export async function assessableFor(tx: TenantTx, learnerId: string): Promise<Record<Skill, number>> {
+  const b = await loadBook(tx);
+  const surface: Record<Skill, number> = { reading: 0, use_of_english: 0, speaking: 0 };
+  const seen = new Set<string>();
+  for (const [classId] of b.classes) {
+    if (!(b.roster.get(classId) ?? []).some((r) => r.learnerId === learnerId)) continue;
+    const link = activeLinkOf(b, classId);
+    if (!link || seen.has(link.courseRef)) continue;
+    seen.add(link.courseRef);
+    const v = versionFor(b, link.courseRef, learnerId);
+    if (!v) continue;
+    for (const lesson of v.content.lessons) {
+      if (lesson.blocks.some((x) => x.kind === "quiz")) surface.use_of_english += 1;
+      surface.speaking += lesson.blocks.filter((x) => x.kind === "speaking").length;
+    }
+  }
+  return surface;
 }
 
 /** Rehearsals whose latest attempt the class teacher returned, per learner (support signal). */
