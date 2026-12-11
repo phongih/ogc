@@ -117,7 +117,10 @@ describe.skipIf(!hasPg)("api — Google sign-in relay (ADR-047)", () => {
   });
 
   it("without sign-in configured there is no route and health says nothing about it", async () => {
-    expect((await post("ok-token-padding-xx:sub-olivia:olivia@example.com", plain)).statusCode).toBe(404);
+    // unknown routes fall to the fail-closed admission (401), never to a grant
+    const r = await post("ok-token-padding-xx:sub-olivia:olivia@example.com", plain);
+    expect(r.statusCode).toBe(401);
+    expect(r.json().grant).toBeUndefined();
     expect((await plain.inject({ method: "GET", url: "/v1/health" })).json()).toEqual({
       ok: true,
       environment: "staging",
