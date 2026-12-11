@@ -10,7 +10,9 @@ back (§9). There is no staging environment afterwards.
 
 ## 0. Before the day (all must be true)
 
-- [ ] `main` deployed on VM 2 with OGC-DEPLOY-002 and includes #122 (consent, sign-out).
+- [ ] `main` deployed on VM 2 with OGC-DEPLOY-002 and includes #122 (consent, sign-out) and #124
+      (kernel in the nightly backup); the backup script reinstalled from that release:
+      `sudo install -m 700 /opt/ogc-platform/current/ops/backup/ogc-backup.sh /usr/local/sbin/ogc-backup`.
 - [ ] Staging sign-in with Google still works (owner, 2026-12-11).
 - [ ] **F3** — the guardian consent text agreed with counsel, as a file on the VM next to the
       directory (e.g. `/etc/ogc/pilot-consent-v1.md`, root 0600). The privacy notice is published
@@ -201,9 +203,10 @@ sudo -u postgres psql -q -c "drop database restore_check_$TS"
 PGPASSWORD="$(. /etc/ogc/iios-kernel.secrets; printf '%s' "$PW_BOOTSTRAP")" /usr/lib/postgresql/16/bin/pg_dump \
   -h 127.0.0.1 -p 5433 -U bootstrap -Fc dak -f /var/backups/ogc/dak-$TS.dump && chmod 600 /var/backups/ogc/dak-$TS.dump )
 ```
-**Known gap:** the nightly script backs up `ogc` and `iios_mock` only. In production the kernel
-(`dak`, port 5433) holds guardian links and consents — add it to the nightly backup before the
-first real consent is given (follow-up PR), and until then dump it by hand as above.
+The nightly script (#124) also dumps the kernel `dak` — it holds guardian links and consents — when
+`/etc/ogc/iios-kernel.secrets` exists; check the first night's `/var/log/ogc-backup.log` lists a
+`dak-<UTC>.dump`. A kernel **restore** is not yet rehearsed (roles are cluster-level, the guard limits
+DDL): rehearse it on a throwaway cluster within the first pilot week.
 
 ## 9. Rollback (to staging, within the pilot window)
 
