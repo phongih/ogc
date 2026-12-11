@@ -76,6 +76,12 @@ export interface ApiDeps {
    * Set from NODE_ENV in main.ts.
    */
   environment?: "staging" | "production";
+  /**
+   * Real sign-in (OGC-ADR-047): the Google OAuth client id (public) and the organization people
+   * sign in to (the pilot has one). Served at GET /v1/health so the web shows the button; the
+   * token goes to IIOS through POST /v1/auth/google. Unset → no Google sign-in.
+   */
+  signIn?: { googleClientId: string; orgId: string; orgName: string };
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
   credentials?: CredentialVerifier[];
 }
@@ -217,7 +223,11 @@ export function buildApi(deps: ApiDeps): Api {
   app.get("/v1/health", { config: { public: true } }, async (_req, reply) => {
     try {
       await sql`select 1`.execute(deps.db);
-      return { ok: true, environment: deps.environment ?? "staging" };
+      return {
+        ok: true,
+        environment: deps.environment ?? "staging",
+        ...(deps.signIn ? { signIn: { google: deps.signIn.googleClientId, orgId: deps.signIn.orgId, orgName: deps.signIn.orgName } } : {}),
+      };
     } catch {
       return reply.code(503).send({ ok: false });
     }
@@ -278,6 +288,34 @@ export function buildApi(deps: ApiDeps): Api {
       activeCenter: ctx.activeCenter ?? null,
     };
   });
+
+  // Real sign-in (OGC-ADR-047): relay the Google ID token to IIOS, then ask IIOS (resolve) what
+  // the new grant means, so the browser gets its role for navigation. IIOS decides both steps.
+  const signIn = deps.signIn;
+  const signInGoogle = deps.iios.signInGoogle?.bind(deps.iios);
+  if (signIn && signInGoogle) {
+    app.post("/v1/auth/google", { config: { public: true } }, async (req, reply) => {
+      const b = (req.body ?? {}) as { idToken?: unknown };
+      if (typeof b.idToken !== "string" || b.idToken.length < 20 || b.idToken.length > 8192)
+        return reply.code(400).send({ error: "bad_request" });
+      const r = await signInGoogle(b.idToken, signIn.orgId);
+      if (r.kind === "unavailable") return reply.code(503).send({ error: "iios_unavailable" });
+      if (r.kind === "refused")
+        return reply.code(r.reason === "not_signed_in" ? 401 : 403).send({ error: r.reason });
+      const d = await deps.iios.resolve(r.grant, signIn.orgId);
+      if (d.kind !== "valid") return reply.code(503).send({ error: "iios_unavailable" });
+      return {
+        grant: r.grant,
+        expiresAt: r.expiresAt,
+        orgId: signIn.orgId,
+        orgName: signIn.orgName,
+        principalId: r.principalId,
+        displayName: r.displayName,
+        role: d.context.role,
+        orgAdmin: d.context.orgAdmin ?? false,
+      };
+    });
+  }
 
   if (deps.devLogin) {
     const dev = deps.iios.dev;

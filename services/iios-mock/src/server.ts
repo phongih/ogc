@@ -137,6 +137,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
         grant: token,
         expiresAt: new Date(payload.exp * 1000).toISOString(),
         principalId: link.principalId,
+        displayName: who.name ?? who.email,
       };
     });
   }

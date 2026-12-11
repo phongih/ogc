@@ -200,7 +200,37 @@ async function staffRead<T>(s: PlatformSession, path: string): Promise<T | null>
   return r.body as T;
 }
 
+/** Public facts the API publishes (OGC-ADR-046 / -047). */
+export interface PlatformHealth {
+  ok: boolean;
+  environment?: "staging" | "production";
+  signIn?: { google: string; orgId: string; orgName: string };
+}
+
+/** What a real sign-in returns: the IIOS grant and the role IIOS resolved for it. */
+export interface SignedIn {
+  grant: string;
+  expiresAt: string;
+  orgId: string;
+  orgName: string;
+  principalId: string;
+  displayName: string;
+  role: string;
+  orgAdmin: boolean;
+}
+
 export const platformApi = {
+  health: async (): Promise<PlatformHealth> => {
+    const r = await send(null, "GET", "/v1/health");
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as PlatformHealth;
+  },
+  /** Real sign-in: the Google ID token goes to IIOS through the API; IIOS decides. */
+  googleLogin: async (idToken: string): Promise<SignedIn> => {
+    const r = await send(null, "POST", "/v1/auth/google", { idToken });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as SignedIn;
+  },
   personas: async (): Promise<Persona[]> => {
     const r = await send(null, "GET", "/v1/dev/personas");
     if (r.status !== 200) throw new ApiError(r.status, r.body);

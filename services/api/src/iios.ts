@@ -47,12 +47,22 @@ export interface IiosClient {
    * true state, not just the deploy-declared backend label.
    */
   status?(): Promise<{ directory: "kernel" | "seed"; orgs: string[] } | null>;
+  /**
+   * Real sign-in (OGC-ADR-047): hand a Google ID token to IIOS, which verifies it, maps the
+   * account to an invited principal and issues a grant. OGC never inspects the token.
+   */
+  signInGoogle?(idToken: string, orgId: string): Promise<SignInOutcome>;
   /** Staging only (mock IIOS): list synthetic members and issue a grant for one of them. */
   dev?: {
     members(): Promise<DevMember[] | null>;
     issue(principalId: string, orgId: string): Promise<{ grant: string; expiresAt: string } | null>;
   };
 }
+
+export type SignInOutcome =
+  | { kind: "ok"; grant: string; expiresAt: string; principalId: string; displayName: string }
+  | { kind: "refused"; reason: "not_signed_in" | "not_invited" | "not_a_member" }
+  | { kind: "unavailable" };
 
 export function httpIiosClient(opts: {
   baseUrl: string;
@@ -97,6 +107,45 @@ export function httpIiosClient(opts: {
       if (res.status !== 200) return { kind: "unavailable" };
       const b = (await res.json().catch(() => null)) as unknown;
       return b && typeof b === "object" ? { kind: "ok", body: b } : { kind: "unavailable" };
+    },
+    async signInGoogle(idToken, orgId) {
+      let res: Response;
+      try {
+        res = await fetch(`${opts.baseUrl}/v1/signin/google`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${opts.clientSecret}`,
+          },
+          body: JSON.stringify({ idToken, orgId }),
+          // Google's JWKS may need fetching on the IIOS side: allow more than a resolve.
+          signal: AbortSignal.timeout(Math.max(opts.timeoutMs ?? 2000, 8000)),
+        });
+      } catch {
+        return { kind: "unavailable" };
+      }
+      const b = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (res.status === 200 && b) {
+        const { grant, expiresAt, principalId, displayName } = b;
+        if (
+          typeof grant === "string" &&
+          typeof expiresAt === "string" &&
+          typeof principalId === "string"
+        )
+          return {
+            kind: "ok",
+            grant,
+            expiresAt,
+            principalId,
+            displayName: typeof displayName === "string" ? displayName : principalId,
+          };
+        return { kind: "unavailable" };
+      }
+      const e = b?.error;
+      if (res.status === 401) return { kind: "refused", reason: "not_signed_in" };
+      if (res.status === 403 && (e === "not_invited" || e === "not_a_member"))
+        return { kind: "refused", reason: e };
+      return { kind: "unavailable" };
     },
     async status() {
       const r = (await call("GET", "/v1/status")) as { directory?: unknown; orgs?: unknown } | null;
