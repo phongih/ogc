@@ -6,7 +6,9 @@ Staging only, synthetic data. VM 2 = GCP project `pure-girder-515601-g9`, VM `og
 
 - `/etc/cron.d/ogc-backup-nightly`: at 02:30 center time (19:30 UTC), `root` runs `/usr/local/sbin/ogc-backup`
   (this script, `ops/backup/ogc-backup.sh`, installed from a pinned commit) with `OGC_BACKUP_BUCKET`.
-- It dumps `ogc` and `iios_mock` (`pg_dump -Fc`, as `postgres`) to `/var/backups/ogc/<db>-<UTC>.dump`
+- It dumps `ogc` and `iios_mock` (`pg_dump -Fc`, as `postgres`) — and, when
+  `/etc/ogc/iios-kernel.secrets` exists, the IIOS kernel `dak` (port 5433, as `bootstrap`; the
+  password goes to `pg_dump` through the environment only) — to `/var/backups/ogc/<db>-<UTC>.dump`
   plus `ogc-backup-<UTC>.sha256`. Files are root-only (600, folder 700). Each dump must pass
   `pg_restore --list` before it is kept. Local copies older than 7 days are removed.
 - Then it uploads the three files to `gs://ogc-backups-pure-girder-515601-g9/<UTC>/`:
@@ -24,6 +26,15 @@ Staging only, synthetic data. VM 2 = GCP project `pure-girder-515601-g9`, VM `og
 - The data disk also has the daily snapshot schedule `ogc-platform-daily` (7 days, same project).
 
 Worst case without the VM: about one day of data (one dump per night).
+
+**Kernel (`dak`) — pilot.** In production the kernel holds guardian links and consents. Its dump is
+part of every run when the secrets file exists. Restoring it is **not yet rehearsed**: roles are
+cluster-level (created by `apply-kernel.sh` from the secrets file, not in the dump) and the
+admission guard limits DDL to `bootstrap`. Rehearse a restore into a throwaway cluster before
+relying on it.
+
+After changing this script, reinstall it on the VM from the deployed release:
+`sudo install -m 700 /opt/ogc-platform/current/ops/backup/ogc-backup.sh /usr/local/sbin/ogc-backup`.
 
 ## Check a backup (does not touch the running databases)
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# OGC Platform (VM 2) nightly backup: pg_dump of `ogc` and `iios_mock` → local copy (root, 600) → upload
-# to a GCS bucket outside the VM. SYNTHETIC staging data only.
+# OGC Platform (VM 2) nightly backup: pg_dump of `ogc` and `iios_mock` — and of the IIOS kernel
+# `dak` (port 5433) when its secrets file exists — → local copy (root, 600) → upload to a GCS bucket
+# outside the VM. In the pilot (ADR-046) the kernel holds guardian links and consents.
 #
 # The VM's service account may only CREATE objects in the bucket (roles/storage.objectCreator): it
 # cannot read, overwrite or delete what it uploaded, and every upload asks GCS to refuse an existing
@@ -27,6 +28,10 @@ DBS="${OGC_BACKUP_DBS:-ogc iios_mock}"
 KEEP_DAYS="${OGC_BACKUP_KEEP_DAYS:-7}"
 PG_DUMP="${OGC_PG_DUMP:-runuser -u postgres -- pg_dump}"
 PG_RESTORE="${OGC_PG_RESTORE:-pg_restore}"
+# IIOS kernel cluster (sole superuser `bootstrap`, own port): its password is read from the secrets
+# file and handed to pg_dump through the environment only — never on a command line, never printed.
+KSECRETS="${OGC_BACKUP_KERNEL_SECRETS:-/etc/ogc/iios-kernel.secrets}"
+KDUMP="${OGC_PG_DUMP_KERNEL:-/usr/lib/postgresql/16/bin/pg_dump -h 127.0.0.1 -p ${OGC_BACKUP_KERNEL_PORT:-5433} -U bootstrap}"
 GCS="${OGC_GCS_URL:-https://storage.googleapis.com}"
 TOKEN_URL="${OGC_TOKEN_URL:-http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token}"
 
@@ -54,6 +59,21 @@ for db in $DBS; do
   chmod 600 "$f"
   FILES+=("$f")
 done
+# 1b) the IIOS kernel, when this VM has one
+if [[ -f "$KSECRETS" ]]; then
+  KPW=$(sed -n 's/^PW_BOOTSTRAP=//p' "$KSECRETS" | head -1)
+  [[ -n "$KPW" ]] || die "no PW_BOOTSTRAP in $KSECRETS"
+  f="$DIR/dak-$TS.dump"
+  PGPASSWORD="$KPW" $KDUMP -Fc dak >"$f.part" || die "pg_dump of the IIOS kernel (dak) failed"
+  unset KPW
+  [[ -s "$f.part" ]] || die "empty dump of dak"
+  $PG_RESTORE --list "$f.part" >/dev/null || die "pg_restore cannot read the dump of dak"
+  mv "$f.part" "$f"
+  chmod 600 "$f"
+  FILES+=("$f")
+else
+  log "kernel: $KSECRETS not found — no IIOS kernel on this VM, dak not dumped"
+fi
 SUMS="$DIR/ogc-backup-$TS.sha256"
 (cd "$DIR" && sha256sum "${FILES[@]##*/}") >"$SUMS"
 chmod 600 "$SUMS"
