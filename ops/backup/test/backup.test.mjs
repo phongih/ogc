@@ -95,6 +95,7 @@ function run(env) {
           OGC_PG_RESTORE: join(bin, "pg_restore"),
           OGC_GCS_URL: `http://127.0.0.1:${gcs.address().port}`,
           OGC_TOKEN_URL: `http://127.0.0.1:${meta.address().port}/token`,
+          OGC_BACKUP_KERNEL_SECRETS: "/nonexistent/iios-kernel.secrets", // hermetic: no kernel unless a test says so
           ...env,
         },
       },
@@ -255,6 +256,57 @@ await check("keeps KEEP_DAYS of local copies (old names too); newer ones stay", 
   assert(r.code === 0, r.out);
   assert(!existsSync(old) && existsSync(recent), `old kept or recent removed: ${files(dir)}`);
   assert(r.out.includes("removed old local copy"), r.out);
+});
+
+// kernel stub: dumps only when the bootstrap password arrives through the environment
+const kbin = tmp();
+writeFileSync(
+  join(kbin, "pg_dump_kernel"),
+  '#!/usr/bin/env bash\n[ "$1" = -Fc ] && [ "$2" = dak ] || exit 9\n[ "$PGPASSWORD" = kpw-secret-123 ] || exit 7\n[ "${KBROKEN:-}" = 1 ] && { echo BROKEN; exit 0; }\nprintf "PGDMP dak %s" "$(head -c 500 /dev/urandom | base64 -w0)"\n',
+);
+chmodSync(join(kbin, "pg_dump_kernel"), 0o755);
+const ksecrets = (body) => {
+  const f = join(tmp(), "iios-kernel.secrets");
+  writeFileSync(f, body, { mode: 0o600 });
+  return f;
+};
+
+await check("with the kernel's secrets: dak is dumped, checked, listed and uploaded; password never printed", async () => {
+  const dir = join(tmp(), "bk");
+  objects.clear();
+  const r = await run({
+    OGC_BACKUP_DIR: dir,
+    OGC_BACKUP_KERNEL_SECRETS: ksecrets("PW_BOOTSTRAP=kpw-secret-123\nPW_ALPHA=x\n"),
+    OGC_PG_DUMP_KERNEL: join(kbin, "pg_dump_kernel"),
+  });
+  assert(r.code === 0, `exit ${r.code}: ${r.out}`);
+  const local = files(dir);
+  assert(local.some((f) => /^dak-\d{8}T\d{6}Z\.dump$/.test(f)), `${local}`);
+  assert([...objects.keys()].some((n) => /\/dak-.*\.dump$/.test(n)) && objects.size === 4, `uploaded ${[...objects.keys()]}`);
+  const sums = readFileSync(join(dir, local.find((f) => f.endsWith(".sha256"))), "utf8");
+  assert(sums.includes("dak-"), "dak not in sha256");
+  assert(!r.out.includes("kpw-secret-123"), "kernel password printed");
+});
+
+await check("kernel: no PW_BOOTSTRAP, a failing or an unreadable dump → fails closed, nothing uploaded", async () => {
+  for (const [label, env, expect] of [
+    ["no password", { OGC_BACKUP_KERNEL_SECRETS: ksecrets("PW_ALPHA=x\n") }, "no PW_BOOTSTRAP"],
+    ["wrong password", { OGC_BACKUP_KERNEL_SECRETS: ksecrets("PW_BOOTSTRAP=nope\n") }, "dak) failed"],
+    ["unreadable", { OGC_BACKUP_KERNEL_SECRETS: ksecrets("PW_BOOTSTRAP=kpw-secret-123\n"), KBROKEN: "1" }, "cannot read the dump of dak"],
+  ]) {
+    objects.clear();
+    const dir = join(tmp(), "bk");
+    const r = await run({ OGC_BACKUP_DIR: dir, OGC_PG_DUMP_KERNEL: join(kbin, "pg_dump_kernel"), ...env });
+    assert(r.code !== 0 && r.out.includes(expect), `${label}: ${r.out}`);
+    assert(objects.size === 0, `${label}: uploaded ${objects.size}`);
+    assert(!files(dir).some((f) => f.endsWith(".part")), `${label}: .part left`);
+  }
+});
+
+await check("without the kernel's secrets file the run says so and backs up the two databases", async () => {
+  objects.clear();
+  const r = await run({ OGC_BACKUP_DIR: join(tmp(), "bk") });
+  assert(r.code === 0 && r.out.includes("dak not dumped") && objects.size === 3, r.out);
 });
 
 gcs.close();
