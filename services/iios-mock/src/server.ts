@@ -41,6 +41,23 @@ export interface IiosMockOptions {
   /** Real sign-in (OGC-ADR-047): both set → POST /v1/signin/google is served. */
   google?: GoogleVerifier;
   identities?: IdentityStore;
+  /**
+   * Revoked grant ids. Default: in memory (`state.revoked`); main.ts passes the PostgreSQL store
+   * so a sign-out survives a restart.
+   */
+  revocations?: RevocationStore;
+  /**
+   * Production mode (A2b-1b, OGC-ADR-046/047): membership only from the kernel, sign-in only with
+   * Google, revocations persisted; the synthetic surfaces — /v1/dev/*, the seed-based policy
+   * administration (/v1/admin/*) and /v1/orgs — answer 404. Refuses to build without a kernel,
+   * Google sign-in and a revocation store.
+   */
+  production?: boolean;
+}
+
+export interface RevocationStore {
+  add(jti: string, expiresAt: Date): Promise<void>;
+  has(jti: string): Promise<boolean>;
 }
 
 export interface IiosMockState {
@@ -65,6 +82,21 @@ export function buildIiosMock(opts: IiosMockOptions): {
     revoked: new Set(),
   };
   const store = opts.store ?? memoryStore(state);
+  const production = opts.production === true;
+  if (production && !(opts.kernel && opts.google && opts.identities && opts.revocations))
+    throw new Error(
+      "iios: production mode needs the kernel directory, Google sign-in, identity links and a revocation store",
+    );
+  // Write-through: the memory set answers fast and the store survives restarts.
+  const revocations: RevocationStore = {
+    async add(jti, expiresAt) {
+      state.revoked.add(jti);
+      await opts.revocations?.add(jti, expiresAt);
+    },
+    async has(jti) {
+      return state.revoked.has(jti) || ((await opts.revocations?.has(jti)) ?? false);
+    },
+  };
   const app = Fastify({ logger: false, bodyLimit: 32 * 1024 });
   const secret = Buffer.from(opts.clientSecret);
 
@@ -74,6 +106,13 @@ export function buildIiosMock(opts: IiosMockOptions): {
     if (got.length !== secret.length || !timingSafeEqual(got, secret))
       return reply.code(401).send({ error: "client_unauthorized" });
   });
+
+  // Production: the synthetic surfaces do not exist (checked after the client credential).
+  if (production)
+    app.addHook("onRequest", async (req, reply) => {
+      const path = req.url.split("?")[0] ?? "";
+      if (/^\/v1\/(dev|admin|orgs)(\/|$)/.test(path)) return reply.code(404).send({ error: "not_found" });
+    });
 
   const memberOf = (principalId: string, orgId: string): Member | undefined =>
     MEMBERS.find((m) => m.principalId === principalId && m.orgId === orgId);
@@ -147,7 +186,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const p = open(opts.key, typeof b.grant === "string" ? b.grant : "");
     if (!p || p.cid !== opts.clientId) return { state: "missing" };
-    if (state.revoked.has(p.jti)) return { state: "revoked" };
+    if (await revocations.has(p.jti)) return { state: "revoked" };
     if (p.exp * 1000 <= now()) return { state: "expired" };
     if (typeof b.intendedOrgId !== "string" || b.intendedOrgId !== p.org)
       return { state: "cross_tenant" };
@@ -189,7 +228,17 @@ export function buildIiosMock(opts: IiosMockOptions): {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const p = open(opts.key, typeof b.grant === "string" ? b.grant : "");
     if (!p) return reply.code(422).send({ error: "bad_grant" });
-    state.revoked.add(p.jti);
+    await revocations.add(p.jti, new Date(p.exp * 1000));
+    return { ok: true };
+  });
+
+  // Sign-out (both modes): the holder of a grant may revoke it. A grant that does not open, or was
+  // issued to another client, is refused; revoking twice is fine.
+  app.post("/v1/grants/revoke", async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const p = open(opts.key, typeof b.grant === "string" ? b.grant : "");
+    if (!p || p.cid !== opts.clientId) return reply.code(422).send({ error: "bad_grant" });
+    await revocations.add(p.jti, new Date(p.exp * 1000));
     return { ok: true };
   });
 
@@ -198,6 +247,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
   // Read-only, no DB access; the OGC API surfaces it at /v1/iios/status so an operator sees the
   // true state rather than a deploy-time label.
   app.get("/v1/status", async () => ({
+    ...(production ? { mode: "production" } : {}),
     directory: opts.kernel ? "kernel" : "seed",
     orgs: opts.kernel?.orgIds?.() ?? [],
   }));
@@ -216,9 +266,9 @@ export function buildIiosMock(opts: IiosMockOptions): {
   // ── access policy administration (OGC-ADR-039 option C) ─────────────────────────────────
   // Called server-to-server by the OGC API with the CALLER'S grant. IIOS opens the grant itself
   // and decides admin from its own member data; a caller's flag is never trusted.
-  const callerOf = (b: Record<string, unknown>): AdminCall | null => {
+  const callerOf = async (b: Record<string, unknown>): Promise<AdminCall | null> => {
     const p = open(opts.key, typeof b.grant === "string" ? b.grant : "");
-    if (!p || p.cid !== opts.clientId || state.revoked.has(p.jti) || p.exp * 1000 <= now())
+    if (!p || p.cid !== opts.clientId || (await revocations.has(p.jti)) || p.exp * 1000 <= now())
       return null;
     if (typeof b.orgId !== "string" || b.orgId !== p.org) return null;
     const m = memberOf(p.sub, p.org);
@@ -234,21 +284,21 @@ export function buildIiosMock(opts: IiosMockOptions): {
   const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : -1);
 
   app.post("/v1/admin/policies/view", async (req, reply) => {
-    const c = callerOf(body(req));
+    const c = await callerOf(body(req));
     if (!c) return reply.code(401).send({ error: "grant" });
     if (!isOrgAdmin(c.viewer, c.orgId)) return reply.code(403).send({ error: "not_admin" });
     return adminView(await store.read(c.orgId), c.viewer, c.orgId);
   });
   app.post("/v1/admin/policies/create", async (req, reply) => {
     const b = body(req);
-    const c = callerOf(b);
+    const c = await callerOf(b);
     if (!c) return reply.code(401).send({ error: "grant" });
     const input = (b.input ?? {}) as Parameters<typeof ops.create>[2];
     return store.write(c.orgId, (s) => ops.create(s, c, input));
   });
   app.post("/v1/admin/policies/revise", async (req, reply) => {
     const b = body(req);
-    const c = callerOf(b);
+    const c = await callerOf(b);
     if (!c) return reply.code(401).send({ error: "grant" });
     const patch = (b.patch ?? {}) as Parameters<typeof ops.revise>[4];
     return store.write(c.orgId, (s) =>
@@ -257,7 +307,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
   });
   app.post("/v1/admin/policies/retire", async (req, reply) => {
     const b = body(req);
-    const c = callerOf(b);
+    const c = await callerOf(b);
     if (!c) return reply.code(401).send({ error: "grant" });
     return store.write(c.orgId, (s) =>
       ops.retire(s, c, String(b.ref ?? ""), num(b.expectedVersion)),
@@ -265,7 +315,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
   });
   app.post("/v1/admin/attach", async (req, reply) => {
     const b = body(req);
-    const c = callerOf(b);
+    const c = await callerOf(b);
     if (!c) return reply.code(401).send({ error: "grant" });
     const ref =
       b.policyRef === null ? null : typeof b.policyRef === "string" ? b.policyRef : undefined;
