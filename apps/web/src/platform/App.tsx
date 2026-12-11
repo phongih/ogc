@@ -95,16 +95,16 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-full bg-bg text-fg">
       <EnvBanner />
-      <header className="flex items-center justify-between border-b border-border px-6 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border px-6 py-3">
         <Link
           to={session ? homeFor(session.role) : "/login"}
           aria-label="OGC Platform"
-          className="font-semibold"
+          className="shrink-0 font-semibold"
         >
           <OgcLogo wordmark="Platform" />
         </Link>
         {session ? (
-          <nav aria-label="Platform" className="flex gap-4 text-sm">
+          <nav aria-label="Platform" className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1 text-sm">
             {session.role === "staff" ? <Link to="/schedule">Schedule</Link> : null}
             {session.role === "staff" ? <Link to="/makeups">Make-ups</Link> : null}
             {session.role === "staff" ? <Link to="/workforce">Workforce</Link> : null}
@@ -141,8 +141,8 @@ function Shell({ children }: { children: ReactNode }) {
           </nav>
         ) : null}
         {session ? (
-          <div className="flex items-center gap-3 text-sm">
-            <span data-testid="who">
+          <div className="flex shrink-0 items-center gap-3 text-sm">
+            <span data-testid="who" className="whitespace-nowrap">
               {session.displayName} · {session.role} · {session.orgName}
             </span>
             <button
