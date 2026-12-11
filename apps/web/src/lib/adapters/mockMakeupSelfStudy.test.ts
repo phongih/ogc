@@ -140,12 +140,18 @@ describe("self-study make-up — counts only when the class teacher confirms", (
 
 describe("live schedule reaches every role", () => {
   it("learner and guardian lesson times follow a reschedule and a cancel-with-replacement", async () => {
-    const moved = new Date(Date.now() + 4 * DAY).toISOString();
-    await mockSchedule.reschedule(as(S), "SES-001", moved);
+    // Reschedule to a NO-CLASS hour (14:00 center time), a week out, so the move never clashes
+    // with a real class slot. The old `now + 4*DAY` landed at the current time-of-day, which on
+    // some run times collided with another session → reschedule refused (clash) → the lesson kept
+    // its seed time and the test flaked by the day/hour CI ran (CI-STAB). Asserting `.ok` makes a
+    // future refusal fail loudly instead of silently.
+    const anyDay = [0, 1, 2, 3, 4, 5, 6];
+    const moved = nextWeeklySlot(anyDay, 14, 0, Date.now() + 7 * DAY);
+    expect((await mockSchedule.reschedule(as(S), "SES-001", moved)).ok).toBe(true);
     let d = (await mockLearner.getDashboard(as("demo-learner")))!;
     expect(d.upcoming.find((l) => l.id === "LSN-A2-07")!.scheduledAt).toBe(moved);
-    const repl = new Date(Date.now() + 6 * DAY).toISOString();
-    await mockSchedule.cancelWithReplacement(as(S), "SES-001", repl);
+    const repl = nextWeeklySlot(anyDay, 14, 0, Date.parse(moved));
+    expect((await mockSchedule.cancelWithReplacement(as(S), "SES-001", repl)).ok).toBe(true);
     d = (await mockLearner.getDashboard(as("demo-learner")))!;
     expect(d.upcoming.find((l) => l.id === "LSN-A2-07")!.scheduledAt).toBe(repl);
     const g = (await mockGuardian.getDashboard(as("demo-guardian")))!;
