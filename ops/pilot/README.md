@@ -12,6 +12,7 @@ and never pasted into a chat or a ticket.
 | `check` | validation report | — |
 | `kernel` | SQL for the IIOS kernel: org mapping, persons, principals, role grants, learners, enrollments, guardian links | `bootstrap` on the IIOS cluster (port 5433, db `dak`) |
 | `ogc` | SQL for the OGC database: centers, courses, teachers, learners, classes, rosters, staff, guardian links | the owner role (`DATABASE_URL_MIGRATE`) |
+| `iios` | SQL for the IIOS database: the guardian consent text (its hash goes into the kernel) | the IIOS role (`IIOS_MOCK_DATABASE_URL`) |
 | `invites` | `node dist/invite.mjs …` lines, one per person with an e-mail | root, in the IIOS service dir, env loaded |
 
 Start from `example-directory.json` (invented people). Fields:
@@ -25,6 +26,10 @@ Start from `example-directory.json` (invented people). Fields:
   Guardians add `learners[]`, `verifiedBy` (an admin/staff of **another** person) and `evidence`
   (how they were verified — no personal data).
 - `centers[]`, `courses[]`, `classes[]` (`center`, `teacher`, `course`, `learners[]`).
+- `consent`: `version` and `file` (path relative to the directory file) — the guardian consent
+  text agreed with counsel. Guardians read it on the **Consent** page and agree per child; a
+  learner can sign in only after that (ADR-047 §6). Never edit a published version: publish a new
+  `version` (the SQL refuses a changed text under an old version).
 
 Rules the tool enforces: at most **15 learners** (ADR-046); **one e-mail per person** (a Google
 account signs in as one principal per org — an owner who is also a parent needs a second Google

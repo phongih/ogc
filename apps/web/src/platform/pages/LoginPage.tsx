@@ -41,6 +41,8 @@ const REFUSAL: Record<string, string> = {
   not_signed_in: "Google did not confirm this sign-in. Please try again.",
   not_invited: "This Google account has not been invited. Ask your center to invite your e-mail.",
   not_a_member: "This account is not (or no longer) a member of the center.",
+  consent_required:
+    "A parent or guardian must give consent first. Please ask them to sign in and open Consent.",
   iios_unavailable: "Sign-in is temporarily unavailable. Please try again in a minute.",
 };
 

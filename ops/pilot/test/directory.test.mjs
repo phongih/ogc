@@ -1,14 +1,14 @@
 // ops/pilot/directory.mjs — validation rules and generated SQL (no database; the kernel and
 // OGC application of the SQL are tested in services/iios-mock and services/api).
 // Run: node ops/pilot/test/directory.test.mjs   (exit 0 = all passed)
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { validate, kernelSql, ogcSql, inviteCommands } from "../directory.mjs";
+import { validate, kernelSql, ogcSql, iiosSql, inviteCommands, loadDirectory } from "../directory.mjs";
 import { uuid5 } from "../../iios/gen-seed.mjs";
 
 const EXAMPLE = fileURLToPath(new URL("../example-directory.json", import.meta.url));
-const base = () => JSON.parse(readFileSync(EXAMPLE, "utf8"));
+const base = () => loadDirectory(EXAMPLE);
 let pass = 0, fail = 0;
 const check = (name, fn) => {
   try { fn(); console.log(`PASS  ${name}`); pass++; } catch (e) { console.log(`FAIL  ${name} :: ${e.message}`); fail++; }
@@ -90,5 +90,17 @@ check("CLI: check passes on the example; an invalid file exits 1", () => {
   if (code !== 2) throw new Error(`exit ${code}`);
 });
 
+check("consent: required with learners; hash in the kernel, body in IIOS; a changed text needs a new version", () => {
+  has(mut((d) => delete d.consent), /consent.version is required/);
+  has(mut((d) => (d.consent.body = "too short")), /at least 200 characters/);
+  const d = base();
+  const k = kernelSql(d);
+  const i = iiosSql(d);
+  const h = createHash("sha256").update(d.consent.body, "utf8").digest("hex");
+  if (!k.includes(`'ogc.platform', '2026-12-example', '${h}', true`)) throw new Error("kernel consent_texts");
+  if (!k.includes("INSERT INTO authz.scopes (catalog_version, scope) VALUES ('cat-2', 'ogc.platform.use')")) throw new Error("scope");
+  if (!i.includes(`'${h}', 'TEMPLATE`)) throw new Error("iios body");
+  if (!i.includes("changed without a new version") || !k.includes("changed without a new version")) throw new Error("no change guard");
+});
 console.log(`\n${pass}/${pass + fail} pilot-directory checks passed`);
 process.exit(fail ? 1 : 0);

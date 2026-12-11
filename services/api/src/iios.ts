@@ -52,6 +52,19 @@ export interface IiosClient {
    * account to an invited principal and issues a grant. OGC never inspects the token.
    */
   signInGoogle?(idToken: string, orgId: string): Promise<SignInOutcome>;
+  /** Sign-out (A2b-3): IIOS revokes the grant. true when IIOS confirmed. */
+  revoke?(grant: string): Promise<boolean>;
+  /** Guardian consent (A2b-3), with the GUARDIAN'S grant; IIOS and the kernel decide. */
+  consent?: {
+    status(grant: string, orgId: string, learners: string[]): Promise<ConsentStatus | "denied" | null>;
+    record(
+      grant: string,
+      orgId: string,
+      learner: string,
+      version: string,
+      sha256: string,
+    ): Promise<{ ok: true; already?: boolean } | { ok: false; reason: string } | null>;
+  };
   /** Staging only (mock IIOS): list synthetic members and issue a grant for one of them. */
   dev?: {
     members(): Promise<DevMember[] | null>;
@@ -59,9 +72,14 @@ export interface IiosClient {
   };
 }
 
+export interface ConsentStatus {
+  text: { version: string; sha256: string; body: string } | null;
+  learners: { learner: string; consented: boolean }[];
+}
+
 export type SignInOutcome =
   | { kind: "ok"; grant: string; expiresAt: string; principalId: string; displayName: string }
-  | { kind: "refused"; reason: "not_signed_in" | "not_invited" | "not_a_member" }
+  | { kind: "refused"; reason: "not_signed_in" | "not_invited" | "not_a_member" | "consent_required" }
   | { kind: "unavailable" };
 
 export function httpIiosClient(opts: {
@@ -143,9 +161,52 @@ export function httpIiosClient(opts: {
       }
       const e = b?.error;
       if (res.status === 401) return { kind: "refused", reason: "not_signed_in" };
-      if (res.status === 403 && (e === "not_invited" || e === "not_a_member"))
+      if (res.status === 403 && (e === "not_invited" || e === "not_a_member" || e === "consent_required"))
         return { kind: "refused", reason: e };
       return { kind: "unavailable" };
+    },
+    async revoke(grant) {
+      const r = (await call("POST", "/v1/grants/revoke", { grant })) as { ok?: unknown } | null;
+      return r?.ok === true;
+    },
+    consent: {
+      async status(grant, orgId, learners) {
+        let res: Response;
+        try {
+          res = await fetch(`${opts.baseUrl}/v1/consent/status`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${opts.clientSecret}` },
+            body: JSON.stringify({ grant, orgId, learners }),
+            signal: AbortSignal.timeout(opts.timeoutMs ?? 2000),
+          });
+        } catch {
+          return null;
+        }
+        if (res.status === 403) return "denied";
+        if (res.status !== 200) return null;
+        const b = (await res.json().catch(() => null)) as ConsentStatus | null;
+        return b && Array.isArray(b.learners) ? b : null;
+      },
+      async record(grant, orgId, learner, version, sha256) {
+        let res: Response;
+        try {
+          res = await fetch(`${opts.baseUrl}/v1/consent/record`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${opts.clientSecret}` },
+            body: JSON.stringify({ grant, orgId, learner, version, sha256 }),
+            // binding + record_consent on the kernel
+            signal: AbortSignal.timeout(Math.max(opts.timeoutMs ?? 2000, 5000)),
+          });
+        } catch {
+          return null;
+        }
+        const b = (await res.json().catch(() => null)) as { ok?: unknown; already?: unknown; reason?: unknown } | null;
+        if (res.status === 200 && b?.ok === true) return { ok: true, ...(b.already === true ? { already: true } : {}) };
+        if ((res.status === 403 || res.status === 409) && b && typeof b.reason === "string")
+          return { ok: false, reason: b.reason };
+        if (res.status === 403) return { ok: false, reason: "not_a_guardian" };
+        return null;
+      },
     },
     async status() {
       const r = (await call("GET", "/v1/status")) as { directory?: unknown; orgs?: unknown } | null;

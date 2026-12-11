@@ -207,6 +207,12 @@ export interface PlatformHealth {
   signIn?: { google: string; orgId: string; orgName: string };
 }
 
+/** Guardian consent: the exact text (and its hash) and, per child, whether it was given. */
+export interface ConsentView {
+  text: { version: string; sha256: string; body: string } | null;
+  learners: { id: string; name: string; consented: boolean }[];
+}
+
 /** What a real sign-in returns: the IIOS grant and the role IIOS resolved for it. */
 export interface SignedIn {
   grant: string;
@@ -242,6 +248,20 @@ export const platformApi = {
     return r.body as { grant: string; expiresAt: string; orgId: string };
   },
   myAccess: (s: PlatformSession) => read<MyAccess>(s, "/v1/me/access"),
+  /** Sign-out: IIOS revokes the grant. Best effort — the browser forgets the session anyway. */
+  signout: async (s: PlatformSession): Promise<void> => {
+    await fetch(`${BASE}/v1/auth/signout`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${s.grant}` },
+    }).catch(() => undefined);
+  },
+  // Guardian consent (A2b-3)
+  consent: (s: PlatformSession) => read<ConsentView>(s, "/v1/consent"),
+  giveConsent: async (s: PlatformSession, learnerId: string, version: string, sha256: string) => {
+    const r = await send(s, "POST", "/v1/consent", { learnerId, version, sha256 });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true; already?: boolean };
+  },
   // IIOS operator status (admin-only): 403 for non-admins is "nothing to show", not an error.
   iiosStatus: (s: PlatformSession) => staffRead<IiosStatus>(s, "/v1/iios/status"),
 

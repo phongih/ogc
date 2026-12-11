@@ -27,6 +27,7 @@ import { open, sign } from "./token.js";
 import type { KernelResolver } from "./kernel/client.js";
 import type { GoogleVerifier } from "./google.js";
 import type { IdentityStore } from "./identity.js";
+import { CONSENT_PURPOSE, CONSENT_SCOPE, type ConsentKernel, type ConsentTextStore } from "./consent.js";
 
 export interface IiosMockOptions {
   key: Buffer; // dev signing key, ≥ 32 bytes
@@ -53,6 +54,11 @@ export interface IiosMockOptions {
    * Google sign-in and a revocation store.
    */
   production?: boolean;
+  /**
+   * Guardian consent (A2b-3): the kernel records and answers consents; the text store holds the
+   * exact text shown. When set, a LEARNER may sign in only with an active guardian consent.
+   */
+  consent?: { kernel: ConsentKernel; texts: ConsentTextStore };
 }
 
 export interface RevocationStore {
@@ -163,6 +169,13 @@ export function buildIiosMock(opts: IiosMockOptions): {
             return m && m.role !== null ? m : null;
           })();
       if (!member) return reply.code(403).send({ error: "not_a_member" });
+      // A learner signs in only once a guardian has consented (ADR-047 §6).
+      if (
+        opts.consent &&
+        member.role === "learner" &&
+        !(await opts.consent.kernel.hasConsent(orgId, link.principalId, CONSENT_PURPOSE))
+      )
+        return reply.code(403).send({ error: "consent_required" });
       const iat = Math.floor(now() / 1000);
       const { token, payload } = sign(opts.key, {
         cid: opts.clientId,
@@ -178,6 +191,62 @@ export function buildIiosMock(opts: IiosMockOptions): {
         principalId: link.principalId,
         displayName: who.name ?? who.email,
       };
+    });
+  }
+
+  // ── guardian consent (A2b-3) ────────────────────────────────────────────────────────────────
+  // Called by the OGC API with the GUARDIAN'S grant. IIOS opens the grant itself, checks the
+  // caller is a guardian of the org, and lets the kernel decide.
+  const consent = opts.consent;
+  if (consent) {
+    const guardianOf = async (
+      b: Record<string, unknown>,
+    ): Promise<{ org: string; sub: string } | null> => {
+      const p = open(opts.key, typeof b.grant === "string" ? b.grant : "");
+      if (!p || p.cid !== opts.clientId || p.exp * 1000 <= now() || (await revocations.has(p.jti)))
+        return null;
+      if (typeof b.orgId !== "string" || b.orgId !== p.org) return null;
+      const role = opts.kernel
+        ? (await opts.kernel.resolve(p.org, p.sub))?.role
+        : memberOf(p.sub, p.org)?.role;
+      return role === "guardian" ? { org: p.org, sub: p.sub } : null;
+    };
+    app.post("/v1/consent/status", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const g = await guardianOf(b);
+      if (!g) return reply.code(403).send({ error: "not_a_guardian" });
+      const learners = Array.isArray(b.learners)
+        ? b.learners.filter((x): x is string => typeof x === "string").slice(0, 50)
+        : [];
+      const text = await consent.texts.current(g.org, CONSENT_PURPOSE);
+      return {
+        text,
+        learners: await Promise.all(
+          learners.map(async (learner) => ({
+            learner,
+            consented: await consent.kernel.hasConsent(g.org, learner, CONSENT_PURPOSE, g.sub),
+          })),
+        ),
+      };
+    });
+    app.post("/v1/consent/record", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const g = await guardianOf(b);
+      if (!g) return reply.code(403).send({ error: "not_a_guardian" });
+      if (typeof b.learner !== "string" || !b.learner)
+        return reply.code(400).send({ error: "bad_request" });
+      const text = await consent.texts.current(g.org, CONSENT_PURPOSE);
+      if (!text || b.version !== text.version || b.sha256 !== text.sha256)
+        return reply.code(409).send({ ok: false, reason: "text_changed" });
+      if (await consent.kernel.hasConsent(g.org, b.learner, CONSENT_PURPOSE, g.sub))
+        return { ok: true, already: true };
+      const ok = await consent.kernel.recordConsent(g.org, g.sub, b.learner, {
+        purpose: CONSENT_PURPOSE,
+        scope: CONSENT_SCOPE,
+        version: text.version,
+        sha256: text.sha256,
+      });
+      return ok ? { ok: true } : reply.code(403).send({ ok: false, reason: "refused" });
     });
   }
 
