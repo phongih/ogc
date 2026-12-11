@@ -1401,6 +1401,9 @@ export async function seedDev(
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  // ADR-046 F2: the pilot database never receives synthetic organizations or personas.
+  if (process.env.NODE_ENV === "production")
+    throw new Error("seed: synthetic data is refused with NODE_ENV=production (ADR-046 F2)");
   const url = process.env.DATABASE_URL_MIGRATE;
   if (!url) throw new Error("seed: DATABASE_URL_MIGRATE is required (the owner role)");
   const args = process.argv.slice(2);
