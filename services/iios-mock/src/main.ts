@@ -4,6 +4,8 @@ import { migrate, pgStore, seedIfMissing } from "./pgStore.js";
 import { seedPolicies } from "./seed.js";
 import { buildIiosMock } from "./server.js";
 import { kernelFromEnv } from "./kernel/config.js";
+import { googleVerifier } from "./google.js";
+import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 
 function need(name: string): string {
   const v = process.env[name];
@@ -22,8 +24,10 @@ const key = Buffer.from(need("IIOS_MOCK_KEY"), "base64");
 // they survive restarts; otherwise in memory (local dev), reset on every start.
 const dbUrl = process.env.IIOS_MOCK_DATABASE_URL;
 let store;
+let identities: IdentityStore | undefined;
 if (dbUrl) {
   const pool = new pg.Pool({ connectionString: dbUrl, max: 4 });
+  identities = pgIdentityStore(pool);
   const applied = await migrate(pool);
   const added = await seedIfMissing(pool, seedPolicies());
   console.log(
@@ -41,12 +45,24 @@ console.log(
     : "iios-mock: resolve role/orgAdmin from the seed directory (kernel not configured)",
 );
 
+// Real sign-in (OGC-ADR-047): on when OGC_GOOGLE_CLIENT_ID is set. Identity links live in the
+// IIOS database; without one (local dev) they are in memory and lost on restart.
+const googleClientId = process.env.OGC_GOOGLE_CLIENT_ID;
+const google = googleClientId ? googleVerifier({ clientId: googleClientId }) : undefined;
+if (google && !identities) identities = memoryIdentityStore();
+console.log(
+  google
+    ? "iios-mock: Google sign-in on (OGC_GOOGLE_CLIENT_ID set)"
+    : "iios-mock: Google sign-in off (OGC_GOOGLE_CLIENT_ID not set)",
+);
+
 const { app } = buildIiosMock({
   key,
   clientId: process.env.IIOS_MOCK_CLIENT_ID ?? "ogc",
   clientSecret: need("IIOS_MOCK_CLIENT_SECRET"),
   ...(store ? { store } : {}),
   ...(kernel ? { kernel } : {}),
+  ...(google && identities ? { google, identities } : {}),
 });
 const port = Number(process.env.PORT ?? 8790);
 await app.listen({ host: process.env.HOST ?? "127.0.0.1", port });

@@ -1,0 +1,110 @@
+// OGC-ADR-047: real sign-in — invite-first identity link, membership from the directory, a grant
+// that resolves like any other. The Google verifier is stubbed here (google.test.ts covers it).
+import { randomBytes } from "node:crypto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { buildIiosMock } from "./server.js";
+import { memoryIdentityStore } from "./identity.js";
+import type { GoogleIdentity, GoogleVerifier } from "./google.js";
+import { ORG_LUMEN, ORG_NOVA } from "./seed.js";
+
+const SECRET = "test-client-secret-0123456789";
+const auth = { authorization: `Bearer ${SECRET}` };
+// Stub: a "token" is `ok:<sub>:<email>`; anything else fails verification.
+const stub: GoogleVerifier = {
+  async verify(t): Promise<GoogleIdentity | null> {
+    const [k, sub, email] = t.split(":");
+    return k === "ok" && sub && email ? { sub, email: email.toLowerCase() } : null;
+  },
+};
+
+let ids: ReturnType<typeof memoryIdentityStore>;
+let app: ReturnType<typeof buildIiosMock>["app"];
+beforeEach(() => {
+  ids = memoryIdentityStore();
+  ({ app } = buildIiosMock({
+    key: randomBytes(32),
+    clientId: "ogc",
+    clientSecret: SECRET,
+    google: stub,
+    identities: ids,
+  }));
+});
+
+const signIn = async (idToken: string, orgId = ORG_NOVA) => {
+  const r = await app.inject({
+    method: "POST",
+    url: "/v1/signin/google",
+    headers: auth,
+    payload: { idToken, orgId },
+  });
+  return { status: r.statusCode, body: r.json() as { grant?: string; error?: string; principalId?: string } };
+};
+const resolve = async (grant: string, intendedOrgId = ORG_NOVA) =>
+  (
+    await app.inject({
+      method: "POST",
+      url: "/v1/grants/resolve",
+      headers: auth,
+      payload: { grant, intendedOrgId },
+    })
+  ).json();
+
+describe("Google sign-in (OGC-ADR-047)", () => {
+  it("needs the client secret like every IIOS endpoint", async () => {
+    const r = await app.inject({ method: "POST", url: "/v1/signin/google", payload: {} });
+    expect(r.statusCode).toBe(401);
+  });
+
+  it("refuses an unverifiable token (401) and a bad org (400)", async () => {
+    expect((await signIn("forged")).status).toBe(401);
+    expect((await signIn("ok:s1:a@x.vn", "not-a-uuid")).status).toBe(400);
+  });
+
+  it("no invite → 403 not_invited; there is no self-registration", async () => {
+    const r = await signIn("ok:s1:parent@x.vn");
+    expect(r).toEqual({ status: 403, body: { error: "not_invited" } });
+    expect(ids.links).toEqual([]);
+  });
+
+  it("an invited e-mail signs in, binds the Google sub, and the grant resolves to that principal", async () => {
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-guardian-1", email: "Parent@X.vn", invitedBy: "t" });
+    const r = await signIn("ok:sub-parent:parent@x.vn");
+    expect(r.status).toBe(200);
+    expect(r.body.principalId).toBe("iios-principal-guardian-1");
+    const d = await resolve(r.body.grant!);
+    expect(d.state).toBe("valid");
+    expect(d.context.principalId).toBe("iios-principal-guardian-1");
+    expect(d.context.role).toBe("guardian");
+    // the invite is consumed; the link is by sub from now on
+    expect(ids.invites[0]!.consumed).toBe(true);
+    expect((await signIn("ok:sub-parent:new-address@x.vn")).status).toBe(200); // e-mail changed
+    expect((await signIn("ok:sub-other:parent@x.vn")).status).toBe(403); // same e-mail, other account
+  });
+
+  it("a link is per organization: the same account is not a member elsewhere", async () => {
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-staff-1", email: "s@x.vn", invitedBy: "t" });
+    expect((await signIn("ok:sub-s:s@x.vn")).status).toBe(200);
+    expect((await signIn("ok:sub-s:s@x.vn", ORG_LUMEN)).body).toEqual({ error: "not_invited" });
+  });
+
+  it("an invite for a principal the directory does not know → 403 not_a_member", async () => {
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-nobody", email: "n@x.vn", invitedBy: "t" });
+    expect((await signIn("ok:sub-n:n@x.vn")).body).toEqual({ error: "not_a_member" });
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-norole-1", email: "r@x.vn", invitedBy: "t" });
+    expect((await signIn("ok:sub-r:r@x.vn")).body).toEqual({ error: "not_a_member" });
+  });
+
+  it("a principal already linked cannot be invited again", async () => {
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-learner-1", email: "l@x.vn", invitedBy: "t" });
+    expect((await signIn("ok:sub-l:l@x.vn")).status).toBe(200);
+    expect(
+      await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-learner-1", email: "l2@x.vn", invitedBy: "t" }),
+    ).toEqual({ ok: false, reason: "already_linked" });
+  });
+
+  it("is not served when sign-in is not configured", async () => {
+    const { app: plain } = buildIiosMock({ key: randomBytes(32), clientId: "ogc", clientSecret: SECRET });
+    const r = await plain.inject({ method: "POST", url: "/v1/signin/google", headers: auth, payload: {} });
+    expect(r.statusCode).toBe(404);
+  });
+});

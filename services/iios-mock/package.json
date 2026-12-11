@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/main.mjs --external:fastify --external:pg",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/main.mjs --external:fastify --external:pg && esbuild src/invite.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/invite.mjs --external:fastify --external:pg",
     "start": "node dist/main.mjs",
     "test": "vitest run"
   },

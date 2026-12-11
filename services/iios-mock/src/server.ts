@@ -25,6 +25,8 @@ import {
 import { MEMBERS, ORGS, seedPolicies, type Member } from "./seed.js";
 import { open, sign } from "./token.js";
 import type { KernelResolver } from "./kernel/client.js";
+import type { GoogleVerifier } from "./google.js";
+import type { IdentityStore } from "./identity.js";
 
 export interface IiosMockOptions {
   key: Buffer; // dev signing key, ≥ 32 bytes
@@ -36,6 +38,9 @@ export interface IiosMockOptions {
   /** When set (S3c, OGC-ADR-043), role + orgAdmin come from the IIOS kernel instead of the
    *  seed directory; narrowing still comes from the policy store. Membership is the kernel's. */
   kernel?: KernelResolver;
+  /** Real sign-in (OGC-ADR-047): both set → POST /v1/signin/google is served. */
+  google?: GoogleVerifier;
+  identities?: IdentityStore;
 }
 
 export interface IiosMockState {
@@ -45,6 +50,7 @@ export interface IiosMockState {
 }
 
 const DEFAULT_TTL = 8 * 3600;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TTL = 24 * 3600;
 
 export function buildIiosMock(opts: IiosMockOptions): {
@@ -96,6 +102,44 @@ export function buildIiosMock(opts: IiosMockOptions): {
     });
     return { grant: token, expiresAt: new Date(payload.exp * 1000).toISOString() };
   });
+
+  // Real sign-in (OGC-ADR-047): IIOS verifies the Google ID token, maps the account to a principal
+  // through an invite-first identity link, checks membership in the directory, and issues the
+  // same sealed grant as the dev path. Refusals carry no detail beyond their code.
+  const google = opts.google;
+  const identities = opts.identities;
+  if (google && identities) {
+    app.post("/v1/signin/google", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const orgId = typeof b.orgId === "string" ? b.orgId : "";
+      if (!UUID_RE.test(orgId)) return reply.code(400).send({ error: "bad_request" });
+      const who = await google.verify(typeof b.idToken === "string" ? b.idToken : "");
+      if (!who) return reply.code(401).send({ error: "not_signed_in" });
+      const link = await identities.signIn(orgId, who.sub, who.email);
+      if (!link) return reply.code(403).send({ error: "not_invited" });
+      const member = opts.kernel
+        ? await opts.kernel.resolve(orgId, link.principalId)
+        : (() => {
+            const m = memberOf(link.principalId, orgId);
+            return m && m.role !== null ? m : null;
+          })();
+      if (!member) return reply.code(403).send({ error: "not_a_member" });
+      const iat = Math.floor(now() / 1000);
+      const { token, payload } = sign(opts.key, {
+        cid: opts.clientId,
+        org: orgId,
+        sub: link.principalId,
+        purpose: "ogc.platform",
+        iat,
+        exp: iat + DEFAULT_TTL,
+      });
+      return {
+        grant: token,
+        expiresAt: new Date(payload.exp * 1000).toISOString(),
+        principalId: link.principalId,
+      };
+    });
+  }
 
   // The decision OGC consumes. Anything but "valid" carries no context.
   app.post("/v1/grants/resolve", async (req): Promise<IiosContextResolution> => {
