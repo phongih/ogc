@@ -1,0 +1,94 @@
+// ops/pilot/directory.mjs — validation rules and generated SQL (no database; the kernel and
+// OGC application of the SQL are tested in services/iios-mock and services/api).
+// Run: node ops/pilot/test/directory.test.mjs   (exit 0 = all passed)
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { validate, kernelSql, ogcSql, inviteCommands } from "../directory.mjs";
+import { uuid5 } from "../../iios/gen-seed.mjs";
+
+const EXAMPLE = fileURLToPath(new URL("../example-directory.json", import.meta.url));
+const base = () => JSON.parse(readFileSync(EXAMPLE, "utf8"));
+let pass = 0, fail = 0;
+const check = (name, fn) => {
+  try { fn(); console.log(`PASS  ${name}`); pass++; } catch (e) { console.log(`FAIL  ${name} :: ${e.message}`); fail++; }
+};
+const has = (errs, re) => { if (!errs.some((e) => re.test(e))) throw new Error(`no error matching ${re}: ${JSON.stringify(errs)}`); };
+const mut = (f) => { const d = base(); f(d); return validate(d); };
+
+check("the example directory is valid", () => {
+  const e = validate(base());
+  if (e.length) throw new Error(e.join("; "));
+});
+check("D-14: the owner cannot verify their own guardian link (same person)", () => {
+  has(mut((d) => (d.people.find((p) => p.id === "owner-parent").verifiedBy = "owner")), /same natural person/);
+});
+check("verifier must be admin or staff, and must exist; evidence required", () => {
+  has(mut((d) => (d.people.find((p) => p.id === "owner-parent").verifiedBy = "teacher-1")), /must be admin or staff/);
+  has(mut((d) => (d.people.find((p) => p.id === "owner-parent").verifiedBy = "nobody")), /verifiedBy/);
+  has(mut((d) => delete d.people.find((p) => p.id === "owner-parent").evidence), /evidence/);
+});
+check("one Google account per principal: a shared e-mail is refused", () => {
+  has(mut((d) => (d.people.find((p) => p.id === "owner-parent").email = "OWNER@example.com")), /already used by owner/);
+});
+check("at most 15 learners (ADR-046), even if maxLearners says more", () => {
+  const e = mut((d) => {
+    d.maxLearners = 50;
+    for (let i = 2; i <= 16; i++) {
+      d.people.push({ id: `learner-${i}`, person: `learner-${i}`, role: "learner", name: `L${i}` });
+      d.classes[0].learners.push(`learner-${i}`);
+    }
+  });
+  has(e, /at most 15/);
+});
+check("synthetic org id, bad kernel role, bad labels, duplicates are refused", () => {
+  has(mut((d) => (d.org.id = "00000000-0000-4000-8000-000000000001")), /synthetic/);
+  has(mut((d) => (d.org.kernelRole = "postgres")), /kernelRole/);
+  has(mut((d) => (d.people[0].id = "Owner")), /must match/);
+  has(mut((d) => (d.centers[0].id = "owner")), /used twice/);
+});
+check("teachers need a class, learners need a class, classes reference real things", () => {
+  has(mut((d) => (d.classes[0].teacher = undefined)), /teacher needs at least one class/);
+  has(mut((d) => (d.classes[0].learners = [])), /learner needs at least one class/);
+  has(mut((d) => (d.classes[0].center = "c9")), /unknown center/);
+  has(mut((d) => (d.classes[0].course = "nope")), /unknown course/);
+});
+check("kernel SQL: mapping, persons (owner's two principals share one), D-14 guard, uuid bridge", () => {
+  const d = base();
+  const sql = kernelSql(d);
+  if (!sql.includes(`UPDATE iios.org_roles SET org_id = '${d.org.id}' WHERE role_name = 'iios_app_o_alpha'`)) throw new Error("mapping");
+  const ownerPerson = uuid5(`person:${d.org.id}:owner`);
+  for (const p of ["owner", "owner-parent"])
+    if (!sql.includes(`'${uuid5(p)}', '${ownerPerson}'`)) throw new Error(`${p} not linked to the owner's person`);
+  if (!sql.includes("AZ_SELF_VERIFY")) throw new Error("no D-14 guard");
+  if (!sql.includes(`'${uuid5("owner-parent")}', '${uuid5("learner-1")}', now(), '${uuid5("assistant")}'`)) throw new Error("guardian link");
+  if ((sql.match(/WHERE NOT EXISTS/g) ?? []).length < 4) throw new Error("grants not idempotent");
+});
+check("OGC SQL: scoped to the org, roster, guardian link, a learner without e-mail has no principal", () => {
+  const d = base();
+  const sql = ogcSql(d);
+  if (!sql.includes(`set_config('app.org_id', '${d.org.id}', true)`)) throw new Error("scope");
+  if (!sql.includes(`INSERT INTO roster (org_id, class_id, learner_id) VALUES ('${d.org.id}', 'kids-a1-sat', 'learner-1')`)) throw new Error("roster");
+  if (!sql.includes(`'learner-1', NULL, 'Child Example'`)) throw new Error("learner principal");
+  if (!sql.includes("'owner-parent', 'learner-1', 'Owner Example (parent)'")) throw new Error("guardian link");
+});
+check("SQL quotes are escaped", () => {
+  const d = base();
+  d.people[0].name = "O'Brien'; DROP TABLE x; --";
+  if (!kernelSql(d).includes("'O''Brien''; DROP TABLE x; --'") && !ogcSql(d).includes("O''Brien")) throw new Error("not escaped");
+});
+check("invites: one line per person with an e-mail, lower-cased", () => {
+  const lines = inviteCommands(base()).trim().split("\n");
+  if (lines.length !== 4) throw new Error(`${lines.length} lines`);
+  if (!lines.every((l) => l.startsWith("node dist/invite.mjs --org "))) throw new Error("shape");
+});
+check("CLI: check passes on the example; an invalid file exits 1", () => {
+  const cli = fileURLToPath(new URL("../directory.mjs", import.meta.url));
+  execFileSync("node", [cli, EXAMPLE, "check"], { stdio: "pipe" });
+  let code = 0;
+  try { execFileSync("node", [cli, "/nonexistent.json", "check"], { stdio: "pipe" }); } catch (e) { code = e.status; }
+  if (code !== 2) throw new Error(`exit ${code}`);
+});
+
+console.log(`\n${pass}/${pass + fail} pilot-directory checks passed`);
+process.exit(fail ? 1 : 0);
