@@ -99,6 +99,67 @@ export class KernelDirectory implements KernelResolver {
     return null;
   }
 
+  /**
+   * Is there an ACTIVE consent for this learner and purpose (from this guardian, when given)?
+   * Consents are readable by the org session without binding (org_sel). A2b-3.
+   */
+  async hasConsent(orgId: string, learnerSub: string, purpose: string, guardianSub?: string): Promise<boolean> {
+    const org = this.cfg.orgs.get(orgId);
+    if (!org) return false;
+    const r = await this.pool(org).query(
+      `SELECT 1 FROM authz.consents
+        WHERE learner_id = $1 AND purpose = $2 AND revoked_at IS NULL
+          AND ($3::uuid IS NULL OR guardian_id = $3::uuid) LIMIT 1`,
+      [uuid5(learnerSub), purpose, guardianSub ? uuid5(guardianSub) : null],
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  /**
+   * Record a guardian's consent through the kernel's own authz.record_consent, bound as that
+   * guardian (the kernel checks the verified link, the current text and its hash, one active
+   * consent). Returns false when the kernel refuses (AZ_*); other errors throw. A2b-3.
+   */
+  async recordConsent(
+    orgId: string,
+    guardianSub: string,
+    learnerSub: string,
+    c: { purpose: string; scope: string[]; version: string; sha256: string },
+  ): Promise<boolean> {
+    const org = this.cfg.orgs.get(orgId);
+    if (!org) return false;
+    const pool = this.pool(org);
+    const cl = await pool.connect();
+    try {
+      await cl.query("BEGIN");
+      await this.bindOn(cl, org, "guardian", uuid5(guardianSub) as string, c.purpose);
+      await cl.query("SELECT authz.record_consent($1, $2, $3, $4, $5)", [
+        uuid5(learnerSub), c.purpose, c.scope, c.version, c.sha256,
+      ]);
+      await cl.query("COMMIT");
+      return true;
+    } catch (e) {
+      await cl.query("ROLLBACK").catch(() => {});
+      if (/^AZ_/.test((e as Error).message)) return false;
+      throw e;
+    } finally {
+      cl.release();
+    }
+  }
+
+  // Bind (type, pid) on an open transaction with this service's per-org key.
+  private async bindOn(c: pg.PoolClient, org: KernelOrg, type: KernelRole, pid: string, purpose: string): Promise<void> {
+    const s = await c.query("SELECT pg_backend_pid() AS pid, pg_current_xact_id()::text AS x, iios.org_of_session() AS org");
+    const { pid: backendPid, x, org: orgUuid } = s.rows[0] as { pid: number; x: string; org: string };
+    const req = crypto.randomUUID();
+    const exp = Math.floor(Date.now() / 1000) + 30;
+    const msg = ["v1", orgUuid, type, pid, purpose, "-", req, backendPid, x, exp].join("|");
+    const mac = crypto.createHmac("sha256", org.key).update(msg, "utf8").digest();
+    await c.query("SELECT authz.bind_principal($1,$2,$3,$4,$5,$6,$7,$8)", [
+      type, pid, purpose, null, req, exp, org.keyId, mac,
+    ]);
+  }
+
   // True iff binding (type, pid) succeeds — i.e. the kernel holds that principal with that type.
   private async bindConfirms(pool: pg.Pool, org: KernelOrg, type: KernelRole, pid: string): Promise<boolean> {
     const c = await pool.connect();

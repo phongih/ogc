@@ -5,11 +5,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
-import { ApiError } from "./client";
+import { ApiError, platformApi } from "./client";
 import { loadSession, saveSession, type PlatformSession } from "./session";
 import { OgcLogo } from "../ui";
 import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { ConsentPage } from "./pages/ConsentPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { TeachingPage } from "./pages/TeachingPage";
 import { ClassPage } from "./pages/ClassPage";
@@ -136,6 +137,7 @@ function Shell({ children }: { children: ReactNode }) {
             ) : null}
             {session.role === "teacher" ? <Link to="/teaching">Teaching</Link> : null}
             {session.role === "teacher" ? <Link to="/public-profile">Public profile</Link> : null}
+            {session.role === "guardian" ? <Link to="/consent">Consent</Link> : null}
             {session.orgAdmin ? <Link to="/iios">IIOS</Link> : null}
             {session.orgAdmin ? <Link to="/access">Access</Link> : null}
           </nav>
@@ -149,6 +151,8 @@ function Shell({ children }: { children: ReactNode }) {
               type="button"
               className="rounded-ogc border border-border px-3 py-1"
               onClick={() => {
+                // IIOS revokes the grant (A2b-3); the browser forgets it either way.
+                void platformApi.signout(session);
                 setSession(null);
                 nav("/login");
               }}
@@ -305,6 +309,14 @@ export function App() {
                 element={
                   <Protected>
                     <PlatformAdmissionsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/consent"
+                element={
+                  <Protected>
+                    <ConsentPage />
                   </Protected>
                 }
               />

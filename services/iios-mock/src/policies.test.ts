@@ -242,7 +242,7 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
   });
 
   it("migrates once, seeds once, survives a restart, keeps history append-only, serialises writes", async () => {
-    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql", "0003_revocation.sql"]);
+    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql", "0003_revocation.sql", "0004_consent_text.sql"]);
     expect(await migrate(pool)).toEqual([]);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(2);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(0);

@@ -2,18 +2,20 @@
 // example directory to a throwaway kernel and proves, as the org session iios-mock uses, that the
 // roles derive as intended; that the SQL is idempotent; and that a guardian link verified by the
 // same natural person is refused at apply time (D-14), even when validation is bypassed.
-import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { dropKernel, installKernel } from "./kernel/install.js";
+import { KernelDirectory } from "./kernel/client.js";
+import { CONSENT_PURPOSE, CONSENT_SCOPE, sha256 } from "./consent.js";
 // @ts-expect-error — plain .mjs tool (no types)
-import { kernelSql, validate } from "../../../ops/pilot/directory.mjs";
+import { kernelSql, loadDirectory, validate } from "../../../ops/pilot/directory.mjs";
 // @ts-expect-error — plain .mjs helper shared with the seed generator (no types)
 import { uuid5 } from "../../../ops/iios/gen-seed.mjs";
 
-const EXAMPLE = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../ops/pilot/example-directory.json", import.meta.url)), "utf8"),
+const EXAMPLE = loadDirectory(
+  fileURLToPath(new URL("../../../ops/pilot/example-directory.json", import.meta.url)),
 );
 const ADMIN_URL = process.env.OGC_TEST_PG_ADMIN_URL ?? "";
 if (!ADMIN_URL && process.env.CI) throw new Error("OGC_TEST_PG_ADMIN_URL is required in CI");
@@ -34,6 +36,7 @@ const DERIVE = `
 describe.skipIf(!ADMIN_URL)("pilot directory on the kernel", () => {
   let admin: pg.Client;
   let org: pg.Client; // iios_app_o_alpha → the example org after the mapping
+  let dir: KernelDirectory; // what iios-mock uses (binds with the org key)
   const derive = async (label: string) => {
     const r = await org.query(DERIVE, [uuid5(label)]);
     return { orgAdmin: r.rows[0].org_admin as boolean, role: r.rows[0].role as string | null };
@@ -53,9 +56,24 @@ describe.skipIf(!ADMIN_URL)("pilot directory on the kernel", () => {
     u.password = installed.passwords.iios_app_o_alpha;
     org = new pg.Client({ connectionString: u.toString() });
     await org.connect();
+    const key = randomBytes(32);
+    await admin.query(
+      `INSERT INTO authz.principal_keys (org_id, key_id, secret, not_before, not_after)
+       VALUES ($1, 'k1', $2, now() - interval '1 hour', now() + interval '1 day') ON CONFLICT DO NOTHING`,
+      [EXAMPLE.org.id, key],
+    );
+    dir = new KernelDirectory({
+      host: au.hostname,
+      port: Number(au.port || 5432),
+      database: "dak",
+      orgs: new Map([
+        [EXAMPLE.org.id, { role: "iios_app_o_alpha", password: installed.passwords.iios_app_o_alpha, keyId: "k1", key }],
+      ]),
+    });
   }, 120_000);
 
   afterAll(async () => {
+    await dir?.close();
     await org?.end().catch(() => {});
     await admin?.end().catch(() => {});
     if (ADMIN_URL) await dropKernel(ADMIN_URL, "dak");
@@ -94,6 +112,21 @@ describe.skipIf(!ADMIN_URL)("pilot directory on the kernel", () => {
     const before = await count();
     await admin.query(kernelSql(EXAMPLE));
     expect(await count()).toEqual(before);
+  });
+
+  it("the learner resolves through a bind; the guardian's consent goes through the kernel's record_consent", async () => {
+    expect(await dir.resolve(EXAMPLE.org.id, "learner-1")).toEqual({ role: "learner", orgAdmin: false });
+    expect(await dir.hasConsent(EXAMPLE.org.id, "learner-1", CONSENT_PURPOSE)).toBe(false);
+    const c = { purpose: CONSENT_PURPOSE, scope: CONSENT_SCOPE, version: EXAMPLE.consent.version };
+    // a wrong hash (not the text shown) is refused by the kernel (D7-3)
+    expect(await dir.recordConsent(EXAMPLE.org.id, "owner-parent", "learner-1", { ...c, sha256: sha256("other text") })).toBe(false);
+    // a non-guardian cannot consent
+    expect(await dir.recordConsent(EXAMPLE.org.id, "assistant", "learner-1", { ...c, sha256: sha256(EXAMPLE.consent.body) })).toBe(false);
+    expect(await dir.recordConsent(EXAMPLE.org.id, "owner-parent", "learner-1", { ...c, sha256: sha256(EXAMPLE.consent.body) })).toBe(true);
+    expect(await dir.hasConsent(EXAMPLE.org.id, "learner-1", CONSENT_PURPOSE)).toBe(true);
+    expect(await dir.hasConsent(EXAMPLE.org.id, "learner-1", CONSENT_PURPOSE, "owner-parent")).toBe(true);
+    // one active consent per guardian/learner/purpose (D7-4)
+    expect(await dir.recordConsent(EXAMPLE.org.id, "owner-parent", "learner-1", { ...c, sha256: sha256(EXAMPLE.consent.body) })).toBe(false);
   });
 
   it("D-14 at apply time: a self-verified guardian link rolls the whole directory back", async () => {

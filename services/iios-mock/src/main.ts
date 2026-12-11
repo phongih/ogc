@@ -11,6 +11,7 @@ import { kernelFromEnv } from "./kernel/config.js";
 import { googleVerifier } from "./google.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 import { pgRevocationStore } from "./revocations.js";
+import { pgConsentTexts, type ConsentTextStore } from "./consent.js";
 import type { RevocationStore } from "./server.js";
 
 function need(name: string): string {
@@ -37,10 +38,12 @@ const dbUrl = process.env.IIOS_MOCK_DATABASE_URL;
 let store;
 let identities: IdentityStore | undefined;
 let revocations: RevocationStore | undefined;
+let consentTexts: ConsentTextStore | undefined;
 if (dbUrl) {
   const pool = new pg.Pool({ connectionString: dbUrl, max: 4 });
   identities = pgIdentityStore(pool);
   revocations = pgRevocationStore(pool);
+  consentTexts = pgConsentTexts(pool);
   const applied = await migrate(pool);
   // Production never receives the synthetic seed policies (ADR-046 F2).
   const added = production ? 0 : await seedIfMissing(pool, seedPolicies());
@@ -78,6 +81,8 @@ const { app } = buildIiosMock({
   ...(kernel ? { kernel } : {}),
   ...(google && identities ? { google, identities } : {}),
   ...(revocations ? { revocations } : {}),
+  // Guardian consent (A2b-3): needs the kernel (decides, stores) and the IIOS database (texts).
+  ...(kernel && consentTexts ? { consent: { kernel, texts: consentTexts } } : {}),
   production,
 });
 const port = Number(process.env.PORT ?? 8790);

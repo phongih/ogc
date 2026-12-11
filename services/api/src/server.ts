@@ -25,6 +25,7 @@ import { withTenant, type Db, type TenantTx } from "./db.js";
 import { idempotent, KEY_FORMAT } from "./idempotency.js";
 import type { IiosClient } from "./iios.js";
 import { registerAccess } from "./domains/access.js";
+import { registerConsent } from "./domains/consent.js";
 import { registerAdmissions } from "./domains/admissions.js";
 import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
@@ -317,6 +318,16 @@ export function buildApi(deps: ApiDeps): Api {
     });
   }
 
+  // Sign-out (A2b-3): IIOS revokes the presented grant. Public so an already-expired session can
+  // still sign out cleanly; a grant that does not open is simply not revoked.
+  const revoke = deps.iios.revoke?.bind(deps.iios);
+  if (revoke)
+    app.post("/v1/auth/signout", { config: { public: true } }, async (req) => {
+      const h = req.headers.authorization ?? "";
+      const grant = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+      return { ok: grant ? await revoke(grant) : false };
+    });
+
   if (deps.devLogin) {
     const dev = deps.iios.dev;
     if (!dev) throw new Error("api: devLogin needs an IIOS client with dev endpoints");
@@ -351,5 +362,6 @@ export function buildApi(deps: ApiDeps): Api {
   );
   registerRewards(app);
   registerAccess(app, deps.iios);
+  registerConsent(app, deps.iios);
   return app;
 }

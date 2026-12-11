@@ -1,17 +1,16 @@
 // The pilot directory in the OGC database (ops/pilot/directory.mjs → OGC SQL, applied as the owner
 // role on a fresh migrated database, like the pilot's new database). The application role then
 // sees the organization's reference data under RLS — and nothing from another organization.
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { sql } from "kysely";
 import { freshDb, hasPg, type TestDb } from "./test/pg.js";
 // @ts-expect-error — plain .mjs tool (no types)
-import { ogcSql, validate } from "../../../ops/pilot/directory.mjs";
+import { loadDirectory, ogcSql, validate } from "../../../ops/pilot/directory.mjs";
 
-const EXAMPLE = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../ops/pilot/example-directory.json", import.meta.url)), "utf8"),
+const EXAMPLE = loadDirectory(
+  fileURLToPath(new URL("../../../ops/pilot/example-directory.json", import.meta.url)),
 );
 
 describe.skipIf(!hasPg)("pilot directory in the OGC database", () => {
