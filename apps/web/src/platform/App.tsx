@@ -69,7 +69,7 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-full bg-bg text-fg">
       <div className="border-b border-border bg-surface px-3 py-1 text-center text-xs text-muted">
-        STAGING · synthetic data · mock IIOS · not for real learner data
+        STAGING · synthetic data · mock sign-in · not for real learner data
       </div>
       <header className="flex items-center justify-between border-b border-border px-6 py-3">
         <Link
