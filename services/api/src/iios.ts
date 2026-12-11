@@ -40,6 +40,13 @@ export interface IiosClient {
     orgId: string,
     body: Record<string, unknown>,
   ): Promise<AdminOutcome<unknown>>;
+  /**
+   * Operator status (read-only): which directory IIOS resolves membership/role from — the real
+   * kernel or the synthetic seed — and the kernel orgs configured. null when IIOS does not expose
+   * it or is unreachable. Surfaced (admin-only) at GET /v1/iios/status so the console shows the
+   * true state, not just the deploy-declared backend label.
+   */
+  status?(): Promise<{ directory: "kernel" | "seed"; orgs: string[] } | null>;
   /** Staging only (mock IIOS): list synthetic members and issue a grant for one of them. */
   dev?: {
     members(): Promise<DevMember[] | null>;
@@ -90,6 +97,14 @@ export function httpIiosClient(opts: {
       if (res.status !== 200) return { kind: "unavailable" };
       const b = (await res.json().catch(() => null)) as unknown;
       return b && typeof b === "object" ? { kind: "ok", body: b } : { kind: "unavailable" };
+    },
+    async status() {
+      const r = (await call("GET", "/v1/status")) as { directory?: unknown; orgs?: unknown } | null;
+      if (!r || (r.directory !== "kernel" && r.directory !== "seed")) return null;
+      return {
+        directory: r.directory,
+        orgs: Array.isArray(r.orgs) ? r.orgs.filter((x): x is string => typeof x === "string") : [],
+      };
     },
     dev: {
       async members() {

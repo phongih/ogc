@@ -22,6 +22,7 @@ const stub: KernelResolver = {
     if (sub === "kernel-learner") return { role: "learner", orgAdmin: false };
     return null;
   },
+  orgIds: () => [ORG],
 };
 
 describe("resolve via the kernel (S3c)", () => {
@@ -63,5 +64,15 @@ describe("resolve via the kernel (S3c)", () => {
   it("a principal the kernel does not hold → revoked (kernel is the authority)", async () => {
     const body = (await resolve("not-in-kernel")).json();
     expect(body.state).toBe("revoked");
+  });
+
+  it("GET /v1/status reports directory=kernel and the configured orgs", async () => {
+    const r = await app.inject({
+      method: "GET",
+      url: "/v1/status",
+      headers: { authorization: `Bearer ${SECRET}` },
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ directory: "kernel", orgs: [ORG] });
   });
 });

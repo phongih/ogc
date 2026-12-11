@@ -128,6 +128,8 @@ export interface MyClass {
 
 export interface IiosStatus {
   backend: "mock" | "kernel";
+  directory: "kernel" | "seed" | "unknown";
+  kernelOrgs: string[];
   devLogin: boolean;
   resolve: "ok";
   orgId: string;

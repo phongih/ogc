@@ -56,6 +56,15 @@ describe("mock IIOS — client credential", () => {
       buildIiosMock({ key: randomBytes(16), clientId: "ogc", clientSecret: SECRET }),
     ).toThrow(/32 bytes/);
   });
+  it("GET /v1/status reports directory=seed when no kernel is configured", async () => {
+    const r = await app.inject({ method: "GET", url: "/v1/status", headers: auth });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ directory: "seed", orgs: [] });
+  });
+  it("GET /v1/status still needs the client secret", async () => {
+    const r = await app.inject({ method: "GET", url: "/v1/status" });
+    expect(r.statusCode).toBe(401);
+  });
 });
 
 describe("mock IIOS — resolve decides five states", () => {

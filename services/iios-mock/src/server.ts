@@ -148,6 +148,15 @@ export function buildIiosMock(opts: IiosMockOptions): {
     return { ok: true };
   });
 
+  // Operator status: which directory this IIOS actually resolves membership/role from — the real
+  // kernel (OGC-ADR-043) or the synthetic seed — and, for the kernel, which orgs are configured.
+  // Read-only, no DB access; the OGC API surfaces it at /v1/iios/status so an operator sees the
+  // true state rather than a deploy-time label.
+  app.get("/v1/status", async () => ({
+    directory: opts.kernel ? "kernel" : "seed",
+    orgs: opts.kernel?.orgIds?.() ?? [],
+  }));
+
   // Dev login (staging): who may be picked. Synthetic members with a role, per organization.
   app.get("/v1/dev/members", async () =>
     MEMBERS.filter((m) => m.role !== null).map((m) => ({
