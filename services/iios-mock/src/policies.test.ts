@@ -5,6 +5,7 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PolicyResult } from "@ogc/contracts";
 import { buildIiosMock } from "./server.js";
+import { pgIdentityStore } from "./identity.js";
 import { migrate, pgStore, seedIfMissing } from "./pgStore.js";
 import { CENTER_D1, CENTER_HAI_CHAU, ORG_LUMEN, ORG_NOVA, seedPolicies } from "./seed.js";
 import type { PolicyStore } from "./policies.js";
@@ -240,7 +241,7 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
   });
 
   it("migrates once, seeds once, survives a restart, keeps history append-only, serialises writes", async () => {
-    expect(await migrate(pool)).toEqual(["0001_policies.sql"]);
+    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql"]);
     expect(await migrate(pool)).toEqual([]);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(2);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(0);
@@ -286,4 +287,22 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
     ]);
     expect(both.map((r) => (res(r).ok ? "ok" : reason(r))).sort()).toEqual(["name_taken", "ok"]);
   });
+
+  it("identity links on PostgreSQL: invite first, bind by sub, one link per principal (ADR-047)", async () => {
+    const ids = pgIdentityStore(pool);
+    const N = "00000000-0000-4000-8000-000000000001";
+    expect(await ids.signIn(N, "sub-a", "a@x.vn")).toBeNull(); // no invite
+    expect(await ids.invite({ orgId: N, principalId: "p-a", email: "A@X.vn", invitedBy: "t" })).toEqual({ ok: true });
+    // a re-invite replaces the open one (only the newest e-mail works)
+    expect(await ids.invite({ orgId: N, principalId: "p-a", email: "a2@x.vn", invitedBy: "t" })).toEqual({ ok: true });
+    expect(await ids.signIn(N, "sub-a", "a@x.vn")).toBeNull();
+    expect((await ids.signIn(N, "sub-a", "a2@x.vn"))?.principalId).toBe("p-a");
+    expect((await ids.signIn(N, "sub-a", "changed@x.vn"))?.principalId).toBe("p-a"); // by sub now
+    expect(await ids.signIn(N, "sub-b", "a2@x.vn")).toBeNull(); // invite consumed
+    expect(await ids.invite({ orgId: N, principalId: "p-a", email: "z@x.vn", invitedBy: "t" })).toEqual({
+      ok: false,
+      reason: "already_linked",
+    });
+  });
+
 });

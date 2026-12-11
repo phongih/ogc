@@ -8,3 +8,16 @@ A dev / staging stand-in for IIOS (ADR-040 §3.3), synthetic principals only. It
 - **Auth**: every endpoint needs the client secret (`Authorization: Bearer <IIOS_MOCK_CLIENT_SECRET>`).
 
 Environment variables: `IIOS_MOCK_KEY` (base64, ≥ 32 bytes), `IIOS_MOCK_CLIENT_SECRET`, `IIOS_MOCK_CLIENT_ID` (default `ogc`), `IIOS_MOCK_DATABASE_URL` (optional), `HOST`, `PORT` (default 8790).
+
+## Real sign-in with Google (OGC-ADR-047, slice A2b-1)
+
+- `POST /v1/signin/google` `{ idToken, orgId }` (client secret required, like every endpoint):
+  verifies the Google ID token (`src/google.ts`: RS256 / JWKS, `iss`, `aud`, `exp`/`iat`,
+  `email_verified`), maps the account to a principal through an **invite-first** identity link
+  (`src/identity.ts`, tables in `migrations/0002_identity.sql`), checks membership in the directory
+  (kernel when configured, else the seed), and returns a grant like the dev path (8 h).
+  Errors: `400 bad_request`, `401 not_signed_in`, `403 not_invited`, `403 not_a_member`.
+- On when `OGC_GOOGLE_CLIENT_ID` is set (the OAuth **client id**; no client secret is used).
+- Invite (owner, on the VM): `IIOS_MOCK_DATABASE_URL=… node dist/invite.mjs --org <uuid>
+  --principal <id> --email <address>`. The first sign-in with that verified e-mail binds the
+  Google account; afterwards only the Google `sub` counts.
