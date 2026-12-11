@@ -126,6 +126,17 @@ export interface MyClass {
   learnerCount: number;
 }
 
+export interface IiosStatus {
+  backend: "mock" | "kernel";
+  devLogin: boolean;
+  resolve: "ok";
+  orgId: string;
+  principalId: string;
+  role: string;
+  orgAdmin: boolean;
+  activeCenter: string | null;
+}
+
 export interface MyAccess {
   role: string;
   orgAdmin: boolean;
@@ -199,6 +210,8 @@ export const platformApi = {
     return r.body as { grant: string; expiresAt: string; orgId: string };
   },
   myAccess: (s: PlatformSession) => read<MyAccess>(s, "/v1/me/access"),
+  // IIOS operator status (admin-only): 403 for non-admins is "nothing to show", not an error.
+  iiosStatus: (s: PlatformSession) => staffRead<IiosStatus>(s, "/v1/iios/status"),
 
   // Schedule (staff)
   schedule: (s: PlatformSession) => read<OperationsOverview>(s, "/v1/schedule"),

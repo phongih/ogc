@@ -15,6 +15,7 @@ import { TeachingPage } from "./pages/TeachingPage";
 import { ClassPage } from "./pages/ClassPage";
 import { SessionPage } from "./pages/SessionPage";
 import { AccessPage } from "./pages/AccessPage";
+import { IiosConsolePage } from "./pages/IiosConsolePage";
 import { MakeupsPage } from "./pages/MakeupsPage";
 import { MyMakeupsPage } from "./pages/MyMakeupsPage";
 import { PlatformWorkforcePage } from "./pages/WorkforcePage";
@@ -111,6 +112,7 @@ function Shell({ children }: { children: ReactNode }) {
             ) : null}
             {session.role === "teacher" ? <Link to="/teaching">Teaching</Link> : null}
             {session.role === "teacher" ? <Link to="/public-profile">Public profile</Link> : null}
+            {session.orgAdmin ? <Link to="/iios">IIOS</Link> : null}
             {session.orgAdmin ? <Link to="/access">Access</Link> : null}
           </nav>
         ) : null}
@@ -359,6 +361,14 @@ export function App() {
                 element={
                   <Protected>
                     <PlatformTuitionPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/iios"
+                element={
+                  <Protected>
+                    <IiosConsolePage />
                   </Protected>
                 }
               />
