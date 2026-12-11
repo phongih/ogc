@@ -256,8 +256,13 @@ export function buildApi(deps: ApiDeps): Api {
    */
   app.secured("GET", "/v1/iios/status", async ({ ctx }, _req, reply) => {
     if (!ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
+    // The TRUE directory IIOS resolves from (kernel vs seed), asked of IIOS itself — not the
+    // deploy-declared `backend` label. "unknown" when IIOS does not expose it or is unreachable.
+    const dir = (await deps.iios.status?.()) ?? null;
     return {
       backend: deps.iiosBackend ?? "mock",
+      directory: dir?.directory ?? "unknown",
+      kernelOrgs: dir?.orgs ?? [],
       devLogin: deps.devLogin ?? false,
       resolve: "ok" as const,
       orgId: ctx.orgId,

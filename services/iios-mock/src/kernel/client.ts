@@ -22,6 +22,8 @@ export interface ResolvedMember {
  *  tests may pass a stub. */
 export interface KernelResolver {
   resolve(orgId: string, principalSub: string): Promise<ResolvedMember | null>;
+  /** The mock org ids this resolver is configured for (operator status only; no DB access). */
+  orgIds?(): string[];
 }
 
 export interface KernelOrg {
@@ -59,6 +61,10 @@ export class KernelDirectory implements KernelResolver {
 
   constructor(private readonly cfg: KernelDirectoryConfig) {
     this.purpose = cfg.purpose ?? "ogc.platform";
+  }
+
+  orgIds(): string[] {
+    return [...this.cfg.orgs.keys()];
   }
 
   private pool(org: KernelOrg): pg.Pool {

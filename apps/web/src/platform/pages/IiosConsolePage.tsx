@@ -44,36 +44,48 @@ export function IiosConsolePage() {
       </section>
     );
 
-  const kernel = st.backend === "kernel";
-  const badge = kernel
+  // The TRUTH asked of IIOS: which directory it resolves membership/role from, independent of the
+  // deploy-declared backend label. Issuance (how a grant is minted) is a separate axis: today the
+  // synthetic persona login, even when the directory is the real kernel.
+  const onKernel = st.directory === "kernel";
+  const dirBadge = onKernel
     ? "bg-success-weak text-success-ink"
-    : "bg-amber-weak text-amber-ink";
+    : st.directory === "seed"
+      ? "bg-amber-weak text-amber-ink"
+      : "bg-surface-2 text-muted";
+  const dirLabel =
+    st.directory === "kernel" ? "Kernel directory" : st.directory === "seed" ? "Seed directory (mock)" : "Unknown";
+  const issuance = st.devLogin ? "Dev persona login (staging)" : "Real sign-in";
 
   return (
     <section className="space-y-7">
       <PageHeader title="IIOS Console" subtitle="Operator view · read-only — IIOS decides every request" />
 
-      {/* The one thing an operator checks: which IIOS is answering. */}
+      {/* The one thing an operator checks: where IIOS actually resolves membership from. */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-sm text-muted">Bound IIOS</div>
+            <div className="text-sm text-muted">Membership directory</div>
             <div className="flex items-center gap-3">
-              <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${badge}`}>
-                {kernel ? "Real kernel" : "Mock · staging"}
+              <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${dirBadge}`}>
+                {dirLabel}
               </span>
               <span className="text-sm text-muted">grant resolve: {st.resolve}</span>
             </div>
           </div>
           <div className="text-right text-sm">
-            <div className="text-muted">Dev persona login</div>
-            <div className="font-medium">{st.devLogin ? "open (staging)" : "closed"}</div>
+            <div className="text-muted">Grant issuance</div>
+            <div className="font-medium">{issuance}</div>
           </div>
         </div>
-        {!kernel ? (
-          <p className="mt-4 text-sm text-muted">
-            This deployment answers through the mock IIOS on synthetic data. Running on the real kernel
-            with real learners stays behind its consent and review gates — unchanged here.
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted">
+          <span>Deploy label: {st.backend}</span>
+          {onKernel && st.kernelOrgs.length ? <span>Kernel orgs: {st.kernelOrgs.join(", ")}</span> : null}
+        </div>
+        {!onKernel ? (
+          <p className="mt-3 text-sm text-muted">
+            IIOS resolves membership from the synthetic seed. Running on the real kernel with real
+            learners stays behind its consent and review gates — unchanged here.
           </p>
         ) : null}
       </Card>

@@ -21,14 +21,16 @@ const ctx = (orgAdmin: boolean): IiosGrantedContext => ({
 });
 
 // A grant string of "admin" resolves to an org admin; anything else to a plain staff principal.
-const fakeIios: IiosClient = {
+// `dir` lets a test give IIOS a status() answer (the true directory), or omit it entirely.
+const mkIios = (dir?: { directory: "kernel" | "seed"; orgs: string[] }): IiosClient => ({
   async resolve(grant): Promise<ResolveOutcome> {
     return { kind: "valid", context: ctx(grant === "admin") };
   },
-};
+  ...(dir ? { status: async () => dir } : {}),
+});
 
-const build = (backend?: ApiDeps["iiosBackend"]) =>
-  buildApi({ db: {} as unknown as ApiDeps["db"], iios: fakeIios, iiosBackend: backend });
+const build = (backend?: ApiDeps["iiosBackend"], dir?: { directory: "kernel" | "seed"; orgs: string[] }) =>
+  buildApi({ db: {} as unknown as ApiDeps["db"], iios: mkIios(dir), iiosBackend: backend });
 
 const status = (grant: string, app: ReturnType<typeof build>) =>
   app.inject({
@@ -59,6 +61,20 @@ describe("GET /v1/iios/status", () => {
     const res = await status("admin", app);
     expect(res.statusCode).toBe(200);
     expect(res.json().backend).toBe("kernel");
+    await app.close();
+  });
+
+  it("reports the TRUE directory IIOS resolves from, plus kernel orgs", async () => {
+    const app = build("mock", { directory: "kernel", orgs: ["nova", "lumen"] });
+    const res = await status("admin", app);
+    expect(res.json()).toMatchObject({ directory: "kernel", kernelOrgs: ["nova", "lumen"] });
+    await app.close();
+  });
+
+  it("directory is 'unknown' when IIOS does not expose a status", async () => {
+    const app = build("mock"); // mkIios without status()
+    const res = await status("admin", app);
+    expect(res.json()).toMatchObject({ directory: "unknown", kernelOrgs: [] });
     await app.close();
   });
 
