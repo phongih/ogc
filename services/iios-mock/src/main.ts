@@ -1,4 +1,8 @@
-/* MOCK IIOS process entry (ADR-040). Dev / staging only — refuses production. */
+/*
+ * IIOS process entry (ADR-040; production mode A2b-1b, OGC-ADR-046/047). Staging by default. With
+ * NODE_ENV=production it runs in production mode: the kernel directory, Google sign-in and the
+ * IIOS database are required; no seed policies are loaded; the synthetic surfaces answer 404.
+ */
 import pg from "pg";
 import { migrate, pgStore, seedIfMissing } from "./pgStore.js";
 import { seedPolicies } from "./seed.js";
@@ -6,6 +10,8 @@ import { buildIiosMock } from "./server.js";
 import { kernelFromEnv } from "./kernel/config.js";
 import { googleVerifier } from "./google.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
+import { pgRevocationStore } from "./revocations.js";
+import type { RevocationStore } from "./server.js";
 
 function need(name: string): string {
   const v = process.env[name];
@@ -13,10 +19,15 @@ function need(name: string): string {
   return v;
 }
 
-if (process.env.NODE_ENV === "production")
-  throw new Error(
-    "iios-mock: refuses NODE_ENV=production — it is a dev / staging stand-in for IIOS",
-  );
+const production = process.env.NODE_ENV === "production";
+if (production) {
+  if (!process.env.IIOS_MOCK_DATABASE_URL)
+    throw new Error("iios: production mode needs IIOS_MOCK_DATABASE_URL (identity links, revocations)");
+  if (!process.env.OGC_IIOS_KERNEL_HOST)
+    throw new Error("iios: production mode needs the kernel directory (OGC_IIOS_KERNEL_HOST)");
+  if (!process.env.OGC_GOOGLE_CLIENT_ID)
+    throw new Error("iios: production mode needs Google sign-in (OGC_GOOGLE_CLIENT_ID)");
+}
 
 const key = Buffer.from(need("IIOS_MOCK_KEY"), "base64");
 
@@ -25,11 +36,14 @@ const key = Buffer.from(need("IIOS_MOCK_KEY"), "base64");
 const dbUrl = process.env.IIOS_MOCK_DATABASE_URL;
 let store;
 let identities: IdentityStore | undefined;
+let revocations: RevocationStore | undefined;
 if (dbUrl) {
   const pool = new pg.Pool({ connectionString: dbUrl, max: 4 });
   identities = pgIdentityStore(pool);
+  revocations = pgRevocationStore(pool);
   const applied = await migrate(pool);
-  const added = await seedIfMissing(pool, seedPolicies());
+  // Production never receives the synthetic seed policies (ADR-046 F2).
+  const added = production ? 0 : await seedIfMissing(pool, seedPolicies());
   console.log(
     `iios-mock: policies in PostgreSQL (migrations applied: ${applied.join(", ") || "none"}; seed policies added: ${added})`,
   );
@@ -63,9 +77,11 @@ const { app } = buildIiosMock({
   ...(store ? { store } : {}),
   ...(kernel ? { kernel } : {}),
   ...(google && identities ? { google, identities } : {}),
+  ...(revocations ? { revocations } : {}),
+  production,
 });
 const port = Number(process.env.PORT ?? 8790);
 await app.listen({ host: process.env.HOST ?? "127.0.0.1", port });
 console.log(
-  `iios-mock listening on ${process.env.HOST ?? "127.0.0.1"}:${port} (synthetic, dev only)`,
+  `iios listening on ${process.env.HOST ?? "127.0.0.1"}:${port} (${production ? "PRODUCTION mode: kernel + Google only" : "staging"})`,
 );

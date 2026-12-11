@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PolicyResult } from "@ogc/contracts";
 import { buildIiosMock } from "./server.js";
 import { pgIdentityStore } from "./identity.js";
+import { pgRevocationStore } from "./revocations.js";
 import { migrate, pgStore, seedIfMissing } from "./pgStore.js";
 import { CENTER_D1, CENTER_HAI_CHAU, ORG_LUMEN, ORG_NOVA, seedPolicies } from "./seed.js";
 import type { PolicyStore } from "./policies.js";
@@ -241,7 +242,7 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
   });
 
   it("migrates once, seeds once, survives a restart, keeps history append-only, serialises writes", async () => {
-    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql"]);
+    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql", "0003_revocation.sql"]);
     expect(await migrate(pool)).toEqual([]);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(2);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(0);
@@ -303,6 +304,16 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
       ok: false,
       reason: "already_linked",
     });
+  });
+
+
+  it("revoked grants on PostgreSQL survive a new store instance (A2b-1b)", async () => {
+    const a = pgRevocationStore(pool);
+    expect(await a.has("jti-1")).toBe(false);
+    await a.add("jti-1", new Date(Date.now() + 3600_000));
+    await a.add("jti-1", new Date(Date.now() + 3600_000)); // twice is fine
+    expect(await pgRevocationStore(pool).has("jti-1")).toBe(true);
+    expect(await a.has("jti-2")).toBe(false);
   });
 
 });
