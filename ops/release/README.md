@@ -18,6 +18,13 @@ credentials, no backend/DB. Built under OGC-ENG-AUTH-017 Track B.
 | `promote.sh <root> <sha>` | Atomic symlink promotion (temp symlink + rename in the same fs); records the previous sha; never deletes release dirs. |
 | `rollback.sh <root> [sha]` | Atomic rollback to an explicit sha or the recorded `.previous`; prints before/after evidence. |
 
+### VM2 Platform (`app.ogc.eduos.vn`) — see `docs/ops/OGC-DEPLOY-002-vm2-platform.md`
+| Script | Purpose |
+|---|---|
+| `vm2-build.sh <snapshot>` | Build + verify a `release-checkout.sh` snapshot (pnpm install, web platform / iios-mock / api builds, `check-bundle platform`, build id). Diffs migrations against the live release. Leaves `.vm2-build-ok` (with the sha) or `.vm2-build-failed`. Touches nothing live. |
+| `vm2-promote.sh <snapshot> [--migrated]` | Guard (build marker, outputs, pending migrations, wrong VM, already live) → copy to `releases/<sha>.partial` + rename → atomic swap → restart `ogc-iios ogc-api` + nginx reload → auto-rollback if not active/active in 30 s. Refuses `/opt/ogc-platform` without `OGC_LIVE=1`. |
+| `vm2-migrations-diff.sh <live> <new>` | `A`/`M`/`D` lines for `services/api/migrations/*.sql` (by sha256). |
+
 ## Tests
 `node ops/release/test/release.test.mjs` — happy paths **and** failure scenarios (bad sha,
 unsafe paths, tampered/missing assets, invalid manifest, non-mock mode, untrusted cert,

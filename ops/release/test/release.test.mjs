@@ -365,6 +365,105 @@ check("check-bundle: bad usage and an empty dir are refused (exit 2)", () => {
   if (bundle("platform", { "a.png": "demo-teacher" }).code !== 2) throw new Error("no text files");
 });
 
+// ─────────────────────── VM2 platform: migrations diff, build, promote ───────────────────────
+// No pnpm build and no systemctl here: the build is exercised only up to its fail-closed
+// preconditions, and promote runs with OGC_VM2_NO_SERVICES=1 against a temp root.
+function vm2Tree(dir, sha, { built = true, ok = true, migrations = {} } = {}) {
+  const put = (p, s = "") => {
+    mkdirSync(dirname(join(dir, p)), { recursive: true });
+    writeFileSync(join(dir, p), s);
+  };
+  put(".release-sha", `${sha}\n`);
+  if (built) {
+    put("apps/web/dist-platform/platform.html", "<div id=root>");
+    put("apps/web/dist-platform/assets/app.js", `const b="${sha.slice(0, 7)}"`);
+    put("services/api/dist/main.mjs", "");
+    put("services/iios-mock/dist/main.mjs", "");
+  }
+  for (const [f, s] of Object.entries(migrations)) put(`services/api/migrations/${f}`, s);
+  if (ok) put(".vm2-build-ok", `${sha}\n`);
+  return dir;
+}
+// A temp platform root with release A live; returns {root, snap(sha, opts)}.
+function vm2Root(liveMigrations = {}) {
+  const root = tmp();
+  vm2Tree(join(root, "releases", A), A, { migrations: liveMigrations });
+  execFileSync("ln", ["-s", join(root, "releases", A), join(root, "current")]);
+  return { root, snap: (sha, opts) => vm2Tree(join(tmp(), sha), sha, opts) };
+}
+const vm2 = (root, extra = {}) => ({ OGC_PLATFORM_ROOT: root, OGC_VM2_NO_SERVICES: "1", ...extra });
+const live = (root) => execFileSync("readlink", ["-f", join(root, "current")], { encoding: "utf8" }).trim();
+
+check("vm2-migrations-diff: reports added / changed / removed migrations, nothing when equal", () => {
+  const a = vm2Tree(tmp(), A, { migrations: { "0001_a.sql": "x", "0002_b.sql": "y", "0003_c.sql": "z" } });
+  const same = vm2Tree(tmp(), B, { migrations: { "0001_a.sql": "x", "0002_b.sql": "y", "0003_c.sql": "z" } });
+  const r0 = run("vm2-migrations-diff.sh", [a, same]);
+  expectOk(r0, "equal");
+  if (r0.stdout !== "") throw new Error(`expected no output, got ${r0.stdout}`);
+  const b = vm2Tree(tmp(), B, { migrations: { "0001_a.sql": "x", "0002_b.sql": "CHANGED", "0004_d.sql": "n" } });
+  const r = run("vm2-migrations-diff.sh", [a, b]);
+  expectOk(r, "diff");
+  const want = "M 0002_b.sql\nA 0004_d.sql\nD 0003_c.sql\n";
+  if (r.stdout !== want) throw new Error(`got ${JSON.stringify(r.stdout)}`);
+  expectFail(run("vm2-migrations-diff.sh", ["relative", b]), "unsafe path");
+});
+
+check("vm2-build: refuses a non-snapshot dir and a host with no live release (wrong VM)", () => {
+  const { root } = vm2Root();
+  expectFail(run("vm2-build.sh", [tmp()], vm2(root)), "no .release-sha");
+  const noLive = tmp();
+  const r = run("vm2-build.sh", [vm2Tree(tmp(), B, { built: false, ok: false })], vm2(noLive));
+  expectFail(r, "no current");
+  if (!r.stderr.includes("WRONG VM")) throw new Error(`wrong-VM message missing: ${r.stderr}`);
+});
+
+check("vm2-promote: places + swaps atomically, records .previous, leaves no .partial", () => {
+  const { root, snap } = vm2Root();
+  const r = run("vm2-promote.sh", [snap(B)], vm2(root));
+  expectOk(r, "promote B");
+  if (live(root) !== join(root, "releases", B)) throw new Error(`current -> ${live(root)}`);
+  if (readFileSync(join(root, ".previous"), "utf8").trim() !== A) throw new Error(".previous != A");
+  if (existsSync(join(root, "releases", `${B}.partial`))) throw new Error("left a .partial");
+  if (!r.stdout.includes(`VM2 PROMOTE DONE ${B}`)) throw new Error("no DONE line");
+});
+
+check("vm2-promote: refuses an incomplete or unmarked build, touching nothing live", () => {
+  const { root, snap } = vm2Root();
+  expectFail(run("vm2-promote.sh", [snap(B, { ok: false })], vm2(root)), "no .vm2-build-ok");
+  const other = snap(B);
+  writeFileSync(join(other, ".vm2-build-ok"), `${"c".repeat(40)}\n`);
+  expectFail(run("vm2-promote.sh", [other], vm2(root)), "marker for another sha");
+  const half = snap(B);
+  rmSync(join(half, "services/api/dist/main.mjs"));
+  expectFail(run("vm2-promote.sh", [half], vm2(root)), "api not built");
+  if (live(root) !== join(root, "releases", A)) throw new Error("current changed");
+  if (existsSync(join(root, "releases", B))) throw new Error("release placed despite guard");
+});
+
+check("vm2-promote: pending migrations require --migrated", () => {
+  const { root, snap } = vm2Root({ "0001_a.sql": "x" });
+  const s = snap(B, { migrations: { "0001_a.sql": "x", "0002_b.sql": "y" } });
+  writeFileSync(join(s, ".migrate-needed"), "A 0002_b.sql\n");
+  expectFail(run("vm2-promote.sh", [s], vm2(root)), "without --migrated");
+  if (live(root) !== join(root, "releases", A)) throw new Error("current changed");
+  expectFail(run("vm2-promote.sh", [s, "--force"], vm2(root)), "unknown option");
+  expectOk(run("vm2-promote.sh", [s, "--migrated"], vm2(root)), "with --migrated");
+});
+
+check("vm2-promote: refuses already-live, wrong VM, and the live root without OGC_LIVE", () => {
+  const { root, snap } = vm2Root();
+  expectOk(run("vm2-promote.sh", [snap(B)], vm2(root)), "promote B");
+  const again = run("vm2-promote.sh", [snap(B)], vm2(root));
+  expectFail(again, "already live");
+  if (readFileSync(join(root, ".previous"), "utf8").trim() !== A) throw new Error(".previous overwritten");
+  expectFail(run("vm2-promote.sh", [snap(B)], vm2(tmp())), "no current (wrong VM)");
+  expectFail(run("vm2-promote.sh", [snap(B)], { OGC_PLATFORM_ROOT: "/opt/ogc-platform" }), "live root, no OGC_LIVE");
+  expectFail(
+    run("vm2-promote.sh", [snap(B)], { OGC_PLATFORM_ROOT: "/opt/ogc-platform", OGC_LIVE: "1", OGC_VM2_NO_SERVICES: "1" }),
+    "no-services on live root",
+  );
+});
+
 // ───────────────────────────────────── summary ──────────────────────────────────────
 for (const d of tmps) rmSync(d, { recursive: true, force: true });
 console.log(`\n${pass}/${pass + fail} release-toolkit checks passed`);
