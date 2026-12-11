@@ -22,6 +22,9 @@ const app = buildApi({
   }),
   logger: true,
   devLogin,
+  // Observability only (surfaced at /v1/iios/status): which IIOS this deploy is bound to. Default
+  // mock; set IIOS_BACKEND=kernel on the deploy that points IIOS_URL at the real kernel surface.
+  iiosBackend: process.env.IIOS_BACKEND === "kernel" ? "kernel" : "mock",
 });
 const port = Number(process.env.PORT ?? 8788);
 await app.listen({ host: process.env.HOST ?? "127.0.0.1", port });

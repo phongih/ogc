@@ -63,6 +63,13 @@ export interface ApiDeps {
    * main.ts refuses it with NODE_ENV=production. Synthetic principals only (ADR-040 §6).
    */
   devLogin?: boolean;
+  /**
+   * Which IIOS the API is bound to for this deployment: the mock (staging default) or the real
+   * kernel. Display/observability only — it never changes how a request is decided (IIOS always
+   * decides). Surfaced read-only at GET /v1/iios/status so an operator can see, before and during
+   * the mock→kernel cutover, which IIOS is actually answering. Set from IIOS_BACKEND in main.ts.
+   */
+  iiosBackend?: "mock" | "kernel";
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
   credentials?: CredentialVerifier[];
 }
@@ -236,6 +243,28 @@ export function buildApi(deps: ApiDeps): Api {
             }
           : n,
       allowed,
+    };
+  });
+
+  /*
+   * IIOS operator status (admin-only, read-only). The backbone of the IIOS console: it reports
+   * which IIOS this deployment is bound to (mock vs real kernel) and whether dev login is open,
+   * alongside the caller's own resolved context. `resolve` is always "ok" here — the secured
+   * pipeline already resolved this grant at IIOS to let the request through; a failing resolve
+   * never reaches a handler (it is refused 503 upstream). This endpoint decides nothing and
+   * returns no learner data; it only makes the mock→kernel state visible to an operator.
+   */
+  app.secured("GET", "/v1/iios/status", async ({ ctx }, _req, reply) => {
+    if (!ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
+    return {
+      backend: deps.iiosBackend ?? "mock",
+      devLogin: deps.devLogin ?? false,
+      resolve: "ok" as const,
+      orgId: ctx.orgId,
+      principalId: ctx.principalId,
+      role: ctx.role,
+      orgAdmin: ctx.orgAdmin ?? false,
+      activeCenter: ctx.activeCenter ?? null,
     };
   });
 
