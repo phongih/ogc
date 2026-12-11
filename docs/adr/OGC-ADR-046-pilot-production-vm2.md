@@ -21,7 +21,8 @@ who are minors.
 1. **Owner waiver, recorded.** For the pilot, the internal review gates 33.S, G2-C, R-06 / R-16 and
    009B are waived by the owner. D-14 (guardian self-verification) is replaced for the pilot by a
    manual rule: the center's staff verify each guardian in person before linking them. The waiver
-   is limited to **one named center**, a capped number of learners, and the pilot period below.
+   is limited to **one center** (named in the owner's records, chosen 2026-12-11; not named in
+   this public repository), a capped number of learners, and the pilot period below.
 2. **Floor that is not waived** — the pilot does not take real data until all of these hold:
    - **F1 Real sign-in.** `OGC_DEV_LOGIN` off and `NODE_ENV=production` (the API already refuses
      dev login in production). Without A2b nobody can sign in, so A2b is the critical path.
