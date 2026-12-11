@@ -118,7 +118,10 @@ describe.skipIf(!hasPg)("api — pipeline", () => {
 
   describe("fail-closed admission", () => {
     it("health is public; everything else needs a decided grant", async () => {
-      expect((await api.inject({ method: "GET", url: "/v1/health" })).json()).toEqual({ ok: true });
+      expect((await api.inject({ method: "GET", url: "/v1/health" })).json()).toEqual({
+        ok: true,
+        environment: "staging",
+      });
       const r = await call("GET", "/v1/me/access", null);
       expect(r.statusCode).toBe(401);
       expect(r.json()).toEqual({ error: "iios_denied", state: "missing" });

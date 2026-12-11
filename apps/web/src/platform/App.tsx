@@ -2,7 +2,7 @@
  * OGC Platform web app (ADR-040). Synthetic data, mock IIOS, staging only. Screens of slice 1:
  * dev sign-in (persona picker), Schedule for center staff, Attendance for teachers.
  */
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { ApiError } from "./client";
@@ -63,14 +63,38 @@ function Protected({ children }: { children: ReactNode }) {
   return useSession().session ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
+/**
+ * Staging label (ADR-046 F6). The API says which environment it serves at /v1/health; until it
+ * answers "production" — loading, error, old API — the shell keeps the staging label.
+ */
+function EnvBanner() {
+  const [production, setProduction] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("/v1/health")
+      .then((r) => (r.ok ? (r.json() as Promise<{ environment?: string }>) : null))
+      .then((b) => {
+        if (live) setProduction(b?.environment === "production");
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (production) return null;
+  return (
+    <div className="border-b border-border bg-surface px-3 py-1 text-center text-xs text-muted">
+      STAGING · synthetic data · mock sign-in · not for real learner data
+    </div>
+  );
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const { session, setSession } = useSession();
   const nav = useNavigate();
   return (
     <div className="min-h-full bg-bg text-fg">
-      <div className="border-b border-border bg-surface px-3 py-1 text-center text-xs text-muted">
-        STAGING · synthetic data · mock sign-in · not for real learner data
-      </div>
+      <EnvBanner />
       <header className="flex items-center justify-between border-b border-border px-6 py-3">
         <Link
           to={session ? homeFor(session.role) : "/login"}

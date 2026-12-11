@@ -70,6 +70,12 @@ export interface ApiDeps {
    * the mock→kernel cutover, which IIOS is actually answering. Set from IIOS_BACKEND in main.ts.
    */
   iiosBackend?: "mock" | "kernel";
+  /**
+   * Which environment this process serves (ADR-046): "production" for the pilot, anything else is
+   * staging. Public at GET /v1/health so the web shell labels itself; it changes no decision.
+   * Set from NODE_ENV in main.ts.
+   */
+  environment?: "staging" | "production";
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
   credentials?: CredentialVerifier[];
 }
@@ -211,7 +217,7 @@ export function buildApi(deps: ApiDeps): Api {
   app.get("/v1/health", { config: { public: true } }, async (_req, reply) => {
     try {
       await sql`select 1`.execute(deps.db);
-      return { ok: true };
+      return { ok: true, environment: deps.environment ?? "staging" };
     } catch {
       return reply.code(503).send({ ok: false });
     }
