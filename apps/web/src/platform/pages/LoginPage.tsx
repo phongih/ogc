@@ -1,62 +1,186 @@
-// Dev sign-in (staging): pick a synthetic persona; the API asks the mock IIOS for a grant.
+// Sign-in. Real: "Sign in with Google" (OGC-ADR-047) when the API publishes a client id — the ID
+// token goes to IIOS through the API and IIOS decides. Staging: the synthetic persona picker
+// (dev login) as before; it is never shown in production.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
-import { platformApi, type Persona } from "../client";
+import { ApiError, platformApi, type Persona, type SignedIn } from "../client";
 import { homeFor, useSession } from "../App";
+
+interface GsiId {
+  initialize(o: { client_id: string; callback: (r: { credential?: string }) => void }): void;
+  renderButton(el: HTMLElement, o: Record<string, unknown>): void;
+}
+declare global {
+  interface Window {
+    google?: { accounts?: { id?: GsiId } };
+  }
+}
+
+const GSI_SRC = "https://accounts.google.com/gsi/client";
+let gsiLoading: Promise<GsiId> | null = null;
+function loadGsi(): Promise<GsiId> {
+  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id);
+  gsiLoading ??= new Promise<GsiId>((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = GSI_SRC;
+    s.async = true;
+    s.onload = () =>
+      window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error("gsi"));
+    s.onerror = () => {
+      gsiLoading = null;
+      reject(new Error("gsi"));
+    };
+    document.head.appendChild(s);
+  });
+  return gsiLoading;
+}
+
+const REFUSAL: Record<string, string> = {
+  not_signed_in: "Google did not confirm this sign-in. Please try again.",
+  not_invited: "This Google account has not been invited. Ask your center to invite your e-mail.",
+  not_a_member: "This account is not (or no longer) a member of the center.",
+  iios_unavailable: "Sign-in is temporarily unavailable. Please try again in a minute.",
+};
+
+function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: string) => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadGsi()
+      .then((id) => {
+        if (!live || !el.current) return;
+        id.initialize({
+          client_id: clientId,
+          callback: (r) => {
+            if (r.credential) onToken(r.credential);
+          },
+        });
+        id.renderButton(el.current, { type: "standard", theme: "outline", size: "large", text: "signin_with" });
+      })
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [clientId, onToken]);
+  return failed ? (
+    <p role="alert" className="text-sm text-danger">
+      Could not load Google sign-in. Check your connection and reload the page.
+    </p>
+  ) : (
+    <div ref={el} aria-label="Sign in with Google" />
+  );
+}
 
 export function LoginPage() {
   const { setSession } = useSession();
   const nav = useNavigate();
-  const q = useQuery({ queryKey: ["personas"], queryFn: platformApi.personas });
-  const login = useMutation({
+  const health = useQuery({ queryKey: ["health"], queryFn: platformApi.health });
+  const production = health.data?.environment === "production";
+  const personas = useQuery({
+    queryKey: ["personas"],
+    queryFn: platformApi.personas,
+    enabled: health.isSuccess && !production,
+    retry: false,
+  });
+
+  const signedIn = (s: SignedIn) => {
+    setSession({
+      grant: s.grant,
+      expiresAt: s.expiresAt,
+      orgId: s.orgId,
+      orgName: s.orgName,
+      principalId: s.principalId,
+      displayName: s.displayName,
+      role: s.role,
+      orgAdmin: s.orgAdmin,
+    });
+    nav(homeFor(s.role));
+  };
+  const google = useMutation({ mutationFn: platformApi.googleLogin, onSuccess: signedIn });
+  const { mutate: googleMutate } = google;
+  const onToken = useCallback((t: string) => googleMutate(t), [googleMutate]);
+
+  const dev = useMutation({
     mutationFn: async (p: Persona) => ({ p, g: await platformApi.login(p.principalId, p.orgId) }),
-    onSuccess: ({ p, g }) => {
-      setSession({
-        grant: g.grant,
-        expiresAt: g.expiresAt,
-        orgId: g.orgId,
+    onSuccess: ({ p, g }) =>
+      signedIn({
+        ...g,
         orgName: p.orgName,
         principalId: p.principalId,
         displayName: p.displayName,
         role: p.role === "admin" ? "staff" : p.role,
         orgAdmin: p.role === "admin",
-      });
-      nav(homeFor(p.role === "admin" ? "staff" : p.role));
-    },
+      }),
   });
-  if (q.isLoading) return <Spinner label="Loading personas" />;
-  if (q.isError)
-    return <ErrorState message="Could not reach the Platform API." onRetry={() => q.refetch()} />;
+
+  if (health.isLoading) return <Spinner label="Loading sign-in" />;
+  if (health.isError)
+    return <ErrorState message="Could not reach the Platform API." onRetry={() => health.refetch()} />;
+
+  const signIn = health.data?.signIn;
+  const googleError =
+    google.error instanceof ApiError
+      ? REFUSAL[String((google.error.body as { error?: unknown } | null)?.error)] ?? REFUSAL.iios_unavailable
+      : google.isError
+        ? REFUSAL.iios_unavailable
+        : null;
   const byOrg = new Map<string, Persona[]>();
-  for (const p of q.data ?? []) byOrg.set(p.orgName, [...(byOrg.get(p.orgName) ?? []), p]);
+  for (const p of personas.data ?? []) byOrg.set(p.orgName, [...(byOrg.get(p.orgName) ?? []), p]);
+
   return (
     <section>
       <PageHeader
-        title="Sign in (staging)"
-        subtitle="Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page."
+        title={production ? "Sign in" : "Sign in (staging)"}
+        subtitle={
+          signIn
+            ? `Sign in to ${signIn.orgName} with the Google account your center invited.`
+            : "Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page."
+        }
       />
-      {[...byOrg].map(([org, people]) => (
-        <Card key={org} className="mb-4">
-          <h2 className="mb-2 font-medium">{org}</h2>
-          <ul className="flex flex-wrap gap-2">
-            {people.map((p) => (
-              <li key={p.principalId}>
-                <Button variant="ghost" disabled={login.isPending} onClick={() => login.mutate(p)}>
-                  {p.displayName}
-                </Button>
-              </li>
-            ))}
-          </ul>
+      {signIn ? (
+        <Card className="mb-4">
+          <h2 className="mb-2 font-medium">{signIn.orgName}</h2>
+          {google.isPending ? <Spinner label="Signing in" /> : <GoogleButton clientId={signIn.google} onToken={onToken} />}
+          {googleError ? (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {googleError}
+            </p>
+          ) : null}
         </Card>
-      ))}
+      ) : production ? (
+        <Card className="mb-4">
+          <p className="text-sm">Sign-in is not configured yet.</p>
+        </Card>
+      ) : null}
+      {!production && byOrg.size > 0 ? (
+        <>
+          {signIn ? <h2 className="mb-2 text-sm text-muted">Staging personas (synthetic)</h2> : null}
+          {[...byOrg].map(([org, people]) => (
+            <Card key={org} className="mb-4">
+              <h2 className="mb-2 font-medium">{org}</h2>
+              <ul className="flex flex-wrap gap-2">
+                {people.map((p) => (
+                  <li key={p.principalId}>
+                    <Button variant="ghost" disabled={dev.isPending} onClick={() => dev.mutate(p)}>
+                      {p.displayName}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ))}
+        </>
+      ) : null}
       <p className="mb-4 text-sm">
         Not signed in?{" "}
         <Link to="/showcase" className="text-brand underline">
           Browse public courses
         </Link>
       </p>
-      {login.isError ? (
+      {dev.isError ? (
         <p role="alert" className="text-sm text-danger">
           Sign-in refused.
         </p>

@@ -26,6 +26,16 @@ const app = buildApi({
   // mock; set IIOS_BACKEND=kernel on the deploy that points IIOS_URL at the real kernel surface.
   iiosBackend: process.env.IIOS_BACKEND === "kernel" ? "kernel" : "mock",
   environment: process.env.NODE_ENV === "production" ? "production" : "staging",
+  // Real sign-in (OGC-ADR-047): all three or none.
+  ...(process.env.OGC_GOOGLE_CLIENT_ID
+    ? {
+        signIn: {
+          googleClientId: process.env.OGC_GOOGLE_CLIENT_ID,
+          orgId: need("OGC_SIGNIN_ORG_ID"),
+          orgName: need("OGC_SIGNIN_ORG_NAME"),
+        },
+      }
+    : {}),
 });
 const port = Number(process.env.PORT ?? 8788);
 await app.listen({ host: process.env.HOST ?? "127.0.0.1", port });
