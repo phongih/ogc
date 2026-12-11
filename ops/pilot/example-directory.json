@@ -1,0 +1,30 @@
+{
+  "_comment": "TEMPLATE with invented people. Copy to /etc/ogc/pilot-directory.json (root, 0600) and fill in the real center. Never commit the real file.",
+  "org": {
+    "id": "3f6c1d2a-8b4e-4c71-9a05-2e7d4b1c9f80",
+    "name": "Example English Center",
+    "kernelRole": "iios_app_o_alpha"
+  },
+  "maxLearners": 15,
+  "centers": [{ "id": "c1", "name": "Example English — Branch 1" }],
+  "courses": [{ "id": "course-kids-a1", "code": "KIDS-A1", "name": "Kids A1" }],
+  "people": [
+    { "id": "owner", "person": "owner", "role": "admin", "name": "Owner Example", "email": "owner@example.com" },
+    { "id": "assistant", "person": "assistant", "role": "staff", "name": "Assistant Example", "email": "assistant@example.com" },
+    { "id": "teacher-1", "person": "teacher-1", "role": "teacher", "name": "Teacher Example", "email": "teacher@example.com" },
+    {
+      "id": "owner-parent",
+      "person": "owner",
+      "role": "guardian",
+      "name": "Owner Example (parent)",
+      "email": "owner.parent@example.com",
+      "learners": ["learner-1"],
+      "verifiedBy": "assistant",
+      "evidence": "in-person check by the assistant, 2026-12-12"
+    },
+    { "id": "learner-1", "person": "learner-1", "role": "learner", "name": "Child Example" }
+  ],
+  "classes": [
+    { "id": "kids-a1-sat", "center": "c1", "name": "Kids A1 — Saturday", "teacher": "teacher-1", "course": "course-kids-a1", "learners": ["learner-1"] }
+  ]
+}

@@ -6,3 +6,6 @@ coverage/
 *.log
 .DS_Store
 dev/postgres/data/
+
+# The pilot directory holds real people (children included): never commit it (ops/pilot/README.md).
+pilot-directory*.json

@@ -20,8 +20,10 @@ PGBIN=${OGC_IIOS_PGBIN:-/usr/lib/postgresql/16/bin}
 HOST=127.0.0.1
 PORT=${OGC_IIOS_PORT:-5433}
 DB=dak
-NOVA=00000000-0000-4000-8000-000000000001
-LUMEN=00000000-0000-4000-8000-000000000002
+# Which organization each kernel org login serves. Defaults: the synthetic staging orgs. For the
+# pilot (ADR-046) set OGC_IIOS_ORG_ALPHA to the pilot org id and OGC_IIOS_ORG_BETA=none.
+NOVA=${OGC_IIOS_ORG_ALPHA:-00000000-0000-4000-8000-000000000001}
+LUMEN=${OGC_IIOS_ORG_BETA:-00000000-0000-4000-8000-000000000002}
 
 [ -r "$SECRETS" ] || { echo "provision-keys: missing $SECRETS (run apply-kernel.sh first)" >&2; exit 2; }
 # shellcheck disable=SC1090
@@ -49,7 +51,7 @@ seed_key() {
                          not_after = excluded.not_after, revoked_at = NULL"
 }
 seed_key "$NOVA" "$OGC_IIOS_KEY_ALPHA"
-seed_key "$LUMEN" "$OGC_IIOS_KEY_BETA"
+[ "$LUMEN" = none ] || seed_key "$LUMEN" "$OGC_IIOS_KEY_BETA"
 echo "provision-keys: principal_keys upserted (alpha, beta)"
 
 # 3) build the kernel org JSON and base64-encode it (keys base64 within the JSON). Delivered to
@@ -61,8 +63,9 @@ import json, os, sys, binascii
 b64 = lambda h: binascii.b2a_base64(binascii.unhexlify(h), newline=False).decode()
 orgs = {
     os.environ["NOVA"]:  {"role": "iios_app_o_alpha", "password": os.environ["PW_ALPHA"], "keyId": "k1", "key": b64(os.environ["KA"])},
-    os.environ["LUMEN"]: {"role": "iios_app_o_beta",  "password": os.environ["PW_BETA"],  "keyId": "k1", "key": b64(os.environ["KB"])},
 }
+if os.environ["LUMEN"] != "none":
+    orgs[os.environ["LUMEN"]] = {"role": "iios_app_o_beta", "password": os.environ["PW_BETA"], "keyId": "k1", "key": b64(os.environ["KB"])}
 sys.stdout.write(binascii.b2a_base64(json.dumps(orgs).encode(), newline=False).decode())
 PY
 )

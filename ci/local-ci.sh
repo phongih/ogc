@@ -41,6 +41,8 @@ node ops/release/check-bundle.mjs platform apps/web/dist-platform
 
 echo "== test: release toolkit (ops/release) =="
 node ops/release/test/release.test.mjs
+echo "== test: pilot directory (ops/pilot) =="
+node ops/pilot/test/directory.test.mjs
 
 # E2E needs the pre-installed Playwright + Chromium. If unavailable the E2E gates are
 # skipped (reported NOT RUN) so core gates stay portable; no browser download, no
