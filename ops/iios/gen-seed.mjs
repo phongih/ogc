@@ -116,11 +116,20 @@ w(`COMMIT;`);
 // because esbuild inlines this module into other entries (iios-mock's bundle), where
 // import.meta.url resolves to the bundle — a plain `=== process.argv[1]` would misfire there
 // and print the seed SQL at service startup.
+// Real paths on both sides: through a symlinked release dir (`current`) the strings differ.
 import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
+const sameFile = (a, b) => {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+};
 if (
   import.meta.url.endsWith("/gen-seed.mjs") &&
   process.argv[1] &&
-  fileURLToPath(import.meta.url) === process.argv[1]
+  sameFile(fileURLToPath(import.meta.url), process.argv[1])
 ) {
   process.stdout.write(generateSeedSql());
 }

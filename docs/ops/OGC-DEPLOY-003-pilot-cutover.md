@@ -17,6 +17,7 @@ back (§9). There is no staging environment afterwards.
 - [ ] **F3** — the guardian consent text agreed with counsel, as a file on the VM next to the
       directory (e.g. `/etc/ogc/pilot-consent-v1.md`, root 0600). The privacy notice is published
       and its URL is on the Google OAuth consent screen.
+- [ ] `main` includes #125 (the directory CLI ran as a silent no-op through the `current` symlink).
 - [ ] `/etc/ogc/pilot-directory.json` (root 0600) filled in from `ops/pilot/example-directory.json`
       with a **new** org UUID (`cat /proc/sys/kernel/random/uuid`) and `kernelRole:
       iios_app_o_alpha`; `node $R/ops/pilot/directory.mjs /etc/ogc/pilot-directory.json check` → OK.
@@ -37,7 +38,7 @@ its output, then the next.
 ```bash
 cat > /root/cutover.env <<EOF
 TS=$(date -u +%Y%m%dT%H%M%SZ)
-R=/opt/ogc-platform/current
+R=$(readlink -f /opt/ogc-platform/current)
 D=/etc/ogc/pilot-directory.json
 EOF
 cat >> /root/cutover.env <<'EOF'

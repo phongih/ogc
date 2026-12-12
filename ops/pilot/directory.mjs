@@ -18,7 +18,7 @@
 // to ONE principal per org); guardian links verified by an admin/staff principal of a DIFFERENT
 // natural person (`person`); no synthetic org id. Idempotent SQL (ON CONFLICT DO NOTHING).
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { uuid5 } from "../iios/gen-seed.mjs";
@@ -265,7 +265,16 @@ export function inviteCommands(d) {
     .join("\n") + "\n";
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Run as the CLI? Compare REAL paths: on VM 2 the script is reached through the `current` symlink,
+// while Node reports the module by its resolved path — a plain string compare silently did nothing.
+const isMain = () => {
+  try {
+    return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+if (isMain()) {
   const [file, cmd] = process.argv.slice(2);
   if (!file || !["check", "kernel", "ogc", "iios", "invites"].includes(cmd ?? "")) {
     console.error("usage: directory.mjs <pilot-directory.json> check|kernel|ogc|iios|invites");
