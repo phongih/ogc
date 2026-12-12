@@ -2,7 +2,10 @@
 // OGC application of the SQL are tested in services/iios-mock and services/api).
 // Run: node ops/pilot/test/directory.test.mjs   (exit 0 = all passed)
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validate, kernelSql, ogcSql, iiosSql, inviteCommands, loadDirectory } from "../directory.mjs";
 import { uuid5 } from "../../iios/gen-seed.mjs";
@@ -81,6 +84,16 @@ check("invites: one line per person with an e-mail, lower-cased", () => {
   const lines = inviteCommands(base()).trim().split("\n");
   if (lines.length !== 4) throw new Error(`${lines.length} lines`);
   if (!lines.every((l) => l.startsWith("node dist/invite.mjs --org "))) throw new Error("shape");
+});
+check("CLI through a symlinked release dir (VM 2's `current`) still runs — not a silent no-op", () => {
+  const link = join(mkdtempSync(join(tmpdir(), "ogc-dir-")), "current");
+  symlinkSync(fileURLToPath(new URL("../../", import.meta.url)), link);
+  const r = spawnSync("node", [join(link, "pilot/directory.mjs"), EXAMPLE, "check"], { encoding: "utf8" });
+  if (r.status !== 0 || !r.stderr.includes("directory: OK")) throw new Error(`exit ${r.status}: ${r.stderr}`);
+  const k = spawnSync("node", [join(link, "pilot/directory.mjs"), EXAMPLE, "kernel"], { encoding: "utf8" });
+  if (!k.stdout.includes("BEGIN;") || k.stdout.length < 1000) throw new Error("kernel SQL empty through the symlink");
+  const g = spawnSync("node", [join(link, "iios/gen-seed.mjs")], { encoding: "utf8" });
+  if (!g.stdout.includes("BEGIN")) throw new Error(`gen-seed silent through the symlink: ${g.stderr}`);
 });
 check("CLI: check passes on the example; an invalid file exits 1", () => {
   const cli = fileURLToPath(new URL("../directory.mjs", import.meta.url));
