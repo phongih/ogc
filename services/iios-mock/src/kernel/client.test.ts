@@ -90,6 +90,12 @@ describe.skipIf(!ADMIN_URL)("KernelDirectory resolve (S3b)", () => {
     expect(await dir.resolve(L, "iios-principal-staff-org2")).toEqual({ role: "staff", orgAdmin: false });
     expect(await dir.resolve(L, "iios-principal-learner-org2")).toEqual({ role: "learner", orgAdmin: false });
   });
+  it("holds: the kernel holds (principal, type) — used for a teacher not yet on a class", async () => {
+    expect(await dir.holds(N, "iios-principal-teacher-1", "teacher")).toBe(true);
+    expect(await dir.holds(N, "iios-principal-teacher-1", "staff")).toBe(false);
+    expect(await dir.holds(L, "iios-principal-teacher-1", "teacher")).toBe(false);
+    expect(await dir.holds(N, "iios-principal-does-not-exist", "teacher")).toBe(false);
+  });
   it("unknown organization → null", async () => {
     expect(await dir.resolve("00000000-0000-4000-8000-0000000000ff", "iios-principal-admin-1")).toBeNull();
   });

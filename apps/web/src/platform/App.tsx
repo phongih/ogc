@@ -69,7 +69,7 @@ function Protected({ children }: { children: ReactNode }) {
  * Staging label (ADR-046 F6). The API says which environment it serves at /v1/health; until it
  * answers "production" — loading, error, old API — the shell keeps the staging label.
  */
-function EnvBanner() {
+function useProduction(): boolean {
   const [production, setProduction] = useState(false);
   useEffect(() => {
     let live = true;
@@ -83,6 +83,10 @@ function EnvBanner() {
       live = false;
     };
   }, []);
+  return production;
+}
+
+function EnvBanner({ production }: { production: boolean }) {
   if (production) return null;
   return (
     <div className="border-b border-border bg-surface px-3 py-1 text-center text-xs text-muted">
@@ -94,9 +98,10 @@ function EnvBanner() {
 function Shell({ children }: { children: ReactNode }) {
   const { session, setSession } = useSession();
   const nav = useNavigate();
+  const production = useProduction();
   return (
     <div className="min-h-full bg-bg text-fg">
-      <EnvBanner />
+      <EnvBanner production={production} />
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border px-6 py-3">
         <Link
           to={session ? homeFor(session.role) : "/login"}
@@ -167,7 +172,7 @@ function Shell({ children }: { children: ReactNode }) {
       </header>
       <main className="mx-auto max-w-5xl px-6 py-6">{children}</main>
       <footer className="px-6 pb-6 text-xs text-muted">
-        OGC Platform · build {__OGC_BUILD__} · staging
+        OGC Platform · build {__OGC_BUILD__} · {production ? "production" : "staging"}
       </footer>
     </div>
   );

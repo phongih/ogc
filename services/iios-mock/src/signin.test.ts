@@ -108,3 +108,52 @@ describe("Google sign-in (OGC-ADR-047)", () => {
     expect(r.statusCode).toBe(404);
   });
 });
+
+describe("a teacher not yet on any class (OGC-ADR-049)", () => {
+  // The kernel derives "teacher" from class assignments; a teacher just added from the Members page
+  // has none. Stub kernel: resolve() finds no role, holds() says the kernel has the teacher principal.
+  const kernel = {
+    async resolve() {
+      return null;
+    },
+    async holds(_o: string, sub: string, type: string) {
+      return sub === "tch-new" && type === "teacher";
+    },
+  };
+  let kids: ReturnType<typeof memoryIdentityStore>;
+  let kapp: ReturnType<typeof buildIiosMock>["app"];
+  beforeEach(() => {
+    kids = memoryIdentityStore();
+    ({ app: kapp } = buildIiosMock({
+      key: randomBytes(32),
+      clientId: "ogc",
+      clientSecret: SECRET,
+      google: stub,
+      identities: kids,
+      kernel,
+    }));
+  });
+  const kSignIn = async (idToken: string) => {
+    const r = await kapp.inject({ method: "POST", url: "/v1/signin/google", headers: auth, payload: { idToken, orgId: ORG_NOVA } });
+    return { status: r.statusCode, body: r.json() as { grant?: string; error?: string } };
+  };
+  const kResolve = async (grant: string) =>
+    (await kapp.inject({ method: "POST", url: "/v1/grants/resolve", headers: auth, payload: { grant, intendedOrgId: ORG_NOVA } })).json();
+
+  it("signs in as a teacher, and loses access once deactivated (the link is deleted)", async () => {
+    await kids.invite({ orgId: ORG_NOVA, principalId: "tch-new", email: "t@x.vn", invitedBy: "t" });
+    const r = await kSignIn("ok:sub-t:t@x.vn");
+    expect(r.status).toBe(200);
+    const d = await kResolve(r.body.grant!);
+    expect(d.state).toBe("valid");
+    expect(d.context.role).toBe("teacher");
+    expect(d.context.orgAdmin).toBe(false);
+    kids.links.splice(0); // what deactivate_person does to the identity link
+    expect((await kResolve(r.body.grant!)).state).toBe("revoked");
+  });
+
+  it("is only for a principal the kernel holds as a teacher", async () => {
+    await kids.invite({ orgId: ORG_NOVA, principalId: "someone-else", email: "o@x.vn", invitedBy: "t" });
+    expect((await kSignIn("ok:sub-o:o@x.vn")).body).toEqual({ error: "not_a_member" });
+  });
+});
