@@ -12,6 +12,7 @@ import { googleVerifier } from "./google.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 import { pgRevocationStore } from "./revocations.js";
 import { pgConsentTexts, type ConsentTextStore } from "./consent.js";
+import { pgDirectoryQueue, type DirectoryQueue } from "./directoryQueue.js";
 import type { RevocationStore } from "./server.js";
 
 function need(name: string): string {
@@ -39,11 +40,13 @@ let store;
 let identities: IdentityStore | undefined;
 let revocations: RevocationStore | undefined;
 let consentTexts: ConsentTextStore | undefined;
+let directoryQueue: DirectoryQueue | undefined;
 if (dbUrl) {
   const pool = new pg.Pool({ connectionString: dbUrl, max: 4 });
   identities = pgIdentityStore(pool);
   revocations = pgRevocationStore(pool);
   consentTexts = pgConsentTexts(pool);
+  directoryQueue = pgDirectoryQueue(pool);
   const applied = await migrate(pool);
   // Production never receives the synthetic seed policies (ADR-046 F2).
   const added = production ? 0 : await seedIfMissing(pool, seedPolicies());
@@ -83,6 +86,8 @@ const { app } = buildIiosMock({
   ...(revocations ? { revocations } : {}),
   // Guardian consent (A2b-3): needs the kernel (decides, stores) and the IIOS database (texts).
   ...(kernel && consentTexts ? { consent: { kernel, texts: consentTexts } } : {}),
+  // User management (OGC-ADR-049): queue in the IIOS database; guardian verification in the kernel.
+  ...(directoryQueue ? { directory: { queue: directoryQueue, ...(kernel ? { verifier: kernel } : {}) } } : {}),
   production,
 });
 const port = Number(process.env.PORT ?? 8790);

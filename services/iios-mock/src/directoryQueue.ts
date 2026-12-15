@@ -40,6 +40,13 @@ export interface DirectoryQueue {
   markClaimVerified(orgId: string, guardian: string, learner: string, by: string): Promise<boolean>;
 }
 
+/** Who can sign in as whom (identity links and open invites), for the members view. */
+export interface SignInState {
+  principal: string;
+  email: string;
+  state: "linked" | "invited";
+}
+
 const row = (r: Record<string, unknown>): DirectoryRequest => ({
   id: String(r.id),
   orgId: String(r.org_id),
@@ -87,6 +94,34 @@ export function pgDirectoryQueue(pool: pg.Pool): DirectoryQueue {
         [orgId, guardian, learner, by],
       );
       return (r.rowCount ?? 0) > 0;
+    },
+  };
+}
+
+/** In-memory queue (tests, local dev). Nothing applies it: there is no worker without a database. */
+export function memoryDirectoryQueue(): DirectoryQueue & { items: DirectoryRequest[]; claimRows: (GuardianClaim & { orgId: string })[] } {
+  const items: DirectoryRequest[] = [];
+  const claimRows: (GuardianClaim & { orgId: string })[] = [];
+  return {
+    items,
+    claimRows,
+    async enqueue(orgId, kind, payload, by) {
+      const id = String(items.length + 1);
+      items.push({ id, orgId, kind, payload, requestedBy: by, state: "pending", error: null, createdAt: new Date().toISOString(), doneAt: null });
+      return id;
+    },
+    async list(orgId, limit) {
+      return items.filter((r) => r.orgId === orgId).slice(-limit).reverse();
+    },
+    async claims(orgId) {
+      return claimRows.filter((c) => c.orgId === orgId).map(({ orgId: _o, ...c }) => c);
+    },
+    async markClaimVerified(orgId, guardian, learner, by) {
+      const c = claimRows.find((x) => x.orgId === orgId && x.guardian === guardian && x.learner === learner && !x.verifiedAt);
+      if (!c) return false;
+      c.verifiedAt = new Date().toISOString();
+      c.verifiedBy = by;
+      return true;
     },
   };
 }

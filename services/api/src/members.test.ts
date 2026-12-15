@@ -1,0 +1,148 @@
+// OGC-ADR-049 (U2): user management through the API — members view, queued changes, guardian
+// verification relayed to IIOS. Real mock-IIOS over HTTP with an in-memory queue; the worker and
+// the kernel path are tested in services/iios-mock.
+import { randomBytes } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
+import { buildIiosMock } from "@ogc/iios-mock";
+import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
+import { httpIiosClient } from "./iios.js";
+import { buildApi } from "./server.js";
+import { freshDb, hasPg, type TestDb } from "./test/pg.js";
+
+const SECRET = "test-client-secret-0123456789";
+const NOVA = "00000000-0000-4000-8000-000000000001";
+
+describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
+  let t: TestDb;
+  let iios: ReturnType<typeof buildIiosMock>["app"];
+  let base: string;
+  let api: ReturnType<typeof buildApi>;
+  const queue = memoryDirectoryQueue();
+  let verdict = "ok";
+  const verified: string[] = [];
+
+  beforeAll(async () => {
+    t = await freshDb();
+    const o = new pg.Client({ connectionString: t.ownerUrl });
+    await o.connect();
+    await o.query(`BEGIN; SELECT set_config('app.org_id', '${NOVA}', true);
+      INSERT INTO center (org_id, id, name) VALUES ('${NOVA}', 'c1', 'Branch 1');
+      INSERT INTO staff_member (org_id, principal_id, display_name, role) VALUES ('${NOVA}', 'iios-principal-admin-1', 'Olivia', 'admin');
+      INSERT INTO teacher (org_id, id, principal_id, name) VALUES ('${NOVA}', 't1', 'iios-principal-teacher-1', 'Tara');
+      INSERT INTO learner (org_id, id, principal_id, display_name) VALUES ('${NOVA}', 'kid-1', NULL, 'Kid One');
+      INSERT INTO class (org_id, id, center_id, name, teacher_id) VALUES ('${NOVA}', 'k1', 'c1', 'Kids 1', 't1');
+      INSERT INTO roster (org_id, class_id, learner_id) VALUES ('${NOVA}', 'k1', 'kid-1');
+      COMMIT;`);
+    await o.end();
+    queue.claimRows.push({ orgId: NOVA, guardian: "gdn-mai", learner: "kid-1", claimedBy: "x", verifiedAt: null, verifiedBy: null });
+    ({ app: iios } = buildIiosMock({
+      key: randomBytes(32),
+      clientId: "ogc",
+      clientSecret: SECRET,
+      identities: {
+        async invite() {
+          return { ok: true as const };
+        },
+        async signIn() {
+          return null;
+        },
+        async states() {
+          return [{ principal: "iios-principal-admin-1", email: "olivia@x.vn", state: "linked" as const }];
+        },
+      },
+      directory: {
+        queue,
+        verifier: {
+          async verifyGuardianLink(_o, staff, guardian, learner) {
+            if (verdict === "ok") verified.push(`${staff}:${guardian}:${learner}`);
+            return verdict;
+          },
+        },
+      },
+    }));
+    await iios.listen({ host: "127.0.0.1", port: 0 });
+    base = `http://127.0.0.1:${(iios.server.address() as AddressInfo).port}`;
+    api = buildApi({ db: t.app, iios: httpIiosClient({ baseUrl: base, clientSecret: SECRET }) });
+    await api.ready();
+  });
+  afterAll(async () => {
+    await api?.close();
+    await iios?.close();
+    await t?.drop();
+  });
+
+  const grantFor = async (principalId: string) =>
+    (
+      (await (
+        await fetch(`${base}/v1/dev/grants`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+          body: JSON.stringify({ principalId, orgId: NOVA }),
+        })
+      ).json()) as { grant: string }
+    ).grant;
+  const as = (grant: string, method: "GET" | "POST", url: string, payload?: object) =>
+    api.inject({
+      method,
+      url,
+      headers: { authorization: `Bearer ${grant}`, "x-ogc-org": NOVA, "idempotency-key": crypto.randomUUID() },
+      ...(payload ? { payload } : {}),
+    });
+
+  it("the admin sees members (with sign-in state and classes), classes and centers", async () => {
+    const r = await as(await grantFor("iios-principal-admin-1"), "GET", "/v1/admin/members");
+    expect(r.statusCode).toBe(200);
+    const b = r.json();
+    expect(b.centers).toEqual([{ id: "c1", name: "Branch 1" }]);
+    expect(b.members).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "iios-principal-admin-1", role: "admin", email: "olivia@x.vn", signIn: "linked" }),
+        expect.objectContaining({ id: "t1", role: "teacher", classes: ["k1"], signIn: "none" }),
+        expect.objectContaining({ id: "kid-1", role: "learner", classes: ["k1"] }),
+        expect.objectContaining({ id: "gdn-mai", role: "guardian", children: [{ learner: "kid-1", name: "Kid One", verified: false }] }),
+      ]),
+    );
+    expect(b.classes).toEqual([{ id: "k1", name: "Kids 1", center: "c1", teacher: "t1", learners: ["kid-1"] }]);
+  });
+
+  it("changes are validated, then queued with a server-chosen id and the admin as requester", async () => {
+    const g = await grantFor("iios-principal-admin-1");
+    const r = await as(g, "POST", "/v1/admin/directory", { kind: "add_person", payload: { role: "teacher", name: "Ann", email: "ann@x.vn" } });
+    expect(r.statusCode).toBe(202);
+    expect(r.json()).toMatchObject({ ok: true, id: expect.stringMatching(/^tch-[0-9a-f]{8}$/) });
+    expect(queue.items.at(-1)).toMatchObject({ kind: "add_person", requestedBy: "iios-principal-admin-1", state: "pending" });
+    for (const bad of [
+      { kind: "add_person", payload: { role: "root", name: "X" } },
+      { kind: "add_person", payload: { role: "teacher", name: "", email: "a@x.vn" } },
+      { kind: "add_person", payload: { role: "teacher", name: "X", email: "not-an-email" } },
+      { kind: "link_guardian_ogc", payload: { guardian: "g", learner: "l" } },
+      { kind: "add_to_class", payload: { class: "K1 ; drop", learner: "kid-1" } },
+    ])
+      expect((await as(g, "POST", "/v1/admin/directory", bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    const c = await as(g, "POST", "/v1/admin/directory", { kind: "add_class", payload: { name: "Kids 2", center: "c1" } });
+    expect(c.json().id).toMatch(/^cls-[0-9a-f]{8}$/);
+  });
+
+  it("non-admins cannot see or change members", async () => {
+    const s = await grantFor("iios-principal-teacher-1");
+    expect((await as(s, "GET", "/v1/admin/members")).statusCode).toBe(403);
+    expect((await as(s, "POST", "/v1/admin/directory", { kind: "deactivate_person", payload: { id: "t1" } })).statusCode).toBe(403);
+  });
+
+  it("guardian verification: staff only; the kernel's refusal comes back; success mirrors into OGC via the queue", async () => {
+    const teacher = await grantFor("iios-principal-teacher-1");
+    expect((await as(teacher, "POST", "/v1/admin/guardians/verify", { guardian: "gdn-mai", learner: "kid-1", evidence: "met in person" })).statusCode).toBe(403);
+    const staff = await grantFor("iios-principal-staff-1");
+    verdict = "AZ_SELF_VERIFY";
+    const self = await as(staff, "POST", "/v1/admin/guardians/verify", { guardian: "gdn-mai", learner: "kid-1", evidence: "met in person" });
+    expect([self.statusCode, self.json()]).toEqual([403, { error: "self_verify", code: "AZ_SELF_VERIFY" }]);
+    verdict = "ok";
+    const ok = await as(staff, "POST", "/v1/admin/guardians/verify", { guardian: "gdn-mai", learner: "kid-1", evidence: "met in person" });
+    expect(ok.json()).toEqual({ ok: true });
+    expect(verified).toEqual(["iios-principal-staff-1:gdn-mai:kid-1"]);
+    expect(queue.claimRows[0]!.verifiedBy).toBe("iios-principal-staff-1");
+    expect(queue.items.at(-1)).toMatchObject({ kind: "link_guardian_ogc", payload: { guardian: "gdn-mai", learner: "kid-1" } });
+  });
+});

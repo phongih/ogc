@@ -26,6 +26,7 @@ import { idempotent, KEY_FORMAT } from "./idempotency.js";
 import type { IiosClient } from "./iios.js";
 import { registerAccess } from "./domains/access.js";
 import { registerConsent } from "./domains/consent.js";
+import { registerMembers } from "./domains/members.js";
 import { registerAdmissions } from "./domains/admissions.js";
 import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
@@ -363,5 +364,6 @@ export function buildApi(deps: ApiDeps): Api {
   registerRewards(app);
   registerAccess(app, deps.iios);
   registerConsent(app, deps.iios);
+  registerMembers(app, deps.iios);
   return app;
 }

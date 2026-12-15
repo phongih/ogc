@@ -9,7 +9,7 @@
  * Every endpoint requires the client secret (Authorization: Bearer <secret>). It refuses to start
  * without a key of at least 32 bytes and refuses NODE_ENV=production (see main.ts).
  */
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { IiosGrantedContext, type IiosContextResolution } from "@ogc/contracts";
 import {
@@ -27,6 +27,8 @@ import { open, sign } from "./token.js";
 import type { KernelResolver } from "./kernel/client.js";
 import type { GoogleVerifier } from "./google.js";
 import type { IdentityStore } from "./identity.js";
+import type { DirectoryQueue, RequestKind } from "./directoryQueue.js";
+import { KINDS } from "./directoryQueue.js";
 import { CONSENT_PURPOSE, CONSENT_SCOPE, type ConsentKernel, type ConsentTextStore } from "./consent.js";
 
 export interface IiosMockOptions {
@@ -59,6 +61,16 @@ export interface IiosMockOptions {
    * exact text shown. When set, a LEARNER may sign in only with an active guardian consent.
    */
   consent?: { kernel: ConsentKernel; texts: ConsentTextStore };
+  /**
+   * User management (OGC-ADR-049): the Org Admin queues directory changes; the worker applies them.
+   * `verifier` (the kernel) lets a staff member verify a guardian link with D-14 in the kernel.
+   */
+  directory?: {
+    queue: DirectoryQueue;
+    verifier?: {
+      verifyGuardianLink(orgId: string, staffSub: string, guardianSub: string, learnerSub: string, evidence: string): Promise<string>;
+    };
+  };
 }
 
 export interface RevocationStore {
@@ -247,6 +259,72 @@ export function buildIiosMock(opts: IiosMockOptions): {
         sha256: text.sha256,
       });
       return ok ? { ok: true } : reply.code(403).send({ ok: false, reason: "refused" });
+    });
+  }
+
+  // ── user management (OGC-ADR-049) ───────────────────────────────────────────────────────────
+  // Called by the OGC API with the ADMIN's (or, for verify, the staff member's) grant. IIOS opens
+  // the grant and asks the directory who the caller is; the change itself is only queued.
+  const directory = opts.directory;
+  if (directory) {
+    const callerOfGrant = async (b: Record<string, unknown>) => {
+      const p = open(opts.key, typeof b.grant === "string" ? b.grant : "");
+      if (!p || p.cid !== opts.clientId || p.exp * 1000 <= now() || (await revocations.has(p.jti))) return null;
+      if (typeof b.orgId !== "string" || b.orgId !== p.org) return null;
+      if (opts.kernel) {
+        const m = await opts.kernel.resolve(p.org, p.sub);
+        return m ? { org: p.org, sub: p.sub, role: m.role as string, orgAdmin: m.orgAdmin === true } : null;
+      }
+      const m = memberOf(p.sub, p.org); // seed (staging without a kernel): "admin" = staff + org admin
+      if (!m?.role) return null;
+      return { org: p.org, sub: p.sub, role: m.role === "admin" ? "staff" : m.role, orgAdmin: m.role === "admin" };
+    };
+    const LABEL = /^[a-z0-9][a-z0-9-]{0,63}$/;
+    const PREFIX: Record<string, string> = { admin: "adm", staff: "stf", teacher: "tch", learner: "lrn", guardian: "gdn" };
+
+    app.post("/v1/directory/state", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const c = await callerOfGrant(b);
+      if (!c?.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
+      return {
+        signIn: opts.identities ? await opts.identities.states(c.org) : [],
+        claims: await directory.queue.claims(c.org),
+        requests: await directory.queue.list(c.org, 50),
+      };
+    });
+
+    app.post("/v1/directory/request", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const c = await callerOfGrant(b);
+      if (!c?.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
+      const kind = b.kind as RequestKind;
+      if (!KINDS.includes(kind) || kind === "link_guardian_ogc") return reply.code(400).send({ error: "bad_kind" });
+      const payload = { ...((b.payload ?? {}) as Record<string, unknown>) };
+      // New people and classes get a server-chosen id; the UI never invents principal ids.
+      if (kind === "add_person") payload.id = `${PREFIX[String(payload.role)] ?? "usr"}-${randomBytes(4).toString("hex")}`;
+      if (kind === "add_class") payload.id = `cls-${randomBytes(4).toString("hex")}`;
+      if (typeof payload.id === "string" && !LABEL.test(payload.id)) return reply.code(400).send({ error: "bad_request" });
+      if (JSON.stringify(payload).length > 4000) return reply.code(400).send({ error: "bad_request" });
+      const id = await directory.queue.enqueue(c.org, kind, payload, c.sub);
+      return { ok: true, requestId: id, ...(typeof payload.id === "string" ? { id: payload.id } : {}) };
+    });
+
+    app.post("/v1/directory/verify-guardian", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const c = await callerOfGrant(b);
+      if (!c || c.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+      const verifier = directory.verifier;
+      if (!verifier) return reply.code(501).send({ error: "kernel_required" });
+      const guardian = typeof b.guardian === "string" ? b.guardian : "";
+      const learner = typeof b.learner === "string" ? b.learner : "";
+      const evidence = typeof b.evidence === "string" ? b.evidence.trim().slice(0, 200) : "";
+      if (!LABEL.test(guardian) || !LABEL.test(learner) || !evidence) return reply.code(400).send({ error: "bad_request" });
+      const r = await verifier.verifyGuardianLink(c.org, c.sub, guardian, learner, evidence);
+      if (r !== "ok")
+        return reply.code(403).send({ error: r === "AZ_SELF_VERIFY" ? "self_verify" : "refused", code: r });
+      await directory.queue.markClaimVerified(c.org, guardian, learner, c.sub);
+      await directory.queue.enqueue(c.org, "link_guardian_ogc", { guardian, learner }, c.sub);
+      return { ok: true };
     });
   }
 
