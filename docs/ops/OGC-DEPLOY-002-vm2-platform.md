@@ -53,11 +53,13 @@ Then promote with `--migrated` (step 2).
 ## 2 — Wait for the build, then promote (one paste)
 ```bash
 SHA=<same> ; W=~/ogc-stage/work/$SHA
+# A new shell has no SHA: then "" = "" would be true and promote would run with an empty path.
+[ ${#SHA} -eq 40 ] && [ -d "$W" ] || { echo "SHA/W not set — set them first"; false; } &&
 for i in $(seq 1 90); do
   [ -e "$W/.vm2-build-ok" ] || [ -e "$W/.vm2-build-failed" ] || grep -q '\[release\]\[ERROR\]' /tmp/ogc-vm2-build.log && break
   sleep 5
 done
-if [ "$(cat "$W/.vm2-build-ok" 2>/dev/null)" = "$SHA" ]; then
+if [ ${#SHA} -eq 40 ] && [ "$(cat "$W/.vm2-build-ok" 2>/dev/null)" = "$SHA" ]; then
   sudo env OGC_LIVE=1 setsid "$W/ops/release/vm2-promote.sh" "$W" > /tmp/ogc-vm2-promote.log 2>&1 < /dev/null &
   sleep 45; cat /tmp/ogc-vm2-promote.log
 else
