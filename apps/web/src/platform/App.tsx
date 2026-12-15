@@ -11,6 +11,7 @@ import { OgcLogo } from "../ui";
 import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { ConsentPage } from "./pages/ConsentPage";
+import { ClassesPage, MembersPage } from "./pages/MembersPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { TeachingPage } from "./pages/TeachingPage";
 import { ClassPage } from "./pages/ClassPage";
@@ -138,6 +139,8 @@ function Shell({ children }: { children: ReactNode }) {
             {session.role === "teacher" ? <Link to="/teaching">Teaching</Link> : null}
             {session.role === "teacher" ? <Link to="/public-profile">Public profile</Link> : null}
             {session.role === "guardian" ? <Link to="/consent">Consent</Link> : null}
+            {session.orgAdmin ? <Link to="/members">Members</Link> : null}
+            {session.orgAdmin ? <Link to="/classes">Classes</Link> : null}
             {session.orgAdmin ? <Link to="/iios">IIOS</Link> : null}
             {session.orgAdmin ? <Link to="/access">Access</Link> : null}
           </nav>
@@ -397,6 +400,22 @@ export function App() {
                 element={
                   <Protected>
                     <PlatformTuitionPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/members"
+                element={
+                  <Protected>
+                    <MembersPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/classes"
+                element={
+                  <Protected>
+                    <ClassesPage />
                   </Protected>
                 }
               />
