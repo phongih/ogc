@@ -27,6 +27,9 @@ const identities = {
   async invite() {
     return { ok: true as const };
   },
+  async states() {
+    return [];
+  },
   async signIn(orgId: string, sub: string, email: string) {
     if (orgId !== NOVA) return null;
     const p = links.get(sub) ?? invites.get(email);
