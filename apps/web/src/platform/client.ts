@@ -207,6 +207,33 @@ export interface PlatformHealth {
   signIn?: { google: string; orgId: string; orgName: string };
 }
 
+/** User management (OGC-ADR-049). */
+export type MemberRole = "admin" | "staff" | "teacher" | "learner" | "guardian";
+export interface Member {
+  id: string;
+  name: string;
+  role: MemberRole;
+  email: string | null;
+  signIn: "linked" | "invited" | "none";
+  classes: string[];
+  children?: { learner: string; name: string; verified: boolean }[];
+}
+export interface DirectoryRequestView {
+  id: string;
+  kind: string;
+  state: "pending" | "applied" | "rejected";
+  error: string | null;
+  createdAt: string;
+  doneAt: string | null;
+  payload: Record<string, unknown>;
+}
+export interface MembersView {
+  centers: { id: string; name: string }[];
+  members: Member[];
+  classes: { id: string; name: string; center: string; teacher: string | null; learners: string[] }[];
+  requests: DirectoryRequestView[];
+}
+
 /** Guardian consent: the exact text (and its hash) and, per child, whether it was given. */
 export interface ConsentView {
   text: { version: string; sha256: string; body: string } | null;
@@ -254,6 +281,18 @@ export const platformApi = {
       method: "POST",
       headers: { authorization: `Bearer ${s.grant}` },
     }).catch(() => undefined);
+  },
+  // User management (OGC-ADR-049): changes are queued and applied by the directory worker.
+  members: (s: PlatformSession) => read<MembersView>(s, "/v1/admin/members"),
+  directoryChange: async (s: PlatformSession, kind: string, payload: Record<string, unknown>) => {
+    const r = await send(s, "POST", "/v1/admin/directory", { kind, payload });
+    if (r.status !== 202) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true; requestId: string; id?: string };
+  },
+  verifyGuardian: async (s: PlatformSession, guardian: string, learner: string, evidence: string) => {
+    const r = await send(s, "POST", "/v1/admin/guardians/verify", { guardian, learner, evidence });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true };
   },
   // Guardian consent (A2b-3)
   consent: (s: PlatformSession) => read<ConsentView>(s, "/v1/consent"),
