@@ -1,0 +1,118 @@
+/*
+ * User management (OGC-ADR-049). The Org Admin sees members and classes and queues changes; the
+ * directory worker on the VM applies them. Guardian verification is a staff action decided by the
+ * kernel (D-14). OGC reads its own reference tables under RLS and asks IIOS for sign-in state,
+ * guardian claims and the request log; it never writes the directory itself.
+ */
+import type { FastifyRequest } from "fastify";
+import { z } from "zod";
+import type { IiosClient } from "../iios.js";
+import type { Api } from "../server.js";
+
+const grantOf = (req: FastifyRequest) => (req.headers.authorization ?? "").slice(7).trim();
+const Label = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+const Name = z.string().trim().min(1).max(120);
+const Email = z.string().trim().toLowerCase().email().max(254);
+
+const Change = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("add_person"),
+    payload: z.object({
+      role: z.enum(["admin", "staff", "teacher", "learner", "guardian"]),
+      name: Name,
+      email: Email.optional(),
+      center: Label.optional(),
+      samePersonAs: Label.optional(),
+      learners: z.array(Label).max(15).optional(),
+    }),
+  }),
+  z.object({ kind: z.literal("add_class"), payload: z.object({ name: Name, center: Label, teacher: Label.optional() }) }),
+  z.object({ kind: z.literal("set_class_teacher"), payload: z.object({ class: Label, teacher: Label }) }),
+  z.object({ kind: z.literal("add_to_class"), payload: z.object({ class: Label, learner: Label }) }),
+  z.object({ kind: z.literal("remove_from_class"), payload: z.object({ class: Label, learner: Label }) }),
+  z.object({ kind: z.literal("deactivate_person"), payload: z.object({ id: Label }) }),
+]);
+const Verify = z.object({ guardian: Label, learner: Label, evidence: z.string().trim().min(3).max(200) });
+
+export function registerMembers(app: Api, iios: IiosClient): void {
+  const d = iios.directory;
+  if (!d) return;
+
+  app.secured("GET", "/v1/admin/members", async (caller, req, reply) => {
+    if (!caller.ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
+    const s = await d.state(grantOf(req), caller.ctx.orgId);
+    if (s === "denied") return reply.code(403).send({ error: "not_admin" });
+    if (!s) return reply.code(503).send({ error: "iios_unavailable" });
+    const ref = await caller.tenant(async (tx) => ({
+      centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
+      staff: await tx.selectFrom("staff_member").select(["principal_id", "display_name", "role"]).execute(),
+      teachers: await tx.selectFrom("teacher").select(["id", "principal_id", "name"]).execute(),
+      learners: await tx.selectFrom("learner").select(["id", "principal_id", "display_name"]).execute(),
+      classes: await tx.selectFrom("class").select(["id", "name", "center_id", "teacher_id"]).orderBy("name").execute(),
+      roster: await tx.selectFrom("roster").select(["class_id", "learner_id"]).execute(),
+      links: await tx.selectFrom("guardian_link").select(["guardian_principal_id", "learner_id", "guardian_name"]).execute(),
+    }));
+    const signIn = new Map<string, { email: string; state: "linked" | "invited" }>();
+    for (const x of s.signIn) if (!signIn.has(x.principal) || x.state === "linked") signIn.set(x.principal, x);
+    const who = (id: string) => ({ email: signIn.get(id)?.email ?? null, signIn: signIn.get(id)?.state ?? "none" });
+    const learnerName = new Map(ref.learners.map((l) => [l.id, l.display_name]));
+    const classesOf = (pred: (c: (typeof ref.classes)[number]) => boolean) => ref.classes.filter(pred).map((c) => c.id);
+
+    const guardians = new Map<string, { name: string; children: { learner: string; name: string; verified: boolean }[] }>();
+    for (const c of s.claims) {
+      const g = guardians.get(c.guardian) ?? { name: "", children: [] };
+      g.children.push({ learner: c.learner, name: learnerName.get(c.learner) ?? c.learner, verified: c.verifiedAt !== null });
+      guardians.set(c.guardian, g);
+    }
+    for (const l of ref.links) {
+      const g = guardians.get(l.guardian_principal_id) ?? { name: l.guardian_name ?? "", children: [] };
+      if (!g.name && l.guardian_name) g.name = l.guardian_name;
+      if (!g.children.some((x) => x.learner === l.learner_id))
+        g.children.push({ learner: l.learner_id, name: learnerName.get(l.learner_id) ?? l.learner_id, verified: true });
+      guardians.set(l.guardian_principal_id, g);
+    }
+    // a claim carries the guardian's name in IIOS; prefer it when OGC has none
+    const claimName = new Map<string, string>();
+    for (const r of s.requests)
+      if (r.kind === "add_person" && typeof r.payload.id === "string" && typeof r.payload.name === "string")
+        claimName.set(r.payload.id, r.payload.name);
+
+    const members = [
+      ...ref.staff.map((m) => ({ id: m.principal_id, name: m.display_name, role: m.role, classes: [] as string[], ...who(m.principal_id) })),
+      ...ref.teachers.map((t) => ({ id: t.id, name: t.name, role: "teacher", classes: classesOf((c) => c.teacher_id === t.id), ...who(t.principal_id ?? t.id) })),
+      ...ref.learners.map((l) => ({
+        id: l.id, name: l.display_name, role: "learner",
+        classes: ref.roster.filter((r) => r.learner_id === l.id).map((r) => r.class_id),
+        ...who(l.principal_id ?? l.id),
+      })),
+      ...[...guardians].map(([id, g]) => ({ id, name: g.name || claimName.get(id) || id, role: "guardian", classes: [] as string[], children: g.children, ...who(id) })),
+    ];
+    return {
+      centers: ref.centers,
+      members,
+      classes: ref.classes.map((c) => ({
+        id: c.id, name: c.name, center: c.center_id, teacher: c.teacher_id,
+        learners: ref.roster.filter((r) => r.class_id === c.id).map((r) => r.learner_id),
+      })),
+      requests: s.requests.map((r) => ({ id: r.id, kind: r.kind, state: r.state, error: r.error, createdAt: r.createdAt, doneAt: r.doneAt, payload: r.payload })),
+    };
+  });
+
+  app.secured("POST", "/v1/admin/directory", async (caller, req, reply) => {
+    if (!caller.ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
+    const b = Change.safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "bad_request" });
+    const r = await d.request(grantOf(req), caller.ctx.orgId, b.data.kind, b.data.payload);
+    if (!r) return reply.code(503).send({ error: "iios_unavailable" });
+    return reply.code(r.status === 200 ? 202 : r.status).send(r.body);
+  });
+
+  app.secured("POST", "/v1/admin/guardians/verify", async (caller, req, reply) => {
+    if (caller.ctx.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+    const b = Verify.safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "bad_request" });
+    const r = await d.verifyGuardian(grantOf(req), caller.ctx.orgId, b.data.guardian, b.data.learner, b.data.evidence);
+    if (!r) return reply.code(503).send({ error: "iios_unavailable" });
+    return reply.code(r.status).send(r.body);
+  });
+}

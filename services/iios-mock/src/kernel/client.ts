@@ -147,6 +147,38 @@ export class KernelDirectory implements KernelResolver {
     }
   }
 
+  /**
+   * D-14 in the kernel itself (OGC-ADR-049): call authz.verify_guardian_link bound as the STAFF
+   * member who clicked "Verify". The kernel refuses a verifier of the same natural person
+   * (AZ_SELF_VERIFY), a non-staff caller, a missing capability. Returns the kernel's AZ_* code on
+   * refusal, "ok" on success; other errors throw.
+   */
+  async verifyGuardianLink(
+    orgId: string,
+    staffSub: string,
+    guardianSub: string,
+    learnerSub: string,
+    evidence: string,
+  ): Promise<"ok" | string> {
+    const org = this.cfg.orgs.get(orgId);
+    if (!org) return "AZ_DENIED";
+    const cl = await this.pool(org).connect();
+    try {
+      await cl.query("BEGIN");
+      await this.bindOn(cl, org, "staff", uuid5(staffSub) as string, this.purpose);
+      await cl.query("SELECT authz.verify_guardian_link($1, $2, $3)", [uuid5(guardianSub), uuid5(learnerSub), evidence]);
+      await cl.query("COMMIT");
+      return "ok";
+    } catch (e) {
+      await cl.query("ROLLBACK").catch(() => {});
+      const m = /^(AZ_[A-Z_]+)/.exec((e as Error).message);
+      if (m) return m[1]!;
+      throw e;
+    } finally {
+      cl.release();
+    }
+  }
+
   // Bind (type, pid) on an open transaction with this service's per-org key.
   private async bindOn(c: pg.PoolClient, org: KernelOrg, type: KernelRole, pid: string, purpose: string): Promise<void> {
     const s = await c.query("SELECT pg_backend_pid() AS pid, pg_current_xact_id()::text AS x, iios.org_of_session() AS org");

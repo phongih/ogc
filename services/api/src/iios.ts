@@ -54,6 +54,12 @@ export interface IiosClient {
   signInGoogle?(idToken: string, orgId: string): Promise<SignInOutcome>;
   /** Sign-out (A2b-3): IIOS revokes the grant. true when IIOS confirmed. */
   revoke?(grant: string): Promise<boolean>;
+  /** User management (OGC-ADR-049), with the caller's grant; IIOS checks who the caller is. */
+  directory?: {
+    state(grant: string, orgId: string): Promise<DirectoryState | "denied" | null>;
+    request(grant: string, orgId: string, kind: string, payload: Record<string, unknown>): Promise<{ status: number; body: unknown } | null>;
+    verifyGuardian(grant: string, orgId: string, guardian: string, learner: string, evidence: string): Promise<{ status: number; body: unknown } | null>;
+  };
   /** Guardian consent (A2b-3), with the GUARDIAN'S grant; IIOS and the kernel decide. */
   consent?: {
     status(grant: string, orgId: string, learners: string[]): Promise<ConsentStatus | "denied" | null>;
@@ -70,6 +76,12 @@ export interface IiosClient {
     members(): Promise<DevMember[] | null>;
     issue(principalId: string, orgId: string): Promise<{ grant: string; expiresAt: string } | null>;
   };
+}
+
+export interface DirectoryState {
+  signIn: { principal: string; email: string; state: "linked" | "invited" }[];
+  claims: { guardian: string; learner: string; claimedBy: string; verifiedAt: string | null; verifiedBy: string | null }[];
+  requests: { id: string; kind: string; payload: Record<string, unknown>; requestedBy: string; state: string; error: string | null; createdAt: string; doneAt: string | null }[];
 }
 
 export interface ConsentStatus {
@@ -99,6 +111,20 @@ export function httpIiosClient(opts: {
         signal: AbortSignal.timeout(opts.timeoutMs ?? 2000),
       });
       return res.status === 200 ? ((await res.json()) as unknown) : null;
+    } catch {
+      return null;
+    }
+  };
+  // POST to IIOS with the client secret; null when IIOS cannot be reached.
+  const post = async (path: string, body: unknown, timeoutMs?: number): Promise<{ status: number; body: unknown } | null> => {
+    try {
+      const res = await fetch(`${opts.baseUrl}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${opts.clientSecret}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs ?? opts.timeoutMs ?? 2000),
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
     } catch {
       return null;
     }
@@ -168,6 +194,20 @@ export function httpIiosClient(opts: {
     async revoke(grant) {
       const r = (await call("POST", "/v1/grants/revoke", { grant })) as { ok?: unknown } | null;
       return r?.ok === true;
+    },
+    directory: {
+      async state(grant, orgId) {
+        const r = await post("/v1/directory/state", { grant, orgId });
+        if (!r) return null;
+        if (r.status === 403) return "denied";
+        return r.status === 200 ? (r.body as DirectoryState) : null;
+      },
+      async request(grant, orgId, kind, payload) {
+        return post("/v1/directory/request", { grant, orgId, kind, payload });
+      },
+      async verifyGuardian(grant, orgId, guardian, learner, evidence) {
+        return post("/v1/directory/verify-guardian", { grant, orgId, guardian, learner, evidence }, 8000);
+      },
     },
     consent: {
       async status(grant, orgId, learners) {
