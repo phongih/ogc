@@ -1,0 +1,164 @@
+// OGC-ADR-049: the directory worker against a real kernel, a real OGC database (all API migrations)
+// and a real IIOS database. Starts from the example pilot directory, then queues UI-style changes.
+import { randomBytes } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
+import { dropKernel, installKernel } from "./kernel/install.js";
+import { migrate } from "./pgStore.js";
+import { pgDirectoryQueue, type RequestKind } from "./directoryQueue.js";
+import { processPending, type WorkerPools } from "./directoryWorker.js";
+// @ts-expect-error — plain .mjs tool (no types)
+import { kernelSql, loadDirectory, ogcSql } from "../../../ops/pilot/directory.mjs";
+// @ts-expect-error — plain .mjs helper (no types)
+import { uuid5 } from "../../../ops/iios/gen-seed.mjs";
+
+const ADMIN_URL = process.env.OGC_TEST_PG_ADMIN_URL ?? "";
+if (!ADMIN_URL && process.env.CI) throw new Error("OGC_TEST_PG_ADMIN_URL is required in CI");
+const EX = loadDirectory(fileURLToPath(new URL("../../../ops/pilot/example-directory.json", import.meta.url)));
+const O: string = EX.org.id;
+const MIGRATIONS = fileURLToPath(new URL("../../api/migrations/", import.meta.url));
+const url = (db: string, user?: string, pw?: string) => {
+  const u = new URL(ADMIN_URL);
+  u.pathname = `/${db}`;
+  if (user) {
+    u.username = user;
+    u.password = pw ?? "";
+  }
+  return u.toString();
+};
+
+describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
+  const ogcDb = `ogc_w_${randomBytes(4).toString("hex")}`;
+  const iiosDb = `iios_w_${randomBytes(4).toString("hex")}`;
+  let w: WorkerPools;
+  let queue: ReturnType<typeof pgDirectoryQueue>;
+
+  beforeAll(async () => {
+    await installKernel(ADMIN_URL, "dak");
+    const admin = new pg.Client({ connectionString: ADMIN_URL });
+    await admin.connect();
+    await admin.query("select pg_advisory_lock(40480098)"); // same lock as the API test harness
+    try {
+      for (const role of ["ogc_owner", "ogc_app"])
+        if (!(await admin.query("select 1 from pg_roles where rolname = $1", [role])).rowCount)
+          await admin.query(`create role ${role} login password '${role}_test_only' nosuperuser nobypassrls`);
+    } finally {
+      await admin.query("select pg_advisory_unlock(40480098)");
+    }
+    await admin.query(`create database ${ogcDb} owner ogc_owner`);
+    await admin.query(`create database ${iiosDb}`);
+    await admin.end();
+
+    const kernel = new pg.Pool({ connectionString: url("dak"), max: 2 });
+    await kernel.query(kernelSql(EX));
+    const ogc = new pg.Pool({ connectionString: url(ogcDb, "ogc_owner", "ogc_owner_test_only"), max: 2 });
+    for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith(".sql")).sort())
+      await ogc.query(readFileSync(MIGRATIONS + f, "utf8"));
+    await ogc.query(ogcSql(EX));
+    const iios = new pg.Pool({ connectionString: url(iiosDb), max: 2 });
+    await migrate(iios);
+    w = { iios, kernel, ogc };
+    queue = pgDirectoryQueue(iios);
+  }, 180_000);
+
+  afterAll(async () => {
+    await Promise.all([w?.iios.end(), w?.kernel.end(), w?.ogc.end()].filter(Boolean));
+    if (!ADMIN_URL) return;
+    const admin = new pg.Client({ connectionString: ADMIN_URL });
+    await admin.connect();
+    await admin.query(`drop database if exists ${ogcDb} with (force)`);
+    await admin.query(`drop database if exists ${iiosDb} with (force)`);
+    await admin.end();
+    await dropKernel(ADMIN_URL, "dak");
+  });
+
+  const run = async (kind: RequestKind, payload: Record<string, unknown>, by = "owner") => {
+    await queue.enqueue(O, kind, payload, by);
+    const [r] = await processPending(w);
+    return r!;
+  };
+  const ogcRows = async (sql: string) => {
+    const c = await w.ogc.connect();
+    try {
+      await c.query("begin");
+      await c.query("select set_config('app.org_id', $1, true)", [O]);
+      const r = await c.query(sql);
+      await c.query("commit");
+      return r.rows;
+    } finally {
+      c.release();
+    }
+  };
+  const k1 = async (sql: string, args: unknown[]) => (await w.kernel.query(sql, args)).rows[0];
+
+  it("adds a teacher: kernel principal + person, OGC teacher, an open invite", async () => {
+    expect(await run("add_person", { id: "tch-ann", role: "teacher", name: "Ann", email: "Ann@Example.com" })).toMatchObject({ state: "applied" });
+    expect(await k1("select principal_type, label from authz.principals where org_id = $1 and principal_id = $2", [O, uuid5("tch-ann")]))
+      .toEqual({ principal_type: "teacher", label: "tch-ann" });
+    expect(await ogcRows("select id, name from teacher where id = 'tch-ann'")).toEqual([{ id: "tch-ann", name: "Ann" }]);
+    expect((await w.iios.query("select email from iios_identity_invite where principal_id = 'tch-ann' and consumed_at is null")).rows)
+      .toEqual([{ email: "ann@example.com" }]);
+  });
+
+  it("refuses: e-mail already in use, id taken, missing e-mail, unknown center, bad role", async () => {
+    expect(await run("add_person", { id: "tch-bob", role: "teacher", name: "Bob", email: "ann@example.com" })).toMatchObject({ state: "rejected", error: "email_in_use" });
+    expect(await run("add_person", { id: "tch-ann", role: "teacher", name: "X", email: "x@example.com" })).toMatchObject({ error: "id_taken" });
+    expect(await run("add_person", { id: "stf-x", role: "staff", name: "X" })).toMatchObject({ error: "email_required" });
+    expect(await run("add_person", { id: "stf-x", role: "staff", name: "X", email: "s@example.com", center: "nope" })).toMatchObject({ error: "unknown_center" });
+    expect(await run("add_person", { id: "x-1", role: "root", name: "X", email: "r@example.com" })).toMatchObject({ error: "bad_role" });
+  });
+
+  it("classes: create with a teacher, enrol a learner, move it to another teacher", async () => {
+    expect(await run("add_class", { id: "kids-b", name: "Kids B", center: "c1", teacher: "tch-ann" })).toMatchObject({ state: "applied" });
+    expect(await run("add_to_class", { class: "kids-b", learner: "learner-1" })).toMatchObject({ state: "applied" });
+    expect(await ogcRows("select class_id, learner_id from roster where class_id = 'kids-b'")).toEqual([{ class_id: "kids-b", learner_id: "learner-1" }]);
+    expect(await k1("select count(*)::int n from app.enrollments where org_id = $1 and class_id = $2", [O, uuid5(`class:${O}:kids-b`)])).toEqual({ n: 1 });
+    expect(await run("set_class_teacher", { class: "kids-b", teacher: "teacher-1" })).toMatchObject({ state: "applied" });
+    expect(await k1(
+      "select count(*)::int n from authz.class_assignments where org_id = $1 and class_id = $2 and (valid_to is null or valid_to > now())",
+      [O, uuid5(`class:${O}:kids-b`)])).toEqual({ n: 1 });
+    expect(await ogcRows("select teacher_id from class where id = 'kids-b'")).toEqual([{ teacher_id: "teacher-1" }]);
+    expect(await run("remove_from_class", { class: "kids-b", learner: "learner-1" })).toMatchObject({ state: "applied" });
+    expect(await ogcRows("select count(*)::int n from roster where class_id = 'kids-b'")).toEqual([{ n: 0 }]);
+    expect(await run("add_to_class", { class: "nope", learner: "learner-1" })).toMatchObject({ error: "unknown_class" });
+  });
+
+  it("a guardian who is the same person as the owner: one person in the kernel, a claim waiting for D-14", async () => {
+    expect(await run("add_person", {
+      id: "gdn-own2", role: "guardian", name: "Owner again", email: "owner.second@example.com",
+      samePersonAs: "owner", learners: ["learner-1"],
+    })).toMatchObject({ state: "applied" });
+    const persons = (await w.kernel.query(
+      "select principal_id, person_id from authz.principal_persons where org_id = $1 and principal_id = any($2)",
+      [O, [uuid5("owner"), uuid5("gdn-own2")]])).rows;
+    expect(new Set(persons.map((r) => r.person_id)).size).toBe(1);
+    expect((await queue.claims(O)).find((c) => c.guardian === "gdn-own2")).toMatchObject({ learner: "learner-1", verifiedAt: null });
+    // no verified kernel link yet → the OGC mirror is refused; the guardian sees nothing of the child
+    expect(await run("link_guardian_ogc", { guardian: "gdn-own2", learner: "learner-1" })).toMatchObject({ error: "link_not_verified" });
+    expect(await ogcRows("select count(*)::int n from guardian_link where guardian_principal_id = 'gdn-own2'")).toEqual([{ n: 0 }]);
+  });
+
+  it("at most 15 learners (ADR-046)", async () => {
+    const have = Number((await k1("select count(*)::int n from app.learners where org_id = $1", [O])).n);
+    for (let i = have; i < 15; i++)
+      expect(await run("add_person", { id: `lrn-${i}`, role: "learner", name: `L${i}` })).toMatchObject({ state: "applied" });
+    expect(await run("add_person", { id: "lrn-16", role: "learner", name: "One too many" })).toMatchObject({ error: "learner_cap" });
+  });
+
+  it("deactivating ends the teacher's assignments and sign-in; nobody deactivates themself", async () => {
+    expect(await run("deactivate_person", { id: "tch-ann" })).toMatchObject({ state: "applied" });
+    expect(await k1(
+      "select count(*)::int n from authz.class_assignments where org_id = $1 and teacher_id = $2 and (valid_to is null or valid_to > now())",
+      [O, uuid5("tch-ann")])).toEqual({ n: 0 });
+    expect((await w.iios.query("select count(*)::int n from iios_identity_invite where principal_id = 'tch-ann' and consumed_at is null")).rows[0].n).toBe(0);
+    expect(await run("deactivate_person", { id: "owner" }, "owner")).toMatchObject({ error: "cannot_deactivate_self" });
+  });
+
+  it("the queue keeps every request with its outcome", async () => {
+    const list = await queue.list(O, 200);
+    expect(list.length).toBeGreaterThan(10);
+    expect(list.every((r) => r.state !== "pending")).toBe(true);
+  });
+});

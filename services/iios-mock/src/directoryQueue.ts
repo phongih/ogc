@@ -1,0 +1,92 @@
+/*
+ * IIOS — directory change queue (OGC-ADR-049). The web side enqueues; the worker applies.
+ */
+import type pg from "pg";
+
+export const KINDS = [
+  "add_person",
+  "add_class",
+  "set_class_teacher",
+  "add_to_class",
+  "remove_from_class",
+  "deactivate_person",
+  "link_guardian_ogc",
+] as const;
+export type RequestKind = (typeof KINDS)[number];
+
+export interface DirectoryRequest {
+  id: string;
+  orgId: string;
+  kind: RequestKind;
+  payload: Record<string, unknown>;
+  requestedBy: string;
+  state: "pending" | "applied" | "rejected";
+  error: string | null;
+  createdAt: string;
+  doneAt: string | null;
+}
+export interface GuardianClaim {
+  guardian: string;
+  learner: string;
+  claimedBy: string;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+}
+
+export interface DirectoryQueue {
+  enqueue(orgId: string, kind: RequestKind, payload: Record<string, unknown>, by: string): Promise<string>;
+  list(orgId: string, limit: number): Promise<DirectoryRequest[]>;
+  claims(orgId: string): Promise<GuardianClaim[]>;
+  markClaimVerified(orgId: string, guardian: string, learner: string, by: string): Promise<boolean>;
+}
+
+const row = (r: Record<string, unknown>): DirectoryRequest => ({
+  id: String(r.id),
+  orgId: String(r.org_id),
+  kind: r.kind as RequestKind,
+  payload: r.payload as Record<string, unknown>,
+  requestedBy: String(r.requested_by),
+  state: r.state as DirectoryRequest["state"],
+  error: (r.error as string | null) ?? null,
+  createdAt: new Date(r.created_at as string).toISOString(),
+  doneAt: r.done_at ? new Date(r.done_at as string).toISOString() : null,
+});
+
+export function pgDirectoryQueue(pool: pg.Pool): DirectoryQueue {
+  return {
+    async enqueue(orgId, kind, payload, by) {
+      const r = await pool.query<{ id: string }>(
+        "insert into iios_directory_request (org_id, kind, payload, requested_by) values ($1, $2, $3, $4) returning id",
+        [orgId, kind, JSON.stringify(payload), by],
+      );
+      return String(r.rows[0]!.id);
+    },
+    async list(orgId, limit) {
+      const r = await pool.query(
+        "select * from iios_directory_request where org_id = $1 order by id desc limit $2",
+        [orgId, Math.min(Math.max(limit, 1), 200)],
+      );
+      return r.rows.map(row);
+    },
+    async claims(orgId) {
+      const r = await pool.query(
+        "select guardian, learner, claimed_by, verified_at, verified_by from iios_guardian_claim where org_id = $1 order by claimed_at",
+        [orgId],
+      );
+      return r.rows.map((x) => ({
+        guardian: x.guardian,
+        learner: x.learner,
+        claimedBy: x.claimed_by,
+        verifiedAt: x.verified_at ? new Date(x.verified_at).toISOString() : null,
+        verifiedBy: x.verified_by ?? null,
+      }));
+    },
+    async markClaimVerified(orgId, guardian, learner, by) {
+      const r = await pool.query(
+        "update iios_guardian_claim set verified_at = now(), verified_by = $4 where org_id = $1 and guardian = $2 and learner = $3 and verified_at is null",
+        [orgId, guardian, learner, by],
+      );
+      return (r.rowCount ?? 0) > 0;
+    },
+  };
+}

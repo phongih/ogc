@@ -1,0 +1,15 @@
+# OGC-ADR-049 — applies queued directory changes (user management UI). Owner installs:
+#   sudo cp ogc-directory-worker.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ogc-directory-worker.timer
+[Unit]
+Description=OGC directory worker (applies queued user-management changes)
+After=postgresql.service ogc-iios-pg.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/ogc-platform/current/services/iios-mock
+EnvironmentFile=/etc/ogc/iios-mock.env
+EnvironmentFile=/etc/ogc/migrate.env
+Environment=OGC_IIOS_SECRETS=/etc/ogc/iios-kernel.secrets
+ExecStart=/usr/bin/node dist/directory-worker.mjs
