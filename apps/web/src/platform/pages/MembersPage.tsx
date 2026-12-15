@@ -15,6 +15,13 @@ const ROLE_LABEL: Record<MemberRole, string> = {
   learner: "Learner",
   guardian: "Parent / guardian",
 };
+const ROLE_GROUP: Record<MemberRole, string> = {
+  admin: "Admins",
+  staff: "Staff",
+  teacher: "Teachers",
+  learner: "Learners",
+  guardian: "Parents / guardians",
+};
 const SIGN_IN_LABEL = { linked: "Signed in", invited: "Invited", none: "No sign-in" } as const;
 const REASON: Record<string, string> = {
   email_in_use: "This e-mail is already used by another member.",
@@ -231,7 +238,7 @@ export function MembersPage() {
       {(["admin", "staff", "teacher", "guardian", "learner"] as const).map((r) =>
         byRole(r).length ? (
           <Card key={r} className="mb-4">
-            <h2 className="mb-2 font-medium">{ROLE_LABEL[r]}s</h2>
+            <h2 className="mb-2 font-medium">{ROLE_GROUP[r]}</h2>
             <ul className="divide-y divide-border">
               {byRole(r).map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">

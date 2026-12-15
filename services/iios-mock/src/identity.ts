@@ -34,6 +34,8 @@ export interface IdentityStore {
   signIn(orgId: string, sub: string, email: string): Promise<IdentityLink | null>;
   /** Linked accounts and open invites of an org (members view, OGC-ADR-049). */
   states(orgId: string): Promise<{ principal: string; email: string; state: "linked" | "invited" }[]>;
+  /** Is this principal linked to a Google account in this org? (Deactivation deletes the link.) */
+  linked?(orgId: string, principalId: string): Promise<boolean>;
 }
 
 const norm = (e: string) => e.trim().toLowerCase();
@@ -54,6 +56,9 @@ export function memoryIdentityStore(): IdentityStore & {
         if (!v.consumed && v.orgId === i.orgId && v.principalId === i.principalId) v.consumed = true;
       invites.push({ ...i, email: norm(i.email), consumed: false });
       return { ok: true };
+    },
+    async linked(orgId, principalId) {
+      return links.some((l) => l.orgId === orgId && l.principalId === principalId);
     },
     async states(orgId) {
       return [
@@ -86,6 +91,10 @@ export function memoryIdentityStore(): IdentityStore & {
 /** PostgreSQL store (migration 0002_identity.sql in the iios_mock database). */
 export function pgIdentityStore(pool: pg.Pool): IdentityStore {
   return {
+    async linked(orgId, principalId) {
+      const r = await pool.query("select 1 from iios_identity_link where org_id = $1 and principal_id = $2", [orgId, principalId]);
+      return (r.rowCount ?? 0) > 0;
+    },
     async states(orgId) {
       const r = await pool.query<{ principal: string; email: string; state: "linked" | "invited" }>(
         `select principal_id as principal, email, 'linked' as state from iios_identity_link where org_id = $1

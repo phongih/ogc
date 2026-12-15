@@ -24,6 +24,8 @@ export interface KernelResolver {
   resolve(orgId: string, principalSub: string): Promise<ResolvedMember | null>;
   /** The mock org ids this resolver is configured for (operator status only; no DB access). */
   orgIds?(): string[];
+  /** Does the kernel hold this principal with this type? (A teacher not yet on any class.) */
+  holds?(orgId: string, principalSub: string, type: KernelRole): Promise<boolean>;
 }
 
 export interface KernelOrg {
@@ -97,6 +99,13 @@ export class KernelDirectory implements KernelResolver {
     // Not in the unbound-readable tables → confirm learner identity via bind.
     if (await this.bindConfirms(pool, org, "learner", pid)) return { role: "learner", orgAdmin: false };
     return null;
+  }
+
+  /** True iff the kernel holds (type, principal) in this org — a bind succeeds; never kept. */
+  async holds(orgId: string, principalSub: string, type: KernelRole): Promise<boolean> {
+    const org = this.cfg.orgs.get(orgId);
+    if (!org) return false;
+    return this.bindConfirms(this.pool(org), org, type, uuid5(principalSub) as string);
   }
 
   /**

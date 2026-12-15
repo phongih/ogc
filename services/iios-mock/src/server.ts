@@ -160,6 +160,19 @@ export function buildIiosMock(opts: IiosMockOptions): {
     return { grant: token, expiresAt: new Date(payload.exp * 1000).toISOString() };
   });
 
+  // Membership from the kernel. The kernel derives "teacher" from class assignments, so a teacher
+  // added from the Members page has no role until a class is assigned. Such a teacher is still a
+  // member when the kernel holds the principal as a teacher AND the principal is linked to a
+  // Google account: deactivation deletes the link (and ends assignments), so it still ends access.
+  const kernelMember = async (orgId: string, sub: string) => {
+    const k = opts.kernel!;
+    const m = await k.resolve(orgId, sub);
+    if (m) return m;
+    if (k.holds && opts.identities?.linked && (await opts.identities.linked(orgId, sub)) && (await k.holds(orgId, sub, "teacher")))
+      return { role: "teacher" as const, orgAdmin: false };
+    return null;
+  };
+
   // Real sign-in (OGC-ADR-047): IIOS verifies the Google ID token, maps the account to a principal
   // through an invite-first identity link, checks membership in the directory, and issues the
   // same sealed grant as the dev path. Refusals carry no detail beyond their code.
@@ -175,7 +188,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
       const link = await identities.signIn(orgId, who.sub, who.email);
       if (!link) return reply.code(403).send({ error: "not_invited" });
       const member = opts.kernel
-        ? await opts.kernel.resolve(orgId, link.principalId)
+        ? await kernelMember(orgId, link.principalId)
         : (() => {
             const m = memberOf(link.principalId, orgId);
             return m && m.role !== null ? m : null;
@@ -219,7 +232,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
         return null;
       if (typeof b.orgId !== "string" || b.orgId !== p.org) return null;
       const role = opts.kernel
-        ? (await opts.kernel.resolve(p.org, p.sub))?.role
+        ? (await kernelMember(p.org, p.sub))?.role
         : memberOf(p.sub, p.org)?.role;
       return role === "guardian" ? { org: p.org, sub: p.sub } : null;
     };
@@ -272,7 +285,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
       if (!p || p.cid !== opts.clientId || p.exp * 1000 <= now() || (await revocations.has(p.jti))) return null;
       if (typeof b.orgId !== "string" || b.orgId !== p.org) return null;
       if (opts.kernel) {
-        const m = await opts.kernel.resolve(p.org, p.sub);
+        const m = await kernelMember(p.org, p.sub);
         return m ? { org: p.org, sub: p.sub, role: m.role as string, orgAdmin: m.orgAdmin === true } : null;
       }
       const m = memberOf(p.sub, p.org); // seed (staging without a kernel): "admin" = staff + org admin
@@ -342,7 +355,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
     let orgAdmin: boolean;
     if (opts.kernel) {
       // The kernel is the authority for membership, role and orgAdmin (Option A).
-      const k = await opts.kernel.resolve(p.org, p.sub);
+      const k = await kernelMember(p.org, p.sub);
       if (!k) return { state: "revoked" }; // not (or no longer) a member in the kernel
       role = k.role;
       orgAdmin = k.orgAdmin;
