@@ -7,7 +7,7 @@
 export const CENTER_TZ = "Asia/Ho_Chi_Minh";
 export const CENTER_UTC_OFFSET_MIN = 7 * 60;
 
-const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
+const DATE_TIME: Intl.DateTimeFormatOptions = {
   timeZone: CENTER_TZ,
   weekday: "short",
   day: "2-digit",
@@ -16,23 +16,33 @@ const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
-});
-const dateFmt = new Intl.DateTimeFormat("en-GB", {
+};
+const DATE: Intl.DateTimeFormatOptions = {
   timeZone: CENTER_TZ,
   weekday: "short",
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
-});
+};
+const cache = new Map<string, Intl.DateTimeFormat>();
+const fmt = (locale: string, kind: "dt" | "d") => {
+  const k = `${kind}|${locale}`;
+  let f = cache.get(k);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, kind === "dt" ? DATE_TIME : DATE);
+    cache.set(k, f);
+  }
+  return f;
+};
 
-/** "Mon, 23/11/2026, 09:00" in center time. */
-export function formatCenterDateTime(iso: string): string {
-  return dateTimeFmt.format(new Date(iso));
+/** "Mon, 23/11/2026, 09:00" in center time ("T2, 23/11/2026, 09:00" with locale vi-VN). */
+export function formatCenterDateTime(iso: string, locale = "en-GB"): string {
+  return fmt(locale, "dt").format(new Date(iso));
 }
 
 /** "Mon, 23/11/2026" in center time. */
-export function formatCenterDate(iso: string): string {
-  return dateFmt.format(new Date(iso));
+export function formatCenterDate(iso: string, locale = "en-GB"): string {
+  return fmt(locale, "d").format(new Date(iso));
 }
 
 /**

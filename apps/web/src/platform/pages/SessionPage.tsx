@@ -8,8 +8,15 @@ import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
 import { formatCenterDateTime } from "../../lib/centerTime";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
+import { useI18n } from "../../i18n";
 
 const MARKS: AttendanceMark[] = ["present", "late", "absent"];
+const MARK_LABEL: Record<AttendanceMark, string> = { present: "Present", late: "Late", absent: "Absent" };
+const MARK_TONE: Record<AttendanceMark, string> = {
+  present: "bg-success text-white font-semibold",
+  late: "bg-amber text-white font-semibold",
+  absent: "bg-danger text-white font-semibold",
+};
 const REFUSAL: Record<string, string> = {
   not_found: "Not found.",
   not_started: "This session has not started yet.",
@@ -19,6 +26,7 @@ const REFUSAL: Record<string, string> = {
 };
 
 export function SessionPage() {
+  const { t, locale } = useI18n();
   const session = useSignedIn();
   const id = useParams().id ?? "";
   const qc = useQueryClient();
@@ -55,49 +63,53 @@ export function SessionPage() {
     <section>
       <PageHeader
         title={a.className}
-        subtitle={`${a.session.title} · ${formatCenterDateTime(a.session.at)}`}
+        subtitle={`${a.session.title} · ${formatCenterDateTime(a.session.at, locale)}`}
       />
       <Card>
-        <table className="w-full text-sm">
-          <tbody>
-            {a.rows.map((r) => (
-              <tr key={r.learnerId} className="border-t border-border">
-                <td className="py-2">
-                  {r.displayName}
-                  {r.makeupFor ? (
-                    <span className="text-muted"> · make-up for {r.makeupFor}</span>
-                  ) : null}
-                </td>
+        <ul className="divide-y divide-border">
+          {a.rows.map((r) => (
+            <li key={r.learnerId} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <span className="text-sm">
+                <span className="font-medium">{r.displayName}</span>
+                {r.makeupFor ? (
+                  <span className="text-muted"> · {t("make-up for {what}", { what: r.makeupFor })}</span>
+                ) : null}
+              </span>
+              <span role="radiogroup" aria-label={r.displayName} className="inline-flex rounded-full border border-border p-0.5">
                 {MARKS.map((m) => (
-                  <td key={m}>
-                    <label className="flex items-center gap-1">
-                      <input
-                        type="radio"
-                        name={`mark-${r.learnerId}`}
-                        aria-label={`${r.displayName} ${m}`}
-                        checked={marks[r.learnerId] === m}
-                        onChange={() => setMarks((x) => ({ ...x, [r.learnerId]: m }))}
-                      />
-                      {m}
-                    </label>
-                  </td>
+                  <label
+                    key={m}
+                    className={`cursor-pointer rounded-full px-3 py-1.5 text-sm transition ${
+                      marks[r.learnerId] === m ? MARK_TONE[m] : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      className="sr-only"
+                      name={`mark-${r.learnerId}`}
+                      aria-label={`${r.displayName} ${m}`}
+                      checked={marks[r.learnerId] === m}
+                      onChange={() => setMarks((x) => ({ ...x, [r.learnerId]: m }))}
+                    />
+                    {t(MARK_LABEL[m])}
+                  </label>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="mt-3 flex items-center gap-3">
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button disabled={!complete || save.isPending} onClick={() => save.mutate()}>
-            Save attendance
+            {t("Save attendance")}
           </Button>
           {save.data?.ok ? (
             <span role="status" className="text-sm text-muted">
-              Saved.
+              {t("Saved.")}
             </span>
           ) : null}
           {save.data && !save.data.ok ? (
             <span role="alert" className="text-sm text-danger">
-              {REFUSAL[save.data.reason] ?? save.data.reason}
+              {t(REFUSAL[save.data.reason] ?? save.data.reason)}
             </span>
           ) : null}
         </div>

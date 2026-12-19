@@ -24,6 +24,7 @@ import {
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../ui";
 import { platformApi } from "./client";
 import { useSignedIn } from "./App";
+import { useT } from "../i18n";
 
 const field = "mt-1 block w-full rounded-ogc border border-border bg-surface p-2";
 const STATUS_LABEL: Record<Credential["status"], string> = {
@@ -36,9 +37,10 @@ const STATUS_LABEL: Record<Credential["status"], string> = {
 const frame = (primary: string): CSSProperties => ({ borderTop: `4px solid ${primary}` });
 
 function Failure({ r }: { r: BrandResult | undefined }) {
+  const t = useT();
   return r && !r.ok ? (
     <span role="alert" className="text-danger">
-      {r.detail ?? r.reason}
+      {t(r.detail ?? r.reason)}
     </span>
   ) : null;
 }
@@ -173,6 +175,7 @@ export function ShowcaseBrandPage() {
 
 // ── shared: claim a badge ──────────────────────────────────────────────────────────────────
 function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult>; who: string }) {
+  const t = useT();
   const qc = useQueryClient();
   const empty: CredentialClaim = {
     title: "",
@@ -194,14 +197,15 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
   });
   return (
     <section aria-label="Add a badge" className="space-y-2 text-sm">
-      <h2 className="text-base font-medium">Add a badge {props.who}</h2>
+      <h2 className="text-base font-medium">{t(`Add a badge ${props.who}`)}</h2>
       <p className="text-muted">
-        Someone else with brand access verifies it before it is shown. Staging: synthetic badges
-        only — the Credly check is a mock register (codes MOCK-…).
+        {t(
+          "Someone else with brand access verifies it before it is shown. Staging: synthetic badges only — the Credly check is a mock register (codes MOCK-…).",
+        )}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          Title
+          {t("Title")}
           <input
             className={field}
             value={d.title}
@@ -209,7 +213,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
           />
         </label>
         <label className="block">
-          Issuer
+          {t("Issuer")}
           <input
             className={field}
             value={d.issuer}
@@ -217,7 +221,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
           />
         </label>
         <label className="block">
-          Source
+          {t("Source")}
           <select
             className={field}
             value={d.source}
@@ -225,13 +229,13 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
           >
             {CREDENTIAL_SOURCES.map((s) => (
               <option key={s} value={s}>
-                {CREDENTIAL_SOURCE_LABEL[s]}
+                {t(CREDENTIAL_SOURCE_LABEL[s])}
               </option>
             ))}
           </select>
         </label>
         <label className="block">
-          Badge code
+          {t("Badge code")}
           <input
             className={field}
             value={d.badgeCode}
@@ -239,7 +243,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
           />
         </label>
         <label className="block">
-          Issued on
+          {t("Issued on")}
           <input
             type="date"
             className={field}
@@ -248,7 +252,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
           />
         </label>
         <label className="block">
-          Valid until (optional)
+          {t("Valid until (optional)")}
           <input
             type="date"
             className={field}
@@ -257,13 +261,13 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
           />
         </label>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => claim.mutate()} disabled={claim.isPending}>
-          Add badge
+          {t("Add badge")}
         </Button>
         <Failure r={claim.data} />
         {claim.data?.ok ? (
-          <span role="status">Added {claim.data.id} — waiting for verification.</span>
+          <span role="status">{t("Added {id} — waiting for verification.", { id: claim.data.id })}</span>
         ) : null}
       </div>
     </section>
@@ -271,17 +275,19 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
 }
 
 function CredentialLine({ c }: { c: Credential }) {
+  const t = useT();
   return (
     <>
       <span className="font-medium">
         {c.id} · {c.title}
       </span>{" "}
       · {c.issuer}{" "}
-      <Badge>{c.expired && c.status === "verified" ? "Expired" : STATUS_LABEL[c.status]}</Badge>
+      <Badge>{t(c.expired && c.status === "verified" ? "Expired" : STATUS_LABEL[c.status])}</Badge>
       <span className="block text-xs text-muted">
-        {CREDENTIAL_SOURCE_LABEL[c.source]} · {c.badgeCode} · issued {c.issuedOn}
-        {c.expiresOn ? ` · valid until ${c.expiresOn}` : ""} · added by {c.claimedBy}
-        {c.decidedBy ? ` · ${c.status} by ${c.decidedBy}` : ""}
+        {t(CREDENTIAL_SOURCE_LABEL[c.source])} · {c.badgeCode} · {t("issued {date}", { date: c.issuedOn })}
+        {c.expiresOn ? ` · ${t("valid until {date}", { date: c.expiresOn })}` : ""} ·{" "}
+        {t("added by {who}", { who: c.claimedBy })}
+        {c.decidedBy ? ` · ${t(`${c.status} by {who}`, { who: c.decidedBy })}` : ""}
         {c.note ? ` · ${c.note}` : ""}
       </span>
     </>
@@ -498,6 +504,7 @@ export function MyPublicProfilePage() {
 }
 
 function MyProfile({ p }: { p: MyPublicProfile }) {
+  const t = useT();
   const s = useSignedIn();
   const qc = useQueryClient();
   const [d, setD] = useState({ isPublic: p.isPublic, displayName: p.displayName, bio: p.bio });
@@ -512,13 +519,13 @@ function MyProfile({ p }: { p: MyPublicProfile }) {
   });
   return (
     <section className="space-y-4">
-      <PageHeader title="My public profile" subtitle={`${p.name} · you decide what visitors see`} />
+      <PageHeader title="My public profile" subtitle={`${p.name} · ${t("you decide what visitors see")}`} />
       <Card>
         <section aria-label="Profile" className="space-y-3 text-sm">
           <p className="text-muted">
-            When on, visitors of the public course pages see your display name, this short bio and
-            your verified badges — on the courses whose classes you teach. No photo, no contact
-            details. Turning it off removes it at once. Staff cannot turn it on for you.
+            {t(
+              "When on, visitors of the public course pages see your display name, this short bio and your verified badges — on the courses whose classes you teach. No photo, no contact details. Turning it off removes it at once. Staff cannot turn it on for you.",
+            )}
           </p>
           <label className="flex items-center gap-2">
             <input
@@ -526,10 +533,10 @@ function MyProfile({ p }: { p: MyPublicProfile }) {
               checked={d.isPublic}
               onChange={(e) => setD({ ...d, isPublic: e.target.checked })}
             />
-            Show my profile on the public pages
+            {t("Show my profile on the public pages")}
           </label>
           <label className="block">
-            Display name
+            {t("Display name")}
             <input
               className={field}
               value={d.displayName}
@@ -537,7 +544,7 @@ function MyProfile({ p }: { p: MyPublicProfile }) {
             />
           </label>
           <label className="block">
-            Short bio (up to 400 characters)
+            {t("Short bio (up to 400 characters)")}
             <textarea
               className={field}
               rows={3}
@@ -547,15 +554,15 @@ function MyProfile({ p }: { p: MyPublicProfile }) {
           </label>
           <div className="flex items-center gap-2">
             <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              Save my profile
+              {t("Save my profile")}
             </Button>
             <Failure r={save.data} />
-            {save.data?.ok ? <span role="status">Saved.</span> : null}
+            {save.data?.ok ? <span role="status">{t("Saved.")}</span> : null}
           </div>
         </section>
       </Card>
       <Card className="space-y-3">
-        <h2 className="text-base font-medium">My badges</h2>
+        <h2 className="text-base font-medium">{t("My badges")}</h2>
         {p.credentials.length ? (
           <ul aria-label="My badges" className="space-y-3">
             {p.credentials.map((c) => (
@@ -568,7 +575,7 @@ function MyProfile({ p }: { p: MyPublicProfile }) {
                       onClick={() => withdraw.mutate(c.id)}
                       disabled={withdraw.isPending}
                     >
-                      Withdraw
+                      {t("Withdraw")}
                     </Button>
                   </div>
                 ) : null}
@@ -576,10 +583,10 @@ function MyProfile({ p }: { p: MyPublicProfile }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">No badges yet.</p>
+          <p className="text-sm text-muted">{t("No badges yet.")}</p>
         )}
         <label className="block text-sm">
-          Reason to withdraw
+          {t("Reason to withdraw")}
           <input className={field} value={why} onChange={(e) => setWhy(e.target.value)} />
         </label>
         <Failure r={withdraw.data} />

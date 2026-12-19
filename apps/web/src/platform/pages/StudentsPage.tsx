@@ -15,7 +15,7 @@ export function PlatformStudentsPage() {
   const api = useMemo<StudentsApi>(
     () => ({
       key: ["students", s.principalId],
-      note: "staging",
+      note: "",
       Banner: PolicyBanner,
       list: () => platformApi.students(s),
     }),

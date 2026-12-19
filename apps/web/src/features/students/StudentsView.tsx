@@ -13,6 +13,7 @@ import { formatCenterDate } from "../../lib/centerTime";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { useStudentsApi } from "./studentsApi";
 import { vnd } from "../growth/format";
+import { useI18n, useT } from "../../i18n";
 
 export const CARE_LABEL: Record<CareLevel, string> = {
   ok: "OK",
@@ -31,6 +32,7 @@ const MARK: Record<AttendanceMark, { sym: string; label: string }> = {
 };
 
 export function StudentsView({ back }: { back: { to: string; label: string } | null }) {
+  const t = useT();
   const api = useStudentsApi();
   const q = useQuery({ queryKey: [...api.key, "list"], queryFn: () => api.list() });
   const [level, setLevel] = useState<"all" | CareLevel>("all");
@@ -50,48 +52,48 @@ export function StudentsView({ back }: { back: { to: string; label: string } | n
   );
   return (
     <section className="space-y-4">
-      <PageHeader title="Current students" subtitle={`Care level with evidence · ${api.note}`} />
+      <PageHeader title="Current students" subtitle={[t("Care level with evidence"), api.note].filter(Boolean).join(" · ")} />
       <p className="text-xs text-muted">
-        Three levels — OK, Watch, Needs support — each with the data behind it. No labels about how
-        a learner feels. Learners and guardians do not see this page. Overdue tuition is shown for
-        information and never changes the level.
+        {t(
+          "Three levels — OK, Watch, Needs support — each with the data behind it. No labels about how a learner feels. Learners and guardians do not see this page. Overdue tuition is shown for information and never changes the level.",
+        )}
       </p>
       {api.Banner ? <api.Banner /> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile
-          label="Needs support"
+          label={t("Needs support")}
           value={<span data-testid="count-support">{count("support")}</span>}
-          hint={`of ${all.length} learners`}
+          hint={t("of {n} learners", { n: all.length })}
         />
         <StatTile
-          label="Watch"
+          label={t("Watch")}
           value={<span data-testid="count-watch">{count("watch")}</span>}
-          hint={`of ${all.length} learners`}
+          hint={t("of {n} learners", { n: all.length })}
         />
         <StatTile
-          label="OK"
+          label={t("OK")}
           value={<span data-testid="count-ok">{count("ok")}</span>}
-          hint={`of ${all.length} learners`}
+          hint={t("of {n} learners", { n: all.length })}
         />
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input
-          aria-label="Search learners"
-          placeholder="Search by name"
-          className="rounded-ogc border border-border bg-surface p-1"
+          aria-label={t("Search learners")}
+          placeholder={t("Search by name")}
+          className="rounded-ogc border border-border bg-surface px-3 py-2"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <select
-          aria-label="Care level"
-          className="rounded-ogc border border-border bg-surface p-1"
+          aria-label={t("Care level")}
+          className="rounded-ogc border border-border bg-surface px-3 py-2"
           value={level}
           onChange={(e) => setLevel(e.target.value as typeof level)}
         >
-          <option value="all">All levels</option>
-          <option value="support">Needs support</option>
-          <option value="watch">Watch</option>
-          <option value="ok">OK</option>
+          <option value="all">{t("All levels")}</option>
+          <option value="support">{t("Needs support")}</option>
+          <option value="watch">{t("Watch")}</option>
+          <option value="ok">{t("OK")}</option>
         </select>
       </div>
       {list.length === 0 ? (
@@ -127,6 +129,7 @@ function StudentCardView({
   open: boolean;
   onToggle: () => void;
 }) {
+  const { t, locale } = useI18n();
   const a = c.attendance;
   return (
     <Card className="space-y-2">
@@ -137,7 +140,7 @@ function StudentCardView({
             className={`rounded-full border px-2 py-0.5 text-xs ${CARE_STYLE[c.care.level]}`}
             data-testid={`care-${c.name}`}
           >
-            {CARE_LABEL[c.care.level]}
+            {t(CARE_LABEL[c.care.level])}
           </span>
         </div>
         <p className="text-xs text-muted">
@@ -146,15 +149,15 @@ function StudentCardView({
             .join(" / ")}
         </p>
         <p className="text-sm">
-          Attendance{" "}
+          {t("Attendance")}{" "}
           {a.pct === null ? (
-            "— (nothing marked yet)"
+            t("— (nothing marked yet)")
           ) : (
             <>
-              {a.present + a.late} of {a.marked} ({a.pct}%){" "}
+              {t("{n} of {total}", { n: a.present + a.late, total: a.marked })} ({a.pct}%){" "}
               <span
                 aria-label={`Recent: ${a.recent.map((m) => MARK[m].label).join(", ")}`}
-                title="last marked sessions, oldest first"
+                title={t("last marked sessions, oldest first")}
               >
                 {a.recent.map((m) => MARK[m].sym).join(" ")}
               </span>
@@ -162,18 +165,18 @@ function StudentCardView({
           )}
         </p>
         <p className="text-sm text-muted">
-          Progress {c.progressPct}% · last practice{" "}
-          {c.lastPracticeAt ? formatCenterDate(c.lastPracticeAt) : "—"}
+          {t("Progress {pct}%", { pct: c.progressPct })} · {t("last practice")}{" "}
+          {c.lastPracticeAt ? formatCenterDate(c.lastPracticeAt, locale) : "—"}
           {c.makeups.open
-            ? ` · ${c.makeups.open} make-up${c.makeups.open === 1 ? "" : "s"} open`
+            ? ` · ${t(c.makeups.open === 1 ? "{n} make-up open" : "{n} make-ups open", { n: c.makeups.open })}`
             : ""}
-          {c.makeups.overdue ? ` (${c.makeups.overdue} overdue)` : ""}
+          {c.makeups.overdue ? ` (${t("{n} overdue", { n: c.makeups.overdue })})` : ""}
         </p>
         {c.studio ? (
           <p className="text-sm text-muted" data-testid={`studio-${c.name}`}>
-            Class course · {c.studio.title}: {c.studio.completedLessons} of {c.studio.totalLessons}{" "}
-            lessons · last activity{" "}
-            {c.studio.lastActivityAt ? formatCenterDate(c.studio.lastActivityAt) : "—"}
+            {t("Class course")} · {c.studio.title}:{" "}
+            {t("{n} of {total} lessons", { n: c.studio.completedLessons, total: c.studio.totalLessons })} ·{" "}
+            {t("last activity")} {c.studio.lastActivityAt ? formatCenterDate(c.studio.lastActivityAt, locale) : "—"}
           </p>
         ) : null}
         {c.care.evidence.length ? (
@@ -185,7 +188,7 @@ function StudentCardView({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">No signals.</p>
+          <p className="text-sm text-muted">{t("No signals.")}</p>
         )}
         {c.recommendations.length || c.tuition ? (
           <button
@@ -194,7 +197,16 @@ function StudentCardView({
             aria-expanded={open}
             onClick={onToggle}
           >
-            {open ? "Hide" : "Show"} suggestions{c.tuition ? " and tuition" : ""} · {c.name}
+            {t(
+              open
+                ? c.tuition
+                  ? "Hide suggestions and tuition · {name}"
+                  : "Hide suggestions · {name}"
+                : c.tuition
+                  ? "Show suggestions and tuition · {name}"
+                  : "Show suggestions · {name}",
+              { name: c.name },
+            )}
           </button>
         ) : null}
         {open ? (
@@ -216,8 +228,8 @@ function StudentCardView({
             ) : null}
             {c.tuition ? (
               <p className="text-muted" data-testid={`tuition-${c.name}`}>
-                Tuition (information only): {vnd(c.tuition.balanceVnd)} to pay
-                {c.tuition.overdueVnd ? `, ${vnd(c.tuition.overdueVnd)} overdue` : ""}
+                {t("Tuition (information only): {amount} to pay", { amount: vnd(c.tuition.balanceVnd) })}
+                {c.tuition.overdueVnd ? `, ${t("{amount} overdue", { amount: vnd(c.tuition.overdueVnd) })}` : ""}
               </p>
             ) : null}
           </div>

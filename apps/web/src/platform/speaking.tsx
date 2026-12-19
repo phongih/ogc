@@ -9,8 +9,10 @@ import { Button, Card, EmptyState, ErrorState, Spinner } from "../ui";
 import { formatCenterDateTime } from "../lib/centerTime";
 import { platformApi } from "./client";
 import { useSignedIn } from "./App";
+import { useI18n, useT } from "../i18n";
 
 export function SpeakingReviewCard() {
+  const t = useT();
   const s = useSignedIn();
   const q = useQuery({
     queryKey: ["speaking-reviews", s.principalId],
@@ -23,11 +25,13 @@ export function SpeakingReviewCard() {
   return (
     <Card>
       <section aria-label="Speaking rehearsals to review" className="space-y-3">
-        <h2 className="font-medium">Speaking rehearsals</h2>
+        <h2 className="font-semibold">{t("Speaking rehearsals")}</h2>
         <p className="text-sm text-muted">
-          {q.data.mayReview
-            ? "Approve a rehearsal to count it for Speaking, or return it with a note for another try."
-            : "The class teacher reviews these; you see the queue."}
+          {t(
+            q.data.mayReview
+              ? "Approve a rehearsal to count it for Speaking, or return it with a note for another try."
+              : "The class teacher reviews these; you see the queue.",
+          )}
         </p>
         {q.data.items.length ? (
           <ul className="space-y-3">
@@ -48,6 +52,7 @@ export function SpeakingReviewCard() {
 }
 
 function ReviewItem({ item, mayReview }: { item: CourseSpeakingReviewItem; mayReview: boolean }) {
+  const { t, locale } = useI18n();
   const s = useSignedIn();
   const qc = useQueryClient();
   const [note, setNote] = useState("");
@@ -64,37 +69,37 @@ function ReviewItem({ item, mayReview }: { item: CourseSpeakingReviewItem; mayRe
       </p>
       <p className="text-sm text-muted">
         {item.courseTitle} · {item.lessonTitle} · “{item.scenario}”
-        {item.attempt > 1 ? ` · try ${item.attempt}` : ""} · sent{" "}
-        {formatCenterDateTime(item.submittedAt)} · natural replies {item.score}%
+        {item.attempt > 1 ? ` · ${t("try {n}", { n: item.attempt })}` : ""} · {t("sent")}{" "}
+        {formatCenterDateTime(item.submittedAt, locale)} · {t("natural replies {pct}%", { pct: item.score })}
       </p>
       <ol className="my-2 space-y-1 text-sm">
-        {item.turns.map((t, n) => (
+        {item.turns.map((turn, n) => (
           <li key={n}>
-            <span className="text-muted">Coach: “{t.coach}”</span>
+            <span className="text-muted">{t("Coach")}: “{turn.coach}”</span>
             <br />
-            {t.natural ? "✓" : "✗"} “{t.chosen ?? "—"}”
-            {t.natural ? "" : <span className="text-muted"> · natural: “{t.model}”</span>}
+            {turn.natural ? "✓" : "✗"} “{turn.chosen ?? "—"}”
+            {turn.natural ? "" : <span className="text-muted"> · {t("natural")}: “{turn.model}”</span>}
           </li>
         ))}
       </ol>
       {mayReview ? (
         <div className="space-y-2">
           <label className="block text-sm">
-            Note for the learner (needed to return)
+            {t("Note for the learner (needed to return)")}
             <textarea
-              className="mt-1 block w-full rounded border border-border p-2"
+              className="mt-1 block w-full rounded-ogc border border-border bg-surface p-2"
               value={note}
               maxLength={300}
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => decide.mutate("approve")}
               disabled={decide.isPending}
               aria-label={`Approve ${label}`}
             >
-              Approve
+              {t("Approve")}
             </Button>
             <Button
               variant="ghost"
@@ -102,7 +107,7 @@ function ReviewItem({ item, mayReview }: { item: CourseSpeakingReviewItem; mayRe
               disabled={decide.isPending || note.trim().length < 3}
               aria-label={`Return ${label}`}
             >
-              Return with note
+              {t("Return with note")}
             </Button>
             {r && !r.ok ? (
               <span role="alert" className="text-sm text-danger">

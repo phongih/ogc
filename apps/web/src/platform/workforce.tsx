@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { WorkforceApiContext, type WorkforceApi } from "../features/workforce/workforceApi";
 import { platformApi } from "./client";
 import { useSignedIn } from "./App";
+import { useT } from "../i18n";
 
 /** The caller's own access as IIOS decided it (UI hints only — the API enforces). */
 export function useMyPlatformAccess() {
@@ -16,14 +17,15 @@ export function useMyPlatformAccess() {
 
 /** "Limited by access policy: <name>" when IIOS narrowed the caller. */
 export function PolicyBanner() {
+  const t = useT();
   const q = useMyPlatformAccess();
   const n = q.data?.narrowing;
   if (!n || n.state === "none") return null;
   return (
     <p role="note" className="rounded-ogc border border-border bg-surface p-2 text-sm text-muted">
       {n.state === "policy"
-        ? `Limited by access policy: ${n.name ?? "a policy"}`
-        : "Your access policy could not be resolved — nothing is allowed until IIOS can."}
+        ? t("Limited by access policy: {name}", { name: n.name ?? t("a policy") })
+        : t("Your access policy could not be resolved — nothing is allowed until IIOS can.")}
     </p>
   );
 }
