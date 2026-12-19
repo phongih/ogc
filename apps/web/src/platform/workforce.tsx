@@ -40,7 +40,7 @@ export function PlatformWorkforceApi({ children }: { children: ReactNode }) {
   const api = useMemo<WorkforceApi>(
     () => ({
       key: ["workforce", s.principalId],
-      subtitle: "Teacher load · staging",
+      subtitle: "Teacher load",
       back: null,
       Banner: PolicyBanner,
       useCanManage,

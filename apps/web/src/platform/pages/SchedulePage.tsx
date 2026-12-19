@@ -9,6 +9,9 @@ import { platformApi } from "../client";
 import { useSignedIn } from "../App";
 import { LoadHintView } from "../../features/workforce/LoadHintView";
 import { PlatformWorkforceApi, PolicyBanner } from "../workforce";
+import { useI18n, useT } from "../../i18n";
+
+const field = "rounded-ogc border border-border bg-surface px-3 py-2";
 
 export const REFUSAL_TEXT: Record<string, string> = {
   not_found: "Not found in this organization.",
@@ -24,16 +27,17 @@ export const REFUSAL_TEXT: Record<string, string> = {
 };
 
 function Outcome({ r }: { r: ScheduleResult | undefined }) {
+  const t = useT();
   if (!r) return null;
   if (r.ok)
     return (
       <p role="status" className="text-sm text-muted">
-        Saved.
+        {t("Saved.")}
       </p>
     );
   return (
     <div role="alert" className="text-sm text-danger" data-testid="refusal">
-      <p>{REFUSAL_TEXT[r.reason] ?? r.reason}</p>
+      <p>{t(REFUSAL_TEXT[r.reason] ?? r.reason)}</p>
       {r.clashes?.length ? (
         <ul className="list-disc pl-5">
           {r.clashes.map((c) => (
@@ -62,8 +66,10 @@ function SessionRow({
   s: ScheduledSession;
   teachers: TeacherRef[];
 }) {
+  const { t, locale } = useI18n();
   const session = useSignedIn();
   const change = useChange();
+  const [editing, setEditing] = useState(false);
   const [at, setAt] = useState(isoToCenterLocal(s.at));
   const [replacement, setReplacement] = useState("");
   const editable = s.state === "scheduled" && !s.started && !s.marked;
@@ -71,22 +77,32 @@ function SessionRow({
   return (
     <li className="border-t border-border py-2" data-testid={`session-${s.id}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{formatCenterDateTime(s.at)}</span>
+        <span className="font-medium">{formatCenterDateTime(s.at, locale)}</span>
         <span className="text-sm text-muted">{s.title}</span>
-        {s.state === "cancelled" ? <Badge>cancelled</Badge> : null}
-        {s.marked ? <Badge>marked</Badge> : s.started ? <Badge>started</Badge> : null}
-        {s.kind === "makeup" ? <Badge>make-up</Badge> : null}
-        {s.substitute ? <Badge>substitute: {s.substitute.name}</Badge> : null}
-        {s.heldBy ? <Badge>held by {s.heldBy.name}</Badge> : null}
+        {s.state === "cancelled" ? <Badge>{t("cancelled")}</Badge> : null}
+        {s.marked ? <Badge>{t("marked")}</Badge> : s.started ? <Badge>{t("started")}</Badge> : null}
+        {s.kind === "makeup" ? <Badge>{t("make-up")}</Badge> : null}
+        {s.substitute ? <Badge>{t("substitute: {name}", { name: s.substitute.name })}</Badge> : null}
+        {s.heldBy ? <Badge>{t("held by {name}", { name: s.heldBy.name })}</Badge> : null}
+        {editable ? (
+          <button
+            type="button"
+            className="ml-auto text-sm text-brand underline"
+            aria-expanded={editing}
+            onClick={() => setEditing((x) => !x)}
+          >
+            {t(editing ? "Close" : "Change")}
+          </button>
+        ) : null}
       </div>
-      {editable ? (
-        <div className="mt-2 flex flex-wrap items-end gap-2 text-sm">
-          <label className="flex flex-col">
-            <span className="text-muted">New time (center time)</span>
+      {editable && editing ? (
+        <div className="mt-2 grid gap-3 rounded-ogc bg-surface-2 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-muted">{t("New time (center time)")}</span>
             <input
               type="datetime-local"
               aria-label={`New time for ${s.id}`}
-              className="rounded-ogc border border-border px-2 py-1"
+              className={field}
               value={at}
               onChange={(e) => setAt(e.target.value)}
             />
@@ -96,14 +112,14 @@ function SessionRow({
             disabled={change.isPending}
             onClick={() => change.mutate(() => platformApi.reschedule(session, s.id, iso(at)))}
           >
-            Reschedule
+            {t("Reschedule")}
           </Button>
-          <label className="flex flex-col">
-            <span className="text-muted">Replacement (required to cancel)</span>
+          <label className="flex flex-col gap-1">
+            <span className="text-muted">{t("Replacement (required to cancel)")}</span>
             <input
               type="datetime-local"
               aria-label={`Replacement for ${s.id}`}
-              className="rounded-ogc border border-border px-2 py-1"
+              className={field}
               value={replacement}
               onChange={(e) => setReplacement(e.target.value)}
             />
@@ -113,13 +129,13 @@ function SessionRow({
             disabled={change.isPending || !replacement}
             onClick={() => change.mutate(() => platformApi.cancel(session, s.id, iso(replacement)))}
           >
-            Cancel with replacement
+            {t("Cancel with replacement")}
           </Button>
-          <label className="flex flex-col">
-            <span className="text-muted">Substitute</span>
+          <label className="flex flex-col gap-1">
+            <span className="text-muted">{t("Substitute")}</span>
             <select
               aria-label={`Substitute for ${s.id}`}
-              className="rounded-ogc border border-border px-2 py-1"
+              className={field}
               value={s.substitute?.id ?? ""}
               disabled={change.isPending}
               onChange={(e) =>
@@ -128,25 +144,26 @@ function SessionRow({
                 )
               }
             >
-              <option value="">None</option>
+              <option value="">{t("None")}</option>
               {teachers
-                .filter((t) => t.id !== cls.teacher?.id)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
+                .filter((x) => x.id !== cls.teacher?.id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
                   </option>
                 ))}
             </select>
           </label>
         </div>
       ) : null}
-      {editable ? <LoadHintView target={{ sessionId: s.id }} label={s.title} /> : null}
+      {editable && editing ? <LoadHintView target={{ sessionId: s.id }} label={s.title} /> : null}
       <Outcome r={change.data} />
     </li>
   );
 }
 
 function ClassCard({ cls, teachers }: { cls: ClassSchedule; teachers: TeacherRef[] }) {
+  const t = useT();
   const session = useSignedIn();
   const teacherChange = useChange();
   const add = useChange();
@@ -156,16 +173,16 @@ function ClassCard({ cls, teachers }: { cls: ClassSchedule; teachers: TeacherRef
     <Card className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-medium">{cls.className}</h2>
+          <h2 className="font-semibold">{cls.className}</h2>
           <p className="text-sm text-muted">
-            {cls.centerName} · {cls.learnerCount} learners
+            {cls.centerName} · {t("{n} learners", { n: cls.learnerCount })}
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted">Class teacher</span>
+          <span className="text-muted">{t("Class teacher")}</span>
           <select
             aria-label={`Teacher of ${cls.className}`}
-            className="rounded-ogc border border-border px-2 py-1"
+            className={field}
             value={cls.teacher?.id ?? ""}
             disabled={teacherChange.isPending}
             onChange={(e) =>
@@ -176,9 +193,9 @@ function ClassCard({ cls, teachers }: { cls: ClassSchedule; teachers: TeacherRef
             }
           >
             {cls.teacher ? null : <option value="">—</option>}
-            {teachers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+            {teachers.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
               </option>
             ))}
           </select>
@@ -192,21 +209,21 @@ function ClassCard({ cls, teachers }: { cls: ClassSchedule; teachers: TeacherRef
         ))}
       </ul>
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-border pt-3 text-sm">
-        <label className="flex flex-col">
-          <span className="text-muted">Title</span>
+        <label className="flex flex-col gap-1">
+          <span className="text-muted">{t("Session title")}</span>
           <input
             aria-label={`New session title for ${cls.className}`}
-            className="rounded-ogc border border-border px-2 py-1"
+            className={field}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
-        <label className="flex flex-col">
-          <span className="text-muted">When (center time)</span>
+        <label className="flex flex-col gap-1">
+          <span className="text-muted">{t("When (center time)")}</span>
           <input
             type="datetime-local"
             aria-label={`New session time for ${cls.className}`}
-            className="rounded-ogc border border-border px-2 py-1"
+            className={field}
             value={at}
             onChange={(e) => setAt(e.target.value)}
           />
@@ -224,7 +241,7 @@ function ClassCard({ cls, teachers }: { cls: ClassSchedule; teachers: TeacherRef
             )
           }
         >
-          Add session
+          {t("Add session")}
         </Button>
       </div>
       <Outcome r={add.data} />

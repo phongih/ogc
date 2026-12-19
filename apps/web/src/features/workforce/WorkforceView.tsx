@@ -16,6 +16,7 @@ import { formatCenterDate } from "../../lib/centerTime";
 import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { pctText } from "./LoadHintView";
 import { useWorkforceApi } from "./workforceApi";
+import { useI18n, useT } from "../../i18n";
 
 const BAND_LABEL: Record<LoadBand, string> = {
   under: "Has room",
@@ -49,16 +50,18 @@ function useAction() {
   });
 }
 function Refused({ r }: { r: WorkforceResult | undefined }) {
+  const t = useT();
   if (!r || r.ok) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {REFUSAL[r.reason] ?? r.reason}
+      {t(REFUSAL[r.reason] ?? r.reason)}
       {r.detail ? `: ${r.detail}` : ""}
     </p>
   );
 }
 
 export function WorkforceView() {
+  const { t, locale } = useI18n();
   const api = useWorkforceApi();
   const q = useQuery({
     queryKey: [...api.key, "workforce"],
@@ -73,38 +76,38 @@ export function WorkforceView() {
     <section className="space-y-4">
       <PageHeader title="Workforce" subtitle={api.subtitle} />
       <p className="text-xs text-muted">
-        Teaching hours from {formatCenterDate(o.windowFrom)} to {formatCenterDate(o.windowTo)} (next
-        7 days), from the live schedule: each session&apos;s real length; a substitute&apos;s
-        session counts for the substitute. Suggestions elsewhere never assign anyone; going over
-        target only warns.
+        {t(
+          "Teaching hours from {from} to {to} (next 7 days), from the live schedule: each session's real length; a substitute's session counts for the substitute. Suggestions elsewhere never assign anyone; going over target only warns.",
+          { from: formatCenterDate(o.windowFrom, locale), to: formatCenterDate(o.windowTo, locale) },
+        )}
       </p>
       {api.Banner ? <api.Banner /> : null}
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile
-          label="Utilization"
+          label={t("Utilization")}
           value={<span data-testid="utilization">{pctText(o.utilizationPct)}</span>}
-          hint={`${o.totalHours} of ${o.totalTargetHours} target hours`}
+          hint={t("{n} of {total} target hours", { n: o.totalHours, total: o.totalTargetHours })}
         />
         <StatTile
-          label="Over target"
+          label={t("Over target")}
           value={<span data-testid="band-over">{o.bands.over}</span>}
-          hint={`above ${o.settings.overPct}%`}
+          hint={t("above {pct}%", { pct: o.settings.overPct })}
         />
         <StatTile
-          label="On target"
+          label={t("On target")}
           value={<span data-testid="band-meet">{o.bands.meet}</span>}
           hint={`${o.settings.underPct}–${o.settings.overPct}%`}
         />
         <StatTile
-          label="Has room"
+          label={t("Has room")}
           value={<span data-testid="band-under">{o.bands.under}</span>}
-          hint={`below ${o.settings.underPct}%`}
+          hint={t("below {pct}%", { pct: o.settings.underPct })}
         />
       </div>
-      <ul className="space-y-2" aria-label="Teacher load">
-        {o.teachers.map((t) => (
-          <li key={t.teacherId}>
-            <TeacherRow t={t} />
+      <ul className="space-y-2" aria-label={t("Teacher load")}>
+        {o.teachers.map((x) => (
+          <li key={x.teacherId}>
+            <TeacherRow t={x} />
           </li>
         ))}
       </ul>
@@ -119,6 +122,7 @@ export function WorkforceView() {
 }
 
 function TeacherRow({ t }: { t: TeacherLoad }) {
+  const tr = useT();
   const api = useWorkforceApi();
   const act = useAction();
   const can = api.useCanManage();
@@ -133,16 +137,16 @@ function TeacherRow({ t }: { t: TeacherLoad }) {
           <p>
             <span className="font-medium">{t.name}</span>{" "}
             <span className="text-sm text-muted">
-              · {t.employment === "full_time" ? "full-time" : "part-time"} · {t.classes} class
-              {t.classes === 1 ? "" : "es"}
+              · {tr(t.employment === "full_time" ? "full-time" : "part-time")} ·{" "}
+              {tr(t.classes === 1 ? "{n} class" : "{n} classes", { n: t.classes })}
             </span>
           </p>
           <span className="flex items-center gap-3 text-sm">
             <span data-testid={`load-${t.name}`}>
-              {t.hours} of {t.targetHours} h · {pctText(t.pct)}
+              {tr("{n} of {total} h", { n: t.hours, total: t.targetHours })} · {pctText(t.pct)}
             </span>
             <span className={`rounded-full border px-2 py-0.5 text-xs ${BAND_STYLE[t.band]}`}>
-              {BAND_LABEL[t.band]}
+              {tr(BAND_LABEL[t.band])}
             </span>
           </span>
         </div>
@@ -158,7 +162,7 @@ function TeacherRow({ t }: { t: TeacherLoad }) {
           aria-expanded={open}
           onClick={() => setOpen((x) => !x)}
         >
-          {open ? "Hide" : "Details"} · {t.name}
+          {tr(open ? "Hide · {label}" : "Details · {label}", { label: t.name })}
         </button>
         {open ? (
           <div className="space-y-2 border-t border-border pt-2 text-sm">
@@ -166,15 +170,15 @@ function TeacherRow({ t }: { t: TeacherLoad }) {
               <ul aria-label={`Sessions of ${t.name}`}>
                 {t.breakdown.map((b, i) => (
                   <li key={i}>
-                    {b.label} · {KIND_LABEL[b.kind]} ·{" "}
+                    {b.label} · {tr(KIND_LABEL[b.kind])} ·{" "}
                     {b.kind === "prep"
-                      ? `${b.hours} h / week`
-                      : `${b.sessions} session${b.sessions === 1 ? "" : "s"} · ${b.hours} h`}
+                      ? tr("{n} h / week", { n: b.hours })
+                      : `${tr(b.sessions === 1 ? "{n} session" : "{n} sessions", { n: b.sessions })} · ${b.hours} h`}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-muted">No sessions in the next 7 days.</p>
+              <p className="text-muted">{tr("No sessions in the next 7 days.")}</p>
             )}
             <div className="flex flex-wrap items-end gap-2">
               <select
@@ -184,11 +188,11 @@ function TeacherRow({ t }: { t: TeacherLoad }) {
                 value={emp}
                 onChange={(e) => setEmp(e.target.value as Employment)}
               >
-                <option value="full_time">Full-time</option>
-                <option value="part_time">Part-time</option>
+                <option value="full_time">{tr("Full-time")}</option>
+                <option value="part_time">{tr("Part-time")}</option>
               </select>
               <label>
-                <span className="block text-xs text-muted">Target hours / week</span>
+                <span className="block text-xs text-muted">{tr("Target hours / week")}</span>
                 <input
                   aria-label={`Target hours of ${t.name}`}
                   type="number"
@@ -204,7 +208,7 @@ function TeacherRow({ t }: { t: TeacherLoad }) {
                 disabled={!can}
                 onClick={() => act.mutate(() => api.setTarget(t.teacherId, emp, Number(hours)))}
               >
-                Save target · {t.name}
+                {tr("Save target · {name}", { name: t.name })}
               </Button>
             </div>
             <Refused r={act.data} />
@@ -216,6 +220,7 @@ function TeacherRow({ t }: { t: TeacherLoad }) {
 }
 
 function Thresholds({ settings }: { settings: WorkforceSettings }) {
+  const t = useT();
   const api = useWorkforceApi();
   const act = useAction();
   const can = api.useCanManage();
@@ -223,10 +228,10 @@ function Thresholds({ settings }: { settings: WorkforceSettings }) {
   const num = "w-20 rounded-ogc border border-border bg-surface p-1";
   return (
     <Card className="space-y-2">
-      <h2 className="font-medium">Thresholds (% of each teacher&apos;s target)</h2>
+      <h2 className="font-medium">{t("Thresholds (% of each teacher's target)")}</h2>
       <div className="flex flex-wrap items-end gap-4 text-sm">
         <label>
-          <span className="block">Has room below</span>
+          <span className="block">{t("Has room below")}</span>
           <input
             aria-label="Has room below"
             type="number"
@@ -237,7 +242,7 @@ function Thresholds({ settings }: { settings: WorkforceSettings }) {
           />
         </label>
         <label>
-          <span className="block">Over target above</span>
+          <span className="block">{t("Over target above")}</span>
           <input
             aria-label="Over target above"
             type="number"
@@ -248,7 +253,7 @@ function Thresholds({ settings }: { settings: WorkforceSettings }) {
           />
         </label>
         <Button disabled={!can} onClick={() => act.mutate(() => api.updateSettings(s))}>
-          Save thresholds
+          {t("Save thresholds")}
         </Button>
       </div>
       <Refused r={act.data} />
