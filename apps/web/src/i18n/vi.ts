@@ -1071,4 +1071,6 @@ export const VI: Record<string, string> = {
   "No favourites yet — tap the pencil to choose some.": "Chưa có ứng dụng yêu thích — bấm cây bút để chọn.",
   "Add {name} to favourites": "Thêm {name} vào yêu thích",
   "Remove {name} from favourites": "Bỏ {name} khỏi yêu thích",
+  "Collapse menu": "Thu gọn menu",
+  "Expand menu": "Mở rộng menu",
 };

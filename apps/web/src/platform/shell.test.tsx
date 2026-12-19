@@ -81,6 +81,18 @@ describe("Shell language", () => {
     expect(localStorage.getItem("ogc.lang")).toBe("en");
   });
 
+  it("the side menu is an icon rail by default; expanding shows group names and is remembered", async () => {
+    renderShell();
+    const rail = screen.getAllByRole("navigation", { name: "Menu chính" })[0]!;
+    expect(within(rail).getByRole("link", { name: "Thành viên" })).toHaveAttribute("title", "Thành viên");
+    expect(within(rail).queryByText("Quản trị")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Mở rộng menu" }));
+    expect(localStorage.getItem("ogc.sidebar")).toBe("expanded");
+    expect(within(screen.getAllByRole("navigation", { name: "Menu chính" })[0]!).getByText("Quản trị")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Thu gọn menu" }));
+    expect(localStorage.getItem("ogc.sidebar")).toBe("collapsed");
+  });
+
   it("opens and closes the phone menu", async () => {
     renderShell();
     await userEvent.click(screen.getByRole("button", { name: "Mở menu" }));

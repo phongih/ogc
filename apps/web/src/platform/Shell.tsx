@@ -149,28 +149,54 @@ function LangSwitch({ className = "" }: { className?: string }) {
   );
 }
 
-function NavGroups({ groups }: { groups: NavGroup[] }) {
+/** Compact language toggle for the collapsed rail: shows the language it switches TO. */
+function LangToggle() {
+  const { lang, setLang, t } = useI18n();
+  const next: Lang = lang === "vi" ? "en" : "vi";
+  return (
+    <button
+      type="button"
+      title={t("Language")}
+      onClick={() => setLang(next)}
+      className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-xs font-semibold text-muted hover:text-fg"
+    >
+      {next.toUpperCase()}
+    </button>
+  );
+}
+
+function NavGroups({ groups, compact = false }: { groups: NavGroup[]; compact?: boolean }) {
   const t = useT();
   return (
-    <div className="space-y-5">
-      {groups.map((g) => (
+    <div className={compact ? "space-y-2" : "space-y-5"}>
+      {groups.map((g, gi) => (
         <div key={g.title}>
-          <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-2">{t(g.title)}</p>
-          <ul className="space-y-0.5">
+          {compact ? (
+            gi > 0 ? <div className="mx-auto mb-2 h-px w-8 bg-border" aria-hidden="true" /> : null
+          ) : (
+            <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-2">{t(g.title)}</p>
+          )}
+          <ul className={compact ? "space-y-1" : "space-y-0.5"}>
             {g.items.map((it) => (
               <li key={it.to}>
                 <NavLink
                   to={it.to}
+                  title={compact ? t(it.label) : undefined}
+                  aria-label={compact ? t(it.label) : undefined}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 rounded-ogc px-2.5 py-1.5 text-sm transition ${
-                      isActive ? "bg-brand-weak font-semibold text-brand-ink" : "text-fg hover:bg-surface-2"
-                    }`
+                    compact
+                      ? `mx-auto flex h-10 w-10 items-center justify-center rounded-ogc transition ${
+                          isActive ? "bg-brand-weak ring-2 ring-brand" : "hover:bg-surface-2"
+                        }`
+                      : `flex items-center gap-2.5 rounded-ogc px-2.5 py-1.5 text-sm transition ${
+                          isActive ? "bg-brand-weak font-semibold text-brand-ink" : "text-fg hover:bg-surface-2"
+                        }`
                   }
                 >
                   <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${TONE_CLASS[TONE[it.to] ?? "ink"]}`}>
                     <AppIcon to={it.to} size={16} />
                   </span>
-                  {t(it.label)}
+                  {compact ? null : t(it.label)}
                 </NavLink>
               </li>
             ))}
@@ -180,6 +206,8 @@ function NavGroups({ groups }: { groups: NavGroup[] }) {
     </div>
   );
 }
+
+const RAIL_KEY = "ogc.sidebar";
 
 const initials = (name: string) =>
   name
@@ -196,6 +224,22 @@ export function Shell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const production = useProduction();
   const [open, setOpen] = useState(false);
+  // Desktop side menu: a rail of icons by default (owner, 19/12); the choice is kept per browser.
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === "expanded";
+    } catch {
+      return false;
+    }
+  });
+  const setRail = (v: boolean) => {
+    setExpanded(v);
+    try {
+      localStorage.setItem(RAIL_KEY, v ? "expanded" : "collapsed");
+    } catch {
+      /* private mode */
+    }
+  };
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
     if (!open) return;
@@ -233,14 +277,42 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
       <div className="flex min-h-full">
         {session ? (
-          <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface px-3 py-5 lg:flex">
-            <div className="mb-6 px-2">{logo}</div>
+          <aside
+            className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface py-4 transition-[width] lg:flex ${
+              expanded ? "w-60 px-3" : "w-16 px-2"
+            }`}
+          >
+            <div className={`mb-4 flex items-center ${expanded ? "justify-between px-2" : "justify-center"}`}>
+              {expanded ? logo : null}
+              <button
+                type="button"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg"
+                aria-label={t(expanded ? "Collapse menu" : "Expand menu")}
+                aria-expanded={expanded}
+                title={t(expanded ? "Collapse menu" : "Expand menu")}
+                onClick={() => setRail(!expanded)}
+              >
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                  {expanded ? (
+                    <path d="M12.5 5l-5 5 5 5" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                  ) : (
+                    <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  )}
+                </svg>
+              </button>
+            </div>
             <nav aria-label={t("Main menu")} className="flex-1 overflow-y-auto">
-              <NavGroups groups={groups} />
+              <NavGroups groups={groups} compact={!expanded} />
             </nav>
-            <div className="mt-4 space-y-3 px-2">
-              <LangSwitch />
-              {footer}
+            <div className={`mt-4 ${expanded ? "space-y-3 px-2" : "flex justify-center"}`}>
+              {expanded ? (
+                <>
+                  <LangSwitch />
+                  {footer}
+                </>
+              ) : (
+                <LangToggle />
+              )}
             </div>
           </aside>
         ) : null}
@@ -260,7 +332,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </svg>
               </button>
             ) : null}
-            <div className={session ? "lg:hidden" : ""}>{logo}</div>
+            <div className={session && expanded ? "lg:hidden" : ""}>{logo}</div>
             <div className="flex-1" />
             {session ? (
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -291,7 +363,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </header>
 
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">{children}</main>
-          <footer className={`px-4 pb-6 sm:px-6 ${session ? "lg:hidden" : ""}`}>{footer}</footer>
+          <footer className={`px-4 pb-6 sm:px-6 ${session && expanded ? "lg:hidden" : ""}`}>{footer}</footer>
         </div>
       </div>
 
