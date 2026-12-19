@@ -144,7 +144,7 @@ export function AppLauncher({ session }: { session: Pick<PlatformSession, "role"
         <div
           role="dialog"
           aria-label={t("Apps")}
-          className="absolute right-0 top-full z-50 mt-2 max-h-[75vh] w-[22rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-ogc-lg border border-border bg-surface p-3 shadow-[0_24px_60px_-20px_rgba(20,40,90,0.35)]"
+          className="fixed inset-x-3 top-[4.5rem] z-50 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-ogc-lg border border-border bg-surface p-3 shadow-[0_24px_60px_-20px_rgba(20,40,90,0.35)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[75vh] sm:w-[22rem]"
         >
           <div className="rounded-ogc-lg bg-bg p-3">
             <div className="mb-1 flex items-center justify-between">
