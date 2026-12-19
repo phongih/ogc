@@ -2,12 +2,13 @@
  * OGC Platform web app (ADR-040). Synthetic data, mock IIOS, staging only. Screens of slice 1:
  * dev sign-in (persona picker), Schedule for center staff, Attendance for teachers.
  */
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
-import { ApiError, platformApi } from "./client";
+import { ApiError } from "./client";
 import { loadSession, saveSession, type PlatformSession } from "./session";
-import { OgcLogo } from "../ui";
+import { I18nProvider } from "../i18n";
+import { Shell } from "./Shell";
 import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { ConsentPage } from "./pages/ConsentPage";
@@ -65,119 +66,6 @@ function Protected({ children }: { children: ReactNode }) {
   return useSession().session ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
-/**
- * Staging label (ADR-046 F6). The API says which environment it serves at /v1/health; until it
- * answers "production" — loading, error, old API — the shell keeps the staging label.
- */
-function useProduction(): boolean {
-  const [production, setProduction] = useState(false);
-  useEffect(() => {
-    let live = true;
-    fetch("/v1/health")
-      .then((r) => (r.ok ? (r.json() as Promise<{ environment?: string }>) : null))
-      .then((b) => {
-        if (live) setProduction(b?.environment === "production");
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return production;
-}
-
-function EnvBanner({ production }: { production: boolean }) {
-  if (production) return null;
-  return (
-    <div className="border-b border-border bg-surface px-3 py-1 text-center text-xs text-muted">
-      STAGING · synthetic data · mock sign-in · not for real learner data
-    </div>
-  );
-}
-
-function Shell({ children }: { children: ReactNode }) {
-  const { session, setSession } = useSession();
-  const nav = useNavigate();
-  const production = useProduction();
-  return (
-    <div className="min-h-full bg-bg text-fg">
-      <EnvBanner production={production} />
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border px-6 py-3">
-        <Link
-          to={session ? homeFor(session.role) : "/login"}
-          aria-label="OGC Platform"
-          className="shrink-0 font-semibold"
-        >
-          <OgcLogo wordmark="Platform" />
-        </Link>
-        {session ? (
-          <nav aria-label="Platform" className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1 text-sm">
-            {session.role === "staff" ? <Link to="/schedule">Schedule</Link> : null}
-            {session.role === "staff" ? <Link to="/makeups">Make-ups</Link> : null}
-            {session.role === "staff" ? <Link to="/workforce">Workforce</Link> : null}
-            {session.role === "staff" ? <Link to="/admissions">Admissions</Link> : null}
-            {session.role === "staff" ? <Link to="/billing">Billing</Link> : null}
-            {session.role === "staff" ? <Link to="/partners">Partners</Link> : null}
-            {session.role === "staff" || session.role === "teacher" ? (
-              <Link to="/courses">Courses</Link>
-            ) : null}
-            {session.role === "staff" || session.role === "teacher" ? (
-              <Link to="/students">Students</Link>
-            ) : null}
-            {session.role === "staff" ? <Link to="/engine">Engine</Link> : null}
-            {session.role === "staff" ? <Link to="/growth">Growth</Link> : null}
-            {session.role === "staff" ? <Link to="/brand">Brand</Link> : null}
-            {session.role === "learner" ? <Link to="/home">Home</Link> : null}
-            {session.role === "learner" || session.role === "guardian" ? (
-              <Link to="/my-makeups">Make-ups</Link>
-            ) : null}
-            {session.role === "learner" || session.role === "guardian" ? (
-              <Link to="/tuition">Tuition</Link>
-            ) : null}
-            {session.role === "learner" ? <Link to="/my-courses">My courses</Link> : null}
-            {session.role === "learner" || session.role === "guardian" ? (
-              <Link to="/my-rewards">Rewards</Link>
-            ) : null}
-            {session.role === "learner" || session.role === "guardian" ? (
-              <Link to="/referrals">Refer a friend</Link>
-            ) : null}
-            {session.role === "teacher" ? <Link to="/teaching">Teaching</Link> : null}
-            {session.role === "teacher" ? <Link to="/public-profile">Public profile</Link> : null}
-            {session.role === "guardian" ? <Link to="/consent">Consent</Link> : null}
-            {session.orgAdmin ? <Link to="/members">Members</Link> : null}
-            {session.orgAdmin ? <Link to="/classes">Classes</Link> : null}
-            {session.orgAdmin ? <Link to="/iios">IIOS</Link> : null}
-            {session.orgAdmin ? <Link to="/access">Access</Link> : null}
-          </nav>
-        ) : null}
-        {session ? (
-          <div className="flex shrink-0 items-center gap-3 text-sm">
-            <span data-testid="who" className="whitespace-nowrap">
-              {session.displayName} · {session.role} · {session.orgName}
-            </span>
-            <button
-              type="button"
-              className="rounded-ogc border border-border px-3 py-1"
-              onClick={() => {
-                // IIOS revokes the grant (A2b-3); the browser forgets it either way.
-                void platformApi.signout(session);
-                setSession(null);
-                nav("/login");
-              }}
-            >
-              Sign out
-            </button>
-          </div>
-        ) : null}
-      </header>
-      <main className="mx-auto max-w-5xl px-6 py-6">{children}</main>
-      <footer className="px-6 pb-6 text-xs text-muted">
-        OGC Platform · build {__OGC_BUILD__} · {production ? "production" : "staging"}
-      </footer>
-    </div>
-  );
-}
-
 export function App() {
   const [session, setSessionState] = useState<PlatformSession | null>(loadSession);
   const setSession = (s: PlatformSession | null) => {
@@ -197,6 +85,7 @@ export function App() {
       }),
   );
   return (
+    <I18nProvider>
     <SessionCtx.Provider value={{ session, setSession }}>
       <QueryClientProvider client={qc}>
         <BrowserRouter>
@@ -457,5 +346,6 @@ export function App() {
         </BrowserRouter>
       </QueryClientProvider>
     </SessionCtx.Provider>
+    </I18nProvider>
   );
 }

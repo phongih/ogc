@@ -1,6 +1,7 @@
 // Reusable, responsive, accessible UI primitives (Architecture requirement #6).
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useT } from "../i18n";
 
 export { OgcLogo } from "./OgcLogo";
 
@@ -60,44 +61,48 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 }
 
 export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+  const t = useT();
   return (
     <header className="mb-6">
-      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-      {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
+      <h1 className="text-2xl font-bold tracking-tight">{t(title)}</h1>
+      {subtitle ? <p className="mt-1 text-sm text-muted">{t(subtitle)}</p> : null}
     </header>
   );
 }
 
 export function Spinner({ label = "Loading" }: { label?: string }) {
+  const t = useT();
   return (
     <div role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-muted">
       <span
         aria-hidden="true"
         className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-brand"
       />
-      {label}…
+      {t(label)}…
     </div>
   );
 }
 
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+  const t = useT();
   return (
     <Card className="text-center">
-      <p className="font-medium">{title}</p>
-      {hint ? <p className="mt-1 text-sm text-muted">{hint}</p> : null}
+      <p className="font-medium">{t(title)}</p>
+      {hint ? <p className="mt-1 text-sm text-muted">{t(hint)}</p> : null}
     </Card>
   );
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const t = useT();
   return (
     <Card className="border-danger/40">
       <p role="alert" className="text-sm text-danger">
-        {message}
+        {t(message)}
       </p>
       {onRetry ? (
         <Button variant="ghost" className="mt-3" onClick={onRetry}>
-          Try again
+          {t("Try again")}
         </Button>
       ) : null}
     </Card>

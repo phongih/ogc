@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
 import { ApiError, platformApi } from "../client";
 import { useSession } from "../App";
+import { useT } from "../../i18n";
 
 export function ConsentPage() {
+  const t = useT();
   const { session } = useSession();
   const qc = useQueryClient();
   const q = useQuery({
@@ -27,7 +29,7 @@ export function ConsentPage() {
       <section>
         <PageHeader title="Consent" />
         <Card>
-          <p className="text-sm">The center has not published its consent text yet.</p>
+          <p className="text-sm">{t("The center has not published its consent text yet.")}</p>
         </Card>
       </section>
     );
@@ -36,7 +38,7 @@ export function ConsentPage() {
     <section>
       <PageHeader
         title="Consent"
-        subtitle={`Version ${v.text.version}. Please read it in full before agreeing.`}
+        subtitle={t("Version {v}. Please read it in full before agreeing.", { v: v.text.version })}
       />
       <Card className="mb-4">
         <div className="whitespace-pre-wrap text-sm leading-relaxed" data-testid="consent-text">
@@ -44,18 +46,22 @@ export function ConsentPage() {
         </div>
       </Card>
       {v.learners.length === 0 ? (
-        <p className="text-sm">No child is linked to your account yet. Please contact the center.</p>
+        <Card>
+          <p className="text-sm">{t("No child is linked to your account yet. Please contact the center.")}</p>
+        </Card>
       ) : (
         <ul className="space-y-2">
           {v.learners.map((l) => (
             <li key={l.id}>
-              <Card className="flex items-center justify-between gap-4">
-                <span>{l.name}</span>
+              <Card className="flex flex-wrap items-center justify-between gap-3">
+                <span className="font-medium">{l.name}</span>
                 {l.consented ? (
-                  <span className="text-sm text-muted">Consent given</span>
+                  <span className="rounded-full bg-success-weak px-3 py-1 text-sm font-medium text-success-ink">
+                    ✓ {t("Consent given")}
+                  </span>
                 ) : (
                   <Button disabled={give.isPending} onClick={() => give.mutate(l.id)}>
-                    I agree for {l.name}
+                    {t("I agree for {name}", { name: l.name })}
                   </Button>
                 )}
               </Card>
@@ -66,8 +72,8 @@ export function ConsentPage() {
       {give.isError ? (
         <p role="alert" className="mt-2 text-sm text-danger">
           {changed
-            ? "The consent text was just updated. The page has been reloaded — please read it again."
-            : "Your consent could not be recorded. Please try again or contact the center."}
+            ? t("The consent text was just updated. The page has been reloaded — please read it again.")
+            : t("Your consent could not be recorded. Please try again or contact the center.")}
         </p>
       ) : null}
     </section>
