@@ -4,9 +4,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
+import { Button, Card, ErrorState, Spinner } from "../../ui";
 import { ApiError, platformApi, type Persona, type SignedIn } from "../client";
 import { homeFor, useSession } from "../App";
+import { useI18n } from "../../i18n";
 
 interface GsiId {
   initialize(o: { client_id: string; callback: (r: { credential?: string }) => void }): void;
@@ -47,6 +48,7 @@ const REFUSAL: Record<string, string> = {
 };
 
 function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: string) => void }) {
+  const { t, lang } = useI18n();
   const el = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -60,23 +62,33 @@ function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: st
             if (r.credential) onToken(r.credential);
           },
         });
-        id.renderButton(el.current, { type: "standard", theme: "outline", size: "large", text: "signin_with" });
+        el.current.innerHTML = "";
+        id.renderButton(el.current, {
+          type: "standard",
+          theme: "outline",
+          size: "large",
+          text: "signin_with",
+          shape: "pill",
+          locale: lang,
+          width: Math.min(360, el.current.offsetWidth || 360),
+        });
       })
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [clientId, onToken]);
+  }, [clientId, onToken, lang]);
   return failed ? (
     <p role="alert" className="text-sm text-danger">
-      Could not load Google sign-in. Check your connection and reload the page.
+      {t("Could not load Google sign-in. Check your connection and reload the page.")}
     </p>
   ) : (
-    <div ref={el} aria-label="Sign in with Google" />
+    <div ref={el} className="w-full" aria-label={t("Sign in with Google")} />
   );
 }
 
 export function LoginPage() {
+  const { t } = useI18n();
   const { setSession } = useSession();
   const nav = useNavigate();
   const health = useQuery({ queryKey: ["health"], queryFn: platformApi.health });
@@ -132,34 +144,42 @@ export function LoginPage() {
   const byOrg = new Map<string, Persona[]>();
   for (const p of personas.data ?? []) byOrg.set(p.orgName, [...(byOrg.get(p.orgName) ?? []), p]);
 
+  const refusal = googleError ? t(googleError) : null;
   return (
-    <section>
-      <PageHeader
-        title={production ? "Sign in" : "Sign in (staging)"}
-        subtitle={
-          signIn
-            ? `Sign in to ${signIn.orgName} with the Google account your center invited.`
-            : "Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page."
-        }
-      />
+    <section className="mx-auto max-w-md py-4 sm:py-10">
+      <div className="mb-6 text-center">
+        <h1 className="text-2xl font-bold tracking-tight">{production ? t("Sign in") : t("Sign in (staging)")}</h1>
+        <p className="mt-1 text-sm text-muted">
+          {signIn
+            ? t("Sign in to {org} with the Google account your center invited.", { org: signIn.orgName })
+            : t("Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page.")}
+        </p>
+      </div>
       {signIn ? (
         <Card className="mb-4">
-          <h2 className="mb-2 font-medium">{signIn.orgName}</h2>
-          {google.isPending ? <Spinner label="Signing in" /> : <GoogleButton clientId={signIn.google} onToken={onToken} />}
-          {googleError ? (
-            <p role="alert" className="mt-2 text-sm text-danger">
-              {googleError}
+          <h2 className="mb-3 text-center font-brand text-lg font-semibold">{signIn.orgName}</h2>
+          {google.isPending ? (
+            <Spinner label="Signing in" />
+          ) : (
+            <GoogleButton clientId={signIn.google} onToken={onToken} />
+          )}
+          {refusal ? (
+            <p role="alert" className="mt-3 rounded-ogc bg-danger-weak px-3 py-2 text-sm text-danger">
+              {refusal}
             </p>
           ) : null}
+          <p className="mt-4 text-center text-xs text-muted">
+            {t("Only Google accounts your center has invited can sign in.")}
+          </p>
         </Card>
       ) : production ? (
         <Card className="mb-4">
-          <p className="text-sm">Sign-in is not configured yet.</p>
+          <p className="text-sm">{t("Sign-in is not configured yet.")}</p>
         </Card>
       ) : null}
       {!production && byOrg.size > 0 ? (
         <>
-          {signIn ? <h2 className="mb-2 text-sm text-muted">Staging personas (synthetic)</h2> : null}
+          {signIn ? <h2 className="mb-2 text-sm text-muted">{t("Staging personas (synthetic)")}</h2> : null}
           {[...byOrg].map(([org, people]) => (
             <Card key={org} className="mb-4">
               <h2 className="mb-2 font-medium">{org}</h2>
@@ -176,15 +196,15 @@ export function LoginPage() {
           ))}
         </>
       ) : null}
-      <p className="mb-4 text-sm">
-        Not signed in?{" "}
+      <p className="text-center text-sm">
+        {t("Not signed in?")}{" "}
         <Link to="/showcase" className="text-brand underline">
-          Browse public courses
+          {t("Browse public courses")}
         </Link>
       </p>
       {dev.isError ? (
-        <p role="alert" className="text-sm text-danger">
-          Sign-in refused.
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {t("Sign-in refused.")}
         </p>
       ) : null}
     </section>

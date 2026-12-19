@@ -1,0 +1,107 @@
+// UI-1: the grouped menu per role, Vietnamese by default with an English switch, and a dictionary
+// whose placeholders match its keys.
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider, translate } from "../i18n";
+import { VI } from "../i18n/vi";
+import { navFor, Shell } from "./Shell";
+
+vi.mock("./App", () => ({
+  homeFor: () => "/",
+  useSession: () => ({
+    session: {
+      grant: "g",
+      expiresAt: "2099-01-01T00:00:00Z",
+      orgId: "o",
+      orgName: "Anh Ngữ London",
+      principalId: "phong-admin",
+      displayName: "Trần Quốc Phong",
+      role: "staff",
+      orgAdmin: true,
+    },
+    setSession: () => {},
+  }),
+}));
+
+const labels = (s: Parameters<typeof navFor>[0]) => navFor(s).flatMap((g) => g.items.map((i) => i.to));
+
+describe("navFor", () => {
+  it("staff see operations; only an org admin sees Administration", () => {
+    expect(labels({ role: "staff", orgAdmin: false })).toContain("/schedule");
+    expect(labels({ role: "staff", orgAdmin: false })).not.toContain("/members");
+    expect(labels({ role: "staff", orgAdmin: true })).toEqual(expect.arrayContaining(["/members", "/classes", "/iios", "/access"]));
+  });
+  it("a teacher sees teaching only", () => {
+    expect(labels({ role: "teacher" })).toEqual(["/teaching", "/courses", "/students", "/public-profile"]);
+  });
+  it("a parent sees consent; a learner does not", () => {
+    expect(labels({ role: "guardian" })).toContain("/consent");
+    expect(labels({ role: "learner" })).not.toContain("/consent");
+    expect(labels({ role: "learner" })).toContain("/my-courses");
+  });
+  it("every page is reachable for its role (nothing dropped from the old header)", () => {
+    const all = new Set([
+      ...labels({ role: "staff", orgAdmin: true }),
+      ...labels({ role: "teacher" }),
+      ...labels({ role: "learner" }),
+      ...labels({ role: "guardian" }),
+    ]);
+    for (const to of [
+      "/schedule", "/makeups", "/workforce", "/admissions", "/billing", "/partners", "/courses", "/students",
+      "/engine", "/growth", "/brand", "/home", "/my-makeups", "/tuition", "/my-courses", "/my-rewards",
+      "/referrals", "/teaching", "/public-profile", "/consent", "/members", "/classes", "/iios", "/access",
+    ])
+      expect(all.has(to), to).toBe(true);
+  });
+});
+
+describe("Shell language", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+  const renderShell = () =>
+    render(
+      <I18nProvider>
+        <MemoryRouter>
+          <Shell>
+            <p>page</p>
+          </Shell>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+  it("is Vietnamese by default, switches to English, and remembers it", async () => {
+    renderShell();
+    const menu = screen.getAllByRole("navigation", { name: "Menu chính" })[0]!;
+    expect(within(menu).getByRole("link", { name: "Thành viên" })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("vi");
+    await userEvent.click(screen.getAllByRole("button", { name: "EN" })[0]!);
+    expect(within(screen.getAllByRole("navigation", { name: "Main menu" })[0]!).getByRole("link", { name: "Members" })).toBeInTheDocument();
+    expect(localStorage.getItem("ogc.lang")).toBe("en");
+  });
+
+  it("opens and closes the phone menu", async () => {
+    renderShell();
+    await userEvent.click(screen.getByRole("button", { name: "Mở menu" }));
+    const dialog = screen.getByRole("dialog", { name: "Menu chính" });
+    expect(within(dialog).getByText("Trần Quốc Phong")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("dictionary", () => {
+  it("keeps every {placeholder} of the key", () => {
+    for (const [en, vi] of Object.entries(VI)) {
+      const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(",");
+      expect(ph(vi), en).toBe(ph(en));
+      expect(vi.trim().length, en).toBeGreaterThan(0);
+    }
+  });
+  it("falls back to English and fills placeholders", () => {
+    expect(translate("vi", "Not in the dictionary {x}", { x: 1 })).toBe("Not in the dictionary 1");
+    expect(translate("vi", "I agree for {name}", { name: "An" })).toBe("Tôi đồng ý cho An");
+    expect(translate("en", "Members")).toBe("Members");
+  });
+});

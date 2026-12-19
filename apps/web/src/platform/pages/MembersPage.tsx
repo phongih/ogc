@@ -4,9 +4,10 @@
 // it must be done by a staff member who is not the guardian.
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
+import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
 import { ApiError, platformApi, type Member, type MemberRole, type MembersView } from "../client";
 import { useSession } from "../App";
+import { useI18n, useT, type T } from "../../i18n";
 
 const ROLE_LABEL: Record<MemberRole, string> = {
   admin: "Admin",
@@ -42,10 +43,10 @@ const REASON: Record<string, string> = {
   refused: "The directory refused this verification.",
   not_staff: "Only staff members can verify parents.",
 };
-const reasonOf = (e: unknown) =>
+const reasonOf = (t: T, e: unknown) =>
   e instanceof ApiError
-    ? REASON[String((e.body as { error?: unknown } | null)?.error)] ?? `Request failed (${e.status}).`
-    : "Request failed.";
+    ? t(REASON[String((e.body as { error?: unknown } | null)?.error)] ?? "Request failed ({status}).", { status: e.status })
+    : t("Request failed.");
 const KIND_LABEL: Record<string, string> = {
   add_person: "Add member",
   add_class: "Create class",
@@ -55,12 +56,28 @@ const KIND_LABEL: Record<string, string> = {
   deactivate_person: "Remove access",
   link_guardian_ogc: "Parent link verified",
 };
-const input = "rounded-ogc border border-border px-2 py-1";
+const input =
+  "w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-weak";
+
+const TONE = {
+  ok: "bg-success-weak text-success-ink",
+  wait: "bg-amber-weak text-amber-ink",
+  bad: "bg-danger-weak text-danger",
+  plain: "bg-surface-2 text-muted",
+} as const;
+function Pill({ tone, children }: { tone: keyof typeof TONE; children: ReactNode }) {
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[tone]}`}>{children}</span>;
+}
+function SignInBadge({ state }: { state: keyof typeof SIGN_IN_LABEL }) {
+  const t = useT();
+  return <Pill tone={state === "linked" ? "ok" : state === "invited" ? "wait" : "plain"}>{t(SIGN_IN_LABEL[state])}</Pill>;
+}
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
+  const t = useT();
   return (
-    <label className="flex flex-col text-sm">
-      <span className="text-muted">{label}</span>
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      <span className="text-muted">{t(label)}</span>
       {children}
     </label>
   );
@@ -84,6 +101,7 @@ function useDirectory() {
 }
 
 function AddMember({ v, onAdd, busy }: { v: MembersView; onAdd: (p: Record<string, unknown>) => void; busy: boolean }) {
+  const t = useT();
   const [role, setRole] = useState<MemberRole>("teacher");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -108,13 +126,13 @@ function AddMember({ v, onAdd, busy }: { v: MembersView; onAdd: (p: Record<strin
   };
   return (
     <Card className="mb-4">
-      <h2 className="mb-2 font-medium">Add a member</h2>
-      <div className="flex flex-wrap items-end gap-3">
+      <h2 className="mb-3 font-semibold">{t("Add a member")}</h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Role">
           <select className={input} value={role} onChange={(e) => setRole(e.target.value as MemberRole)}>
             {(["teacher", "staff", "guardian", "learner", "admin"] as const).map((r) => (
               <option key={r} value={r}>
-                {ROLE_LABEL[r]}
+                {t(ROLE_LABEL[r])}
               </option>
             ))}
           </select>
@@ -139,10 +157,10 @@ function AddMember({ v, onAdd, busy }: { v: MembersView; onAdd: (p: Record<strin
         {role !== "learner" ? (
           <Field label="Same person as (optional)">
             <select className={input} value={same} onChange={(e) => setSame(e.target.value)}>
-              <option value="">— a new person —</option>
+              <option value="">{t("— a new person —")}</option>
               {others.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} ({ROLE_LABEL[m.role]})
+                  {m.name} ({t(ROLE_LABEL[m.role])})
                 </option>
               ))}
             </select>
@@ -151,10 +169,10 @@ function AddMember({ v, onAdd, busy }: { v: MembersView; onAdd: (p: Record<strin
       </div>
       {role === "guardian" ? (
         <fieldset className="mt-3 text-sm">
-          <legend className="text-muted">Children (the link is verified afterwards by another staff member)</legend>
-          <div className="flex flex-wrap gap-3">
+          <legend className="mb-1 text-muted">{t("Children (the link is verified afterwards by another staff member)")}</legend>
+          <div className="flex flex-wrap gap-2">
             {learners.map((l) => (
-              <label key={l.id} className="flex items-center gap-1">
+              <label key={l.id} className="flex items-center gap-2 rounded-full border border-border px-3 py-1">
                 <input
                   type="checkbox"
                   checked={children.includes(l.id)}
@@ -166,18 +184,20 @@ function AddMember({ v, onAdd, busy }: { v: MembersView; onAdd: (p: Record<strin
           </div>
         </fieldset>
       ) : null}
-      <p className="mt-2 text-xs text-muted">
-        Use another Google account if this person already has a role here (for example an owner who is also a parent):
-        one Google account signs in as one member.
+      <p className="mt-3 text-xs text-muted">
+        {t(
+          "Use another Google account if this person already has a role here (for example an owner who is also a parent): one Google account signs in as one member.",
+        )}
       </p>
       <Button className="mt-3" disabled={busy || !name.trim() || (role !== "learner" && !email.trim())} onClick={submit}>
-        Add
+        {t("Add")}
       </Button>
     </Card>
   );
 }
 
 function VerifyButton({ guardian, learner }: { guardian: string; learner: string }) {
+  const t = useT();
   const { session } = useSession();
   const qc = useQueryClient();
   const [evidence, setEvidence] = useState("");
@@ -191,31 +211,32 @@ function VerifyButton({ guardian, learner }: { guardian: string; learner: string
   });
   if (session?.role !== "staff") return null;
   return open ? (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <span className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
       <input
         className={input}
-        placeholder="How was this checked? (no personal data)"
-        aria-label="Verification evidence"
+        placeholder={t("How was this checked? (no personal data)")}
+        aria-label={t("Verification evidence")}
         value={evidence}
         onChange={(e) => setEvidence(e.target.value)}
       />
       <Button variant="ghost" disabled={verify.isPending || evidence.trim().length < 3} onClick={() => verify.mutate()}>
-        Confirm
+        {t("Confirm")}
       </Button>
       {verify.isError ? (
         <span role="alert" className="text-danger">
-          {reasonOf(verify.error)}
+          {reasonOf(t, verify.error)}
         </span>
       ) : null}
     </span>
   ) : (
     <Button variant="ghost" onClick={() => setOpen(true)}>
-      Verify
+      {t("Verify")}
     </Button>
   );
 }
 
 export function MembersPage() {
+  const t = useT();
   const { session, view, change } = useDirectory();
   if (view.isLoading) return <Spinner label="Loading members" />;
   if (view.isError) return <ErrorState message="Could not load the members." onRetry={() => view.refetch()} />;
@@ -223,7 +244,7 @@ export function MembersPage() {
   const className = (id: string) => v.classes.find((c) => c.id === id)?.name ?? id;
   const byRole = (r: MemberRole) => v.members.filter((m) => m.role === r);
   const removeAccess = (m: Member) => {
-    if (window.confirm(`Remove ${m.name}'s access? They will no longer be able to sign in.`))
+    if (window.confirm(t("Remove {name}'s access? They will no longer be able to sign in.", { name: m.name })))
       change.mutate({ kind: "deactivate_person", payload: { id: m.id } });
   };
   return (
@@ -232,33 +253,39 @@ export function MembersPage() {
       <AddMember v={v} busy={change.isPending} onAdd={(payload) => change.mutate({ kind: "add_person", payload })} />
       {change.isError ? (
         <p role="alert" className="mb-3 text-sm text-danger">
-          {reasonOf(change.error)}
+          {reasonOf(t, change.error)}
         </p>
       ) : null}
       {(["admin", "staff", "teacher", "guardian", "learner"] as const).map((r) =>
         byRole(r).length ? (
           <Card key={r} className="mb-4">
-            <h2 className="mb-2 font-medium">{ROLE_GROUP[r]}</h2>
+            <h2 className="mb-2 font-semibold">
+              {t(ROLE_GROUP[r])} <span className="text-sm font-normal text-muted">· {byRole(r).length}</span>
+            </h2>
             <ul className="divide-y divide-border">
               {byRole(r).map((m) => (
-                <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span className="flex flex-wrap items-center gap-2">
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <strong>{m.name}</strong>
-                    {m.email ? <span className="text-muted">{m.email}</span> : null}
-                    <Badge>{SIGN_IN_LABEL[m.signIn]}</Badge>
+                    {m.email ? <span className="break-all text-muted">{m.email}</span> : null}
+                    <SignInBadge state={m.signIn} />
                     {m.classes.length ? <span className="text-muted">· {m.classes.map(className).join(", ")}</span> : null}
                   </span>
                   {m.id !== session?.principalId ? (
                     <Button variant="ghost" disabled={change.isPending} onClick={() => removeAccess(m)}>
-                      Remove access
+                      {t("Remove access")}
                     </Button>
                   ) : null}
                   {m.children?.length ? (
                     <ul className="w-full pl-4">
                       {m.children.map((c) => (
                         <li key={c.learner} className="flex flex-wrap items-center gap-2 py-1">
-                          <span>Child: {c.name}</span>
-                          {c.verified ? <Badge>Verified</Badge> : <Badge>Waiting for verification</Badge>}
+                          <span>{t("Child: {name}", { name: c.name })}</span>
+                          {c.verified ? (
+                            <Pill tone="ok">{t("Verified")}</Pill>
+                          ) : (
+                            <Pill tone="wait">{t("Waiting for verification")}</Pill>
+                          )}
                           {!c.verified ? <VerifyButton guardian={m.id} learner={c.learner} /> : null}
                         </li>
                       ))}
@@ -276,17 +303,29 @@ export function MembersPage() {
 }
 
 function RequestLog({ v }: { v: MembersView }) {
+  const { t, locale } = useI18n();
   if (!v.requests.length) return null;
   return (
     <Card>
-      <h2 className="mb-2 font-medium">Recent changes</h2>
+      <h2 className="mb-2 font-semibold">{t("Recent changes")}</h2>
       <ul className="space-y-1 text-sm">
         {v.requests.slice(0, 20).map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-2">
-            <span>{KIND_LABEL[r.kind] ?? r.kind}</span>
+            <span>{t(KIND_LABEL[r.kind] ?? r.kind)}</span>
             {typeof r.payload.name === "string" ? <span className="text-muted">{r.payload.name}</span> : null}
-            <Badge>{r.state === "pending" ? "Queued" : r.state === "applied" ? "Done" : "Refused"}</Badge>
-            {r.error ? <span className="text-danger">{REASON[r.error] ?? r.error}</span> : null}
+            {r.state === "pending" ? (
+              <Pill tone="wait">{t("Queued")}</Pill>
+            ) : r.state === "applied" ? (
+              <Pill tone="ok">{t("Done")}</Pill>
+            ) : (
+              <Pill tone="bad">{t("Refused")}</Pill>
+            )}
+            {r.error ? <span className="text-danger">{t(REASON[r.error] ?? r.error)}</span> : null}
+            {r.createdAt ? (
+              <span className="text-xs text-muted">
+                {new Date(r.createdAt).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })}
+              </span>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -295,6 +334,7 @@ function RequestLog({ v }: { v: MembersView }) {
 }
 
 export function ClassesPage() {
+  const t = useT();
   const { view, change } = useDirectory();
   const [name, setName] = useState("");
   const [center, setCenter] = useState("");
@@ -310,9 +350,9 @@ export function ClassesPage() {
     <section>
       <PageHeader title="Classes" subtitle="Changes are applied by the server within about a minute." />
       <Card className="mb-4">
-        <h2 className="mb-2 font-medium">Create a class</h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Name">
+        <h2 className="mb-3 font-semibold">{t("Create a class")}</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+          <Field label="Class name">
             <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field label="Center">
@@ -341,23 +381,28 @@ export function ClassesPage() {
               setName("");
             }}
           >
-            Create
+            {t("Create")}
           </Button>
         </div>
       </Card>
       {change.isError ? (
         <p role="alert" className="mb-3 text-sm text-danger">
-          {reasonOf(change.error)}
+          {reasonOf(t, change.error)}
         </p>
+      ) : null}
+      {v.classes.length === 0 ? (
+        <Card className="mb-4 text-center text-sm text-muted">{t("No class yet. Create the first one above.")}</Card>
       ) : null}
       {v.classes.map((k) => (
         <Card key={k.id} className="mb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-medium">{k.name}</h2>
+            <h2 className="font-semibold">
+              {k.name} <span className="text-sm font-normal text-muted">· {t("{n} learners", { n: k.learners.length })}</span>
+            </h2>
             <Field label="Teacher">
               <select
                 className={input}
-                aria-label={`Teacher of ${k.name}`}
+                aria-label={t("Teacher of {name}", { name: k.name })}
                 value={k.teacher ?? ""}
                 onChange={(e) => e.target.value && go("set_class_teacher", { class: k.id, teacher: e.target.value })}
               >
@@ -375,19 +420,19 @@ export function ClassesPage() {
               <li key={l} className="flex items-center justify-between py-1">
                 <span>{nameOf(l)}</span>
                 <Button variant="ghost" disabled={change.isPending} onClick={() => go("remove_from_class", { class: k.id, learner: l })}>
-                  Remove
+                  {t("Remove")}
                 </Button>
               </li>
             ))}
           </ul>
-          <div className="mt-2">
+          <div className="mt-2 max-w-xs">
             <select
               className={input}
-              aria-label={`Add a learner to ${k.name}`}
+              aria-label={t("Add a learner to {name}", { name: k.name })}
               value=""
               onChange={(e) => e.target.value && go("add_to_class", { class: k.id, learner: e.target.value })}
             >
-              <option value="">+ Add a learner…</option>
+              <option value="">{t("+ Add a learner…")}</option>
               {learners
                 .filter((l) => !k.learners.includes(l.id))
                 .map((l) => (
