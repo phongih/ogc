@@ -10,7 +10,7 @@ export function AccessPage() {
   const api = useMemo<AccessAdminApi>(
     () => ({
       queryKey: ["access-admin", s.principalId],
-      subtitle: "staging · policies stored by the mock IIOS",
+      subtitle: "Access policies stored by IIOS",
       view: () => platformApi.accessAdmin(s),
       create: (input) => platformApi.createPolicy(s, input),
       revise: (ref, v, patch) => platformApi.revisePolicy(s, ref, v, patch),

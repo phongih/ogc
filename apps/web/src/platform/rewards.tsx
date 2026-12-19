@@ -35,7 +35,7 @@ export function PlatformRewardsAdminApi({ children }: { children: ReactNode }) {
   const api = useMemo<RewardsAdminApi>(
     () => ({
       key: ["rewards-settings", s.principalId],
-      subtitle: "Gamification · staging, synthetic data",
+      subtitle: "Gamification",
       back: { to: "/engine", label: "Decision Engine" },
       Banner: PolicyBanner,
       useCanManage,
