@@ -13,6 +13,7 @@ import { formatCenterDate } from "../../lib/centerTime";
 import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { vnd } from "../growth/format";
 import { useBillingApi } from "./billingApi";
+import { useI18n } from "../../i18n";
 
 const TABS = ["Fee plans", "Invoices", "Payments", "Receivables"] as const;
 type Tab = (typeof TABS)[number];
@@ -561,6 +562,7 @@ function InvoiceCard({ inv: i }: { inv: Invoice }) {
 }
 
 export function InvoiceLines({ inv: i }: { inv: Invoice }) {
+  const { t, locale } = useI18n();
   return (
     <table className="w-full text-sm">
       <tbody>
@@ -572,16 +574,18 @@ export function InvoiceLines({ inv: i }: { inv: Invoice }) {
         ))}
         {i.creditAppliedVnd > 0 ? (
           <tr>
-            <td className="py-0.5">Referral credit applied</td>
+            <td className="py-0.5">{t("Referral credit applied")}</td>
             <td className="py-0.5 text-right">−{vnd(i.creditAppliedVnd)}</td>
           </tr>
         ) : null}
         <tr className="border-t border-border font-medium">
-          <td className="py-0.5">Total · due {formatCenterDate(`${i.dueDate}T00:00:00+07:00`)}</td>
+          <td className="py-0.5">
+            {t("Total · due {date}", { date: formatCenterDate(`${i.dueDate}T00:00:00+07:00`, locale) })}
+          </td>
           <td className="py-0.5 text-right">{vnd(i.totalVnd)}</td>
         </tr>
         <tr className="text-muted">
-          <td className="py-0.5">Paid · balance</td>
+          <td className="py-0.5">{t("Paid · balance")}</td>
           <td className="py-0.5 text-right" data-testid={`balance-${i.no}`}>
             {vnd(i.paidVnd)} · {vnd(i.balanceVnd)}
           </td>

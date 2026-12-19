@@ -12,30 +12,32 @@ import { Button, Card, EmptyState, ErrorState, PageHeader, ProgressBar, Spinner 
 import { LessonView, type Interaction } from "../studio/BlockView";
 import { Refused } from "../studio/CourseEditorView";
 import { useClassCoursePlayerApi } from "./classCoursePlayerApi";
+import { useT } from "../../i18n";
 
 export function MyClassCoursesView() {
+  const t = useT();
   const api = useClassCoursePlayerApi();
   const q = useQuery({ queryKey: [...api.key, "mine"], queryFn: () => api.mine() });
   if (!q.data || q.data.length === 0) return null;
   return (
-    <section aria-label="Class courses" className="space-y-2">
-      <h2 className="text-lg font-medium">Your class course</h2>
+    <section aria-label={t("Class courses")} className="space-y-2">
+      <h2 className="text-lg font-medium">{t("Your class course")}</h2>
       {q.data.map((c) => {
         const next = c.lessons.find((l) => !l.completedAt) ?? null;
         return (
           <Card key={c.ref}>
             <p className="font-medium">{c.title}</p>
             <p className="text-sm text-muted">
-              {c.className} · version {c.version}
+              {c.className} · {t("version {v}", { v: c.version })}
               {c.latestVersion > c.version
-                ? ` · a newer version (v${c.latestVersion}) exists — you continue on v${c.version}`
+                ? ` · ${t("a newer version (v{latest}) exists — you continue on v{v}", { latest: c.latestVersion, v: c.version })}`
                 : ""}
             </p>
             <div className="my-2">
-              <ProgressBar pct={c.pct} label={`${c.title} progress`} />
+              <ProgressBar pct={c.pct} label={t("{title} progress", { title: c.title })} />
             </div>
             <p className="text-sm">
-              {c.completedLessons} of {c.lessons.length} lessons done
+              {t("{n} of {total} lessons done", { n: c.completedLessons, total: c.lessons.length })}
             </p>
             <ol className="mt-2 space-y-1 text-sm">
               {c.lessons.map((l, i) => (
@@ -44,8 +46,10 @@ export function MyClassCoursesView() {
                     {i + 1}. {l.title}
                   </Link>{" "}
                   <span className="text-muted">
-                    {l.completedAt ? `✓ done${l.score !== null ? ` · quiz ${l.score}%` : ""}` : ""}
-                    {next?.lessonId === l.lessonId ? "← next" : ""}
+                    {l.completedAt
+                      ? `✓ ${t("done")}${l.score !== null ? ` · ${t("quiz {pct}%", { pct: l.score })}` : ""}`
+                      : ""}
+                    {next?.lessonId === l.lessonId ? `← ${t("next")}` : ""}
                   </span>
                 </li>
               ))}
@@ -58,6 +62,7 @@ export function MyClassCoursesView() {
 }
 
 export function ClassLessonView() {
+  const t = useT();
   const { ref = "", lessonId = "" } = useParams();
   const api = useClassCoursePlayerApi();
   const qc = useQueryClient();
@@ -176,7 +181,7 @@ export function ClassLessonView() {
     <section className="space-y-4">
       <PageHeader
         title={v.lesson.title}
-        subtitle={`${mine?.title ?? ref} · lesson ${v.index + 1} of ${v.total} · version ${v.version}`}
+        subtitle={`${mine?.title ?? ref} · ${t("lesson {n} of {total}", { n: v.index + 1, total: v.total })} · ${t("version {v}", { v: v.version })}`}
       />
       <Card>
         <LessonView blocks={v.lesson.blocks} io={io} />
@@ -188,7 +193,7 @@ export function ClassLessonView() {
             disabled={again.isPending}
             aria-label={`Send the rehearsal again (${a.blockId})`}
           >
-            Send the rehearsal again
+            {t("Send the rehearsal again")}
           </Button>
           <Refused r={again.data} />
         </div>
@@ -200,37 +205,37 @@ export function ClassLessonView() {
             disabled={resend.isPending}
             aria-label={`Send the mission again (${a.blockId})`}
           >
-            Send the mission again
+            {t("Send the mission again")}
           </Button>
           <Refused r={resend.data} />
         </div>
       ))}
       {c ? (
         <p className="text-sm" data-testid="lesson-done">
-          Lesson completed
+          {t("Lesson completed")}
           {c.score !== null
-            ? ` · quiz ${c.score}%${api.scoreNote ? ` (${api.scoreNote})` : ""}`
+            ? ` · ${t("quiz {pct}%", { pct: c.score })}${api.scoreNote ? ` (${t(api.scoreNote)})` : ""}`
             : ""}
           {c.practiceScore !== undefined && c.practiceScore !== null
-            ? ` · practice ${c.practiceScore}% (XP only, not your skill profile)`
+            ? ` · ${t("practice {pct}% (XP only, not your skill profile)", { pct: c.practiceScore })}`
             : ""}
           .
         </p>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => done.mutate()} disabled={done.isPending}>
-            Complete lesson
+            {t("Complete lesson")}
           </Button>
           <Refused r={done.data} />
         </div>
       )}
       <div className="flex gap-4 text-sm">
         <Link to={api.home.to} className="text-brand">
-          ← {api.home.label}
+          ← {t(api.home.label)}
         </Link>
         {c && nextId ? (
           <Link to={api.lessonPath(ref, nextId)} className="text-brand">
-            Next lesson →
+            {t("Next lesson")} →
           </Link>
         ) : null}
       </div>

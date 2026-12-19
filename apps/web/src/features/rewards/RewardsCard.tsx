@@ -9,6 +9,7 @@ import type { LearnerGamification } from "@ogc/contracts";
 import { formatCenterDateTime } from "../../lib/centerTime";
 import { Card, ProgressBar } from "../../ui";
 import { useRewardsApi } from "./rewardsApi";
+import { useI18n } from "../../i18n";
 
 export function useMyRewards() {
   const api = useRewardsApi();
@@ -29,21 +30,22 @@ export function MyRewardsView({
 }
 
 export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian: boolean }) {
+  const { t, locale } = useI18n();
   const pct = Math.round((g.xpIntoLevel / g.levelSize) * 100);
+  const heading = guardian ? t("Rewards · {name}", { name: g.displayName }) : t("Streak & rewards");
   return (
-    <section aria-label={guardian ? `Rewards · ${g.displayName}` : "Streak & rewards"}>
-      <h2 className="mb-1 text-lg font-medium">
-        {guardian ? `Rewards · ${g.displayName}` : "Streak & rewards"}
-      </h2>
+    <section aria-label={heading}>
+      <h2 className="mb-1 text-lg font-medium">{heading}</h2>
       <p className="mb-3 text-xs text-muted">
-        Earned only from learning evidence — completed work, practice scores, approved speaking,
-        make-ups. Never for logging in.
+        {t(
+          "Earned only from learning evidence — completed work, practice scores, approved speaking, make-ups. Never for logging in.",
+        )}
       </p>
       <Card className="space-y-4">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
           <p className="text-sm">
             <strong className="text-lg" data-testid="level">
-              Level {g.level}
+              {t("Level {n}", { n: g.level })}
             </strong>{" "}
             · <span data-testid="xp">{g.xp} XP</span>
           </p>
@@ -51,23 +53,23 @@ export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian:
             <span aria-hidden="true">🔥</span>{" "}
             {g.streakDays > 0 ? (
               <>
-                <strong>{g.streakDays}-day</strong> learning streak
-                {g.activeToday ? "" : " · learn today to keep it"}
+                <strong>{t("{n}-day learning streak", { n: g.streakDays })}</strong>
+                {g.activeToday ? "" : ` · ${t("learn today to keep it")}`}
               </>
             ) : (
-              "No streak yet — complete an activity today to start one"
+              t("No streak yet — complete an activity today to start one")
             )}
           </p>
-          <p className="text-sm text-muted">{g.weeklyXp} XP this week</p>
+          <p className="text-sm text-muted">{t("{n} XP this week", { n: g.weeklyXp })}</p>
         </div>
         <div>
-          <ProgressBar pct={pct} label={`Level ${g.level} progress`} />
+          <ProgressBar pct={pct} label={t("Level {n} progress", { n: g.level })} />
           <p className="mt-1 text-xs text-muted">
-            {g.xpIntoLevel} / {g.levelSize} XP to level {g.level + 1}
+            {t("{a} / {b} XP to level {n}", { a: g.xpIntoLevel, b: g.levelSize, n: g.level + 1 })}
           </p>
         </div>
 
-        <ul className="flex flex-wrap gap-2" aria-label="Badges">
+        <ul className="flex flex-wrap gap-2" aria-label={t("Badges")}>
           {g.badges.map((b) => (
             <li key={b.kind}>
               <span
@@ -85,14 +87,14 @@ export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian:
 
         {g.recent.length > 0 ? (
           <div>
-            <h3 className="mb-1 text-sm font-medium">Recent rewards</h3>
-            <ul className="space-y-1 text-sm" aria-label="Recent rewards">
+            <h3 className="mb-1 text-sm font-medium">{t("Recent rewards")}</h3>
+            <ul className="space-y-1 text-sm" aria-label={t("Recent rewards")}>
               {g.recent.map((e, i) => (
                 <li key={i} className="flex flex-wrap justify-between gap-2">
                   <span>
                     +{e.xp} XP · {e.evidence}
                   </span>
-                  <span className="text-xs text-muted">{formatCenterDateTime(e.at)}</span>
+                  <span className="text-xs text-muted">{formatCenterDateTime(e.at, locale)}</span>
                 </li>
               ))}
             </ul>
@@ -101,15 +103,21 @@ export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian:
 
         {g.leaderboard ? (
           <div>
-            <h3 className="mb-1 text-sm font-medium">This week in {g.leaderboard.className}</h3>
+            <h3 className="mb-1 text-sm font-medium">
+              {t("This week in {name}", { name: g.leaderboard.className })}
+            </h3>
             {guardian ? (
               <p className="text-sm" data-testid="rank">
-                {g.displayName} is #{g.leaderboard.yourRank} of {g.leaderboard.size} this week (
-                {g.weeklyXp} XP).
+                {t("{name} is #{rank} of {size} this week ({xp} XP).", {
+                  name: g.displayName,
+                  rank: g.leaderboard.yourRank,
+                  size: g.leaderboard.size,
+                  xp: g.weeklyXp,
+                })}
               </p>
             ) : (
               <>
-                <ol className="space-y-1 text-sm" aria-label="Class leaderboard">
+                <ol className="space-y-1 text-sm" aria-label={t("Class leaderboard")}>
                   {g.leaderboard.top.map((r) => (
                     <li
                       key={`${r.rank}-${r.name}`}
@@ -117,7 +125,7 @@ export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian:
                     >
                       <span>
                         #{r.rank} {r.name}
-                        {r.you ? " (you)" : ""}
+                        {r.you ? ` (${t("you")})` : ""}
                       </span>
                       <span>{r.weeklyXp} XP</span>
                     </li>
@@ -125,7 +133,11 @@ export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian:
                 </ol>
                 {g.leaderboard.top.some((r) => r.you) ? null : (
                   <p className="mt-1 text-sm" data-testid="rank">
-                    You are #{g.leaderboard.yourRank} of {g.leaderboard.size} ({g.weeklyXp} XP).
+                    {t("You are #{rank} of {size} ({xp} XP).", {
+                      rank: g.leaderboard.yourRank,
+                      size: g.leaderboard.size,
+                      xp: g.weeklyXp,
+                    })}
                   </p>
                 )}
               </>

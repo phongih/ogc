@@ -9,6 +9,7 @@ import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
 import { Card, EmptyState, PageHeader, ProgressBar } from "../../ui";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
+import { useT } from "../../i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useClassCoursePlayerApi } from "../../features/learner/classCoursePlayerApi";
 import {
@@ -40,14 +41,12 @@ export function PlatformCoursePage() {
 }
 
 function MyCourses() {
+  const t = useT();
   const api = useClassCoursePlayerApi();
   const q = useQuery({ queryKey: [...api.key, "mine"], queryFn: () => api.mine() });
   return (
     <section className="space-y-4">
-      <PageHeader
-        title="My courses"
-        subtitle="Your skills and the course your class follows · staging"
-      />
+      <PageHeader title="My courses" subtitle={t("Your skills and the course your class follows")} />
       {q.data === null ? <EmptyState title="Not available" hint="For learners." /> : null}
       {q.data && q.data.length === 0 ? (
         <EmptyState title="No class course yet" hint="Your class does not follow a course yet." />
@@ -61,6 +60,7 @@ function MyCourses() {
 /** The learner's skill profile: the placement seed moved by class-course quiz scores and, for
  *  Speaking, rehearsals the class teacher approved. */
 function MySkills() {
+  const t = useT();
   const s = useSignedIn();
   const q = useQuery({
     queryKey: ["my-skills", s.principalId],
@@ -70,9 +70,9 @@ function MySkills() {
   const p = q.data;
   return (
     <Card>
-      <section aria-label="My skills" className="space-y-2">
+      <section aria-label={t("My skills")} className="space-y-2">
         <h2 className="text-lg font-medium">
-          My skills <span className="text-sm font-normal text-muted">· CEFR {p.cefrBand}</span>
+          {t("My skills")} <span className="text-sm font-normal text-muted">· CEFR {p.cefrBand}</span>
         </h2>
         <ul className="space-y-2">
           {ALL_SKILLS.map((k) => {
@@ -80,19 +80,20 @@ function MySkills() {
             return (
               <li key={k} data-testid={`skill-${k}`}>
                 <div className="flex justify-between text-sm">
-                  <span>{skillLabel(k)}</span>
+                  <span>{t(skillLabel(k))}</span>
                   <span>
                     {m.level}{" "}
                     <span className="text-muted">
+                      ·{" "}
                       {m.evidenceCount
                         ? k === "speaking"
-                          ? `· ${m.evidenceCount} approved rehearsal${m.evidenceCount === 1 ? "" : "s"}`
-                          : `· ${m.evidenceCount} quiz${m.evidenceCount === 1 ? "" : "zes"}`
-                        : "· placement test only"}
+                          ? t(m.evidenceCount === 1 ? "{n} approved rehearsal" : "{n} approved rehearsals", { n: m.evidenceCount })
+                          : t(m.evidenceCount === 1 ? "{n} quiz" : "{n} quizzes", { n: m.evidenceCount })
+                        : t("placement test only")}
                     </span>
                   </span>
                 </div>
-                <ProgressBar pct={m.level} label={`${skillLabel(k)} level`} />
+                <ProgressBar pct={m.level} label={t("{skill} level", { skill: t(skillLabel(k)) })} />
               </li>
             );
           })}
