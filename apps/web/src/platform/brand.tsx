@@ -267,7 +267,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
         </Button>
         <Failure r={claim.data} />
         {claim.data?.ok ? (
-          <span role="status">{t("Added {id} — waiting for verification.", { id: claim.data.id })}</span>
+          <span role="status">{t("Added {id} — waiting for verification.", { id: claim.data.id ?? "" })}</span>
         ) : null}
       </div>
     </section>
