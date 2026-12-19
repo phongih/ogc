@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { buildIiosMock } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
+import { memoryCenterConsents, memoryConsentTexts } from "@ogc/iios-mock/consent";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { freshDb, hasPg, type TestDb } from "./test/pg.js";
@@ -20,6 +21,7 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
   let base: string;
   let api: ReturnType<typeof buildApi>;
   const queue = memoryDirectoryQueue();
+  const center = memoryCenterConsents();
   let verdict = "ok";
   const verified: string[] = [];
 
@@ -51,6 +53,18 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
         async states() {
           return [{ principal: "iios-principal-admin-1", email: "olivia@x.vn", state: "linked" as const }];
         },
+      },
+      consent: {
+        kernel: {
+          async hasConsent() {
+            return false;
+          },
+          async recordConsent() {
+            return false;
+          },
+        },
+        texts: memoryConsentTexts([{ orgId: NOVA, purpose: "ogc.platform", version: "v1", body: "text" }]),
+        center,
       },
       directory: {
         queue,
@@ -144,5 +158,23 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
     expect(verified).toEqual(["iios-principal-staff-1:gdn-mai:kid-1"]);
     expect(queue.claimRows[0]!.verifiedBy).toBe("iios-principal-staff-1");
     expect(queue.items.at(-1)).toMatchObject({ kind: "link_guardian_ogc", payload: { guardian: "gdn-mai", learner: "kid-1" } });
+  });
+
+  it("staff record a parent's consent for a learner (no parent account); it shows on the member and can be withdrawn (ADR-050)", async () => {
+    const admin = await grantFor("iios-principal-admin-1");
+    const teacher = await grantFor("iios-principal-teacher-1");
+    const body = { learner: "kid-1", method: "zalo", guardianName: "Mẹ của Kid", note: "tin nhắn 18/12" };
+    expect((await as(teacher, "POST", "/v1/admin/consents", body)).statusCode).toBe(403);
+    expect((await as(admin, "POST", "/v1/admin/consents", { ...body, method: "email" })).statusCode).toBe(400);
+    const r = await as(admin, "POST", "/v1/admin/consents", body);
+    expect(r.statusCode).toBe(200);
+    expect(center.rows).toEqual([expect.objectContaining({ learner: "kid-1", method: "zalo", recordedBy: "iios-principal-admin-1" })]);
+    const m = (await as(admin, "GET", "/v1/admin/members")).json();
+    expect(m.members.find((x: { id: string }) => x.id === "kid-1").consent).toEqual({
+      parent: false,
+      center: expect.objectContaining({ method: "zalo", guardianName: "Mẹ của Kid" }),
+    });
+    expect((await as(admin, "POST", "/v1/admin/consents/revoke", { learner: "kid-1" })).statusCode).toBe(200);
+    expect((await as(admin, "POST", "/v1/admin/consents/revoke", { learner: "kid-1" })).statusCode).toBe(404);
   });
 });

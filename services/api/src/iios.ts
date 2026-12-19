@@ -56,9 +56,12 @@ export interface IiosClient {
   revoke?(grant: string): Promise<boolean>;
   /** User management (OGC-ADR-049), with the caller's grant; IIOS checks who the caller is. */
   directory?: {
-    state(grant: string, orgId: string): Promise<DirectoryState | "denied" | null>;
+    state(grant: string, orgId: string, learners?: string[]): Promise<DirectoryState | "denied" | null>;
     request(grant: string, orgId: string, kind: string, payload: Record<string, unknown>): Promise<{ status: number; body: unknown } | null>;
     verifyGuardian(grant: string, orgId: string, guardian: string, learner: string, evidence: string): Promise<{ status: number; body: unknown } | null>;
+    /** The center records / withdraws a parent's consent (ADR-050); staff only, IIOS checks. */
+    recordConsent?(grant: string, orgId: string, c: { learner: string; method: string; guardianName: string; note?: string }): Promise<{ status: number; body: unknown } | null>;
+    revokeConsent?(grant: string, orgId: string, learner: string): Promise<{ status: number; body: unknown } | null>;
   };
   /** Guardian consent (A2b-3), with the GUARDIAN'S grant; IIOS and the kernel decide. */
   consent?: {
@@ -82,6 +85,12 @@ export interface DirectoryState {
   signIn: { principal: string; email: string; state: "linked" | "invited" }[];
   claims: { guardian: string; learner: string; claimedBy: string; verifiedAt: string | null; verifiedBy: string | null }[];
   requests: { id: string; kind: string; payload: Record<string, unknown>; requestedBy: string; state: string; error: string | null; createdAt: string; doneAt: string | null }[];
+  /** Per learner asked for (ADR-050): consent the center recorded, and a parent's own consent. */
+  consents?: {
+    learner: string;
+    parent: boolean;
+    center: { guardianName: string; method: string; note: string; recordedBy: string; recordedAt: string } | null;
+  }[];
 }
 
 export interface ConsentStatus {
@@ -196,8 +205,8 @@ export function httpIiosClient(opts: {
       return r?.ok === true;
     },
     directory: {
-      async state(grant, orgId) {
-        const r = await post("/v1/directory/state", { grant, orgId });
+      async state(grant, orgId, learners) {
+        const r = await post("/v1/directory/state", { grant, orgId, ...(learners ? { learners } : {}) });
         if (!r) return null;
         if (r.status === 403) return "denied";
         return r.status === 200 ? (r.body as DirectoryState) : null;
@@ -207,6 +216,12 @@ export function httpIiosClient(opts: {
       },
       async verifyGuardian(grant, orgId, guardian, learner, evidence) {
         return post("/v1/directory/verify-guardian", { grant, orgId, guardian, learner, evidence }, 8000);
+      },
+      async recordConsent(grant, orgId, c) {
+        return post("/v1/directory/consent", { grant, orgId, ...c }, 8000);
+      },
+      async revokeConsent(grant, orgId, learner) {
+        return post("/v1/directory/consent-revoke", { grant, orgId, learner });
       },
     },
     consent: {

@@ -33,6 +33,12 @@ const Change = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("deactivate_person"), payload: z.object({ id: Label }) }),
 ]);
 const Verify = z.object({ guardian: Label, learner: Label, evidence: z.string().trim().min(3).max(200) });
+const RecordConsent = z.object({
+  learner: Label,
+  method: z.enum(["paper", "zalo", "in_person", "phone", "other"]),
+  guardianName: Name,
+  note: z.string().trim().max(200).optional(),
+});
 
 export function registerMembers(app: Api, iios: IiosClient): void {
   const d = iios.directory;
@@ -40,9 +46,6 @@ export function registerMembers(app: Api, iios: IiosClient): void {
 
   app.secured("GET", "/v1/admin/members", async (caller, req, reply) => {
     if (!caller.ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
-    const s = await d.state(grantOf(req), caller.ctx.orgId);
-    if (s === "denied") return reply.code(403).send({ error: "not_admin" });
-    if (!s) return reply.code(503).send({ error: "iios_unavailable" });
     const ref = await caller.tenant(async (tx) => ({
       centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
       staff: await tx.selectFrom("staff_member").select(["principal_id", "display_name", "role"]).execute(),
@@ -52,6 +55,10 @@ export function registerMembers(app: Api, iios: IiosClient): void {
       roster: await tx.selectFrom("roster").select(["class_id", "learner_id"]).execute(),
       links: await tx.selectFrom("guardian_link").select(["guardian_principal_id", "learner_id", "guardian_name"]).execute(),
     }));
+    const s = await d.state(grantOf(req), caller.ctx.orgId, ref.learners.map((l) => l.id));
+    if (s === "denied") return reply.code(403).send({ error: "not_admin" });
+    if (!s) return reply.code(503).send({ error: "iios_unavailable" });
+    const consentOf = new Map((s.consents ?? []).map((c) => [c.learner, { parent: c.parent, center: c.center }]));
     const signIn = new Map<string, { email: string; state: "linked" | "invited" }>();
     for (const x of s.signIn) if (!signIn.has(x.principal) || x.state === "linked") signIn.set(x.principal, x);
     const who = (id: string) => ({ email: signIn.get(id)?.email ?? null, signIn: signIn.get(id)?.state ?? "none" });
@@ -83,6 +90,7 @@ export function registerMembers(app: Api, iios: IiosClient): void {
       ...ref.learners.map((l) => ({
         id: l.id, name: l.display_name, role: "learner",
         classes: ref.roster.filter((r) => r.learner_id === l.id).map((r) => r.class_id),
+        consent: consentOf.get(l.id) ?? null,
         ...who(l.principal_id ?? l.id),
       })),
       ...[...guardians].map(([id, g]) => ({ id, name: g.name || claimName.get(id) || id, role: "guardian", classes: [] as string[], children: g.children, ...who(id) })),
@@ -105,6 +113,28 @@ export function registerMembers(app: Api, iios: IiosClient): void {
     const r = await d.request(grantOf(req), caller.ctx.orgId, b.data.kind, b.data.payload);
     if (!r) return reply.code(503).send({ error: "iios_unavailable" });
     return reply.code(r.status === 200 ? 202 : r.status).send(r.body);
+  });
+
+  // The center records a parent's consent obtained on paper, by Zalo, in person or by phone, so the
+  // parent needs no account (ADR-050). Staff only; IIOS checks the caller and the learner again.
+  app.secured("POST", "/v1/admin/consents", async (caller, req, reply) => {
+    if (caller.ctx.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+    if (!d.recordConsent) return reply.code(501).send({ error: "not_configured" });
+    const b = RecordConsent.safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "bad_request" });
+    const r = await d.recordConsent(grantOf(req), caller.ctx.orgId, b.data);
+    if (!r) return reply.code(503).send({ error: "iios_unavailable" });
+    return reply.code(r.status).send(r.body);
+  });
+
+  app.secured("POST", "/v1/admin/consents/revoke", async (caller, req, reply) => {
+    if (caller.ctx.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+    if (!d.revokeConsent) return reply.code(501).send({ error: "not_configured" });
+    const b = z.object({ learner: Label }).safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "bad_request" });
+    const r = await d.revokeConsent(grantOf(req), caller.ctx.orgId, b.data.learner);
+    if (!r) return reply.code(503).send({ error: "iios_unavailable" });
+    return reply.code(r.status).send(r.body);
   });
 
   app.secured("POST", "/v1/admin/guardians/verify", async (caller, req, reply) => {

@@ -6,7 +6,8 @@
   "description": "MOCK IIOS for OGC Platform dev/staging (ADR-040). Synthetic principals only. Holds a dev signing key; never for production.",
   "exports": {
     ".": "./src/server.ts",
-    "./directory": "./src/directoryQueue.ts"
+    "./directory": "./src/directoryQueue.ts",
+    "./consent": "./src/consent.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
