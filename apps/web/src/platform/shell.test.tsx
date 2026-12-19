@@ -91,6 +91,38 @@ describe("Shell language", () => {
   });
 });
 
+describe("App launcher", () => {
+  beforeEach(() => localStorage.clear());
+  const renderShell = () =>
+    render(
+      <I18nProvider>
+        <MemoryRouter>
+          <Shell>
+            <p>page</p>
+          </Shell>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+  it("opens a panel of apps with favourites first, edits and remembers them, closes with Escape", async () => {
+    renderShell();
+    await userEvent.click(screen.getByRole("button", { name: "Ứng dụng" }));
+    const panel = screen.getByRole("dialog", { name: "Ứng dụng" });
+    const fav = within(panel).getByRole("list", { name: "Ứng dụng yêu thích" });
+    expect(within(fav).getAllByRole("link")).toHaveLength(6);
+    expect(within(fav).getByRole("link", { name: "Lịch học" })).toHaveAttribute("href", "/schedule");
+    // every app of the member is in the panel, by group
+    expect(within(panel).getByRole("link", { name: "Thành viên" })).toHaveAttribute("href", "/members");
+    await userEvent.click(within(panel).getByRole("button", { name: "Sửa ứng dụng yêu thích" }));
+    await userEvent.click(within(panel).getByRole("button", { name: "Thêm Thành viên vào yêu thích" }));
+    expect(JSON.parse(localStorage.getItem("ogc.launcher.favourites.staff.admin")!)).toContain("/members");
+    await userEvent.click(within(panel).getAllByRole("button", { name: "Bỏ Lịch học khỏi yêu thích" })[0]!);
+    expect(JSON.parse(localStorage.getItem("ogc.launcher.favourites.staff.admin")!)).not.toContain("/schedule");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Ứng dụng" })).toBeNull();
+  });
+});
+
 describe("dictionary", () => {
   it("keeps every {placeholder} of the key", () => {
     for (const [en, vi] of Object.entries(VI)) {
