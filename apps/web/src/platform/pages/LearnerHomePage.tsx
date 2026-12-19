@@ -95,9 +95,17 @@ export function LearnerHomePage() {
             <Card className="flex items-center gap-4">
               <span className="grid h-12 w-12 flex-none place-items-center rounded-xl bg-amber-weak text-2xl" aria-hidden="true">🔥</span>
               <div>
-                <p className="font-semibold">{t("{n}-day streak", { n: game.streakDays })}</p>
+                <p className="font-semibold">
+                  {game.streakDays > 0 ? t("{n}-day streak", { n: game.streakDays }) : t("Start your learning streak today")}
+                </p>
                 <p className="mt-0.5 text-sm text-muted">
-                  {t(game.activeToday ? "You practiced today — keep it going." : "Practice today to keep your streak.")}
+                  {t(
+                    game.streakDays === 0
+                      ? "Finish one activity to start it."
+                      : game.activeToday
+                        ? "You practiced today — keep it going."
+                        : "Practice today to keep your streak.",
+                  )}
                 </p>
               </div>
             </Card>
@@ -106,8 +114,7 @@ export function LearnerHomePage() {
       </div>
 
       {game ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatTile label={t("Day streak")} value={game.streakDays} />
+        <div className="grid grid-cols-3 gap-3">
           <StatTile label={t("Points")} value={game.xp} />
           <StatTile label={t("Level")} value={game.level} hint={`${game.xpIntoLevel}/${game.levelSize} XP`} />
           <StatTile label={t("Courses")} value={list.length} />

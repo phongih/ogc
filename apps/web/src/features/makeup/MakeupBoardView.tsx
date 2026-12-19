@@ -16,6 +16,7 @@ import {
 import { Button, Card, ErrorState, Spinner } from "../../ui";
 import { MAKEUP_STATUS, bookingText } from "../operations/makeupText";
 import { useMakeupApi } from "./makeupApi";
+import { useI18n, useT } from "../../i18n";
 
 const REFUSAL: Record<string, string> = {
   not_staff: "Only center staff can arrange make-ups.",
@@ -33,6 +34,7 @@ const REFUSAL: Record<string, string> = {
 };
 
 export function MakeupBoardView({ teachers }: { teachers: TeacherRef[] }) {
+  const t = useT();
   const api = useMakeupApi();
   const q = useQuery({
     queryKey: [...api.key, "makeup-board"],
@@ -45,17 +47,22 @@ export function MakeupBoardView({ teachers }: { teachers: TeacherRef[] }) {
   const { items, counts } = q.data;
   return (
     <section aria-label="Make-up lessons" className="space-y-3">
-      <h2 className="text-lg font-medium">Make-up lessons</h2>
+      <h2 className="text-lg font-medium">{t("Make-up lessons")}</h2>
       <p className="text-xs text-muted">
-        Every absence stays here until the learner attends a make-up · deadline 14 days.{" "}
+        {t("Every absence stays here until the learner attends a make-up · deadline 14 days.")}{" "}
         <span data-testid="makeup-counts">
-          {counts.overdue} overdue · {counts.open} to arrange · {counts.booked} booked ·{" "}
-          {counts.toConfirm} waiting for teacher · {counts.done} made up
+          {t("{overdue} overdue · {open} to arrange · {booked} booked · {toConfirm} waiting for teacher · {done} made up", {
+            overdue: counts.overdue,
+            open: counts.open,
+            booked: counts.booked,
+            toConfirm: counts.toConfirm,
+            done: counts.done,
+          })}
         </span>
       </p>
       {items.length === 0 ? (
         <Card>
-          <p className="text-sm">No missed lessons.</p>
+          <p className="text-sm">{t("No missed lessons.")}</p>
         </Card>
       ) : (
         <ul className="space-y-2">
@@ -71,6 +78,7 @@ export function MakeupBoardView({ teachers }: { teachers: TeacherRef[] }) {
 }
 
 function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef[] }) {
+  const { t, locale } = useI18n();
   const api = useMakeupApi();
   const qc = useQueryClient();
   const act = useMutation({
@@ -96,8 +104,11 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
           <span className="text-sm text-muted">· {item.className}</span>
           <br />
           <span className="text-sm">
-            Missed {item.unitTitle} · {formatCenterDate(item.missedAt)} · due{" "}
-            {formatCenterDate(item.dueAt)}
+            {t("Missed {unit} · {date} · due {due}", {
+              unit: item.unitTitle,
+              date: formatCenterDate(item.missedAt, locale),
+              due: formatCenterDate(item.dueAt, locale),
+            })}
           </span>
         </p>
         <span
@@ -109,27 +120,27 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
                 : "border-brand text-brand"
           }`}
         >
-          {item.overdue ? "Overdue · " : ""}
-          {MAKEUP_STATUS[item.status]}
+          {item.overdue ? `${t("Overdue")} · ` : ""}
+          {t(MAKEUP_STATUS[item.status])}
         </span>
       </div>
       {item.missedMakeup ? (
-        <p className="text-sm text-danger">Absent from the booked make-up too — arrange another.</p>
+        <p className="text-sm text-danger">{t("Absent from the booked make-up too — arrange another.")}</p>
       ) : null}
       {item.booking ? (
         <p className="text-sm">
-          <span className="text-muted">{item.status === "done" ? "Made up:" : "Arranged:"}</span>{" "}
-          {bookingText(item)}
+          <span className="text-muted">{t(item.status === "done" ? "Made up:" : "Arranged:")}</span>{" "}
+          {bookingText(item, t, locale)}
         </p>
       ) : null}
       {item.status !== "done" && !mode ? (
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => setMode("book")}>
-            {item.status === "open" ? "Find a session" : "Change booking"} · {label}
+            {t(item.status === "open" ? "Find a session · {label}" : "Change booking · {label}", { label })}
           </Button>
           {item.booking?.kind === "selfstudy" ? null : (
             <Button variant="ghost" onClick={() => act.mutate(() => api.assignSelfStudy(item.id))}>
-              Assign self-study · {label}
+              {t("Assign self-study · {label}", { label })}
             </Button>
           )}
           {item.status !== "open" ? null : (
@@ -145,7 +156,7 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
                 setMode("open");
               }}
             >
-              Open a make-up session · {label}
+              {t("Open a make-up session · {label}", { label })}
             </Button>
           )}
         </div>
@@ -164,18 +175,18 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
             <Spinner label="Finding sessions" />
           ) : options.data && options.data.length > 0 ? (
             <label className="text-sm">
-              <span className="block text-muted">Same unit, still ahead</span>
+              <span className="block text-muted">{t("Same unit, still ahead")}</span>
               <select
                 aria-label={`Make-up session for ${label}`}
                 className="mt-1 rounded-ogc border border-border bg-surface p-1.5"
                 value={choice}
                 onChange={(e) => setChoice(e.target.value)}
               >
-                <option value="">Choose…</option>
+                <option value="">{t("Choose…")}</option>
                 {options.data.map((o) => (
                   <option key={o.sessionId} value={o.sessionId}>
-                    {o.kind === "join" ? `Join ${o.className}` : "Make-up session"} ·{" "}
-                    {formatCenterDateTime(o.at)}
+                    {o.kind === "join" ? t("Join {name}", { name: o.className }) : t("Make-up session")} ·{" "}
+                    {formatCenterDateTime(o.at, locale)}
                     {o.teacherName ? ` · ${o.teacherName}` : ""}
                   </option>
                 ))}
@@ -183,14 +194,14 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
             </label>
           ) : (
             <p className="text-sm text-muted">
-              No other session teaches {item.unitTitle} — open a make-up session.
+              {t("No other session teaches {unit} — open a make-up session.", { unit: item.unitTitle })}
             </p>
           )}
           <Button type="submit" disabled={!choice || act.isPending}>
-            Book
+            {t("Book")}
           </Button>
           <Button type="button" variant="ghost" onClick={() => setMode(null)}>
-            Back
+            {t("Back")}
           </Button>
         </form>
       ) : null}
@@ -208,7 +219,7 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
           }}
         >
           <label className="text-sm">
-            <span className="block text-muted">When (center time)</span>
+            <span className="block text-muted">{t("When (center time)")}</span>
             <input
               type="datetime-local"
               aria-label={`Make-up time for ${label}`}
@@ -219,31 +230,31 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
             />
           </label>
           <label className="text-sm">
-            <span className="block text-muted">Teacher</span>
+            <span className="block text-muted">{t("Teacher")}</span>
             <select
               aria-label={`Make-up teacher for ${label}`}
               className="mt-1 rounded-ogc border border-border bg-surface p-1.5"
               value={teacherId}
               onChange={(e) => setTeacherId(e.target.value)}
             >
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
+              {teachers.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
                 </option>
               ))}
             </select>
           </label>
           <Button type="submit" disabled={!when || act.isPending}>
-            Open and book everyone missing {item.unitTitle}
+            {t("Open and book everyone missing {unit}", { unit: item.unitTitle })}
           </Button>
           <Button type="button" variant="ghost" onClick={() => setMode(null)}>
-            Back
+            {t("Back")}
           </Button>
         </form>
       ) : null}
       {act.data && !act.data.ok ? (
         <div role="alert" className="text-sm text-danger">
-          <p>{REFUSAL[act.data.reason] ?? "Could not arrange the make-up."}</p>
+          <p>{t(REFUSAL[act.data.reason] ?? "Could not arrange the make-up.")}</p>
           {act.data.clashes?.length ? (
             <ul className="list-disc pl-5">
               {act.data.clashes.map((c) => (
