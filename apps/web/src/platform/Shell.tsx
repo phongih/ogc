@@ -1,7 +1,7 @@
 // Platform shell (UI-1): a grouped menu on the left on a wide screen, a drawer on a phone, a top bar
 // with the signed-in member, the language switch and sign-out. Which links a member sees is display
 // only: the API and IIOS decide every request.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { OgcLogo } from "../ui";
 import { useI18n, useT, type Lang } from "../i18n";
@@ -209,6 +209,95 @@ function NavGroups({ groups, compact = false }: { groups: NavGroup[]; compact?: 
 
 const RAIL_KEY = "ogc.sidebar";
 
+/** The signed-in member: name + avatar open a menu with the language and "Sign out", so signing
+ *  out takes two deliberate clicks instead of sitting next to the name (owner, 20/12). */
+function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut: () => void }) {
+  const t = useT();
+  const location = useLocation();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onDown = (e: MouseEvent) => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown);
+    };
+  }, [open]);
+  const avatar = (big = false) => (
+    <span
+      aria-hidden="true"
+      className={`flex shrink-0 items-center justify-center rounded-full bg-brand-weak font-bold text-brand-ink ${
+        big ? "h-11 w-11 text-sm" : "h-9 w-9 text-xs"
+      }`}
+    >
+      {initials(session.displayName)}
+    </span>
+  );
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        className={`flex min-w-0 items-center gap-3 rounded-full py-1 pl-1 pr-1 transition hover:bg-surface-2 sm:pl-3 ${open ? "bg-surface-2" : ""}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t("Account menu · {name}", { name: session.displayName })}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="hidden min-w-0 text-right sm:block" data-testid="who">
+          <span className="block truncate text-sm font-semibold">{session.displayName}</span>
+          <span className="block truncate text-xs text-muted">
+            {t(roleLabel(session))} · {session.orgName}
+          </span>
+        </span>
+        {avatar()}
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label={t("Account")}
+          className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-ogc-lg border border-border bg-surface p-2 shadow-[0_24px_60px_-20px_rgba(20,40,90,0.35)]"
+        >
+          <div className="flex items-center gap-3 rounded-ogc bg-bg p-3">
+            {avatar(true)}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{session.displayName}</p>
+              <p className="truncate text-xs text-muted">
+                {t(roleLabel(session))} · {session.orgName}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center justify-between px-3 py-3 text-sm">
+            <span className="text-muted">{t("Language")}</span>
+            <LangSwitch />
+          </div>
+          <div className="my-1 h-px bg-border" aria-hidden="true" />
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 rounded-ogc px-3 py-2.5 text-left text-sm font-medium text-danger hover:bg-danger-weak"
+            onClick={() => {
+              setOpen(false);
+              onSignOut();
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M14 4.5h4.5v15H14M10 8l-4 4 4 4M6 12h10" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {t("Sign out")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -337,25 +426,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {session ? (
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                 <AppLauncher session={session} />
-                <div className="hidden min-w-0 text-right sm:block" data-testid="who">
-                  <p className="truncate text-sm font-semibold">{session.displayName}</p>
-                  <p className="truncate text-xs text-muted">
-                    {t(roleLabel(session))} · {session.orgName}
-                  </p>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-weak text-xs font-bold text-brand-ink"
-                >
-                  {initials(session.displayName)}
-                </span>
-                <button
-                  type="button"
-                  className="hidden rounded-full border border-border px-3 py-1.5 text-sm hover:bg-surface-2 sm:inline-flex"
-                  onClick={signOut}
-                >
-                  {t("Sign out")}
-                </button>
+                <UserMenu session={session} onSignOut={signOut} />
               </div>
             ) : (
               <LangSwitch />

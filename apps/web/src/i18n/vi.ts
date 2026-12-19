@@ -1074,4 +1074,5 @@ export const VI: Record<string, string> = {
   "Collapse menu": "Thu gọn menu",
   "Expand menu": "Mở rộng menu",
   "No lessons to start yet": "Chưa có bài học nào",
+  "Account menu · {name}": "Menu tài khoản · {name}",
 };
