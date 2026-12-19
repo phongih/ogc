@@ -13,7 +13,7 @@ import { formatCenterDate } from "../../lib/centerTime";
 import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { vnd } from "../growth/format";
 import { useBillingApi } from "./billingApi";
-import { useI18n } from "../../i18n";
+import { useI18n, useT } from "../../i18n";
 
 const TABS = ["Fee plans", "Invoices", "Payments", "Receivables"] as const;
 type Tab = (typeof TABS)[number];
@@ -56,19 +56,22 @@ function useBillingAction() {
 }
 
 function Refused({ r }: { r: BillingResult<object> | undefined }) {
+  const t = useT();
   if (!r || r.ok) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {REFUSAL[r.reason] ?? r.reason}
+      {t(REFUSAL[r.reason] ?? r.reason)}
       {r.detail ? `: ${r.detail}` : ""}
     </p>
   );
 }
 
 const tabClass = (on: boolean) =>
-  `px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
+  `whitespace-nowrap px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
+const field = "rounded-ogc border border-border bg-surface px-3 py-2";
 
 export function BillingView() {
+  const tr = useT();
   const api = useBillingApi();
   const [tab, setTab] = useState<Tab>("Fee plans");
   const years = useQuery({
@@ -82,9 +85,9 @@ export function BillingView() {
   return (
     <section className="space-y-4">
       <PageHeader title="Billing & payments" subtitle={api.subtitle} />
-      <p className="text-xs text-muted">{api.note}</p>
+      {api.note ? <p className="text-xs text-muted">{tr(api.note)}</p> : null}
       {api.Banner ? <api.Banner /> : null}
-      <div role="tablist" aria-label="Billing" className="flex gap-1 border-b border-border">
+      <div role="tablist" aria-label="Billing" className="flex gap-1 overflow-x-auto border-b border-border">
         {TABS.map((t) => (
           <button
             key={t}
@@ -93,7 +96,7 @@ export function BillingView() {
             className={tabClass(tab === t)}
             onClick={() => setTab(t)}
           >
-            {t}
+            {tr(t)}
           </button>
         ))}
       </div>
@@ -113,6 +116,7 @@ export function BillingView() {
 // ── Fee plans ───────────────────────────────────────────────────────────────────────────────
 
 function FeePlans({ years }: { years: string[] }) {
+  const t = useT();
   const api = useBillingApi();
   const [year, setYear] = useState(years.includes("2026-2027") ? "2026-2027" : years[0]);
   const q = useQuery({
@@ -137,7 +141,7 @@ function FeePlans({ years }: { years: string[] }) {
         <Spinner label="Loading fee lines" />
       ) : q.data.length === 0 ? (
         <EmptyState
-          title={`No fee lines for ${year}`}
+          title={t("No fee lines for {year}", { year })}
           hint="Propose one below; an Org Admin approves it."
         />
       ) : (
@@ -153,6 +157,7 @@ function FeePlans({ years }: { years: string[] }) {
 }
 
 function FeeLineCard({ line: l }: { line: FeeLine }) {
+  const { t, locale } = useI18n();
   const api = useBillingApi();
   const orgAdmin = api.useIsOrgAdmin();
   const act = useBillingAction();
@@ -164,40 +169,40 @@ function FeeLineCard({ line: l }: { line: FeeLine }) {
         <div className="flex flex-wrap items-baseline justify-between gap-2" data-fee-line={label}>
           <p>
             <span className="font-medium">
-              {l.courseCode} · {l.kind === "tuition" ? "Tuition" : "Materials"} · {l.period}
+              {l.courseCode} · {t(l.kind === "tuition" ? "Tuition" : "Materials")} · {l.period}
             </span>{" "}
             <span className="text-sm text-muted">
-              · {l.centerName} · {formatCenterDate(`${l.from}T00:00:00+07:00`)} →{" "}
-              {formatCenterDate(`${l.to}T00:00:00+07:00`)} · due{" "}
-              {formatCenterDate(`${l.dueDate}T00:00:00+07:00`)}
+              · {l.centerName} · {formatCenterDate(`${l.from}T00:00:00+07:00`, locale)} →{" "}
+              {formatCenterDate(`${l.to}T00:00:00+07:00`, locale)} ·{" "}
+              {t("due {date}", { date: formatCenterDate(`${l.dueDate}T00:00:00+07:00`, locale) })}
             </span>
           </p>
           <span className="flex items-center gap-3">
             <span className="font-semibold">{vnd(l.amountVnd)}</span>
             <span className="rounded-full border border-border px-2 py-0.5 text-xs">
-              {LINE_STATUS[l.status]}
+              {t(LINE_STATUS[l.status])}
             </span>
           </span>
         </div>
         <p className="text-xs text-muted">
-          Proposed by {l.proposedBy}
-          {l.decidedBy ? ` · ${LINE_STATUS[l.status].toLowerCase()} by ${l.decidedBy}` : ""}
+          {t("Proposed by {who}", { who: l.proposedBy })}
+          {l.decidedBy ? ` · ${t(`${LINE_STATUS[l.status]} by {who}`, { who: l.decidedBy })}` : ""}
           {l.note ? ` · “${l.note}”` : ""}
         </p>
         {orgAdmin && l.status === "pending" ? (
           l.mine ? (
             <p className="text-sm text-muted" role="note">
-              You proposed this line — another Org Admin must approve it.
+              {t("You proposed this line — another Org Admin must approve it.")}
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <Button onClick={() => act.mutate(() => api.approveFeeLine(l.id))}>
-                Approve · {label}
+                {t("Approve · {label}", { label })}
               </Button>
               <input
                 aria-label={`Reason for ${label}`}
-                placeholder="Reason"
-                className="rounded-ogc border border-border bg-surface p-1"
+                placeholder={t("Reason")}
+                className={field}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
@@ -205,7 +210,7 @@ function FeeLineCard({ line: l }: { line: FeeLine }) {
                 variant="ghost"
                 onClick={() => act.mutate(() => api.rejectFeeLine(l.id, note))}
               >
-                Reject · {label}
+                {t("Reject · {label}", { label })}
               </Button>
             </div>
           )
@@ -214,13 +219,13 @@ function FeeLineCard({ line: l }: { line: FeeLine }) {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <input
               aria-label={`Reason for ${label}`}
-              placeholder="Reason to retire"
-              className="rounded-ogc border border-border bg-surface p-1"
+              placeholder={t("Reason to retire")}
+              className={field}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
             <Button variant="ghost" onClick={() => act.mutate(() => api.retireFeeLine(l.id, note))}>
-              Retire · {label}
+              {t("Retire · {label}", { label })}
             </Button>
           </div>
         ) : null}
@@ -241,6 +246,7 @@ function ProposeForm({ year }: { year: string }) {
 }
 
 function ProposeFormBody({ year, options }: { year: string; options: BillingOptions }) {
+  const t = useT();
   const api = useBillingApi();
   const act = useBillingAction();
   const can = api.useCanManage();
@@ -257,22 +263,21 @@ function ProposeFormBody({ year, options }: { year: string; options: BillingOpti
     amountVnd: 0,
   });
   const set = (p: Partial<FeeLineDraft>) => setD((x) => ({ ...x, ...p }));
-  const field = "mt-1 block w-full rounded-ogc border border-border bg-surface p-1";
+  const input = "mt-1 block w-full rounded-ogc border border-border bg-surface px-3 py-2";
   const orgCenters = options.centers;
   const codes = options.courseCodes;
   return (
     <Card className="space-y-3">
-      <h2 className="font-medium">Propose a fee line · {year}</h2>
+      <h2 className="font-medium">{t("Propose a fee line · {year}", { year })}</h2>
       <p className="text-xs text-muted">
-        It waits for an Org Admin. Only approved lines are invoiced; an approved line is never
-        edited — retire it and propose a new one.
+        {t("It waits for an Org Admin. Only approved lines are invoiced; an approved line is never edited — retire it and propose a new one.")}
       </p>
       <div className="grid gap-3 text-sm sm:grid-cols-3">
         <label>
-          Course
+          {t("Course")}
           <select
             aria-label="Fee course"
-            className={field}
+            className={input}
             value={d.courseCode}
             onChange={(e) => set({ courseCode: e.target.value })}
           >
@@ -282,14 +287,14 @@ function ProposeFormBody({ year, options }: { year: string; options: BillingOpti
           </select>
         </label>
         <label>
-          Center
+          {t("Center")}
           <select
             aria-label="Fee center"
-            className={field}
+            className={input}
             value={d.centerId ?? ""}
             onChange={(e) => set({ centerId: e.target.value || null })}
           >
-            {options.allCenters ? <option value="">All centers</option> : null}
+            {options.allCenters ? <option value="">{t("All centers")}</option> : null}
             {orgCenters.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -298,73 +303,73 @@ function ProposeFormBody({ year, options }: { year: string; options: BillingOpti
           </select>
         </label>
         <label>
-          Fee
+          {t("Fee")}
           <select
             aria-label="Fee kind"
-            className={field}
+            className={input}
             value={d.kind}
             onChange={(e) => set({ kind: e.target.value as FeeLineDraft["kind"] })}
           >
-            <option value="tuition">Tuition</option>
-            <option value="materials">Materials</option>
+            <option value="tuition">{t("Tuition")}</option>
+            <option value="materials">{t("Materials")}</option>
           </select>
         </label>
         <label>
-          Period
+          {t("Period")}
           <input
             aria-label="Fee period"
-            className={field}
+            className={input}
             value={d.period}
             onChange={(e) => set({ period: e.target.value })}
           />
         </label>
         <label>
-          From
+          {t("From")}
           <input
             aria-label="Fee from"
             type="date"
-            className={field}
+            className={input}
             value={d.from}
             onChange={(e) => set({ from: e.target.value })}
           />
         </label>
         <label>
-          To
+          {t("To")}
           <input
             aria-label="Fee to"
             type="date"
-            className={field}
+            className={input}
             value={d.to}
             onChange={(e) => set({ to: e.target.value })}
           />
         </label>
         <label>
-          Due
+          {t("Due")}
           <input
             aria-label="Fee due"
             type="date"
-            className={field}
+            className={input}
             value={d.dueDate}
             onChange={(e) => set({ dueDate: e.target.value })}
           />
         </label>
         <label>
-          Amount (VND)
+          {t("Amount (VND)")}
           <input
             aria-label="Fee amount"
             type="number"
-            className={field}
+            className={input}
             value={d.amountVnd || ""}
             onChange={(e) => set({ amountVnd: Number(e.target.value) })}
           />
         </label>
       </div>
       <Button disabled={!can} onClick={() => act.mutate(() => api.proposeFeeLine({ ...d, year }))}>
-        Propose fee line
+        {t("Propose fee line")}
       </Button>
       {act.data?.ok ? (
         <p role="status" className="text-sm">
-          Proposed — waiting for an Org Admin.
+          {t("Proposed — waiting for an Org Admin.")}
         </p>
       ) : null}
       <Refused r={act.data} />
@@ -375,6 +380,7 @@ function ProposeFormBody({ year, options }: { year: string; options: BillingOpti
 // ── Invoices ────────────────────────────────────────────────────────────────────────────────
 
 function Invoices() {
+  const t = useT();
   const api = useBillingApi();
   const q = useQuery({
     queryKey: [...api.key, "billing-invoices"],
@@ -392,14 +398,14 @@ function Invoices() {
           aria-pressed={filter === "open"}
           onClick={() => setFilter("open")}
         >
-          Open ({q.data.filter((i) => i.balanceVnd > 0).length})
+          {t("Open ({n})", { n: q.data.filter((i) => i.balanceVnd > 0).length })}
         </Button>
         <Button
           variant={filter === "all" ? "primary" : "ghost"}
           aria-pressed={filter === "all"}
           onClick={() => setFilter("all")}
         >
-          All ({q.data.length})
+          {t("All ({n})", { n: q.data.length })}
         </Button>
       </div>
       {list.length === 0 ? (
@@ -416,6 +422,7 @@ function Invoices() {
 }
 
 function Generate() {
+  const t = useT();
   const api = useBillingApi();
   const can = api.useCanManage();
   const periods = useQuery({
@@ -436,17 +443,17 @@ function Generate() {
   return (
     <Card className="flex flex-wrap items-end gap-3 text-sm">
       <label>
-        <span className="block text-xs text-muted">Period (approved tuition lines)</span>
+        <span className="block text-xs text-muted">{t("Period (approved tuition lines)")}</span>
         <select
           aria-label="Invoice period"
-          className="rounded-ogc border border-border bg-surface p-1"
+          className={field}
           value={chosen}
           onChange={(e) => setPick(e.target.value)}
         >
           {list.map((p) => (
             <option key={`${p.year}|${p.period}`} value={`${p.year}|${p.period}`}>
               {p.period} {p.year}
-              {p.current ? " (current)" : ""}
+              {p.current ? ` (${t("current")})` : ""}
             </option>
           ))}
         </select>
@@ -458,12 +465,12 @@ function Generate() {
           act.mutate({ year, period });
         }}
       >
-        Generate invoices
+        {t("Generate invoices")}
       </Button>
       {r?.ok ? (
         <p role="status">
-          {r.created} created · {r.existing} already invoiced
-          {r.skippedNoLine.length ? ` · no approved line: ${r.skippedNoLine.join(", ")}` : ""}
+          {t("{created} created · {existing} already invoiced", { created: r.created, existing: r.existing })}
+          {r.skippedNoLine.length ? ` · ${t("no approved line: {list}", { list: r.skippedNoLine.join(", ") })}` : ""}
         </p>
       ) : null}
       <Refused r={r} />
@@ -472,6 +479,7 @@ function Generate() {
 }
 
 function InvoiceCard({ inv: i }: { inv: Invoice }) {
+  const t = useT();
   const api = useBillingApi();
   const act = useBillingAction();
   const can = api.useCanManage();
@@ -487,40 +495,40 @@ function InvoiceCard({ inv: i }: { inv: Invoice }) {
             <span className="font-medium">{i.no}</span> · {i.learnerName}{" "}
             <span className="text-sm text-muted">
               · {i.centerName}
-              {i.payerName ? ` · payer ${i.payerName}` : " · pays at the desk"}
-              {i.billTo.kind === "lead" ? " · referral, first invoice" : ""}
+              {i.payerName ? ` · ${t("payer {name}", { name: i.payerName })}` : ` · ${t("pays at the desk")}`}
+              {i.billTo.kind === "lead" ? ` · ${t("referral, first invoice")}` : ""}
             </span>
           </p>
           <span className="flex items-center gap-3">
             {i.daysOverdue > 0 ? (
-              <span className="text-xs text-danger">{i.daysOverdue} days overdue</span>
+              <span className="text-xs text-danger">{t("{n} days overdue", { n: i.daysOverdue })}</span>
             ) : null}
             <span className="rounded-full border border-border px-2 py-0.5 text-xs">
-              {INVOICE_STATUS[i.status]}
+              {t(INVOICE_STATUS[i.status])}
             </span>
           </span>
         </div>
         <InvoiceLines inv={i} />
-        {i.voidReason ? <p className="text-sm text-muted">Void: {i.voidReason}</p> : null}
+        {i.voidReason ? <p className="text-sm text-muted">{t("Void: {why}", { why: i.voidReason })}</p> : null}
         {can && open ? (
           <div className="flex flex-wrap items-end gap-2 text-sm">
             <input
               aria-label={`Amount for ${i.no}`}
               type="number"
               placeholder={String(i.balanceVnd)}
-              className="w-36 rounded-ogc border border-border bg-surface p-1"
+              className={`w-36 ${field}`}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
             <select
               aria-label={`Method for ${i.no}`}
-              className="rounded-ogc border border-border bg-surface p-1"
+              className={field}
               value={method}
               onChange={(e) => setMethod(e.target.value as PaymentMethod)}
             >
               {Object.entries(METHOD).map(([k, v]) => (
                 <option key={k} value={k}>
-                  {v}
+                  {t(v)}
                 </option>
               ))}
             </select>
@@ -529,14 +537,14 @@ function InvoiceCard({ inv: i }: { inv: Invoice }) {
                 act.mutate(() => api.recordPayment(i.id, Number(amount || i.balanceVnd), method))
               }
             >
-              Record payment · {i.no}
+              {t("Record payment · {no}", { no: i.no })}
             </Button>
             {i.paidVnd === 0 ? (
               <>
                 <input
                   aria-label={`Void reason for ${i.no}`}
-                  placeholder="Reason to void"
-                  className="rounded-ogc border border-border bg-surface p-1"
+                  placeholder={t("Reason to void")}
+                  className={field}
                   value={why}
                   onChange={(e) => setWhy(e.target.value)}
                 />
@@ -544,7 +552,7 @@ function InvoiceCard({ inv: i }: { inv: Invoice }) {
                   variant="ghost"
                   onClick={() => act.mutate(() => api.voidInvoice(i.id, why))}
                 >
-                  Void · {i.no}
+                  {t("Void · {no}", { no: i.no })}
                 </Button>
               </>
             ) : null}
@@ -552,7 +560,7 @@ function InvoiceCard({ inv: i }: { inv: Invoice }) {
         ) : null}
         {act.data?.ok && "receiptNo" in act.data ? (
           <p role="status" className="text-sm">
-            Receipt {String(act.data.receiptNo)} (mock)
+            {t("Receipt {no}", { no: String(act.data.receiptNo) })}
           </p>
         ) : null}
         <Refused r={act.data} />
@@ -598,6 +606,7 @@ export function InvoiceLines({ inv: i }: { inv: Invoice }) {
 // ── Payments + receivables ─────────────────────────────────────────────────────────────────
 
 function Payments() {
+  const { t, locale } = useI18n();
   const api = useBillingApi();
   const q = useQuery({
     queryKey: [...api.key, "billing-payments"],
@@ -606,17 +615,17 @@ function Payments() {
   if (!q.data) return <Spinner label="Loading payments" />;
   if (q.data.length === 0) return <EmptyState title="No payments recorded" />;
   return (
-    <Card>
-      <table className="w-full text-sm" aria-label="Payments">
+    <Card className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-sm" aria-label="Payments">
         <thead className="text-left text-xs uppercase text-muted">
           <tr>
-            <th className="py-1">Receipt</th>
-            <th>Invoice</th>
-            <th>Learner</th>
-            <th>Date</th>
-            <th>Method</th>
-            <th className="text-right">Amount</th>
-            <th>Recorded by</th>
+            <th className="py-1">{t("Receipt")}</th>
+            <th>{t("Invoice")}</th>
+            <th>{t("Learner")}</th>
+            <th>{t("Date")}</th>
+            <th>{t("Method")}</th>
+            <th className="text-right">{t("Amount")}</th>
+            <th>{t("Recorded by")}</th>
           </tr>
         </thead>
         <tbody>
@@ -625,8 +634,8 @@ function Payments() {
               <td className="py-1">{p.receiptNo}</td>
               <td>{p.invoiceNo}</td>
               <td>{p.learnerName}</td>
-              <td>{formatCenterDate(p.at)}</td>
-              <td>{METHOD[p.method]}</td>
+              <td>{formatCenterDate(p.at, locale)}</td>
+              <td>{t(METHOD[p.method])}</td>
               <td className="text-right">{vnd(p.amountVnd)}</td>
               <td>{p.recordedBy}</td>
             </tr>
@@ -638,6 +647,7 @@ function Payments() {
 }
 
 function ReceivablesView() {
+  const t = useT();
   const api = useBillingApi();
   const q = useQuery({
     queryKey: [...api.key, "billing-receivables"],
@@ -647,32 +657,32 @@ function ReceivablesView() {
   if (!r) return <Spinner label="Loading receivables" />;
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile
-          label="Outstanding"
+          label={t("Outstanding")}
           value={<span data-testid="outstanding">{vnd(r.outstandingVnd)}</span>}
         />
         <StatTile
-          label="Overdue"
+          label={t("Overdue")}
           value={<span data-testid="overdue">{vnd(r.overdueVnd)}</span>}
-          hint={`${r.overdue.length} invoices`}
+          hint={t("{n} invoices", { n: r.overdue.length })}
         />
-        <StatTile label="Collected" value={vnd(r.collectedVnd)} />
-        <StatTile label="Referral credit applied" value={vnd(r.creditAppliedVnd)} />
+        <StatTile label={t("Collected")} value={vnd(r.collectedVnd)} />
+        <StatTile label={t("Referral credit applied")} value={vnd(r.creditAppliedVnd)} />
       </div>
-      <Card>
-        <h2 className="mb-2 font-medium">Aging by center</h2>
+      <Card className="overflow-x-auto">
+        <h2 className="mb-2 font-medium">{t("Aging by center")}</h2>
         {r.byCenter.length === 0 ? (
-          <p className="text-sm text-muted">Nothing owed.</p>
+          <p className="text-sm text-muted">{t("Nothing owed.")}</p>
         ) : (
-          <table className="w-full text-sm" aria-label="Aging by center">
+          <table className="w-full min-w-[520px] text-sm" aria-label="Aging by center">
             <thead className="text-left text-xs uppercase text-muted">
               <tr>
-                <th className="py-1">Center</th>
-                <th className="text-right">Not due</th>
-                <th className="text-right">1–30 days</th>
-                <th className="text-right">31–60 days</th>
-                <th className="text-right">Over 60 days</th>
+                <th className="py-1">{t("Center")}</th>
+                <th className="text-right">{t("Not due")}</th>
+                <th className="text-right">{t("1–30 days")}</th>
+                <th className="text-right">{t("31–60 days")}</th>
+                <th className="text-right">{t("Over 60 days")}</th>
               </tr>
             </thead>
             <tbody>
@@ -690,9 +700,9 @@ function ReceivablesView() {
         )}
       </Card>
       <Card>
-        <h2 className="mb-2 font-medium">Overdue invoices</h2>
+        <h2 className="mb-2 font-medium">{t("Overdue invoices")}</h2>
         {r.overdue.length === 0 ? (
-          <p className="text-sm text-muted">None.</p>
+          <p className="text-sm text-muted">{t("None.")}</p>
         ) : (
           <ul className="space-y-1 text-sm" aria-label="Overdue invoices">
             {r.overdue.map((i) => (
@@ -701,13 +711,13 @@ function ReceivablesView() {
                   {i.no} · {i.learnerName} · {i.centerName}
                 </span>
                 <span>
-                  {vnd(i.balanceVnd)} · <span className="text-danger">{i.daysOverdue} days</span>
+                  {vnd(i.balanceVnd)} · <span className="text-danger">{t("{n} days", { n: i.daysOverdue })}</span>
                 </span>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-2 text-xs text-muted">Learning and attendance continue as normal.</p>
+        <p className="mt-2 text-xs text-muted">{t("Learning and attendance continue as normal.")}</p>
       </Card>
     </div>
   );

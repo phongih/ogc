@@ -25,6 +25,7 @@ import { vnd } from "../growth/format";
 import { Refused } from "./refused";
 import { usePartnersApi } from "./partnersApi";
 import { ImportReport, Settlements, Trends } from "./PartnersSlice2";
+import { useT } from "../../i18n";
 
 const TABS = [
   "Reconciliation",
@@ -37,7 +38,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number];
 const tabClass = (on: boolean) =>
-  `px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
+  `whitespace-nowrap px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
 export const STATUS_LABEL: Record<CommissionStatus, string> = {
   referred: "Referred",
   enrolled: "Enrolled (waiting)",
@@ -60,6 +61,7 @@ function useAction() {
   });
 }
 export function PartnersView() {
+  const tr = useT();
   const api = usePartnersApi();
   const [tab, setTab] = useState<Tab>("Reconciliation");
 
@@ -75,16 +77,15 @@ export function PartnersView() {
     <section className="space-y-4">
       <PageHeader title="Partner commissions" subtitle={api.subtitle} />
       <p className="text-xs text-muted">
-        A lead goes to a partner from Admissions (&quot;Refer to partner&quot;); the partner only
-        gets a reference code, a short name and the course. Partners are suggested by fit for the
-        learner, never by commission. Staff record what partners report; an Org Admin approves.
-        Signals only suggest. Mock receivable — nothing is invoiced or paid here.
+        {tr(
+          "A lead goes to a partner from Admissions (“Refer to partner”); the partner only gets a reference code, a short name and the course. Partners are suggested by fit for the learner, never by commission. Staff record what partners report; an Org Admin approves. Signals only suggest. Nothing is invoiced or paid here.",
+        )}
       </p>
       {api.Banner ? <api.Banner /> : null}
       <div
         role="tablist"
         aria-label="Partner commissions"
-        className="flex gap-1 border-b border-border"
+        className="flex gap-1 overflow-x-auto border-b border-border"
       >
         {TABS.map((t) => (
           <button
@@ -94,7 +95,7 @@ export function PartnersView() {
             className={tabClass(tab === t)}
             onClick={() => setTab(t)}
           >
-            {t}
+            {tr(t)}
           </button>
         ))}
       </div>

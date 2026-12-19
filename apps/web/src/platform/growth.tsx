@@ -37,7 +37,7 @@ export function PlatformGrowthAdminApi({ children }: { children: ReactNode }) {
   const api = useMemo<GrowthAdminApi>(
     () => ({
       key: ["growth", s.principalId],
-      subtitle: "Referral program · staging, synthetic data",
+      subtitle: "Referral program",
       back: null,
       admissionsPath: "/admissions",
       Banner: PolicyBanner,

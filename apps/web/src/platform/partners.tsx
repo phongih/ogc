@@ -21,7 +21,7 @@ export function PlatformPartnersApi({ children }: { children: ReactNode }) {
   const api = useMemo<PartnersApi>(
     () => ({
       key: ["partners", s.principalId],
-      subtitle: "Leads handed to partner centers · tiered commissions · staging",
+      subtitle: "Leads handed to partner centers · tiered commissions",
       back: null,
       Banner: PolicyBanner,
       getOverview: () => platformApi.partnersOverview(s),

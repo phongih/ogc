@@ -1,4 +1,5 @@
 import type { PartnersResult } from "@ogc/contracts";
+import { useT } from "../../i18n";
 
 const REFUSAL: Record<string, string> = {
   not_staff: "Only center staff can do this.",
@@ -11,10 +12,11 @@ const REFUSAL: Record<string, string> = {
 };
 
 export function Refused({ r }: { r: PartnersResult | undefined }) {
+  const t = useT();
   if (!r || r.ok) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {REFUSAL[r.reason] ?? r.reason}
+      {t(REFUSAL[r.reason] ?? r.reason)}
       {r.detail ? `: ${r.detail}` : ""}
     </p>
   );
