@@ -217,7 +217,13 @@ export interface Member {
   signIn: "linked" | "invited" | "none";
   classes: string[];
   children?: { learner: string; name: string; verified: boolean }[];
+  /** Learners (ADR-050): the parent's consent, recorded by the center or given from an account. */
+  consent?: {
+    parent: boolean;
+    center: { guardianName: string; method: ConsentMethod; note: string; recordedBy: string; recordedAt: string } | null;
+  } | null;
 }
+export type ConsentMethod = "paper" | "zalo" | "in_person" | "phone" | "other";
 export interface DirectoryRequestView {
   id: string;
   kind: string;
@@ -291,6 +297,20 @@ export const platformApi = {
   },
   verifyGuardian: async (s: PlatformSession, guardian: string, learner: string, evidence: string) => {
     const r = await send(s, "POST", "/v1/admin/guardians/verify", { guardian, learner, evidence });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true };
+  },
+  // Consent recorded by the center for a parent without an account (ADR-050)
+  recordConsent: async (
+    s: PlatformSession,
+    c: { learner: string; method: ConsentMethod; guardianName: string; note?: string },
+  ) => {
+    const r = await send(s, "POST", "/v1/admin/consents", c);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true; already?: boolean };
+  },
+  revokeConsent: async (s: PlatformSession, learner: string) => {
+    const r = await send(s, "POST", "/v1/admin/consents/revoke", { learner });
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as { ok: true };
   },

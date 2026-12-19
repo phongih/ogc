@@ -49,3 +49,93 @@ export function pgConsentTexts(pool: pg.Pool): ConsentTextStore {
     },
   };
 }
+
+// ── consent recorded by the center (OGC-ADR-050) ─────────────────────────────────────────────
+export const CONSENT_METHODS = ["paper", "zalo", "in_person", "phone", "other"] as const;
+export type ConsentMethod = (typeof CONSENT_METHODS)[number];
+export interface CenterConsent {
+  learner: string;
+  guardianName: string;
+  method: ConsentMethod;
+  note: string;
+  textVersion: string | null;
+  recordedBy: string;
+  recordedAt: string;
+}
+/** Consents the center recorded for a parent who has no account. */
+export interface CenterConsentStore {
+  has(orgId: string, learner: string): Promise<boolean>;
+  list(orgId: string): Promise<CenterConsent[]>;
+  /** false when an active record already exists. */
+  record(orgId: string, c: Omit<CenterConsent, "recordedAt">): Promise<boolean>;
+  /** false when there was nothing active to withdraw. */
+  revoke(orgId: string, learner: string, by: string): Promise<boolean>;
+}
+
+export function memoryCenterConsents(): CenterConsentStore & { rows: (CenterConsent & { orgId: string; revokedAt: string | null })[] } {
+  const rows: (CenterConsent & { orgId: string; revokedAt: string | null })[] = [];
+  const active = (o: string, l: string) => rows.find((r) => r.orgId === o && r.learner === l && !r.revokedAt);
+  return {
+    rows,
+    async has(o, l) {
+      return !!active(o, l);
+    },
+    async list(o) {
+      return rows
+        .filter((r) => r.orgId === o && !r.revokedAt)
+        .map((r) => ({
+          learner: r.learner,
+          guardianName: r.guardianName,
+          method: r.method,
+          note: r.note,
+          textVersion: r.textVersion,
+          recordedBy: r.recordedBy,
+          recordedAt: r.recordedAt,
+        }));
+    },
+    async record(o, c) {
+      if (active(o, c.learner)) return false;
+      rows.push({ ...c, orgId: o, recordedAt: new Date().toISOString(), revokedAt: null });
+      return true;
+    },
+    async revoke(o, l) {
+      const r = active(o, l);
+      if (!r) return false;
+      r.revokedAt = new Date().toISOString();
+      return true;
+    },
+  };
+}
+
+export function pgCenterConsents(pool: pg.Pool): CenterConsentStore {
+  return {
+    async has(o, l) {
+      const r = await pool.query("select 1 from iios_consent_record where org_id = $1 and learner = $2 and revoked_at is null", [o, l]);
+      return (r.rowCount ?? 0) > 0;
+    },
+    async list(o) {
+      const r = await pool.query<CenterConsent>(
+        `select learner, guardian_name as "guardianName", method, note, text_version as "textVersion",
+                recorded_by as "recordedBy", recorded_at as "recordedAt"
+           from iios_consent_record where org_id = $1 and revoked_at is null order by recorded_at`,
+        [o],
+      );
+      return r.rows.map((x) => ({ ...x, recordedAt: new Date(x.recordedAt).toISOString() }));
+    },
+    async record(o, c) {
+      const r = await pool.query(
+        `insert into iios_consent_record (org_id, learner, guardian_name, method, note, text_version, recorded_by)
+         values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing`,
+        [o, c.learner, c.guardianName, c.method, c.note, c.textVersion, c.recordedBy],
+      );
+      return (r.rowCount ?? 0) > 0;
+    },
+    async revoke(o, l, by) {
+      const r = await pool.query(
+        "update iios_consent_record set revoked_at = now(), revoked_by = $3 where org_id = $1 and learner = $2 and revoked_at is null",
+        [o, l, by],
+      );
+      return (r.rowCount ?? 0) > 0;
+    },
+  };
+}

@@ -531,4 +531,28 @@ export const VI: Record<string, string> = {
     "Số lượt giới thiệu đã xác nhận trong trung tâm. Người giới thiệu khác được ẩn danh.",
   "Referral leaderboard": "Bảng xếp hạng giới thiệu",
   "{n} confirmed": "{n} đã xác nhận",
+
+  // ── consent recorded by the center (ADR-050) ─────────────────────────────────────────────
+  "Signed paper form": "Phiếu giấy có chữ ký",
+  "Zalo message": "Tin nhắn Zalo",
+  "In person at the center": "Trực tiếp tại trung tâm",
+  "Phone call": "Gọi điện thoại",
+  Other: "Khác",
+  "Parent consent recorded": "Đã có đồng ý của phụ huynh",
+  "Parent consented from their account": "Phụ huynh đã đồng ý qua tài khoản",
+  "No parent consent yet — cannot sign in": "Chưa có đồng ý của phụ huynh — chưa đăng nhập được",
+  "Parent agreed": "Phụ huynh đã đồng ý",
+  "Parent's name": "Tên phụ huynh",
+  "How the parent agreed": "Phụ huynh đồng ý qua",
+  "Note (optional, e.g. form number)": "Ghi chú (không bắt buộc, ví dụ số phiếu)",
+  "Record consent": "Ghi nhận",
+  Cancel: "Huỷ",
+  "Withdraw consent": "Thu hồi đồng ý",
+  "Withdraw the consent for {name}? They will not be able to sign in.":
+    "Thu hồi đồng ý của phụ huynh cho {name}? Học viên sẽ không đăng nhập được nữa.",
+  "Enter the parent's name.": "Hãy nhập tên phụ huynh.",
+  "There is no recorded consent to withdraw.": "Không có đồng ý nào để thu hồi.",
+  "This is not available on the server yet.": "Máy chủ chưa hỗ trợ chức năng này.",
+  "The center has not recorded your parent's consent yet. Please ask your parent to contact the center.":
+    "Trung tâm chưa ghi nhận đồng ý của phụ huynh. Hãy nhờ phụ huynh liên hệ trung tâm.",
 };

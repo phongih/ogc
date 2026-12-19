@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
-import { ApiError, platformApi, type Member, type MemberRole, type MembersView } from "../client";
+import { ApiError, platformApi, type ConsentMethod, type Member, type MemberRole, type MembersView } from "../client";
 import { useSession } from "../App";
 import { useI18n, useT, type T } from "../../i18n";
 
@@ -25,6 +25,9 @@ const ROLE_GROUP: Record<MemberRole, string> = {
 };
 const SIGN_IN_LABEL = { linked: "Signed in", invited: "Invited", none: "No sign-in" } as const;
 const REASON: Record<string, string> = {
+  guardian_name_required: "Enter the parent's name.",
+  no_consent: "There is no recorded consent to withdraw.",
+  not_configured: "This is not available on the server yet.",
   email_in_use: "This e-mail is already used by another member.",
   email_required: "An e-mail (Google account) is required for this role.",
   bad_email: "That is not a valid e-mail address.",
@@ -196,6 +199,104 @@ function AddMember({ v, onAdd, busy }: { v: MembersView; onAdd: (p: Record<strin
   );
 }
 
+const METHOD_LABEL: Record<ConsentMethod, string> = {
+  paper: "Signed paper form",
+  zalo: "Zalo message",
+  in_person: "In person at the center",
+  phone: "Phone call",
+  other: "Other",
+};
+
+/** A learner's parent consent (ADR-050): recorded by the center — the parent needs no account. */
+function ConsentLine({ m }: { m: Member }) {
+  const { t, locale } = useI18n();
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [guardianName, setGuardianName] = useState("");
+  const [method, setMethod] = useState<ConsentMethod>("paper");
+  const [note, setNote] = useState("");
+  const done = () => void qc.invalidateQueries({ queryKey: ["members"] });
+  const record = useMutation({
+    mutationFn: () => platformApi.recordConsent(session!, { learner: m.id, method, guardianName: guardianName.trim(), note: note.trim() }),
+    onSuccess: () => {
+      setOpen(false);
+      done();
+    },
+  });
+  const revoke = useMutation({ mutationFn: () => platformApi.revokeConsent(session!, m.id), onSuccess: done });
+  const c = m.consent;
+  const staff = session?.role === "staff";
+  return (
+    <div className="w-full pl-4 text-sm">
+      {c?.center ? (
+        <span className="flex flex-wrap items-center gap-2">
+          <Pill tone="ok">{t("Parent consent recorded")}</Pill>
+          <span className="text-muted">
+            {c.center.guardianName} · {t(METHOD_LABEL[c.center.method])} ·{" "}
+            {new Date(c.center.recordedAt).toLocaleDateString(locale)}
+            {c.center.note ? ` · ${c.center.note}` : ""}
+          </span>
+          {staff ? (
+            <Button
+              variant="ghost"
+              disabled={revoke.isPending}
+              onClick={() => {
+                if (window.confirm(t("Withdraw the consent for {name}? They will not be able to sign in.", { name: m.name })))
+                  revoke.mutate();
+              }}
+            >
+              {t("Withdraw consent")}
+            </Button>
+          ) : null}
+        </span>
+      ) : c?.parent ? (
+        <Pill tone="ok">{t("Parent consented from their account")}</Pill>
+      ) : open ? (
+        <div className="mt-1 grid gap-2 rounded-ogc border border-border bg-surface-2 p-3 sm:grid-cols-2">
+          <Field label="Parent's name">
+            <input className={input} value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
+          </Field>
+          <Field label="How the parent agreed">
+            <select className={input} value={method} onChange={(e) => setMethod(e.target.value as ConsentMethod)}>
+              {(Object.keys(METHOD_LABEL) as ConsentMethod[]).map((k) => (
+                <option key={k} value={k}>
+                  {t(METHOD_LABEL[k])}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Note (optional, e.g. form number)">
+            <input className={input} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <div className="flex flex-wrap items-end gap-2">
+            <Button disabled={record.isPending || !guardianName.trim()} onClick={() => record.mutate()}>
+              {t("Record consent")}
+            </Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              {t("Cancel")}
+            </Button>
+          </div>
+          {record.isError ? (
+            <p role="alert" className="text-danger sm:col-span-2">
+              {reasonOf(t, record.error)}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <span className="flex flex-wrap items-center gap-2">
+          <Pill tone="wait">{t("No parent consent yet — cannot sign in")}</Pill>
+          {staff ? (
+            <Button variant="ghost" onClick={() => setOpen(true)}>
+              {t("Parent agreed")}
+            </Button>
+          ) : null}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function VerifyButton({ guardian, learner }: { guardian: string; learner: string }) {
   const t = useT();
   const { session } = useSession();
@@ -276,6 +377,7 @@ export function MembersPage() {
                       {t("Remove access")}
                     </Button>
                   ) : null}
+                  {m.role === "learner" ? <ConsentLine m={m} /> : null}
                   {m.children?.length ? (
                     <ul className="w-full pl-4">
                       {m.children.map((c) => (

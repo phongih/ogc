@@ -29,7 +29,15 @@ import type { GoogleVerifier } from "./google.js";
 import type { IdentityStore } from "./identity.js";
 import type { DirectoryQueue, RequestKind } from "./directoryQueue.js";
 import { KINDS } from "./directoryQueue.js";
-import { CONSENT_PURPOSE, CONSENT_SCOPE, type ConsentKernel, type ConsentTextStore } from "./consent.js";
+import {
+  CONSENT_METHODS,
+  CONSENT_PURPOSE,
+  CONSENT_SCOPE,
+  type CenterConsentStore,
+  type ConsentKernel,
+  type ConsentMethod,
+  type ConsentTextStore,
+} from "./consent.js";
 
 export interface IiosMockOptions {
   key: Buffer; // dev signing key, ≥ 32 bytes
@@ -58,9 +66,10 @@ export interface IiosMockOptions {
   production?: boolean;
   /**
    * Guardian consent (A2b-3): the kernel records and answers consents; the text store holds the
-   * exact text shown. When set, a LEARNER may sign in only with an active guardian consent.
+   * exact text shown. When set, a LEARNER may sign in only with an active guardian consent —
+   * given from the parent's own account (kernel) or recorded by the center (`center`, ADR-050).
    */
-  consent?: { kernel: ConsentKernel; texts: ConsentTextStore };
+  consent?: { kernel: ConsentKernel; texts: ConsentTextStore; center?: CenterConsentStore };
   /**
    * User management (OGC-ADR-049): the Org Admin queues directory changes; the worker applies them.
    * `verifier` (the kernel) lets a staff member verify a guardian link with D-14 in the kernel.
@@ -198,7 +207,8 @@ export function buildIiosMock(opts: IiosMockOptions): {
       if (
         opts.consent &&
         member.role === "learner" &&
-        !(await opts.consent.kernel.hasConsent(orgId, link.principalId, CONSENT_PURPOSE))
+        !(await opts.consent.kernel.hasConsent(orgId, link.principalId, CONSENT_PURPOSE)) &&
+        !(await opts.consent.center?.has(orgId, link.principalId))
       )
         return reply.code(403).send({ error: "consent_required" });
       const iat = Math.floor(now() / 1000);
@@ -299,11 +309,65 @@ export function buildIiosMock(opts: IiosMockOptions): {
       const b = (req.body ?? {}) as Record<string, unknown>;
       const c = await callerOfGrant(b);
       if (!c?.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
+      // Per learner the caller names (at most 50): consent recorded by the center, and whether a
+      // parent consented from their own account (ADR-050).
+      const learners = Array.isArray(b.learners)
+        ? b.learners.filter((x): x is string => typeof x === "string" && LABEL.test(x)).slice(0, 50)
+        : [];
+      const center = opts.consent?.center ? await opts.consent.center.list(c.org) : [];
+      const consents = await Promise.all(
+        learners.map(async (learner) => ({
+          learner,
+          center: center.find((x) => x.learner === learner) ?? null,
+          parent: opts.consent ? await opts.consent.kernel.hasConsent(c.org, learner, CONSENT_PURPOSE) : false,
+        })),
+      );
       return {
         signIn: opts.identities ? await opts.identities.states(c.org) : [],
         claims: await directory.queue.claims(c.org),
         requests: await directory.queue.list(c.org, 50),
+        consents,
       };
+    });
+
+    // The center records a parent's consent given on paper, by Zalo, in person or by phone, so the
+    // parent needs no account (ADR-050). Staff only; who recorded it and how is kept.
+    app.post("/v1/directory/consent", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const c = await callerOfGrant(b);
+      if (!c || c.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+      const store = opts.consent?.center;
+      if (!store) return reply.code(501).send({ error: "not_configured" });
+      const learner = typeof b.learner === "string" ? b.learner : "";
+      const method = b.method as ConsentMethod;
+      const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+      if (!LABEL.test(learner) || !CONSENT_METHODS.includes(method)) return reply.code(400).send({ error: "bad_request" });
+      const guardianName = str(b.guardianName, 120);
+      if (!guardianName) return reply.code(400).send({ error: "guardian_name_required" });
+      // only a learner of this organization (the kernel holds the principal as a learner)
+      if (opts.kernel?.holds && !(await opts.kernel.holds(c.org, learner, "learner")))
+        return reply.code(404).send({ error: "unknown_learner" });
+      const text = await opts.consent!.texts.current(c.org, CONSENT_PURPOSE);
+      const ok = await store.record(c.org, {
+        learner,
+        guardianName,
+        method,
+        note: str(b.note, 200),
+        textVersion: text?.version ?? null,
+        recordedBy: c.sub,
+      });
+      return ok ? { ok: true } : { ok: true, already: true };
+    });
+
+    app.post("/v1/directory/consent-revoke", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const c = await callerOfGrant(b);
+      if (!c || c.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+      const store = opts.consent?.center;
+      if (!store) return reply.code(501).send({ error: "not_configured" });
+      const learner = typeof b.learner === "string" ? b.learner : "";
+      if (!LABEL.test(learner)) return reply.code(400).send({ error: "bad_request" });
+      return (await store.revoke(c.org, learner, c.sub)) ? { ok: true } : reply.code(404).send({ error: "no_consent" });
     });
 
     app.post("/v1/directory/request", async (req, reply) => {
