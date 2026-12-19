@@ -62,8 +62,8 @@ export function PlatformTuitionApi({ children }: { children: ReactNode }) {
   const api = useMemo<TuitionApi>(
     () => ({
       key: ["tuition", s.principalId],
-      subtitle: "Invoices and payments · staging",
-      note: "Staging, synthetic data — nothing is charged or paid. Pay at your center; staff record the payment.",
+      subtitle: "Invoices and payments",
+      note: "Pay at your center; staff record the payment. Nothing is charged online.",
       showWallet: true,
       getMine: () => platformApi.myBilling(s),
     }),

@@ -69,7 +69,7 @@ function MyRewardsList() {
 export function PlatformMyRewardsPage() {
   return (
     <section className="space-y-4">
-      <PageHeader title="Rewards" subtitle="Staging, synthetic data" />
+      <PageHeader title="Rewards" />
       <PlatformRewardsApi>
         <MyRewardsList />
       </PlatformRewardsApi>

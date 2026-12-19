@@ -9,8 +9,10 @@ import { Card, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../
 import { vnd } from "../growth/format";
 import { INVOICE_STATUS, InvoiceLines } from "./BillingView";
 import { useTuitionApi } from "./billingApi";
+import { useT } from "../../i18n";
 
 export function TuitionView() {
+  const t = useT();
   const api = useTuitionApi();
   const q = useQuery({
     queryKey: [...api.key, "billing-mine"],
@@ -30,24 +32,24 @@ export function TuitionView() {
   return (
     <section className="space-y-4">
       <PageHeader title="Tuition" subtitle={api.subtitle} />
-      <p className="text-xs text-muted">{api.note}</p>
+      {api.note ? <p className="text-xs text-muted">{t(api.note)}</p> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <StatTile
-          label="To pay"
+          label={t("To pay")}
           value={<span data-testid="to-pay">{vnd(d.outstandingVnd)}</span>}
         />
         {api.showWallet ? (
           <StatTile
-            label="Referral credit waiting"
+            label={t("Referral credit waiting")}
             value={vnd(d.walletVnd)}
-            hint="applied automatically to your next invoice"
+            hint={t("applied automatically to your next invoice")}
           />
         ) : null}
       </div>
       {d.invoices.length === 0 ? (
         <EmptyState title="No invoices yet" />
       ) : (
-        <ul className="space-y-2" aria-label="My invoices">
+        <ul className="space-y-2" aria-label={t("My invoices")}>
           {d.invoices.map((i) => (
             <li key={i.id}>
               <Card className="space-y-2">
@@ -58,17 +60,17 @@ export function TuitionView() {
                   </p>
                   <span className="flex items-center gap-3">
                     {i.daysOverdue > 0 ? (
-                      <span className="text-xs text-danger">{i.daysOverdue} days overdue</span>
+                      <span className="text-xs text-danger">{t("{n} days overdue", { n: i.daysOverdue })}</span>
                     ) : null}
                     <span className="rounded-full border border-border px-2 py-0.5 text-xs">
-                      {INVOICE_STATUS[i.status]}
+                      {t(INVOICE_STATUS[i.status])}
                     </span>
                   </span>
                 </div>
                 <InvoiceLines inv={i} />
                 {i.payments.length ? (
                   <p className="text-xs text-muted">
-                    Receipts:{" "}
+                    {t("Receipts:")}{" "}
                     {i.payments.map((p) => `${p.receiptNo} (${vnd(p.amountVnd)})`).join(", ")}
                   </p>
                 ) : null}

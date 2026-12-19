@@ -10,6 +10,7 @@ import { formatCenterDate } from "../../lib/centerTime";
 import { Button, Card } from "../../ui";
 import { MAKEUP_STATUS, bookingText } from "../operations/makeupText";
 import { useMakeupApi } from "./makeupApi";
+import { useI18n, useT } from "../../i18n";
 
 export function MyMakeupsView({
   readOnly = false,
@@ -18,6 +19,7 @@ export function MyMakeupsView({
   readOnly?: boolean;
   learnerId?: string;
 }) {
+  const t = useT();
   const api = useMakeupApi();
   const q = useQuery({
     queryKey: [...api.key, "makeup-mine"],
@@ -28,7 +30,10 @@ export function MyMakeupsView({
   const open = items.filter((i) => i.status !== "done").length;
   return (
     <section aria-label="Make-up lessons" className="space-y-2">
-      <h2 className="text-lg font-medium">Make-up lessons{open ? ` (${open} to do)` : ""}</h2>
+      <h2 className="text-lg font-medium">
+        {t("Make-up lessons")}
+        {open ? ` (${t("{n} to do", { n: open })})` : ""}
+      </h2>
       <ul className="space-y-2">
         {items.map((i) => (
           <li key={i.id}>
@@ -41,6 +46,7 @@ export function MyMakeupsView({
 }
 
 function MakeupRow({ item, readOnly }: { item: MakeupItem; readOnly: boolean }) {
+  const { t, locale } = useI18n();
   const api = useMakeupApi();
   const qc = useQueryClient();
   const [note, setNote] = useState("");
@@ -55,7 +61,8 @@ function MakeupRow({ item, readOnly }: { item: MakeupItem; readOnly: boolean }) 
         <p>
           <span className="font-medium">{item.unitTitle}</span>{" "}
           <span className="text-sm text-muted">
-            · missed {formatCenterDate(item.missedAt)} · make up by {formatCenterDate(item.dueAt)}
+            · {t("missed {date}", { date: formatCenterDate(item.missedAt, locale) })} ·{" "}
+            {t("make up by {date}", { date: formatCenterDate(item.dueAt, locale) })}
           </span>
         </p>
         <span
@@ -67,18 +74,18 @@ function MakeupRow({ item, readOnly }: { item: MakeupItem; readOnly: boolean }) 
                 : "border-brand text-brand"
           }`}
         >
-          {item.overdue ? "Overdue · " : ""}
-          {MAKEUP_STATUS[item.status]}
+          {item.overdue ? `${t("Overdue")} · ` : ""}
+          {t(MAKEUP_STATUS[item.status])}
         </span>
       </div>
       <p className="text-sm">
         {item.booking
-          ? bookingText(item)
-          : "The center will arrange your make-up and let you know."}
+          ? bookingText(item, t, locale)
+          : t("The center will arrange your make-up and let you know.")}
       </p>
       {item.missedMakeup ? (
         <p className="text-sm text-danger">
-          You missed the make-up too — the center will arrange another.
+          {t("You missed the make-up too — the center will arrange another.")}
         </p>
       ) : null}
       {canSubmit ? (
@@ -91,7 +98,7 @@ function MakeupRow({ item, readOnly }: { item: MakeupItem; readOnly: boolean }) 
         >
           <label className="block text-sm">
             <span className="text-muted">
-              Study {item.unitTitle} on your own, then tell your teacher what you covered
+              {t("Study {unit} on your own, then tell your teacher what you covered", { unit: item.unitTitle })}
             </span>
             <textarea
               className="mt-1 block w-full rounded-ogc border border-border bg-surface p-2 text-sm"
@@ -101,7 +108,7 @@ function MakeupRow({ item, readOnly }: { item: MakeupItem; readOnly: boolean }) 
             />
           </label>
           <Button type="submit" disabled={note.trim().length < 10 || submit.isPending}>
-            Send to my teacher
+            {t("Send to my teacher")}
           </Button>
         </form>
       ) : null}

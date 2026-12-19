@@ -24,7 +24,7 @@ export function PlatformReferralsApi({ children }: { children: ReactNode }) {
   const api = useMemo<ReferralsApi>(
     () => ({
       key: ["referrals", s.principalId],
-      subtitle: "Referral program · staging, synthetic data",
+      subtitle: "Referral program",
       mine: () => platformApi.myReferrals(s),
     }),
     [s],

@@ -3,9 +3,11 @@ import { MyMakeupsView } from "../../features/makeup/MyMakeupsView";
 import { PageHeader } from "../../ui";
 import { useSignedIn } from "../App";
 import { PlatformMakeupApi } from "../makeup";
+import { useT } from "../../i18n";
 
 export function MyMakeupsPage() {
   const s = useSignedIn();
+  const t = useT();
   const guardian = s.role === "guardian";
   return (
     <section>
@@ -17,7 +19,7 @@ export function MyMakeupsPage() {
         <MyMakeupsView readOnly={guardian} />
       </PlatformMakeupApi>
       <p className="mt-4 text-sm text-muted" data-testid="nothing-missed-hint">
-        Nothing listed means nothing missed.
+        {t("Nothing listed means nothing missed.")}
       </p>
     </section>
   );
