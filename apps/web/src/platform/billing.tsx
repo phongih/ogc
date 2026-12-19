@@ -24,14 +24,14 @@ function useCanManage(): boolean {
 const useIsOrgAdmin = () => useSignedIn().orgAdmin === true;
 
 const NOTE =
-  "Staging, synthetic data — nothing is charged, paid or invoiced for real. An overdue invoice never blocks learning or attendance; it shows in Receivables.";
+  "Payments are made at the center and recorded here; nothing is charged online. An overdue invoice never blocks learning or attendance; it shows in Receivables.";
 
 export function PlatformBillingApi({ children }: { children: ReactNode }) {
   const s = useSignedIn();
   const api = useMemo<BillingApi>(
     () => ({
       key: ["billing", s.principalId],
-      subtitle: "Fee plans · invoices · receivables · staging",
+      subtitle: "Fee plans · invoices · receivables",
       note: NOTE,
       back: null,
       Banner: PolicyBanner,

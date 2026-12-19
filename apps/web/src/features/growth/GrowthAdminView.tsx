@@ -12,6 +12,7 @@ import { formatCenterDate } from "../../lib/centerTime";
 import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { FLAG_LABEL, STATUS_LABEL, vnd } from "./format";
 import { useGrowthAdminApi } from "./growthApi";
+import { useT } from "../../i18n";
 
 type Tab = "Dashboard" | "Funnel" | "Program";
 
@@ -26,6 +27,7 @@ const REFUSAL: Record<string, string> = {
 };
 
 export function GrowthAdminView() {
+  const tr = useT();
   const api = useGrowthAdminApi();
   const tabs: Tab[] = api.metrics ? ["Dashboard", "Funnel", "Program"] : ["Funnel", "Program"];
   const [tab, setTab] = useState<Tab>(tabs[0]);
@@ -39,20 +41,21 @@ export function GrowthAdminView() {
     <section className="space-y-4">
       <PageHeader title="Growth Engine" subtitle={api.subtitle} />
       <p className="text-xs text-muted">
-        A referral counts only when the new learner enrols and pays the first tuition and staff
-        confirm it. Tuition credit is mock — nothing is charged or paid.
+        {tr(
+          "A referral counts only when the new learner enrols and pays the first tuition and staff confirm it. Tuition credit is deducted from invoices — nothing is paid out.",
+        )}
       </p>
       <Banner />
-      <div role="tablist" aria-label="Growth Engine" className="flex gap-1 border-b border-border">
+      <div role="tablist" aria-label="Growth Engine" className="flex gap-1 overflow-x-auto border-b border-border">
         {tabs.map((t) => (
           <button
             key={t}
             role="tab"
             aria-selected={tab === t}
-            className={`px-3 py-2 text-sm ${tab === t ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`}
+            className={`whitespace-nowrap px-3 py-2 text-sm ${tab === t ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`}
             onClick={() => setTab(t)}
           >
-            {t}
+            {tr(t)}
           </button>
         ))}
       </div>

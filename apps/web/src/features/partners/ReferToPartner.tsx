@@ -10,6 +10,7 @@ import type { PartnersResult } from "@ogc/contracts";
 import { Button } from "../../ui";
 import { Refused } from "./refused";
 import type { ReferApi } from "./partnersApi";
+import { useT } from "../../i18n";
 
 export function ReferToPartner({
   leadId,
@@ -20,6 +21,7 @@ export function ReferToPartner({
   learnerName: string;
   api: ReferApi;
 }) {
+  const t = useT();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const q = useQuery({
@@ -34,15 +36,16 @@ export function ReferToPartner({
   if (!open)
     return (
       <Button variant="ghost" onClick={() => setOpen(true)}>
-        Refer to partner · {learnerName}
+        {t("Refer to partner · {name}", { name: learnerName })}
       </Button>
     );
   return (
     <div className="w-full rounded-ogc border border-border p-2 text-sm">
       <p className="mb-1 text-xs text-muted">
-        Ranked by fit for {learnerName} — course, distance, how many learners stay. Commission is
-        shown for information only. The partner gets a reference code, a short name and the course;
-        the lead closes here as &quot;referred to partner&quot;.
+        {t(
+          "Ranked by fit for {name} — course, distance, how many learners stay. Commission is shown for information only. The partner gets a reference code, a short name and the course; the lead closes here as “referred to partner”.",
+          { name: learnerName },
+        )}
       </p>
       <ul className="space-y-1" aria-label={`Partners for ${learnerName}`}>
         {(q.data ?? []).map((f) => (
@@ -50,18 +53,18 @@ export function ReferToPartner({
             <span className={f.fits ? "font-medium" : "text-muted"}>{f.partnerName}</span>
             <span className="text-xs text-muted">
               {f.reasons.join(" · ")}
-              {f.commissionInfo ? ` · commission (info): ${f.commissionInfo}` : ""}
+              {f.commissionInfo ? ` · ${t("commission (info): {what}", { what: f.commissionInfo })}` : ""}
             </span>
             {f.fits ? (
               <Button variant="ghost" onClick={() => act.mutate(f.partnerId)}>
-                Refer to {f.partnerName}
+                {t("Refer to {name}", { name: f.partnerName })}
               </Button>
             ) : null}
           </li>
         ))}
       </ul>
       <button type="button" className="mt-1 text-xs text-muted" onClick={() => setOpen(false)}>
-        Cancel
+        {t("Cancel")}
       </button>
       <Refused r={act.data} />
     </div>
