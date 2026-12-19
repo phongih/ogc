@@ -1073,4 +1073,5 @@ export const VI: Record<string, string> = {
   "Remove {name} from favourites": "Bỏ {name} khỏi yêu thích",
   "Collapse menu": "Thu gọn menu",
   "Expand menu": "Mở rộng menu",
+  "No lessons to start yet": "Chưa có bài học nào",
 };
