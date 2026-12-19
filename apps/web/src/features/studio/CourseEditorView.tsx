@@ -26,6 +26,7 @@ import { useCourseStudioApi } from "./courseStudioApi";
 import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { LessonView } from "./BlockView";
+import { useI18n, useT } from "../../i18n";
 
 export const AUTHORED_STATUS: Record<AuthoredStatus, string> = {
   draft: "Draft — never published",
@@ -44,10 +45,11 @@ const REFUSAL: Record<string, string> = {
 };
 
 export function Refused({ r }: { r: AuthoringResult | undefined }) {
+  const t = useT();
   if (!r || r.ok) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {REFUSAL[r.reason] ?? r.reason}
+      {t(REFUSAL[r.reason] ?? r.reason)}
       {r.detail ? `: ${r.detail}` : ""}
     </p>
   );
@@ -55,7 +57,7 @@ export function Refused({ r }: { r: AuthoringResult | undefined }) {
 
 let idSeq = 0;
 const newId = (p: string) => `${p}-${Date.now().toString(36)}${(++idSeq).toString(36)}`;
-const input = "w-full rounded-ogc border border-border bg-surface p-1";
+const input = "w-full rounded-ogc border border-border bg-surface px-3 py-2";
 
 export function CourseEditorView({ base }: { base: string }) {
   const { ref = "" } = useParams();
@@ -78,38 +80,42 @@ export function CourseEditorView({ base }: { base: string }) {
 }
 
 function CourseScreen({ c, base }: { c: AuthoredCourseDetail; base: string }) {
+  const t = useT();
   const api = useCourseStudioApi();
   const editable = c.canEdit && !c.pending;
   return (
     <section className="space-y-4">
       <PageHeader
         title={c.title}
-        subtitle={`${c.ref} · ${c.level || "—"} · ${c.ownerName} · ${api.note}`}
+        subtitle={[c.ref, c.level || "—", c.ownerName, api.note].filter(Boolean).join(" · ")}
       />
       <p className="text-sm" data-testid="course-status">
-        <span className="font-medium">{AUTHORED_STATUS[c.status]}</span>
-        {c.publishedVersion ? ` · learners get v${c.publishedVersion}` : ""}
-        {c.linkedClasses.length ? ` · followed by ${c.linkedClasses.join(", ")}` : ""}
+        <span className="font-medium">{t(AUTHORED_STATUS[c.status])}</span>
+        {c.publishedVersion ? ` · ${t("learners get v{v}", { v: c.publishedVersion })}` : ""}
+        {c.linkedClasses.length ? ` · ${t("followed by {list}", { list: c.linkedClasses.join(", ") })}` : ""}
       </p>
       {c.status === "unpublished_changes" ? (
         <p className="text-xs text-muted">
-          The draft differs from v{c.publishedVersion}. Learners keep the published version until a
-          new one is approved.
+          {t("The draft differs from v{v}. Learners keep the published version until a new one is approved.", {
+            v: c.publishedVersion ?? 0,
+          })}
         </p>
       ) : null}
       {c.canEdit && c.pending ? (
-        <p className="text-xs text-muted">In review — withdraw it to edit again.</p>
+        <p className="text-xs text-muted">{t("In review — withdraw it to edit again.")}</p>
       ) : null}
       {!c.canEdit ? (
         <p className="text-xs text-muted">
-          Read only — {c.publishedVersion ? `published v${c.publishedVersion}` : "the draft"}.
+          {c.publishedVersion
+            ? t("Read only — published v{v}.", { v: c.publishedVersion })
+            : t("Read only — the draft.")}
         </p>
       ) : null}
       <ReviewPanel c={c} />
       {editable ? <Editor c={c} /> : <ReadOnly content={c.pending?.content ?? c.draft} />}
       <History c={c} />
       <Link to={base} className="inline-block text-sm text-brand">
-        ← Course Studio
+        ← {t("Course Studio")}
       </Link>
     </section>
   );
@@ -128,6 +134,7 @@ function useAct() {
 
 // ── review ───────────────────────────────────────────────────────────────────────────────────
 function ReviewPanel({ c }: { c: AuthoredCourseDetail }) {
+  const { t, locale } = useI18n();
   const api = useCourseStudioApi();
   const act = useAct();
   const [note, setNote] = useState("");
@@ -135,57 +142,57 @@ function ReviewPanel({ c }: { c: AuthoredCourseDetail }) {
   return (
     <Card>
       <section aria-label="Review" className="space-y-2 text-sm">
-        <h2 className="font-semibold">Review</h2>
+        <h2 className="font-semibold">{t("Review")}</h2>
         {c.status === "in_review" ? (
           <p>
-            Submitted
             {c.pending
-              ? ` by ${c.pending.submittedBy} ${formatCenterDateTime(c.pending.submittedAt)}`
-              : ""}
-            .{" "}
+              ? t("Submitted by {who} {when}.", {
+                  who: c.pending.submittedBy,
+                  when: formatCenterDateTime(c.pending.submittedAt, locale),
+                })
+              : t("Submitted.")}{" "}
             {c.canReview
-              ? "You may approve it (it becomes the next published version) or return it with a note."
+              ? t("You may approve it (it becomes the next published version) or return it with a note.")
               : c.reviewBlockedReason
-                ? `Waiting for a reviewer — ${c.reviewBlockedReason}.`
-                : "Waiting for a reviewer."}
+                ? t("Waiting for a reviewer — {why}.", { why: c.reviewBlockedReason })
+                : t("Waiting for a reviewer.")}
           </p>
         ) : last?.action === "returned" && c.status !== "published" ? (
-          <p>
-            Returned by {last.by}: “{last.note}”
-          </p>
+          <p>{t("Returned by {who}: “{note}”", { who: last.by, note: last.note ?? "" })}</p>
         ) : (
-          <p className="text-muted">Not in review.</p>
+          <p className="text-muted">{t("Not in review.")}</p>
         )}
         {c.editorsSinceLastPublication.length ? (
           <p className="text-xs text-muted">
-            Edited since the last publication by {c.editorsSinceLastPublication.join(", ")} — they
-            cannot approve it.
+            {t("Edited since the last publication by {list} — they cannot approve it.", {
+              list: c.editorsSinceLastPublication.join(", "),
+            })}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {c.canEdit && c.pending ? (
             <Button variant="ghost" onClick={() => act.mutate(() => api.withdraw(c.ref))}>
-              Withdraw from review
+              {t("Withdraw from review")}
             </Button>
           ) : null}
           {c.canReview ? (
             <>
               <input
                 aria-label="Review note"
-                placeholder="Note (required to return)"
-                className="min-w-64 rounded-ogc border border-border bg-surface p-1"
+                placeholder={t("Note (required to return)")}
+                className="min-w-0 flex-1 rounded-ogc border border-border bg-surface px-3 py-2 sm:min-w-64"
                 value={note}
                 maxLength={AUTHORING_LIMITS.note}
                 onChange={(e) => setNote(e.target.value)}
               />
               <Button onClick={() => act.mutate(() => api.approve(c.ref, note))}>
-                Approve and publish v{(c.publishedVersion ?? 0) + 1}
+                {t("Approve and publish v{v}", { v: (c.publishedVersion ?? 0) + 1 })}
               </Button>
               <Button
                 variant="ghost"
                 onClick={() => act.mutate(() => api.returnForChanges(c.ref, note))}
               >
-                Return for changes
+                {t("Return for changes")}
               </Button>
             </>
           ) : null}
@@ -204,20 +211,21 @@ const ACTION: Record<string, string> = {
   returned: "returned it",
 };
 function History({ c }: { c: AuthoredCourseDetail }) {
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState<number | null>(null);
   const shown = c.versions.find((v) => v.version === open) ?? null;
   return (
     <Card>
       <section aria-label="History" className="space-y-2 text-sm">
-        <h2 className="font-semibold">Publication history</h2>
-        {c.versions.length === 0 ? <p className="text-muted">Never published.</p> : null}
+        <h2 className="font-semibold">{t("Publication history")}</h2>
+        {c.versions.length === 0 ? <p className="text-muted">{t("Never published.")}</p> : null}
         <ul className="space-y-1">
           {c.versions.map((v) => (
             <li key={v.version} className="flex flex-wrap items-center gap-2">
               <span className="font-medium">v{v.version}</span>
               <span className="text-muted">
-                {formatCenterDate(v.publishedAt)} · {v.content.lessons.length} lessons · by{" "}
-                {v.submittedBy} · approved by {v.approvedBy}
+                {formatCenterDate(v.publishedAt, locale)} · {t("{n} lessons", { n: v.content.lessons.length })} ·{" "}
+                {t("by {who}", { who: v.submittedBy })} · {t("approved by {who}", { who: v.approvedBy })}
                 {v.note ? ` — “${v.note}”` : ""}
               </span>
               <button
@@ -225,7 +233,7 @@ function History({ c }: { c: AuthoredCourseDetail }) {
                 className="text-xs text-brand underline"
                 onClick={() => setOpen(open === v.version ? null : v.version)}
               >
-                {open === v.version ? "Hide" : "View"} v{v.version}
+                {t(open === v.version ? "Hide v{v}" : "View v{v}", { v: v.version })}
               </button>
             </li>
           ))}
@@ -238,11 +246,11 @@ function History({ c }: { c: AuthoredCourseDetail }) {
             <ReadOnly content={shown.content} />
           </div>
         ) : null}
-        <h2 className="pt-2 font-semibold">Review history</h2>
+        <h2 className="pt-2 font-semibold">{t("Review history")}</h2>
         <ul className="space-y-1 text-xs text-muted" aria-label="Review history">
           {c.reviews.map((r, i) => (
             <li key={i}>
-              {formatCenterDateTime(r.at)} · {r.by} {ACTION[r.action]}
+              {formatCenterDateTime(r.at, locale)} · {r.by} {t(ACTION[r.action] ?? r.action)}
               {r.version ? ` → v${r.version}` : ""}
               {r.note ? ` — “${r.note}”` : ""}
             </li>
@@ -254,13 +262,14 @@ function History({ c }: { c: AuthoredCourseDetail }) {
 }
 
 function ReadOnly({ content }: { content: CourseContent }) {
+  const t = useT();
   return (
     <div className="space-y-4">
       {content.summary ? <p className="text-sm text-muted">{content.summary}</p> : null}
       {content.lessons.map((l, i) => (
         <Card key={l.id}>
           <h2 className="mb-2 font-semibold">
-            Lesson {i + 1} · {l.title}
+            {t("Lesson {n}", { n: i + 1 })} · {l.title}
           </h2>
           <LessonView blocks={l.blocks} />
         </Card>
@@ -271,6 +280,7 @@ function ReadOnly({ content }: { content: CourseContent }) {
 
 // ── editor ───────────────────────────────────────────────────────────────────────────────────
 function Editor({ c }: { c: AuthoredCourseDetail }) {
+  const t = useT();
   const api = useCourseStudioApi();
   const act = useAct();
   // older single vocabulary cards open as a deck of one (saved in the new form when edited)
@@ -303,7 +313,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
       <section aria-label="Editor" className="space-y-3 text-sm">
         <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
           <label>
-            <span className="text-xs text-muted">Course title</span>
+            <span className="text-xs text-muted">{t("Course title")}</span>
             <input
               aria-label="Course title"
               className={input}
@@ -313,7 +323,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
             />
           </label>
           <label>
-            <span className="text-xs text-muted">Level</span>
+            <span className="text-xs text-muted">{t("Level")}</span>
             <input
               aria-label="Level"
               className={input}
@@ -324,7 +334,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
           </label>
         </div>
         <label className="block">
-          <span className="text-xs text-muted">Summary</span>
+          <span className="text-xs text-muted">{t("Summary")}</span>
           <textarea
             aria-label="Summary"
             className={input}
@@ -346,7 +356,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                     className={`flex-1 truncate rounded-ogc px-2 py-1 text-left ${i === lessonIx ? "bg-surface font-medium" : ""}`}
                     onClick={() => setLessonIx(i)}
                   >
-                    {i + 1}. {l.title || "Untitled lesson"}
+                    {i + 1}. {l.title || t("Untitled lesson")}
                   </button>
                   <button
                     type="button"
@@ -376,7 +386,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                 setLessonIx(draft.lessons.length);
               }}
             >
-              Add lesson
+              {t("Add lesson")}
             </Button>
           </nav>
 
@@ -384,7 +394,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
             <div className="space-y-2">
               <div className="flex flex-wrap items-end gap-2">
                 <label className="flex-1">
-                  <span className="text-xs text-muted">Lesson title</span>
+                  <span className="text-xs text-muted">{t("Lesson title")}</span>
                   <input
                     aria-label="Lesson title"
                     className={input}
@@ -394,7 +404,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                   />
                 </label>
                 <Button variant="ghost" onClick={() => setPreview((p) => !p)}>
-                  {preview ? "Edit" : "Preview"}
+                  {t(preview ? "Edit" : "Preview")}
                 </Button>
                 <Button
                   variant="ghost"
@@ -402,7 +412,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                     setDraft((d) => ({ ...d, lessons: d.lessons.filter((_, i) => i !== lessonIx) }))
                   }
                 >
-                  Delete lesson
+                  {t("Delete lesson")}
                 </Button>
               </div>
               {preview ? (
@@ -415,7 +425,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                     <li key={b.id} className="rounded-ogc border border-border p-2">
                       <div className="mb-1 flex items-center gap-2 text-xs text-muted">
                         <span className="font-medium uppercase">
-                          {bix + 1}. {BLOCK_REGISTRY[b.kind].label}
+                          {bix + 1}. {t(BLOCK_REGISTRY[b.kind].label)}
                         </span>
                         <span className="flex-1" />
                         <button
@@ -472,7 +482,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
               />
             </div>
           ) : (
-            <p className="text-muted">No lessons yet — add one.</p>
+            <p className="text-muted">{t("No lessons yet — add one.")}</p>
           )}
         </div>
 
@@ -481,22 +491,22 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
             disabled={!dirty || !!draftIssue || act.isPending}
             onClick={() => act.mutate(() => api.saveDraft(c.ref, draft, c.draftRevision))}
           >
-            Save draft
+            {t("Save draft")}
           </Button>
           <Button
             variant="ghost"
             disabled={dirty || !!submitIssue || c.status === "published" || act.isPending}
-            title={dirty ? "Save the draft first" : (submitIssue ?? undefined)}
+            title={dirty ? t("Save the draft first") : (submitIssue ?? undefined)}
             onClick={() => act.mutate(() => api.submit(c.ref))}
           >
-            Submit for review
+            {t("Submit for review")}
           </Button>
           <span className="text-xs text-muted" data-testid="draft-state">
-            {dirty ? "Unsaved changes" : "Saved"} · revision {c.draftRevision}
+            {t(dirty ? "Unsaved changes · revision {n}" : "Saved · revision {n}", { n: c.draftRevision })}
             {draftIssue
               ? ` · ${draftIssue}`
               : submitIssue
-                ? ` · before review: ${submitIssue}`
+                ? ` · ${t("before review: {issue}", { issue: submitIssue })}`
                 : ""}
           </span>
         </div>
@@ -507,25 +517,26 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
 }
 
 function AddBlock({ onAdd, disabled }: { onAdd: (k: BlockKind) => void; disabled: boolean }) {
+  const t = useT();
   const [kind, setKind] = useState<BlockKind>("text");
   return (
     <div className="flex flex-wrap items-center gap-2">
       <select
         aria-label="Block type"
-        className="rounded-ogc border border-border bg-surface p-1"
+        className="rounded-ogc border border-border bg-surface px-3 py-2"
         value={kind}
         onChange={(e) => setKind(e.target.value as BlockKind)}
       >
         {BLOCK_KINDS.map((k) => (
           <option key={k} value={k}>
-            {BLOCK_REGISTRY[k].label}
+            {t(BLOCK_REGISTRY[k].label)}
           </option>
         ))}
       </select>
       <Button variant="ghost" disabled={disabled} onClick={() => onAdd(kind)}>
-        Add block
+        {t("Add block")}
       </Button>
-      <span className="text-xs text-muted">{BLOCK_REGISTRY[kind].hint}</span>
+      <span className="text-xs text-muted">{t(BLOCK_REGISTRY[kind].hint)}</span>
     </div>
   );
 }

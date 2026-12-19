@@ -21,6 +21,7 @@ import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../..
 import { AUTHORED_STATUS } from "./CourseEditorView";
 import { CourseLibrary } from "./CourseLibrary";
 import { useStudioLinksApi } from "./studioLinksApi";
+import { useI18n, useT } from "../../i18n";
 
 const STATUS: Record<StudioCourseStatus, string> = AUTHORED_STATUS;
 const REFUSAL: Record<string, string> = {
@@ -40,10 +41,11 @@ function useAction() {
   });
 }
 function Refused({ r }: { r: StudioResult | undefined }) {
+  const t = useT();
   if (!r || r.ok) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {REFUSAL[r.reason] ?? r.reason}
+      {t(REFUSAL[r.reason] ?? r.reason)}
       {r.detail ? `: ${r.detail}` : ""}
     </p>
   );
@@ -56,6 +58,7 @@ export function StudioCoursesView({
   back: { to: string; label: string } | null;
   base: string;
 }) {
+  const t = useT();
   const api = useStudioLinksApi();
   const q = useQuery({ queryKey: [...api.key, "overview"], queryFn: () => api.getOverview() });
   if (q.isLoading) return <Spinner label="Loading Course Studio" />;
@@ -67,19 +70,21 @@ export function StudioCoursesView({
     <section className="space-y-4">
       <PageHeader
         title="Course Studio"
-        subtitle={`Courses OGC writes · class links · ${api.note}`}
+        subtitle={[t("Courses OGC writes · class links"), api.note].filter(Boolean).join(" · ")}
       />
       <p className="text-xs text-muted">
-        Write a course as lessons of blocks; someone else reviews it before it is published.
-        Learners take the course linked to their class in My Learning and stay on the version they
-        started.{" "}
-        {o.role === "teacher"
-          ? "Propose a published course for your class; center staff link it."
-          : "Class teachers propose; you link, reject or unlink, and set weekly prep hours (they count in Workforce)."}
+        {t(
+          "Write a course as lessons of blocks; someone else reviews it before it is published. Learners take the course linked to their class in My Learning and stay on the version they started.",
+        )}{" "}
+        {t(
+          o.role === "teacher"
+            ? "Propose a published course for your class; center staff link it."
+            : "Class teachers propose; you link, reject or unlink, and set weekly prep hours (they count in Workforce).",
+        )}
       </p>
       {api.Banner ? <api.Banner /> : null}
       <CourseLibrary base={base} />
-      <h2 className="pt-2 text-lg font-medium">Classes</h2>
+      <h2 className="pt-2 text-lg font-medium">{t("Classes")}</h2>
       {o.classes.length === 0 ? <EmptyState title="No classes in your view" /> : null}
       <ul className="space-y-3">
         {o.classes.map((c) => (
@@ -98,6 +103,7 @@ export function StudioCoursesView({
 }
 
 function ClassCard({ o, classId, base }: { o: StudioOverview; classId: string; base: string }) {
+  const { t, locale } = useI18n();
   const c = o.classes.find((x) => x.id === classId)!;
   const mine = o.links.filter((l) => l.classId === classId);
   const active = mine.find((l) => l.status === "linked") ?? null;
@@ -116,7 +122,7 @@ function ClassCard({ o, classId, base }: { o: StudioOverview; classId: string; b
         {active ? (
           <ActiveLink l={active} canLink={o.canLink} base={base} />
         ) : (
-          <p className="text-muted">No course linked.</p>
+          <p className="text-muted">{t("No course linked.")}</p>
         )}
         {proposals.map((p) => (
           <Proposal key={p.id} p={p} canLink={o.canLink} hasActive={!!active} base={base} />
@@ -130,12 +136,12 @@ function ClassCard({ o, classId, base }: { o: StudioOverview; classId: string; b
         />
         {past.length ? (
           <details>
-            <summary className="cursor-pointer text-xs text-muted">Earlier ({past.length})</summary>
+            <summary className="cursor-pointer text-xs text-muted">{t("Earlier ({n})", { n: past.length })}</summary>
             <ul className="mt-1 text-xs text-muted">
               {past.map((l) => (
                 <li key={l.id}>
-                  {l.course.title} · {l.status} by {l.decidedBy}{" "}
-                  {l.decidedAt ? formatCenterDate(l.decidedAt) : ""}
+                  {l.course.title} · {t(`${l.status} by {who}`, { who: l.decidedBy ?? "" })}{" "}
+                  {l.decidedAt ? formatCenterDate(l.decidedAt, locale) : ""}
                   {l.reason ? ` — ${l.reason}` : ""}
                 </li>
               ))}
@@ -148,15 +154,16 @@ function ClassCard({ o, classId, base }: { o: StudioOverview; classId: string; b
 }
 
 function CourseLine({ course, base }: { course: StudioCourse; base: string }) {
+  const t = useT();
   return (
     <>
       <span className="font-medium">{course.title}</span>{" "}
       <span className="text-muted">
         · {course.ref}
-        {course.version ? ` · v${course.version}` : ""} · {course.lessons} lessons ·{" "}
-        {STATUS[course.status]} ·{" "}
+        {course.version ? ` · v${course.version}` : ""} · {t("{n} lessons", { n: course.lessons })} ·{" "}
+        {t(STATUS[course.status])} ·{" "}
         <Link to={`${base}/${course.ref}`} className="text-brand underline">
-          Open {course.ref}
+          {t("Open {ref}", { ref: course.ref })}
         </Link>
       </span>
     </>
@@ -164,6 +171,7 @@ function CourseLine({ course, base }: { course: StudioCourse; base: string }) {
 }
 
 function ActiveLink({ l, canLink, base }: { l: ClassCourseLink; canLink: boolean; base: string }) {
+  const { t, locale } = useI18n();
   const api = useStudioLinksApi();
   const act = useAction();
   const [hours, setHours] = useState(String(l.prepHoursPerWeek));
@@ -177,17 +185,18 @@ function ActiveLink({ l, canLink, base }: { l: ClassCourseLink; canLink: boolean
   return (
     <div className="rounded-ogc border border-brand p-2" data-testid={`linked-${l.className}`}>
       <p>
-        <span className="text-xs uppercase text-muted">Linked</span>{" "}
+        <span className="text-xs uppercase text-muted">{t("Linked")}</span>{" "}
         <CourseLine course={l.course} base={base} />
       </p>
       <p className="text-xs text-muted">
-        Linked by {l.decidedBy} {l.decidedAt ? formatCenterDate(l.decidedAt) : ""}
-        {l.proposedBy ? ` · proposed by ${l.proposedBy}` : ""} · prep {l.prepHoursPerWeek} h / week
-        {l.prepHoursPerWeek ? " (counts in Workforce)" : " (not counted)"}
+        {t("Linked by {who}", { who: l.decidedBy ?? "" })} {l.decidedAt ? formatCenterDate(l.decidedAt, locale) : ""}
+        {l.proposedBy ? ` · ${t("proposed by {who}", { who: l.proposedBy })}` : ""} ·{" "}
+        {t("prep {n} h / week", { n: l.prepHoursPerWeek })}
+        {` ${t(l.prepHoursPerWeek ? "(counts in Workforce)" : "(not counted)")}`}
       </p>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <Button variant="ghost" onClick={() => setShow((x) => !x)}>
-          {show ? "Hide" : "Show"} completion · {l.className}
+          {t(show ? "Hide completion · {name}" : "Show completion · {name}", { name: l.className })}
         </Button>
         {canLink ? (
           <>
@@ -205,29 +214,30 @@ function ActiveLink({ l, canLink, base }: { l: ClassCourseLink; canLink: boolean
               variant="ghost"
               onClick={() => act.mutate(() => api.setPrepHours(l.id, Number(hours)))}
             >
-              Save prep hours · {l.className}
+              {t("Save prep hours · {name}", { name: l.className })}
             </Button>
             <input
               aria-label={`Unlink reason · ${l.className}`}
-              placeholder="Why unlink?"
+              placeholder={t("Why unlink?")}
               className="rounded-ogc border border-border bg-surface p-1"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
             <Button variant="ghost" onClick={() => act.mutate(() => api.unlink(l.id, reason))}>
-              Unlink · {l.className}
+              {t("Unlink · {name}", { name: l.className })}
             </Button>
           </>
         ) : null}
       </div>
       <Refused r={act.data} />
       {show && p.data ? (
-        <table className="mt-2 w-full text-sm" aria-label={`Completion · ${l.className}`}>
+        <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[480px] text-sm" aria-label={`Completion · ${l.className}`}>
           <thead>
             <tr className="text-left text-muted">
               {["Learner", "Version", "Lessons completed", "Last activity"].map((h) => (
                 <th key={h} scope="col" className="py-1 pr-3 font-normal">
-                  {h}
+                  {t(h)}
                 </th>
               ))}
             </tr>
@@ -238,15 +248,16 @@ function ActiveLink({ l, canLink, base }: { l: ClassCourseLink; canLink: boolean
                 <td className="py-1 pr-3">{r.name}</td>
                 <td className="py-1 pr-3">{r.version ? `v${r.version}` : "—"}</td>
                 <td className="py-1 pr-3">
-                  {r.completedLessons} of {r.totalLessons} ({r.pct}%)
+                  {t("{n} of {total}", { n: r.completedLessons, total: r.totalLessons })} ({r.pct}%)
                 </td>
                 <td className="py-1 pr-3">
-                  {r.lastActivityAt ? formatCenterDate(r.lastActivityAt) : "—"}
+                  {r.lastActivityAt ? formatCenterDate(r.lastActivityAt, locale) : "—"}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
     </div>
   );
@@ -263,6 +274,7 @@ function Proposal({
   hasActive: boolean;
   base: string;
 }) {
+  const { t, locale } = useI18n();
   const api = useStudioLinksApi();
   const act = useAction();
   const [reason, setReason] = useState("");
@@ -270,14 +282,14 @@ function Proposal({
   return (
     <div className="rounded-ogc border border-border p-2" data-testid={`proposal-${p.course.ref}`}>
       <p>
-        <span className="text-xs uppercase text-muted">Proposed</span>{" "}
+        <span className="text-xs uppercase text-muted">{t("Proposed")}</span>{" "}
         <CourseLine course={p.course} base={base} />
       </p>
       <p className="text-xs text-muted">
-        by {p.proposedBy} {p.proposedAt ? formatCenterDate(p.proposedAt) : ""}
-        {canLink ? "" : " · waiting for center staff"}
+        {t("by {who}", { who: p.proposedBy ?? "" })} {p.proposedAt ? formatCenterDate(p.proposedAt, locale) : ""}
+        {canLink ? "" : ` · ${t("waiting for center staff")}`}
         {canLink && hasActive
-          ? " · the class already follows a course — unlink it first to link this one"
+          ? ` · ${t("the class already follows a course — unlink it first to link this one")}`
           : ""}
       </p>
       {p.mineToDecide ? (
@@ -296,17 +308,17 @@ function Proposal({
             disabled={hasActive}
             onClick={() => act.mutate(() => api.link(p.classId, p.course.ref, Number(hours)))}
           >
-            Link · {p.course.ref}
+            {t("Link · {ref}", { ref: p.course.ref })}
           </Button>
           <input
             aria-label={`Reject reason · ${p.course.ref}`}
-            placeholder="Why not?"
+            placeholder={t("Why not?")}
             className="rounded-ogc border border-border bg-surface p-1"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
           <Button variant="ghost" onClick={() => act.mutate(() => api.reject(p.id, reason))}>
-            Reject · {p.course.ref}
+            {t("Reject · {label}", { label: p.course.ref })}
           </Button>
         </div>
       ) : null}
@@ -328,6 +340,7 @@ function AddCourse({
   hasActive: boolean;
   base: string;
 }) {
+  const t = useT();
   const api = useStudioLinksApi();
   const act = useAction();
   const [open, setOpen] = useState(false);
@@ -341,15 +354,15 @@ function AddCourse({
   if (!open)
     return (
       <Button variant="ghost" onClick={() => setOpen(true)}>
-        {role === "staff" ? "Link a course" : "Propose a course"} · {className}
+        {t(role === "staff" ? "Link a course · {name}" : "Propose a course · {name}", { name: className })}
       </Button>
     );
   return (
     <div className="space-y-1 rounded-ogc border border-border p-2">
       <input
         aria-label={`Search courses · ${className}`}
-        placeholder="Search published courses"
-        className="w-full rounded-ogc border border-border bg-surface p-1"
+        placeholder={t("Search published courses")}
+        className="w-full rounded-ogc border border-border bg-surface px-3 py-2"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -366,16 +379,16 @@ function AddCourse({
                   )
                 }
               >
-                {role === "staff" ? "Link" : "Propose"} {c.ref}
+                {t(role === "staff" ? "Link {ref}" : "Propose {ref}", { ref: c.ref })}
               </Button>
             ) : (
-              <span className="text-xs text-muted">cannot be linked — no published version</span>
+              <span className="text-xs text-muted">{t("cannot be linked — no published version")}</span>
             )}
           </li>
         ))}
       </ul>
       <button type="button" className="text-xs text-muted" onClick={() => setOpen(false)}>
-        Close
+        {t("Close")}
       </button>
       <Refused r={act.data} />
     </div>

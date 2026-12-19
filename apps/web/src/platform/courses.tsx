@@ -16,7 +16,7 @@ export function PlatformCourseStudioApi({ children }: { children: ReactNode }) {
   const api = useMemo<CourseStudioApi>(
     () => ({
       key: ["course-studio", s.principalId],
-      note: "staging · synthetic",
+      note: "",
       list: () => platformApi.courses(s),
       get: (ref) => platformApi.course(s, ref),
       create: (title, level) => platformApi.createCourse(s, title, level),
@@ -37,7 +37,7 @@ export function PlatformStudioLinksApi({ children }: { children: ReactNode }) {
   const api = useMemo<StudioLinksApi>(
     () => ({
       key: ["class-courses", s.principalId],
-      note: "staging",
+      note: "",
       Banner: PolicyBanner,
       getOverview: () => platformApi.classCourses(s),
       searchCourses: (q) => platformApi.searchClassCourses(s, q),
