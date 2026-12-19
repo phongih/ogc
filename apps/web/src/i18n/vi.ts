@@ -305,7 +305,7 @@ export const VI: Record<string, string> = {
   "Reason to withdraw": "Lý do rút lại",
   "Add a badge of yours": "Thêm chứng chỉ của bạn",
   "Add a badge for the organization": "Thêm chứng chỉ cho tổ chức",
-  "Someone else with brand access verifies it before it is shown. Staging: synthetic badges only — the Credly check is a mock register (codes MOCK-…).":
+  "Someone else with brand access verifies it before it is shown.":
     "Một người khác có quyền quản lý thương hiệu sẽ xác minh trước khi chứng chỉ được hiển thị.",
   Title: "Tên chứng chỉ",
   Issuer: "Đơn vị cấp",
@@ -1045,4 +1045,21 @@ export const VI: Record<string, string> = {
     "Nhiệm vụ ngoài đời thực; học viên xác nhận và giáo viên duyệt — chỉ cộng XP",
   "Time Detective": "Thám tử thời gian",
   "Put events in order (write them in the right order) — scored for XP only": "Sắp xếp sự kiện theo thứ tự (viết theo đúng thứ tự) — chỉ cộng XP",
+
+  // ── admin & public pages (UI-4e) ─────────────────────────────────────────────────────────
+  "IIOS Console": "Bảng điều khiển IIOS",
+  "Operator view · read-only": "Chế độ vận hành · chỉ xem",
+  "Operator view · read-only — IIOS decides every request": "Chế độ vận hành · chỉ xem — IIOS quyết định mọi yêu cầu",
+  "Access policies stored by IIOS": "Chính sách truy cập do IIOS lưu",
+  "Decision Engine": "Engine ra quyết định",
+  "Observe → Detect → Decide → Act": "Quan sát → Phát hiện → Quyết định → Hành động",
+  Gamification: "Trò chơi hoá",
+  "Brand profile": "Hồ sơ thương hiệu",
+  "Find an English course": "Tìm khoá học tiếng Anh",
+  "Loading the brand profile": "Đang tải hồ sơ thương hiệu",
+  "Could not load the brand profile.": "Không tải được hồ sơ thương hiệu.",
+  "Staff only": "Chỉ dành cho nhân viên",
+  "Loading the profile": "Đang tải hồ sơ",
+  "Could not load the profile.": "Không tải được hồ sơ.",
+  "Not found": "Không tìm thấy",
 };

@@ -42,7 +42,7 @@ export function DecisionEngineView() {
     <section className="space-y-4">
       <PageHeader
         title="Decision Engine"
-        subtitle={`Observe → Detect → Decide → Act · ${api.note}`}
+        subtitle={["Observe → Detect → Decide → Act", api.note].filter(Boolean).join(" · ")}
       />
       <p className="text-xs text-muted">
         The engine only logs, notifies teachers / staff in the app, and lists learners in “Learners

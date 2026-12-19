@@ -56,7 +56,7 @@ export function PlatformGrowthAdminApi({ children }: { children: ReactNode }) {
 }
 
 const platformJoin: JoinApi = {
-  note: "Staging, synthetic data: no message is sent.",
+  note: "The center sees your request in its admissions list.",
   home: { to: "/login", label: "OGC Platform" },
   recordClick: (code) => platformApi.joinInfo(code),
   submitLead: (code, input) => platformApi.joinLead(code, input),

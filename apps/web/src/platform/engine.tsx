@@ -28,7 +28,7 @@ export function PlatformEngineApi({ children }: { children: ReactNode }) {
   const api = useMemo<EngineApi>(
     () => ({
       key: ["engine", s.principalId],
-      note: "staging",
+      note: "",
       jobNote: "on the API, when a staff or teacher page asks — no background service",
       Banner: PolicyBanner,
       back: null,

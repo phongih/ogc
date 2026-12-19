@@ -133,7 +133,7 @@ export function ShowcaseBrandPage() {
   return (
     <section className="space-y-4">
       <div style={frame(b.primaryColor)} className="pt-3">
-        <PageHeader title={b.org.name} subtitle={b.tagline || "Staging, synthetic data"} />
+        <PageHeader title={b.org.name} subtitle={b.tagline || undefined} />
       </div>
       {b.about ? (
         <Card>
@@ -157,7 +157,7 @@ export function ShowcaseBrandPage() {
         <h2 className="font-medium">Verified badges</h2>
         <p className="text-xs text-muted">
           Checked by someone at the organization other than the person who added it — against the
-          issuer's register (Credly — a mock in staging) or by seeing the certificate.
+          issuer's register or by seeing the certificate.
         </p>
         <BadgeList badges={b.badges} label="Organization badges" />
       </Card>
@@ -200,7 +200,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
       <h2 className="text-base font-medium">{t(`Add a badge ${props.who}`)}</h2>
       <p className="text-muted">
         {t(
-          "Someone else with brand access verifies it before it is shown. Staging: synthetic badges only — the Credly check is a mock register (codes MOCK-…).",
+          "Someone else with brand access verifies it before it is shown.",
         )}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">

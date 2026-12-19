@@ -180,7 +180,7 @@ export function ShowcaseHomePage() {
     return <ErrorState message="Could not load courses." onRetry={() => q.refetch()} />;
   return (
     <section className="space-y-4">
-      <PageHeader title="Courses" subtitle="Find an English course · staging, synthetic data" />
+      <PageHeader title="Courses" subtitle="Find an English course" />
       {q.data?.length ? (
         <ul className="space-y-2" aria-label="Organizations">
           {q.data.map((o) => (
@@ -217,7 +217,7 @@ export function ShowcaseOrgPage() {
   const p = q.data;
   return (
     <section className="space-y-4">
-      <PageHeader title={`Courses at ${p.org.name}`} subtitle="Staging, synthetic data" />
+      <PageHeader title={`Courses at ${p.org.name}`} />
       <Link to={`/showcase/${p.org.slug}/about`} className="text-sm text-brand underline">
         About {p.org.name} — centers, verified badges, teachers
       </Link>
@@ -374,7 +374,7 @@ function Enquiry(props: {
         <p role="status" className="font-medium">
           Thank you — the center will be in touch.
         </p>
-        <p className="text-sm text-muted">Staging, synthetic data: no message is sent.</p>
+        <p className="text-sm text-muted">The center sees your request in its admissions list.</p>
       </Card>
     );
   return (
@@ -384,11 +384,11 @@ function Enquiry(props: {
           {props.offer === "trial" ? "Book a trial lesson or ask us" : "Ask about this course"}
         </h2>
         <p className="text-muted">
-          A name, a center and what you need — synthetic data only, please: no real names, phone
-          numbers or e-mail addresses.
+          A name, a center and what you need. Please do not write phone numbers or e-mail addresses
+          here — the center contacts you through the channel you choose at the desk.
         </p>
         <label className="block">
-          Learner&apos;s name (synthetic)
+          Learner&apos;s name
           <input className={field} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="block">
