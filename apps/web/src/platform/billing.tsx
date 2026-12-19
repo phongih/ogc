@@ -15,6 +15,7 @@ import { useSignedIn } from "./App";
 import { PolicyBanner, useMyPlatformAccess } from "./workforce";
 import { ReferToPartner } from "../features/partners/ReferToPartner";
 import { useCanRefer, usePlatformReferApi } from "./partners";
+import { useT } from "../i18n";
 
 function useCanManage(): boolean {
   const q = useMyPlatformAccess();
@@ -90,6 +91,7 @@ export function PlatformLeadActions({ lead: l }: { lead: Lead }) {
 }
 
 function FirstInvoiceButton({ lead: l }: { lead: Lead }) {
+  const t = useT();
   const s = useSignedIn();
   const act = useAdmissionsAction();
   const can = useCanManage();
@@ -99,7 +101,7 @@ function FirstInvoiceButton({ lead: l }: { lead: Lead }) {
         disabled={!can}
         onClick={() => act.mutate(() => platformApi.issueFirstInvoice(s, l.id))}
       >
-        Issue first invoice · {l.learnerName}
+        {t("Issue first invoice · {name}", { name: l.learnerName })}
       </Button>
       <Refused r={act.data} />
     </>

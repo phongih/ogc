@@ -25,6 +25,7 @@ import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { vnd } from "../growth/format";
 import { useAdmissionsApi } from "./admissionsApi";
+import { useI18n, useT } from "../../i18n";
 
 const TABS = ["Dashboard", "Pipeline", "Scoring"] as const;
 type Tab = (typeof TABS)[number];
@@ -94,19 +95,22 @@ export function useAdmissionsAction() {
 }
 const useAction = useAdmissionsAction;
 export function Refused({ r }: { r: AnyResult | undefined }) {
+  const t = useT();
   if (!r || r.ok) return null;
   return (
     <p role="alert" className="text-sm text-danger">
-      {REFUSAL[r.reason] ?? r.reason}
+      {t(REFUSAL[r.reason] ?? r.reason)}
       {r.detail ? `: ${r.detail}` : ""}
     </p>
   );
 }
 const pctText = (r: Ratio) => (r.pct === null ? "—" : `${r.pct}%`);
 const tabClass = (on: boolean) =>
-  `px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
+  `whitespace-nowrap px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
+const BAND_LABEL = { hot: "Hot", warm: "Warm", cold: "Cold" } as const;
 
 export function AdmissionsView() {
+  const tr = useT();
   const api = useAdmissionsApi();
   const [tab, setTab] = useState<Tab>("Dashboard");
   const d = useQuery({
@@ -121,11 +125,12 @@ export function AdmissionsView() {
     <section className="space-y-4">
       <PageHeader title="Admissions" subtitle={api.subtitle} />
       <p className="text-xs text-muted">
-        One pipeline for every lead, referrals included. Synthetic names only — no phone numbers,
-        e-mail addresses or family finances. Every rate shows what it is counted from.
+        {tr(
+          "One pipeline for every lead, referrals included. Minimal profile — no phone numbers, e-mail addresses or family finances. Every rate shows what it is counted from.",
+        )}
       </p>
       {api.Banner ? <api.Banner /> : null}
-      <div role="tablist" aria-label="Admissions" className="flex gap-1 border-b border-border">
+      <div role="tablist" aria-label="Admissions" className="flex gap-1 overflow-x-auto border-b border-border">
         {TABS.map((t) => (
           <button
             key={t}
@@ -134,7 +139,7 @@ export function AdmissionsView() {
             className={tabClass(tab === t)}
             onClick={() => setTab(t)}
           >
-            {t}
+            {tr(t)}
           </button>
         ))}
       </div>
@@ -153,6 +158,7 @@ export function AdmissionsView() {
 // ── Dashboard ───────────────────────────────────────────────────────────────────────────────
 
 function Dashboard() {
+  const t = useT();
   const api = useAdmissionsApi();
   const q = useQuery({
     queryKey: [...api.key, "adm-dashboard"],
@@ -162,47 +168,49 @@ function Dashboard() {
   if (!d) return null;
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <StatTile label="Leads" value={d.total} hint={`${d.open} open · ${d.lost} lost`} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile label={t("Leads")} value={d.total} hint={t("{open} open · {lost} lost", { open: d.open, lost: d.lost })} />
         <StatTile
-          label="Lead → enrolled"
+          label={t("Lead → enrolled")}
           value={<span data-testid="lead-to-enrolled">{pctText(d.leadToEnrolled)}</span>}
-          hint={`${d.leadToEnrolled.reached} of ${d.leadToEnrolled.of} leads`}
+          hint={t("{n} of {total} leads", { n: d.leadToEnrolled.reached, total: d.leadToEnrolled.of })}
         />
         <StatTile
-          label="First response"
+          label={t("First response")}
           value={d.firstResponse.avgHours === null ? "—" : `${d.firstResponse.avgHours} h`}
-          hint={`average of ${d.firstResponse.measured} of ${d.firstResponse.of} leads with a first contact`}
+          hint={t("average of {n} of {total} leads with a first contact", {
+            n: d.firstResponse.measured,
+            total: d.firstResponse.of,
+          })}
         />
         <StatTile
-          label="Stale leads"
+          label={t("Stale leads")}
           value={<span data-testid="stale">{d.stale}</span>}
-          hint={`open, no activity for more than ${d.staleDays} days`}
+          hint={t("open, no activity for more than {n} days", { n: d.staleDays })}
         />
       </div>
       <Card>
-        <h2 className="mb-2 font-medium">Funnel</h2>
+        <h2 className="mb-2 font-medium">{t("Funnel")}</h2>
         <p className="mb-2 text-xs text-muted">
-          A step counts every lead that ever reached it — a lost lead keeps the stages it reached.
+          {t("A step counts every lead that ever reached it — a lost lead keeps the stages it reached.")}
         </p>
-        <table className="w-full text-sm" aria-label="Funnel">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] text-sm" aria-label="Funnel">
           <thead className="text-left text-xs uppercase text-muted">
             <tr>
-              <th className="py-1">Step</th>
-              <th className="text-right">Reached</th>
-              <th className="text-right">Rate</th>
-              <th className="text-right">Now at this stage</th>
+              <th className="py-1">{t("Step")}</th>
+              <th className="text-right">{t("Reached")}</th>
+              <th className="text-right">{t("Rate")}</th>
+              <th className="text-right">{t("Now at this stage")}</th>
             </tr>
           </thead>
           <tbody>
             {d.conversions.map((c) => (
               <tr key={c.to} className="border-t border-border">
                 <td className="py-1">
-                  {STAGE_LABEL[c.from]} → {STAGE_LABEL[c.to]}
+                  {t(STAGE_LABEL[c.from])} → {t(STAGE_LABEL[c.to])}
                 </td>
-                <td className="text-right">
-                  {c.reached} of {c.of}
-                </td>
+                <td className="text-right">{t("{n} of {total}", { n: c.reached, total: c.of })}</td>
                 <td className="text-right">{pctText(c)}</td>
                 <td className="text-right">
                   {d.byStage.find((s) => s.stage === c.to)?.count ?? 0}
@@ -211,35 +219,32 @@ function Dashboard() {
             ))}
           </tbody>
         </table>
+        </div>
       </Card>
       <div className="grid gap-3 sm:grid-cols-2">
         <Card>
-          <h2 className="mb-2 font-medium">Open leads by score</h2>
+          <h2 className="mb-2 font-medium">{t("Open leads by score")}</h2>
           <ul className="space-y-1 text-sm">
             {(["hot", "warm", "cold"] as const).map((b) => (
               <li key={b} className="flex justify-between">
-                <span className={BAND_STYLE[b]}>{b[0].toUpperCase() + b.slice(1)}</span>
-                <span>
-                  {d.bands[b]} of {d.open}
-                </span>
+                <span className={BAND_STYLE[b]}>{t(BAND_LABEL[b])}</span>
+                <span>{t("{n} of {total}", { n: d.bands[b], total: d.open })}</span>
               </li>
             ))}
           </ul>
         </Card>
         <Card>
-          <h2 className="mb-2 font-medium">By source</h2>
+          <h2 className="mb-2 font-medium">{t("By source")}</h2>
           <table className="w-full text-sm" aria-label="By source">
             <tbody>
               {d.bySource
                 .filter((s) => s.leads > 0)
                 .map((s) => (
                   <tr key={s.source} className="border-t border-border first:border-0">
-                    <td className="py-1">{SOURCE_LABEL[s.source]}</td>
+                    <td className="py-1">{t(SOURCE_LABEL[s.source] ?? s.source)}</td>
+                    <td className="text-right">{t(s.leads === 1 ? "{n} lead" : "{n} leads", { n: s.leads })}</td>
                     <td className="text-right">
-                      {s.leads} {s.leads === 1 ? "lead" : "leads"}
-                    </td>
-                    <td className="text-right">
-                      {s.reached} enrolled · {pctText(s)}
+                      {t("{n} enrolled", { n: s.reached })} · {pctText(s)}
                     </td>
                   </tr>
                 ))}
@@ -248,16 +253,17 @@ function Dashboard() {
         </Card>
       </div>
       <Card>
-        <h2 className="mb-2 font-medium">Counselors</h2>
-        <table className="w-full text-sm" aria-label="Counselors">
+        <h2 className="mb-2 font-medium">{t("Counselors")}</h2>
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm" aria-label="Counselors">
           <thead className="text-left text-xs uppercase text-muted">
             <tr>
-              <th className="py-1">Counselor</th>
-              <th className="text-right">Assigned</th>
-              <th className="text-right">Contacted</th>
-              <th className="text-right">Enrolled</th>
-              <th className="text-right">First response</th>
-              <th className="text-right">Stale</th>
+              <th className="py-1">{t("Counselor")}</th>
+              <th className="text-right">{t("Assigned")}</th>
+              <th className="text-right">{t("Contacted")}</th>
+              <th className="text-right">{t("Enrolled")}</th>
+              <th className="text-right">{t("First response")}</th>
+              <th className="text-right">{t("Stale")}</th>
             </tr>
           </thead>
           <tbody>
@@ -277,6 +283,7 @@ function Dashboard() {
             ))}
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   );
@@ -285,6 +292,7 @@ function Dashboard() {
 // ── Pipeline ────────────────────────────────────────────────────────────────────────────────
 
 function Pipeline() {
+  const t = useT();
   const api = useAdmissionsApi();
   const q = useQuery({
     queryKey: [...api.key, "adm-leads"],
@@ -300,20 +308,20 @@ function Pipeline() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
-          + New lead
+          {t("+ New lead")}
         </Button>
         <label className="text-sm">
-          <span className="sr-only">Score band</span>
+          <span className="sr-only">{t("Score band")}</span>
           <select
             aria-label="Score band"
             className="rounded-ogc border border-border bg-surface p-1"
             value={band}
             onChange={(e) => setBand(e.target.value as typeof band)}
           >
-            <option value="all">All scores</option>
-            <option value="hot">Hot</option>
-            <option value="warm">Warm</option>
-            <option value="cold">Cold</option>
+            <option value="all">{t("All scores")}</option>
+            <option value="hot">{t("Hot")}</option>
+            <option value="warm">{t("Warm")}</option>
+            <option value="cold">{t("Cold")}</option>
           </select>
         </label>
       </div>
@@ -328,7 +336,7 @@ function Pipeline() {
               className="w-56 shrink-0 space-y-2"
             >
               <h3 className="flex justify-between text-sm font-medium">
-                <span>{STAGE_LABEL[stage]}</span>
+                <span>{t(STAGE_LABEL[stage])}</span>
                 <span className="text-muted">{col.length}</span>
               </h3>
               {col.map((l) => (
@@ -343,15 +351,15 @@ function Pipeline() {
                   <span className="flex justify-between gap-1">
                     <span className="font-medium">{l.learnerName}</span>
                     <span className={BAND_STYLE[l.score.band]}>
-                      {l.score.total} {l.score.band}
+                      {l.score.total} {t(BAND_LABEL[l.score.band])}
                     </span>
                   </span>
                   <span className="block text-xs text-muted">
-                    {l.courseCode} · {SOURCE_LABEL[l.source]}
+                    {l.courseCode} · {t(SOURCE_LABEL[l.source] ?? l.source)}
                     {l.assignedTo ? ` · ${l.assignedTo.name.split(" ")[0]}` : ""}
                   </span>
                   {l.stale ? (
-                    <span className="text-xs text-danger">No activity for a while</span>
+                    <span className="text-xs text-danger">{t("No activity for a while")}</span>
                   ) : null}
                 </button>
               ))}
@@ -391,17 +399,16 @@ function NewLeadForm({
     needs: [],
     note: "",
   });
+  const t = useT();
   const set = (p: Partial<LeadDraft>) => setD((x) => ({ ...x, ...p }));
-  const field = "mt-1 block w-full rounded-ogc border border-border bg-surface p-1";
+  const field = "mt-1 block w-full rounded-ogc border border-border bg-surface px-3 py-2";
   return (
     <Card className="space-y-3">
-      <h2 className="font-medium">New lead</h2>
-      <p className="text-xs text-muted">
-        Synthetic data only: a display name, no phone number or e-mail.
-      </p>
+      <h2 className="font-medium">{t("New lead")}</h2>
+      <p className="text-xs text-muted">{t("A display name only — no phone number or e-mail.")}</p>
       <div className="grid gap-3 text-sm sm:grid-cols-3">
         <label>
-          Learner&apos;s name (synthetic)
+          {t("Learner's name")}
           <input
             aria-label="Lead name"
             className={field}
@@ -410,7 +417,7 @@ function NewLeadForm({
           />
         </label>
         <label>
-          Course
+          {t("Course")}
           <select
             aria-label="Lead course"
             className={field}
@@ -423,7 +430,7 @@ function NewLeadForm({
           </select>
         </label>
         <label>
-          Center
+          {t("Center")}
           <select
             aria-label="Lead center"
             className={field}
@@ -438,7 +445,7 @@ function NewLeadForm({
           </select>
         </label>
         <label>
-          Source
+          {t("Source")}
           <select
             aria-label="Lead source"
             className={field}
@@ -447,29 +454,29 @@ function NewLeadForm({
           >
             {(["walk_in", "website", "event", "phone"] as const).map((s) => (
               <option key={s} value={s}>
-                {SOURCE_LABEL[s]}
+                {t(SOURCE_LABEL[s] ?? s)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Preferred channel
+          {t("Preferred channel")}
           <select
             aria-label="Lead channel"
             className={field}
             value={d.channel ?? ""}
             onChange={(e) => set({ channel: (e.target.value || null) as ContactChannel | null })}
           >
-            <option value="">Not said</option>
+            <option value="">{t("Not said")}</option>
             {Object.entries(CHANNEL_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {t(v)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Note (optional)
+          {t("Note (optional)")}
           <input
             aria-label="Lead note"
             className={field}
@@ -479,7 +486,7 @@ function NewLeadForm({
         </label>
       </div>
       <fieldset className="text-sm">
-        <legend className="mb-1">Learning needs</legend>
+        <legend className="mb-1">{t("Learning needs")}</legend>
         <div className="flex flex-wrap gap-3">
           {LEARNING_NEEDS.map((n) => (
             <label key={n} className="flex items-center gap-1">
@@ -492,7 +499,7 @@ function NewLeadForm({
                   })
                 }
               />
-              {NEED_LABEL[n]}
+              {t(NEED_LABEL[n])}
             </label>
           ))}
         </div>
@@ -505,10 +512,10 @@ function NewLeadForm({
             })
           }
         >
-          Add lead
+          {t("Add lead")}
         </Button>
         <Button variant="ghost" onClick={onDone}>
-          Cancel
+          {t("Cancel")}
         </Button>
       </div>
       <Refused r={act.data} />
@@ -517,6 +524,7 @@ function NewLeadForm({
 }
 
 function LeadDetail({ lead: l }: { lead: Lead }) {
+  const { t, locale } = useI18n();
   const api = useAdmissionsApi();
   const act = useAction();
   const counselors = useQuery({
@@ -535,32 +543,33 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-medium">{l.learnerName}</h2>
           <span className="text-sm">
-            {STAGE_LABEL[l.stage]} ·{" "}
+            {t(STAGE_LABEL[l.stage])} ·{" "}
             <span className={BAND_STYLE[l.score.band]} data-testid="lead-score">
-              {l.score.total}/100 {l.score.band}
+              {l.score.total}/100 {t(BAND_LABEL[l.score.band])}
             </span>
           </span>
         </div>
         <p className="text-sm text-muted">
-          {l.courseCode} · {l.centerName} · {SOURCE_LABEL[l.source]}
-          {l.referredBy ? ` from ${l.referredBy}` : ""} · since {formatCenterDate(l.createdAt)}
-          {l.channel ? ` · prefers ${CHANNEL_LABEL[l.channel]}` : ""}
-          {l.needs.length ? ` · ${l.needs.map((n) => NEED_LABEL[n]).join(", ")}` : ""}
+          {l.courseCode} · {l.centerName} · {t(SOURCE_LABEL[l.source] ?? l.source)}
+          {l.referredBy ? ` ${t("from {who}", { who: l.referredBy })}` : ""} ·{" "}
+          {t("since {date}", { date: formatCenterDate(l.createdAt, locale) })}
+          {l.channel ? ` · ${t("prefers {channel}", { channel: t(CHANNEL_LABEL[l.channel]) })}` : ""}
+          {l.needs.length ? ` · ${l.needs.map((n) => t(NEED_LABEL[n])).join(", ")}` : ""}
           {l.note ? ` · “${l.note}”` : ""}
         </p>
         {l.origin ? (
           <p className="text-sm" data-testid={`origin-${l.learnerName}`}>
-            Origin: {l.origin}
+            {t("Origin: {what}", { what: l.origin })}
           </p>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <h3 className="mb-1 text-sm font-medium">Why this score</h3>
+            <h3 className="mb-1 text-sm font-medium">{t("Why this score")}</h3>
             <table className="w-full text-sm" aria-label={`Score of ${l.learnerName}`}>
               <tbody>
                 {l.score.parts.map((p) => (
                   <tr key={p.key} className="border-t border-border first:border-0">
-                    <td className="py-0.5">{PART_LABEL[p.key]}</td>
+                    <td className="py-0.5">{t(PART_LABEL[p.key])}</td>
                     <td className="text-muted">{p.why}</td>
                     <td className="text-right">
                       {p.points}/{p.max}
@@ -571,29 +580,29 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
             </table>
           </div>
           <div className="space-y-1 text-sm">
-            <h3 className="font-medium">Stages</h3>
+            <h3 className="font-medium">{t("Stages")}</h3>
             <ol className="space-y-0.5">
               {l.stageHistory.map((h, i) => (
                 <li key={i}>
-                  {STAGE_LABEL[h.stage]}{" "}
+                  {t(STAGE_LABEL[h.stage])}{" "}
                   <span className="text-muted">
-                    · {formatCenterDateTime(h.at)} · {h.by}
+                    · {formatCenterDateTime(h.at, locale)} · {h.by}
                   </span>
                 </li>
               ))}
             </ol>
-            {l.lostReason ? <p className="text-muted">Lost: {l.lostReason}</p> : null}
+            {l.lostReason ? <p className="text-muted">{t("Lost: {why}", { why: l.lostReason })}</p> : null}
             {l.invoiceNo ? (
               <p>
-                First invoice {l.invoiceNo}
+                {t("First invoice {no}", { no: l.invoiceNo })}
                 {l.firstPaymentVnd
-                  ? ` · paid ${vnd(l.firstPaymentVnd)}`
-                  : " · waiting for payment"}{" "}
+                  ? ` · ${t("paid {amount}", { amount: vnd(l.firstPaymentVnd) })}`
+                  : ` · ${t("waiting for payment")}`}{" "}
                 {api.billingLink ? (
                   <>
                     (
                     <Link className="text-brand underline" to={api.billingLink}>
-                      Billing
+                      {t("Billing")}
                     </Link>
                     )
                   </>
@@ -605,7 +614,7 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
         {!closed ? (
           <div className="flex flex-wrap items-end gap-2 text-sm">
             <label>
-              <span className="block text-xs text-muted">Counselor</span>
+              <span className="block text-xs text-muted">{t("Counselor")}</span>
               <select
                 aria-label={`Counselor for ${l.learnerName}`}
                 className="rounded-ogc border border-border bg-surface p-1"
@@ -625,12 +634,12 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
               disabled={!who}
               onClick={() => act.mutate(() => api.assign(l.id, who))}
             >
-              Assign · {l.learnerName}
+              {t("Assign · {name}", { name: l.learnerName })}
             </Button>
             {l.stage !== "offer" ? (
               <>
                 <label>
-                  <span className="block text-xs text-muted">Stage</span>
+                  <span className="block text-xs text-muted">{t("Stage")}</span>
                   <select
                     aria-label={`Stage for ${l.learnerName}`}
                     className="rounded-ogc border border-border bg-surface p-1"
@@ -639,7 +648,7 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
                   >
                     {MANUAL_STAGES.map((s) => (
                       <option key={s} value={s}>
-                        {STAGE_LABEL[s]}
+                        {t(STAGE_LABEL[s])}
                       </option>
                     ))}
                   </select>
@@ -647,7 +656,7 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
                 {stage === "lost" ? (
                   <input
                     aria-label={`Reason lost for ${l.learnerName}`}
-                    placeholder="Why was it lost?"
+                    placeholder={t("Why was it lost?")}
                     className="rounded-ogc border border-border bg-surface p-1"
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
@@ -657,7 +666,7 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
                   variant="ghost"
                   onClick={() => act.mutate(() => api.moveStage(l.id, stage, reason))}
                 >
-                  Move · {l.learnerName}
+                  {t("Move · {name}", { name: l.learnerName })}
                 </Button>
               </>
             ) : null}
@@ -673,13 +682,13 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
           >
             {Object.entries(KIND_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {t(v)}
               </option>
             ))}
           </select>
           <input
             aria-label={`Activity for ${l.learnerName}`}
-            placeholder="What happened (no phone numbers)"
+            placeholder={t("What happened (no phone numbers)")}
             className="min-w-64 flex-1 rounded-ogc border border-border bg-surface p-1"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -692,7 +701,7 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
               })
             }
           >
-            Log · {l.learnerName}
+            {t("Log · {name}", { name: l.learnerName })}
           </Button>
         </div>
         <Refused r={act.data} />
@@ -700,15 +709,15 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
           <ul className="space-y-1 text-sm" aria-label={`Activities of ${l.learnerName}`}>
             {l.activities.map((a) => (
               <li key={a.id}>
-                <span className="font-medium">{KIND_LABEL[a.kind]}</span> {a.text}{" "}
+                <span className="font-medium">{t(KIND_LABEL[a.kind])}</span> {a.text}{" "}
                 <span className="text-muted">
-                  · {formatCenterDateTime(a.at)} · {a.by}
+                  · {formatCenterDateTime(a.at, locale)} · {a.by}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">No activity yet.</p>
+          <p className="text-sm text-muted">{t("No activity yet.")}</p>
         )}
       </section>
     </Card>
@@ -737,6 +746,7 @@ function ScoringForm({
   settings: ScoringSettings;
   act: ReturnType<typeof useAction>;
 }) {
+  const tr = useT();
   const api = useAdmissionsApi();
   const can = api.useCanManage();
   const [s, setS] = useState<ScoringSettings>(settings);
@@ -744,15 +754,14 @@ function ScoringForm({
   const num = "w-20 rounded-ogc border border-border bg-surface p-1";
   return (
     <Card className="space-y-3">
-      <h2 className="font-medium">Lead score</h2>
+      <h2 className="font-medium">{tr("Lead score")}</h2>
       <p className="text-xs text-muted">
-        The score is a sum of five parts, each with a reason on the lead. Points per part must add
-        up to 100. No hidden model.
+        {tr("The score is a sum of five parts, each with a reason on the lead. Points per part must add up to 100. No hidden model.")}
       </p>
       <div className="grid gap-2 text-sm sm:grid-cols-5">
         {SCORE_KEYS.map((k) => (
           <label key={k}>
-            <span className="block">{PART_LABEL[k]}</span>
+            <span className="block">{tr(PART_LABEL[k])}</span>
             <input
               aria-label={`Points for ${PART_LABEL[k]}`}
               type="number"
@@ -764,10 +773,10 @@ function ScoringForm({
           </label>
         ))}
       </div>
-      <p className={`text-sm ${sum === 100 ? "text-muted" : "text-danger"}`}>Total {sum} / 100</p>
+      <p className={`text-sm ${sum === 100 ? "text-muted" : "text-danger"}`}>{tr("Total {n} / 100", { n: sum })}</p>
       <div className="flex flex-wrap gap-4 text-sm">
         <label>
-          <span className="block">Hot from</span>
+          <span className="block">{tr("Hot from")}</span>
           <input
             aria-label="Hot from"
             type="number"
@@ -778,7 +787,7 @@ function ScoringForm({
           />
         </label>
         <label>
-          <span className="block">Warm from</span>
+          <span className="block">{tr("Warm from")}</span>
           <input
             aria-label="Warm from"
             type="number"
@@ -789,7 +798,7 @@ function ScoringForm({
           />
         </label>
         <label>
-          <span className="block">Stale after (days)</span>
+          <span className="block">{tr("Stale after (days)")}</span>
           <input
             aria-label="Stale after"
             type="number"
@@ -801,11 +810,11 @@ function ScoringForm({
         </label>
       </div>
       <Button disabled={!can} onClick={() => act.mutate(() => api.updateSettings(s))}>
-        Save scoring
+        {tr("Save scoring")}
       </Button>
       {act.data?.ok ? (
         <p role="status" className="text-sm">
-          Saved — scores are recomputed.
+          {tr("Saved — scores are recomputed.")}
         </p>
       ) : null}
       <Refused r={act.data} />

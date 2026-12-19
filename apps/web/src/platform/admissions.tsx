@@ -17,7 +17,7 @@ export function PlatformAdmissionsApi({ children }: { children: ReactNode }) {
   const api = useMemo<AdmissionsApi>(
     () => ({
       key: ["admissions", s.principalId],
-      subtitle: "Pipeline · lead score · funnel · staging",
+      subtitle: "Pipeline · lead score · funnel",
       back: null,
       Banner: PolicyBanner,
       LeadActions: PlatformLeadActions,
