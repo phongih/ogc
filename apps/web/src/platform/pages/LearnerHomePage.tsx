@@ -20,7 +20,11 @@ import { useT } from "../../i18n";
 /** Greeting by the center clock (UTC+7). */
 function greeting(): string {
   const h = (new Date().getUTCHours() + 7) % 24;
-  return h < 11 ? "Good morning, {name} 👋" : h < 18 ? "Good afternoon, {name} 👋" : "Good evening, {name} 👋";
+  return h >= 4 && h < 11
+    ? "Good morning, {name} 👋"
+    : h >= 11 && h < 18
+      ? "Good afternoon, {name} 👋"
+      : "Good evening, {name} 👋";
 }
 
 export function LearnerHomePage() {
@@ -75,7 +79,9 @@ export function LearnerHomePage() {
           </div>
         ) : (
           <Card>
-            <p className="font-medium">{t("You’re all caught up — nice work.")}</p>
+            <p className="font-medium">
+              {t(list.length ? "You’re all caught up — nice work." : "No lessons to start yet")}
+            </p>
             <p className="mt-1 text-sm text-muted">{t("New class-courses will appear here when your teacher opens them.")}</p>
           </Card>
         )}
