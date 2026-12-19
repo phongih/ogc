@@ -93,6 +93,17 @@ describe("Shell language", () => {
     expect(localStorage.getItem("ogc.sidebar")).toBe("collapsed");
   });
 
+  it("sign-out sits in the account menu behind the avatar, not next to the name", async () => {
+    renderShell();
+    expect(screen.queryByRole("button", { name: "Đăng xuất" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Menu tài khoản · Trần Quốc Phong" }));
+    const menu = screen.getByRole("menu", { name: "Tài khoản" });
+    expect(within(menu).getByRole("menuitem", { name: "Đăng xuất" })).toBeInTheDocument();
+    expect(within(menu).getByRole("group", { name: "Ngôn ngữ" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("opens and closes the phone menu", async () => {
     renderShell();
     await userEvent.click(screen.getByRole("button", { name: "Mở menu" }));
