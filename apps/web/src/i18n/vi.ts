@@ -1062,4 +1062,13 @@ export const VI: Record<string, string> = {
   "Loading the profile": "Đang tải hồ sơ",
   "Could not load the profile.": "Không tải được hồ sơ.",
   "Not found": "Không tìm thấy",
+
+  // ── app launcher (UI-5) ──────────────────────────────────────────────────────────────────
+  Apps: "Ứng dụng",
+  "Your favourites": "Ứng dụng yêu thích",
+  "Edit favourites": "Sửa ứng dụng yêu thích",
+  "Tap an app below to add or remove it (up to {n}).": "Bấm vào một ứng dụng bên dưới để thêm hoặc bỏ (tối đa {n}).",
+  "No favourites yet — tap the pencil to choose some.": "Chưa có ứng dụng yêu thích — bấm cây bút để chọn.",
+  "Add {name} to favourites": "Thêm {name} vào yêu thích",
+  "Remove {name} from favourites": "Bỏ {name} khỏi yêu thích",
 };

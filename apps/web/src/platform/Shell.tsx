@@ -8,6 +8,8 @@ import { useI18n, useT, type Lang } from "../i18n";
 import { platformApi } from "./client";
 import type { PlatformSession } from "./session";
 import { homeFor, useSession } from "./App";
+import { AppLauncher } from "./AppLauncher";
+import { AppIcon, TONE, TONE_CLASS } from "./appIcons";
 
 interface NavItem {
   to: string;
@@ -160,11 +162,14 @@ function NavGroups({ groups }: { groups: NavGroup[] }) {
                 <NavLink
                   to={it.to}
                   className={({ isActive }) =>
-                    `block rounded-ogc px-3 py-2 text-sm transition ${
+                    `flex items-center gap-2.5 rounded-ogc px-2.5 py-1.5 text-sm transition ${
                       isActive ? "bg-brand-weak font-semibold text-brand-ink" : "text-fg hover:bg-surface-2"
                     }`
                   }
                 >
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${TONE_CLASS[TONE[it.to] ?? "ink"]}`}>
+                    <AppIcon to={it.to} size={16} />
+                  </span>
                   {t(it.label)}
                 </NavLink>
               </li>
@@ -258,7 +263,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className={session ? "lg:hidden" : ""}>{logo}</div>
             <div className="flex-1" />
             {session ? (
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <AppLauncher session={session} />
                 <div className="hidden min-w-0 text-right sm:block" data-testid="who">
                   <p className="truncate text-sm font-semibold">{session.displayName}</p>
                   <p className="truncate text-xs text-muted">
