@@ -1,21 +1,34 @@
 // A school on a trial (OGC-ADR-057) sees how long it has left. Expiry only warns: nothing is
 // locked when the trial ends; OGC's team follows up.
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useT } from "../i18n";
 import { useSession } from "./App";
 import { platformApi } from "./client";
 
+type Trial = { endsOn: string; daysLeft: number; maxLearners: number; maxCenters: number };
+const seen = new Map<string, Trial | null>();
+
 export function TrialBanner() {
   const t = useT();
   const { session } = useSession();
-  const q = useQuery({
-    queryKey: ["my-trial", session?.orgId],
-    queryFn: () => platformApi.myTrial(session!),
-    enabled: !!session?.orgAdmin,
-    retry: false,
-    staleTime: 10 * 60_000,
-  });
-  const tr = q.data?.trial;
+  // plain fetch (the shell renders outside any query client); once per organization per load
+  const key = session?.orgAdmin ? session.orgId : "";
+  const [tr, setTr] = useState<Trial | null>(() => seen.get(key) ?? null);
+  useEffect(() => {
+    if (!key || !session) return;
+    if (seen.has(key)) return setTr(seen.get(key) ?? null);
+    let live = true;
+    platformApi
+      .myTrial(session)
+      .then((r) => {
+        seen.set(key, r.trial);
+        if (live) setTr(r.trial);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [key, session]);
   if (!tr) return null;
   const late = tr.daysLeft < 0;
   const soon = tr.daysLeft <= 3;
