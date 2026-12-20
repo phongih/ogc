@@ -129,6 +129,43 @@ describe("business page", () => {
   });
 });
 
+describe("SePay", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("settings show how to connect while it is off", async () => {
+    vi.spyOn(platformApi, "business").mockResolvedValue({ ...view, bank: { sepay: false, unmatched: 0 } });
+    renderAt("/business?tab=settings", "/business", <BusinessPage />);
+    expect(await screen.findByText("Tự động ghi nhận thanh toán (SePay)")).toBeInTheDocument();
+    expect(screen.getByText("Chưa bật")).toBeInTheDocument();
+    expect(screen.getByText(/\/v1\/public\/sepay\/webhook$/)).toBeInTheDocument();
+  });
+
+  it("a transfer OGC could not match is assigned to an invoice", async () => {
+    vi.spyOn(platformApi, "business").mockResolvedValue({ ...view, bank: { sepay: true, unmatched: 1 } });
+    vi.spyOn(platformApi, "bizInvoices").mockResolvedValue({
+      invoices: [
+        {
+          id: "i2", number: "OGC-202612-002", customerOrg: "c", customerName: "Super Youth", period: "2026-12", planCode: "pro", planName: "Pro",
+          amountVnd: 990000, status: "issued", overdue: false, issuedOn: "2026-12-20", dueOn: "2026-12-27", paidOn: null, paidMethod: null, paidRef: null, voidReason: null,
+        },
+      ],
+    });
+    vi.spyOn(platformApi, "bankTxns").mockResolvedValue({
+      txns: [
+        { id: "t1", txnAt: "2026-12-20 16:40", gateway: "Vietcombank", amountVnd: 990000, content: "chuyen tien hoc phi", reference: "FT1", status: "unmatched", reason: "no_invoice", invoiceId: null, invoiceNumber: null },
+      ],
+    });
+    const assign = vi.spyOn(platformApi, "assignBankTxn").mockResolvedValue({ ok: true });
+    renderAt("/business?tab=invoices", "/business", <BusinessPage />);
+    expect(await screen.findByRole("heading", { name: "Giao dịch cần kiểm tra (1)" })).toBeInTheDocument();
+    expect(screen.getByText("Nội dung chuyển khoản không có số hoá đơn")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("option", { name: /OGC-202612-002/ })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Hoá đơn cho giao dịch này" }), "i2");
+    await userEvent.click(screen.getByRole("button", { name: "Ghi nhận đã thu bằng giao dịch này" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(session, "t1", "i2"));
+  });
+});
+
 describe("invoice page", () => {
   afterEach(() => vi.restoreAllMocks());
   const inv: BizInvoiceDetail = {

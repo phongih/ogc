@@ -76,6 +76,8 @@ function Overview({ v, go }: { v: BizView; go: (t: Tab) => void }) {
     if (c.trialEnded) alerts.push({ text: t("{name}: the trial has ended.", { name: c.name }), tone: "text-amber-ink" });
     if (c.overdue) alerts.push({ text: t("{name} has an overdue invoice.", { name: c.name }), tone: "text-danger" });
   }
+  if (v.bank?.unmatched)
+    alerts.unshift({ text: t("{n} bank transfers need checking (Invoices tab).", { n: v.bank.unmatched }), tone: "text-amber-ink" });
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -595,7 +597,9 @@ function SettingsTab({ v }: { v: BizView }) {
   });
   const known = BANKS.some((b) => b.bin === s.bankBin);
   return (
-    <Card className="max-w-2xl">
+    <div className="max-w-2xl space-y-4">
+    <SepayCard on={!!v.bank?.sepay} />
+    <Card>
       <h2 className="text-lg font-bold">{t("Where customers pay")}</h2>
       <p className="mb-4 text-sm text-muted">{t("Invoices show a VietQR code for this account; any banking app can scan it with the amount and invoice number filled in.")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -635,6 +639,45 @@ function SettingsTab({ v }: { v: BizView }) {
           {t("Save")}
         </Button>
       </div>
+    </Card>
+    </div>
+  );
+}
+
+/** Automatic payment matching (ADR-054): is SePay connected, and how to connect it. */
+function SepayCard({ on }: { on: boolean }) {
+  const t = useT();
+  const url = `${window.location.origin}/v1/public/sepay/webhook`;
+  const [copied, setCopied] = useState(false);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 className="text-lg font-bold">{t("Automatic payment matching (SePay)")}</h2>
+        <Pill tone={on ? "bg-success-weak text-success-ink" : "bg-surface-2 text-muted"}>{t(on ? "On" : "Off")}</Pill>
+      </div>
+      <p className="mt-1 text-sm text-muted">
+        {t("When a transfer with an invoice number arrives in the account, the invoice is marked paid by itself. Other transfers wait in the Invoices tab.")}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-ogc bg-surface-2 px-3 py-2 text-xs">{url}</code>
+        <Button
+          variant="ghost"
+          type="button"
+          className="!px-4 !py-1.5"
+          onClick={() => {
+            void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => undefined);
+          }}
+        >
+          {t(copied ? "Copied" : "Copy")}
+        </Button>
+      </div>
+      {!on ? (
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-muted">
+          <li>{t("In my.sepay.vn, link the bank account above.")}</li>
+          <li>{t("Webhooks → add: event “Money in”, this URL, authentication HMAC-SHA256; copy its secret key.")}</li>
+          <li>{t("On the server, put the secret key in the API settings (OGC_SEPAY_SECRET) and restart the API.")}</li>
+        </ol>
+      ) : null}
     </Card>
   );
 }

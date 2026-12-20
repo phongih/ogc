@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { Api, Caller } from "../server.js";
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import { vietQrPayload } from "./vietqr.js";
+import { payByTransfer } from "./sepay.js";
 
 const UUID = z.string().uuid();
 const Code = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
@@ -72,6 +73,7 @@ export function registerBusiness(
   db: Db,
   platformAdmins: readonly string[],
   signIn?: { orgId: string; orgName: string },
+  bank: { sepay: boolean } = { sepay: false },
 ): void {
   const allowed = (c: Caller) => c.ctx.orgAdmin === true && platformAdmins.includes(c.ctx.principalId);
 
@@ -198,7 +200,19 @@ export function registerBusiness(
       const cs = await customers(tx);
       const ps = await plans(tx);
       const inv = await tx.selectFrom("biz_invoice").select(invoiceCols as never).execute() as unknown as Parameters<typeof invoiceView>[0][];
-      return { cs, ps, inv, settings: await settingsOf(tx), cand: await candidates(tx, caller, new Set(cs.map((c) => c.customer_org))) };
+      const unmatched = await tx
+        .selectFrom("biz_bank_txn")
+        .select((e) => e.fn.countAll<string>().as("n"))
+        .where("status", "=", "unmatched")
+        .executeTakeFirstOrThrow();
+      return {
+        cs,
+        ps,
+        inv,
+        unmatched: Number(unmatched.n),
+        settings: await settingsOf(tx),
+        cand: await candidates(tx, caller, new Set(cs.map((c) => c.customer_org))),
+      };
     });
     const usage = await usageOf(caller, base.cs.map((c) => c.customer_org));
     const planOf = new Map(base.ps.map((p) => [p.code, p]));
@@ -271,6 +285,7 @@ export function registerBusiness(
         };
       }),
       candidates: base.cand,
+      bank: { sepay: bank.sepay, unmatched: base.unmatched },
       report,
     };
   });
@@ -507,6 +522,85 @@ export function registerBusiness(
         .executeTakeFirst();
       if (Number(r.numUpdatedRows) === 0) return deny("business:invoice-void", 409, "not_voidable", { id: id.data });
       return { status: 200, body: { ok: true }, audit: { action: "business:invoice-void", resource: { id: id.data }, outcome: "allowed", after: { reason: b.data.reason } } };
+    });
+  });
+
+  // ── bank transactions from SePay (ADR-054) ──────────────────────────────────────────────────
+  app.secured("GET", "/v1/business/bank-txns", async (caller, req, reply) => {
+    if (!allowed(caller)) return reply.code(403).send({ error: "not_platform_admin" });
+    const status = String((req.query as { status?: string }).status ?? "");
+    return caller.tenant(async (tx) => {
+      let q = tx
+        .selectFrom("biz_bank_txn")
+        .leftJoin("biz_invoice", (j) => j.onRef("biz_invoice.id", "=", "biz_bank_txn.invoice_id").onRef("biz_invoice.org_id", "=", "biz_bank_txn.org_id"))
+        .select([
+          "biz_bank_txn.id",
+          sql<string>`to_char(biz_bank_txn.txn_at, 'YYYY-MM-DD HH24:MI')`.as("txn_at"),
+          "biz_bank_txn.gateway",
+          "biz_bank_txn.amount_vnd",
+          "biz_bank_txn.content",
+          "biz_bank_txn.reference",
+          "biz_bank_txn.status",
+          "biz_bank_txn.reason",
+          "biz_bank_txn.invoice_id",
+          "biz_invoice.number",
+        ]);
+      if (["matched", "unmatched", "assigned", "ignored"].includes(status)) q = q.where("biz_bank_txn.status", "=", status as "unmatched");
+      const rows = await q.orderBy("biz_bank_txn.txn_at", "desc").limit(200).execute();
+      return {
+        txns: rows.map((r) => ({
+          id: r.id,
+          txnAt: r.txn_at,
+          gateway: r.gateway,
+          amountVnd: vnd(r.amount_vnd),
+          content: r.content,
+          reference: r.reference,
+          status: r.status,
+          reason: r.reason,
+          invoiceId: r.invoice_id,
+          invoiceNumber: r.number ?? null,
+        })),
+      };
+    });
+  });
+
+  // The platform admin decides: this transfer pays that invoice (any unpaid one).
+  app.secured("POST", "/v1/business/bank-txns/:id/assign", async (caller, req, reply) => {
+    if (!allowed(caller)) return reply.code(403).send({ error: "not_platform_admin" });
+    const id = UUID.safeParse((req.params as { id?: string }).id);
+    const b = z.object({ invoiceId: UUID }).safeParse(req.body);
+    if (!id.success || !b.success) return reply.code(400).send({ error: "bad_request" });
+    await caller.write<unknown>(`POST /v1/business/bank-txns/${id.data}/assign`, b.data, async (tx) => {
+      const t = await tx
+        .selectFrom("biz_bank_txn")
+        .select(["status", "reference", "provider_id", sql<string>`to_char(txn_at, 'YYYY-MM-DD')`.as("day")])
+        .where("id", "=", id.data)
+        .executeTakeFirst();
+      if (!t || t.status !== "unmatched") return deny("business:bank-txn-assign", 409, "not_open", { txn: id.data });
+      if (!(await payByTransfer(tx, b.data.invoiceId, t.day, `SePay ${t.reference || t.provider_id}`)))
+        return deny("business:bank-txn-assign", 409, "not_payable", { txn: id.data, invoice: b.data.invoiceId });
+      await tx
+        .updateTable("biz_bank_txn")
+        .set({ status: "assigned", invoice_id: b.data.invoiceId, handled_by: caller.ctx.principalId, updated_at: new Date() })
+        .where("id", "=", id.data)
+        .execute();
+      return { status: 200, body: { ok: true }, audit: { action: "business:bank-txn-assign", resource: { txn: id.data, invoice: b.data.invoiceId }, outcome: "allowed" } };
+    });
+  });
+
+  app.secured("POST", "/v1/business/bank-txns/:id/ignore", async (caller, req, reply) => {
+    if (!allowed(caller)) return reply.code(403).send({ error: "not_platform_admin" });
+    const id = UUID.safeParse((req.params as { id?: string }).id);
+    if (!id.success) return reply.code(400).send({ error: "bad_request" });
+    await caller.write<unknown>(`POST /v1/business/bank-txns/${id.data}/ignore`, {}, async (tx) => {
+      const r = await tx
+        .updateTable("biz_bank_txn")
+        .set({ status: "ignored", handled_by: caller.ctx.principalId, updated_at: new Date() })
+        .where("id", "=", id.data)
+        .where("status", "=", "unmatched")
+        .executeTakeFirst();
+      if (Number(r.numUpdatedRows) === 0) return deny("business:bank-txn-ignore", 409, "not_open", { txn: id.data });
+      return { status: 200, body: { ok: true }, audit: { action: "business:bank-txn-ignore", resource: { txn: id.data }, outcome: "allowed" } };
     });
   });
 
