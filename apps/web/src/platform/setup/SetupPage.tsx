@@ -83,13 +83,18 @@ export function SetupPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Setup" subtitle="Open new centers step by step. Drafts are kept on the server." />
+      {v.platformOrg ? (
+        <PageHeader title="Open an organization" subtitle="Prepare a new school organization step by step; the operator then provisions it." />
+      ) : (
+        <PageHeader title="Setup" subtitle="Open new centers step by step. Drafts are kept on the server." />
+      )}
       {error ? (
         <p role="alert" className="rounded-ogc bg-danger-weak p-3 text-sm text-danger">
           {error}
         </p>
       ) : null}
 
+      {v.platformOrg ? null : (
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -122,6 +127,7 @@ export function SetupPage() {
           </>
         ) : null}
       </Card>
+      )}
 
       {v.platformAdmin ? (
         <Card>

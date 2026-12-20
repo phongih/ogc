@@ -30,6 +30,7 @@ import { registerMembers } from "./domains/members.js";
 import { registerAppearance } from "./domains/appearance.js";
 import { registerSetup } from "./domains/setup.js";
 import { registerBusiness } from "./domains/business.js";
+import { registerPlatform } from "./domains/platform.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
 import { registerTuitionPay } from "./domains/tuitionPay.js";
 import { registerAdmissions } from "./domains/admissions.js";
@@ -96,6 +97,12 @@ export interface ApiDeps {
    */
   platformAdmins?: readonly string[];
   /**
+   * The OGC Platform organization (OGC-ADR-056): super admins sign in to it; its org admins are
+   * the platform admins (OGC's business, organizations, support, monitoring). Set from
+   * OGC_PLATFORM_ORG_ID / OGC_PLATFORM_ORG_NAME. Unset → the earlier rule (OGC_PLATFORM_ADMINS).
+   */
+  platform?: { orgId: string; orgName: string };
+  /**
    * Automatic payment matching (OGC-ADR-054): SePay's webhook secret and the organization that
    * holds OGC's business data. Unset → POST /v1/public/sepay/webhook answers 404.
    */
@@ -146,6 +153,10 @@ export function buildApi(deps: ApiDeps): Api {
     trustProxy: ["127.0.0.1", "::1"],
   });
   const app = fastify as unknown as Api;
+  /** OGC-ADR-056: org admins of the OGC Platform organization (or, before it exists, OGC_PLATFORM_ADMINS). */
+  const isPlatformAdmin = (ctx: { orgId: string; principalId: string; orgAdmin?: boolean }): boolean =>
+    ctx.orgAdmin === true &&
+    (deps.platform ? ctx.orgId === deps.platform.orgId : (deps.platformAdmins ?? []).includes(ctx.principalId));
   app.decorateRequest("grant", null);
 
   app.addHook("onSend", async (req, reply) => {
@@ -268,7 +279,11 @@ export function buildApi(deps: ApiDeps): Api {
       role: ctx.role,
       orgAdmin: ctx.orgAdmin ?? false,
       // OGC-ADR-051/053: may prepare organizations and run OGC's business pages
-      platformAdmin: ctx.orgAdmin === true && (deps.platformAdmins ?? []).includes(ctx.principalId),
+      platformAdmin: isPlatformAdmin(ctx),
+      // ADR-056: in the OGC Platform organization the app shows the platform pages only
+      platformOrg: !!deps.platform && ctx.orgId === deps.platform.orgId,
+      // the technical IIOS console: super admins (or, without a platform org, any org admin)
+      iiosConsole: deps.platform ? isPlatformAdmin(ctx) : ctx.orgAdmin === true,
       activeCenter: ctx.activeCenter ?? null,
       narrowing:
         n.state === "policy"
@@ -293,7 +308,7 @@ export function buildApi(deps: ApiDeps): Api {
    * returns no learner data; it only makes the mock→kernel state visible to an operator.
    */
   app.secured("GET", "/v1/iios/status", async ({ ctx }, _req, reply) => {
-    if (!ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
+    if (deps.platform ? !isPlatformAdmin(ctx) : !ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
     // The TRUE directory IIOS resolves from (kernel vs seed), asked of IIOS itself — not the
     // deploy-declared `backend` label. "unknown" when IIOS does not expose it or is unreachable.
     const dir = (await deps.iios.status?.()) ?? null;
@@ -324,6 +339,7 @@ export function buildApi(deps: ApiDeps): Api {
         for (const o of await deps.db.selectFrom("public_org").select(["org_id", "name"]).where("org_id", "in", ids).execute())
           m.set(o.org_id, o.name);
       if (ids.includes(signIn.orgId)) m.set(signIn.orgId, signIn.orgName);
+      if (deps.platform && ids.includes(deps.platform.orgId)) m.set(deps.platform.orgId, deps.platform.orgName);
       return m;
     };
     app.post("/v1/auth/google", { config: { public: true } }, async (req, reply) => {
@@ -408,8 +424,16 @@ export function buildApi(deps: ApiDeps): Api {
   registerConsent(app, deps.iios);
   registerMembers(app, deps.iios);
   registerAppearance(app);
-  registerSetup(app, deps.iios, deps.platformAdmins ?? []);
-  registerBusiness(app, deps.db, deps.platformAdmins ?? [], deps.signIn, { sepay: !!deps.sepay });
+  registerSetup(app, deps.iios, isPlatformAdmin, deps.platform?.orgId);
+  registerBusiness(app, deps.db, isPlatformAdmin, deps.signIn, { sepay: !!deps.sepay }, deps.platform);
+  registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
+    ...(deps.platform ? { platform: deps.platform } : {}),
+    ...(deps.signIn ? { signIn: deps.signIn } : {}),
+    backend: deps.iiosBackend ?? "mock",
+    environment: deps.environment ?? "staging",
+    sepay: !!deps.sepay,
+    secretsKey: !!deps.secretsKey,
+  });
   registerSepay(app, deps.db, deps.sepay, deps.now ?? Date.now);
   registerTuitionPay(app, deps.db, deps.secretsKey, deps.now ?? Date.now);
   return app;

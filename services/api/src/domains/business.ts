@@ -15,6 +15,7 @@ import type { Api, Caller } from "../server.js";
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import { vietQrPayload } from "./vietqr.js";
 import { payByTransfer } from "./sepay.js";
+import type { PlatformRule } from "./setup.js";
 
 const UUID = z.string().uuid();
 const Code = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
@@ -71,11 +72,12 @@ const deny = (action: string, status: number, error: string, resource: Record<st
 export function registerBusiness(
   app: Api,
   db: Db,
-  platformAdmins: readonly string[],
+  platformRule: PlatformRule,
   signIn?: { orgId: string; orgName: string },
   bank: { sepay: boolean } = { sepay: false },
+  platform?: { orgId: string; orgName: string },
 ): void {
-  const allowed = (c: Caller) => c.ctx.orgAdmin === true && platformAdmins.includes(c.ctx.principalId);
+  const allowed = (c: Caller) => platformRule(c.ctx);
 
   const plans = (tx: TenantTx) =>
     tx
@@ -132,7 +134,9 @@ export function registerBusiness(
   /** Organizations that could become customers: this one, provisioned wizard drafts, public ones. */
   async function candidates(tx: TenantTx, caller: Caller, taken: Set<string>) {
     const m = new Map<string, string | null>();
-    m.set(caller.ctx.orgId, signIn?.orgId === caller.ctx.orgId ? signIn.orgName : null);
+    // ADR-056: the OGC Platform organization is not a customer; the pilot school is
+    if (!platform || caller.ctx.orgId !== platform.orgId) m.set(caller.ctx.orgId, signIn?.orgId === caller.ctx.orgId ? signIn.orgName : null);
+    if (signIn && signIn.orgId !== platform?.orgId) m.set(signIn.orgId, signIn.orgName);
     for (const d of await tx.selectFrom("setup_draft").select(["data", "result"]).where("kind", "=", "org").where("state", "=", "done").execute()) {
       const id = (d.result as { orgId?: unknown } | null)?.orgId;
       const name = (d.data as { info?: { name?: unknown } } | null)?.info?.name;

@@ -143,6 +143,8 @@ export interface MyAccess {
   role: string;
   orgAdmin: boolean;
   platformAdmin?: boolean;
+  platformOrg?: boolean;
+  iiosConsole?: boolean;
   narrowing: {
     state: string;
     name?: string;
@@ -323,6 +325,7 @@ export interface Draft<D = Record<string, unknown>> extends DraftSummary {
 }
 export interface SetupView {
   platformAdmin: boolean;
+  platformOrg?: boolean;
   drafts: DraftSummary[];
   centers: { id: string; name: string; address: string; phone: string; hours: string; openedAt: string | null; rooms: RoomData[] }[];
   people: { id: string; name: string; role: "admin" | "staff" | "teacher" }[];
@@ -416,6 +419,38 @@ export interface BankTxn {
   reason: "no_invoice" | "amount_short" | "ambiguous" | "not_payable" | null;
   invoiceId: string | null;
   invoiceNumber: string | null;
+}
+export interface PlatformOrgOverview {
+  centers: number;
+  classes: number;
+  courses: number;
+  teachers: number;
+  learners: number;
+  staff: number;
+  invoices: number;
+  lastActivity: string | null;
+  bankAccount: boolean;
+  sepay: boolean;
+}
+export interface PlatformOrg {
+  orgId: string;
+  name: string | null;
+  customer: { status: CustomerStatus; plan: string | null } | null;
+  overview: PlatformOrgOverview | null;
+}
+export interface PlatformOrgDetail extends PlatformOrg {
+  centers: { id: string; name: string; address: string; hours: string; openedAt: string | null; classes: number; rooms: number }[];
+}
+export interface PlatformSystem {
+  environment: string;
+  backend: string;
+  directory: string;
+  kernelOrgs: string[];
+  platformOrg: { orgId: string; name: string } | null;
+  databaseMs: number;
+  sepay: { ogcInvoices: boolean; lastTransferAt: string | null; toCheck: number };
+  secretsKey: boolean;
+  apiUptimeS: number;
 }
 export interface PaymentAccount {
   bankBin: string;
@@ -543,6 +578,10 @@ export const platformApi = {
   },
   // User management (OGC-ADR-049): changes are queued and applied by the directory worker.
   members: (s: PlatformSession) => read<MembersView>(s, "/v1/admin/members"),
+  // The OGC Platform organization (OGC-ADR-056): super admins only.
+  platformOrgs: (s: PlatformSession) => read<{ orgs: PlatformOrg[] }>(s, "/v1/platform/orgs"),
+  platformOrg: (s: PlatformSession, id: string) => read<PlatformOrgDetail>(s, `/v1/platform/orgs/${encodeURIComponent(id)}`),
+  platformSystem: (s: PlatformSession) => read<PlatformSystem>(s, "/v1/platform/system"),
   // Tuition paid by transfer (OGC-ADR-055).
   paymentAccount: (s: PlatformSession) => read<PaymentAccount>(s, "/v1/billing/payment-account"),
   savePaymentAccount: async (s: PlatformSession, v: { bankBin: string; accountNo: string; accountName: string; sepaySecret?: string }) =>
