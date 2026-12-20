@@ -11,7 +11,7 @@ import { platformApi, type BizInvoiceDetail, type BizView } from "../client";
 import { BusinessPage } from "./BusinessPage";
 import { InvoicePage } from "./InvoicesTab";
 import { monthLabel, nextPeriod } from "./format";
-import { qrMatrix } from "./qr";
+import { qrMatrix } from "../../lib/qr";
 
 const session = vi.hoisted(() => ({
   grant: "g",

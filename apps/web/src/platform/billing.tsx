@@ -24,7 +24,7 @@ function useCanManage(): boolean {
 const useIsOrgAdmin = () => useSignedIn().orgAdmin === true;
 
 const NOTE =
-  "Payments are made at the center and recorded here; nothing is charged online. An overdue invoice never blocks learning or attendance; it shows in Receivables.";
+  "Payments at the desk are recorded here; bank transfers are recorded by themselves once SePay is connected. An overdue invoice never blocks learning or attendance; it shows in Receivables.";
 
 export function PlatformBillingApi({ children }: { children: ReactNode }) {
   const s = useSignedIn();
@@ -64,7 +64,7 @@ export function PlatformTuitionApi({ children }: { children: ReactNode }) {
     () => ({
       key: ["tuition", s.principalId],
       subtitle: "Invoices and payments",
-      note: "Pay at your center; staff record the payment. Nothing is charged online.",
+      note: "Pay at your center, or by bank transfer with the QR code when your center shows one.",
       showWallet: true,
       getMine: () => platformApi.myBilling(s),
     }),

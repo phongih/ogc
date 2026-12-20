@@ -32,6 +32,7 @@ import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { attachFirstInvoice, markLeadPaid } from "./admissions.js";
 import { addWalletEntry, walletOf } from "./growth.js";
+import { payToOf, tuitionQr } from "./payTo.js";
 
 const DAY = 86_400_000;
 /** An invoice is never due before this many days after it is issued (owner 22/11). */
@@ -171,6 +172,51 @@ async function loadInvoices(tx: TenantTx): Promise<Inv[]> {
 }
 
 const paidOf = (i: Inv) => i.payments.reduce((t, p) => t + p.amountVnd, 0);
+
+/** Serialise billing writes per organization (billing, then admissions — never the reverse). */
+export async function lockBilling(tx: TenantTx, orgId: string): Promise<void> {
+  await sql`select pg_advisory_xact_lock(hashtext('billing:' || ${orgId}))`.execute(tx);
+  await sql`select pg_advisory_xact_lock(hashtext('admissions:' || ${orgId}))`.execute(tx);
+}
+
+/**
+ * Record a payment on an invoice: one receipt, the lead marked paid when it settles a first
+ * invoice. The one path for staff at the desk and for transfers SePay reports (ADR-055).
+ * The caller holds lockBilling.
+ */
+export async function recordPayment(
+  tx: TenantTx,
+  orgId: string,
+  inv: Inv,
+  amount: unknown,
+  method: PaymentMethod,
+  by: string,
+  now: Date,
+): Promise<Result<{ receiptNo: string }>> {
+  const st = statusOf(inv);
+  if (st === "void" || st === "paid") return no("invalid_step", `invoice is ${st === "void" ? "void" : "already paid"}`) as Result<{ receiptNo: string }>;
+  const balance = totalOf(inv) - paidOf(inv);
+  if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0 || amount > balance)
+    return no("invalid", `amount must be 1–${fmt(balance)}`) as Result<{ receiptNo: string }>;
+  const { rows } = await sql<{ n: number }>`select count(*)::int as n from payment`.execute(tx);
+  const n = rows[0].n + 1;
+  const receiptNo = `RC-${now.toISOString().slice(0, 4)}-${String(n).padStart(4, "0")}`;
+  await tx
+    .insertInto("payment")
+    .values({ org_id: orgId, id: `P-${n}`, invoice_id: inv.id, amount_vnd: amount, method, receipt_no: receiptNo, at: now, recorded_by: by })
+    .execute();
+  if (inv.leadId && amount === balance) await markLeadPaid(tx, orgId, inv.leadId, inv.subtotalVnd, now, by);
+  return { ok: true, receiptNo };
+}
+
+/** Open invoices (not void, something still owed), for matching a transfer. */
+export async function openInvoices(tx: TenantTx): Promise<(Inv & { balanceVnd: number })[]> {
+  return (await loadInvoices(tx))
+    .filter((i) => !i.voidReason)
+    .map((i) => ({ ...i, balanceVnd: totalOf(i) - paidOf(i) }))
+    .filter((i) => i.balanceVnd > 0);
+}
+export type { Inv as BillingInvoice };
 /** What the payer owes: the subtotal less the wallet credit applied when it was issued. */
 const totalOf = (i: Inv) => i.subtotalVnd - i.creditAppliedVnd;
 function statusOf(i: Inv): Invoice["status"] {
@@ -763,34 +809,8 @@ export function registerBilling(app: Api): void {
   write("/v1/billing/invoices/:id/payments", async (tx, caller, d, p, now) => {
     const inv = await forWrite(tx, caller, p.id);
     if (refused(inv)) return inv;
-    const st = statusOf(inv);
-    if (st === "void" || st === "paid")
-      return no("invalid_step", `invoice is ${st === "void" ? "void" : "already paid"}`);
     if (!METHODS.includes(d.method as PaymentMethod)) return no("invalid", "unknown method");
-    const balance = totalOf(inv) - paidOf(inv);
-    const amount = d.amountVnd;
-    if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0 || amount > balance)
-      return no("invalid", `amount must be 1–${fmt(balance)}`);
-    const { rows } = await sql<{ n: number }>`select count(*)::int as n from payment`.execute(tx);
-    const n = rows[0].n + 1;
-    const receiptNo = `RC-${now.toISOString().slice(0, 4)}-${String(n).padStart(4, "0")}`;
-    const by = await nameOf(tx, caller);
-    await tx
-      .insertInto("payment")
-      .values({
-        org_id: caller.ctx.orgId,
-        id: `P-${n}`,
-        invoice_id: inv.id,
-        amount_vnd: amount,
-        method: d.method as PaymentMethod,
-        receipt_no: receiptNo,
-        at: now,
-        recorded_by: by,
-      })
-      .execute();
-    if (inv.leadId && amount === balance)
-      await markLeadPaid(tx, caller.ctx.orgId, inv.leadId, inv.subtotalVnd, now, by);
-    return { ok: true, receiptNo };
+    return recordPayment(tx, caller.ctx.orgId, inv, d.amountVnd, d.method as PaymentMethod, await nameOf(tx, caller), now);
   });
 
   write("/v1/billing/invoices/:id/void", async (tx, caller, d, p, now) => {
@@ -837,9 +857,10 @@ export function registerBilling(app: Api): void {
     };
   };
 
-  read("/v1/billing/invoices", async (tx, caller) =>
-    (await scoped(tx, caller)).list.sort((a, b) => (a.no < b.no ? 1 : -1)),
-  );
+  read("/v1/billing/invoices", async (tx, caller) => {
+    const to = await payToOf(tx);
+    return (await scoped(tx, caller)).list.sort((a, b) => (a.no < b.no ? 1 : -1)).map((v) => ({ ...v, vietqr: tuitionQr(to, v) }));
+  });
 
   read("/v1/billing/payments", async (tx, caller): Promise<Payment[]> =>
     (await scoped(tx, caller)).list
@@ -893,11 +914,14 @@ export function registerBilling(app: Api): void {
       } else if (role !== "guardian") return null;
       const centers = await centersOf(tx);
       const now = caller.now();
+      const to = await payToOf(tx);
       const mine = (await loadInvoices(tx))
         .filter((i) => i.payerPrincipalId === principalId)
         .map((i) => view(i, centers, now))
+        .map((v) => ({ ...v, vietqr: tuitionQr(to, v) }))
         .sort((a, b) => (a.no < b.no ? 1 : -1));
       return {
+        payTo: to ? { bankBin: to.bin, accountNo: to.account, accountName: to.name } : null,
         invoices: mine,
         outstandingVnd: mine.reduce((t, v) => t + v.balanceVnd, 0),
         walletVnd: (await walletOf(tx, principalId)).balanceVnd,

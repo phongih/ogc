@@ -490,7 +490,7 @@ export function registerEngine(app: Api): void {
         .orderBy(sql`(substring(id from 4))::bigint`, "desc")
         .limit(LIST_CAP)
         .execute();
-      return rows.map((n): EngineNotification => ({
+      const engine = rows.map((n): EngineNotification => ({
         id: n.id,
         eventId: n.event_id,
         priority: n.priority as Priority,
@@ -498,6 +498,24 @@ export function registerEngine(app: Api): void {
         at: n.at.toISOString(),
         read: n.read,
       }));
+      if (r !== "staff") return engine;
+      // Payments SePay reported (ADR-055): shown with the engine's notifications, newest first.
+      const notices = await tx.selectFrom("staff_notice").selectAll().orderBy("at", "desc").limit(LIST_CAP).execute();
+      return [
+        ...engine,
+        ...notices.map(
+          (n): EngineNotification => ({
+            id: `SN-${n.id}`,
+            eventId: "",
+            priority: (n.kind === "payment_to_check" ? "P2" : "P3") as Priority,
+            text: n.text,
+            at: n.at.toISOString(),
+            read: n.read,
+          }),
+        ),
+      ]
+        .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+        .slice(0, LIST_CAP);
     }),
   );
 
@@ -516,7 +534,12 @@ export function registerEngine(app: Api): void {
             .where("recipient", "=", r)
             .where("read", "=", false);
           if (id !== "all") q = q.where("id", "=", id);
-          marked = Number((await q.executeTakeFirst()).numUpdatedRows);
+          if (!/^SN-/.test(id)) marked = Number((await q.executeTakeFirst()).numUpdatedRows);
+          if (r === "staff" && (id === "all" || /^SN-\d{1,18}$/.test(id))) {
+            let s = tx.updateTable("staff_notice").set({ read: true }).where("read", "=", false);
+            if (id !== "all") s = s.where("id", "=", id.slice(3));
+            marked += Number((await s.executeTakeFirst()).numUpdatedRows);
+          }
         }
         return {
           status: r ? 200 : 403,

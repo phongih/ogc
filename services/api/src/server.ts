@@ -31,6 +31,7 @@ import { registerAppearance } from "./domains/appearance.js";
 import { registerSetup } from "./domains/setup.js";
 import { registerBusiness } from "./domains/business.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
+import { registerTuitionPay } from "./domains/tuitionPay.js";
 import { registerAdmissions } from "./domains/admissions.js";
 import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
@@ -99,6 +100,8 @@ export interface ApiDeps {
    * holds OGC's business data. Unset → POST /v1/public/sepay/webhook answers 404.
    */
   sepay?: SepayConfig;
+  /** 32-byte key that encrypts secrets organizations give OGC, e.g. their SePay key (ADR-055). */
+  secretsKey?: Buffer;
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
   credentials?: CredentialVerifier[];
 }
@@ -408,5 +411,6 @@ export function buildApi(deps: ApiDeps): Api {
   registerSetup(app, deps.iios, deps.platformAdmins ?? []);
   registerBusiness(app, deps.db, deps.platformAdmins ?? [], deps.signIn, { sepay: !!deps.sepay });
   registerSepay(app, deps.db, deps.sepay, deps.now ?? Date.now);
+  registerTuitionPay(app, deps.db, deps.secretsKey, deps.now ?? Date.now);
   return app;
 }

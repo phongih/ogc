@@ -417,6 +417,28 @@ export interface BankTxn {
   invoiceId: string | null;
   invoiceNumber: string | null;
 }
+export interface PaymentAccount {
+  bankBin: string;
+  accountNo: string;
+  accountName: string;
+  sepayOn: boolean;
+  canEdit: boolean;
+  secretsReady: boolean;
+  webhookPath: string | null;
+}
+export interface TuitionTxn {
+  id: string;
+  txnAt: string;
+  gateway: string;
+  amountVnd: number;
+  leftVnd: number;
+  content: string;
+  reference: string;
+  status: "applied" | "unmatched" | "assigned" | "ignored";
+  reason: "no_invoice" | "ambiguous" | "overpaid" | "invoice_closed" | null;
+  invoiceNo: string | null;
+  receiptNo: string | null;
+}
 export type CustomerInput = Pick<
   BizCustomer,
   "name" | "status" | "planCode" | "contactName" | "contactPhone" | "contactEmail" | "taxCode" | "notes" | "trialEndsOn"
@@ -521,6 +543,14 @@ export const platformApi = {
   },
   // User management (OGC-ADR-049): changes are queued and applied by the directory worker.
   members: (s: PlatformSession) => read<MembersView>(s, "/v1/admin/members"),
+  // Tuition paid by transfer (OGC-ADR-055).
+  paymentAccount: (s: PlatformSession) => read<PaymentAccount>(s, "/v1/billing/payment-account"),
+  savePaymentAccount: async (s: PlatformSession, v: { bankBin: string; accountNo: string; accountName: string; sepaySecret?: string }) =>
+    ok(await send(s, "PUT", "/v1/billing/payment-account", v), 200),
+  tuitionTxns: (s: PlatformSession, status = "") => read<{ txns: TuitionTxn[] }>(s, `/v1/billing/bank-txns${status ? `?status=${status}` : ""}`),
+  assignTuitionTxn: async (s: PlatformSession, id: string, invoiceId: string, amountVnd: number) =>
+    ok(await send(s, "POST", `/v1/billing/bank-txns/${encodeURIComponent(id)}/assign`, { invoiceId, amountVnd }), 200),
+  ignoreTuitionTxn: async (s: PlatformSession, id: string) => ok(await send(s, "POST", `/v1/billing/bank-txns/${encodeURIComponent(id)}/ignore`), 200),
   // OGC business management (OGC-ADR-053): platform admins only.
   business: (s: PlatformSession) => read<BizView>(s, "/v1/business"),
   savePlan: async (s: PlatformSession, code: string, p: Omit<BizPlan, "code">) =>

@@ -93,6 +93,8 @@ export interface Invoice {
   daysOverdue: number; // 0 when not due yet, paid or void
   payments: Payment[];
   voidReason: string | null;
+  /** VietQR payload for what is still owed, when the organization set its bank account (ADR-055). */
+  vietqr?: string | null;
 }
 
 export interface Receivables {
@@ -113,6 +115,8 @@ export interface Receivables {
 }
 
 export interface MyBilling {
+  /** Where to transfer tuition (ADR-055); null until the organization sets its account. */
+  payTo?: { bankBin: string; accountNo: string; accountName: string } | null;
   invoices: Invoice[]; // for the viewer's own household (guardian) or themselves (adult learner)
   outstandingVnd: number;
   walletVnd: number; // referral credit waiting for the next invoice
