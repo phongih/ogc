@@ -152,7 +152,7 @@ export interface MyAccess {
 
 async function send(
   s: PlatformSession | null,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<{ status: number; body: unknown }> {
@@ -258,7 +258,43 @@ export interface SignedIn {
   orgAdmin: boolean;
 }
 
+// ── appearance (owner 20/12) ─────────────────────────────────────────────────────────────────
+export type Background = { kind: "preset"; id: string } | { kind: "image"; imageId: string } | null;
+export type ThemeChoice = "system" | "light" | "dark";
+export interface AppearanceView {
+  org: { background: Background };
+  mine: { background: Background; theme: ThemeChoice };
+  images: { id: string; scope: "org" | "mine"; contentType: string; createdAt: string }[];
+  canEditOrg: boolean;
+}
+
 export const platformApi = {
+  appearance: (s: PlatformSession) => read<AppearanceView>(s, "/v1/appearance"),
+  setMyAppearance: async (s: PlatformSession, v: { background?: Background; theme?: ThemeChoice }) => {
+    const r = await send(s, "PUT", "/v1/appearance/mine", v);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  setOrgBackground: async (s: PlatformSession, background: Background) => {
+    const r = await send(s, "PUT", "/v1/appearance/org", { background });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  uploadBackground: async (s: PlatformSession, scope: "mine" | "org", dataUrl: string) => {
+    const r = await send(s, "POST", "/v1/appearance/images", { scope, dataUrl });
+    if (r.status !== 201) throw new ApiError(r.status, r.body);
+    return r.body as { id: string };
+  },
+  deleteBackground: async (s: PlatformSession, id: string) => {
+    const r = await send(s, "DELETE", `/v1/appearance/images/${encodeURIComponent(id)}`);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  /** An uploaded image as an object URL (the request needs the grant, so no plain <img src>). */
+  backgroundImageUrl: async (s: PlatformSession, id: string) => {
+    const res = await fetch(`${BASE}/v1/appearance/images/${encodeURIComponent(id)}`, {
+      headers: { authorization: `Bearer ${s.grant}`, "x-ogc-org": s.orgId },
+    });
+    if (!res.ok) throw new ApiError(res.status, null);
+    return URL.createObjectURL(await res.blob());
+  },
   health: async (): Promise<PlatformHealth> => {
     const r = await send(null, "GET", "/v1/health");
     if (r.status !== 200) throw new ApiError(r.status, r.body);
