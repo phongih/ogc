@@ -124,13 +124,21 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       return;
     }
     case "add_class": {
-      const k = { id: str(p.id, 64), name: str(p.name), center: str(p.center, 64), teacher: str(p.teacher, 64) || undefined };
+      const k = {
+        id: str(p.id, 64),
+        name: str(p.name),
+        center: str(p.center, 64),
+        teacher: str(p.teacher, 64) || undefined,
+        course: str(p.course, 64) || undefined,
+      };
       if (!P.isLabel(k.id)) refuse("bad_id");
       if (!k.name) refuse("name_required");
       if (await ogcClass(k.id)) refuse("id_taken");
       if (!(await one(w.kernel, "SELECT 1 FROM app.centers WHERE org_id = $1 AND center_id = $2", [org, I.center(k.center)])))
         refuse("unknown_center");
       if (k.teacher && !(await principal(k.teacher, "teacher"))) refuse("unknown_teacher");
+      if (k.course && (await ogcRows(w.ogc, org, "SELECT 1 FROM course WHERE org_id = $1 AND id = $2", [org, k.course])).length === 0)
+        refuse("unknown_course");
       await tx(w.kernel, P.kernelAddClass(org, k));
       await tx(w.ogc, P.ogcAddClass(org, k));
       return;
@@ -171,6 +179,44 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       await w.iios.query(
         "UPDATE iios_identity_invite SET consumed_at = now() WHERE org_id = $1 AND principal_id = $2 AND consumed_at IS NULL", [org, id]);
       await w.iios.query("DELETE FROM iios_guardian_claim WHERE org_id = $1 AND guardian = $2 AND verified_at IS NULL", [org, id]);
+      return;
+    }
+    case "open_center": {
+      // OGC-ADR-051: the center wizard. Re-checked here against the current directory.
+      const DUTIES = ["manager", "staff", "teacher"];
+      const arr = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, max) : []);
+      const c = {
+        id: str(p.id, 64),
+        name: str(p.name, 80),
+        address: str(p.address, 200),
+        phone: str(p.phone, 20),
+        hours: str(p.hours, 120),
+        rooms: arr(p.rooms, 20).map((r) => ({ name: str((r as Record<string, unknown>)?.name, 40), capacity: Number((r as Record<string, unknown>)?.capacity) })),
+        staff: arr(p.staff, 30).map((s) => ({ id: str((s as Record<string, unknown>)?.id, 64), duty: str((s as Record<string, unknown>)?.duty, 16) })),
+        courses: arr(p.courses, 20).map((x) => str(x, 64)).filter(Boolean),
+      };
+      if (!P.isLabel(c.id)) refuse("bad_id");
+      if (c.name.length < 2) refuse("name_required");
+      if (!/^[0-9 +().-]{0,20}$/.test(c.phone)) refuse("bad_phone");
+      if (await one(w.kernel, "SELECT 1 FROM app.centers WHERE org_id = $1 AND center_id = $2", [org, I.center(c.id)])) refuse("id_taken");
+      const names = (await ogcRows<{ name: string }>(w.ogc, org, "SELECT name FROM center WHERE org_id = $1", [org])).map((r) => r.name.toLowerCase());
+      if (names.includes(c.name.toLowerCase())) refuse("name_taken");
+      const roomNames = new Set<string>();
+      for (const r of c.rooms) {
+        if (!r.name || !Number.isInteger(r.capacity) || r.capacity < 1 || r.capacity > 200) refuse("bad_room");
+        if (roomNames.has(r.name.toLowerCase())) refuse("duplicate_room");
+        roomNames.add(r.name.toLowerCase());
+      }
+      const seen = new Set<string>();
+      for (const s of c.staff) {
+        if (!P.isLabel(s.id) || !DUTIES.includes(s.duty) || seen.has(s.id)) refuse("bad_staff");
+        seen.add(s.id);
+        if (!(await principal(s.id, s.duty === "teacher" ? "teacher" : "staff"))) refuse("unknown_person");
+      }
+      for (const k of c.courses)
+        if ((await ogcRows(w.ogc, org, "SELECT 1 FROM course WHERE org_id = $1 AND id = $2", [org, k])).length === 0) refuse("unknown_course");
+      await tx(w.kernel, P.kernelOpenCenter(org, c));
+      await tx(w.ogc, P.ogcOpenCenter(org, c, by));
       return;
     }
     case "link_guardian_ogc": {

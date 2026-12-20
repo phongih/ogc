@@ -28,6 +28,7 @@ import { registerAccess } from "./domains/access.js";
 import { registerConsent } from "./domains/consent.js";
 import { registerMembers } from "./domains/members.js";
 import { registerAppearance } from "./domains/appearance.js";
+import { registerSetup } from "./domains/setup.js";
 import { registerAdmissions } from "./domains/admissions.js";
 import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
@@ -85,6 +86,12 @@ export interface ApiDeps {
    * token goes to IIOS through POST /v1/auth/google. Unset → no Google sign-in.
    */
   signIn?: { googleClientId: string; orgId: string; orgName: string };
+  /**
+   * Platform admins (OGC-ADR-051): IIOS principal ids allowed to prepare NEW organizations with the
+   * organization wizard. Each must also be an org admin of the organization they sign in to.
+   * Set from OGC_PLATFORM_ADMINS (comma-separated). Empty = nobody.
+   */
+  platformAdmins?: readonly string[];
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
   credentials?: CredentialVerifier[];
 }
@@ -367,5 +374,6 @@ export function buildApi(deps: ApiDeps): Api {
   registerConsent(app, deps.iios);
   registerMembers(app, deps.iios);
   registerAppearance(app);
+  registerSetup(app, deps.iios, deps.platformAdmins ?? []);
   return app;
 }
