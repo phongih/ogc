@@ -1124,4 +1124,12 @@ export const VI: Record<string, string> = {
   "This image is too large.": "Ảnh quá lớn.",
   "Use a JPEG, PNG or WebP photo.": "Hãy dùng ảnh JPEG, PNG hoặc WebP.",
   "Could not save. Please try again.": "Chưa lưu được. Vui lòng thử lại.",
+
+  // ── install as an app (PWA) ──────────────────────────────────────────────────────────────
+  "Install OGC": "Cài OGC",
+  "Open it like an app from your home screen or desktop.": "Mở như một ứng dụng từ màn hình chính hoặc màn hình nền.",
+  "In Safari, tap Share, then “Add to Home Screen”.": "Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.",
+  Install: "Cài đặt",
+  Later: "Để sau",
+  "Install the app": "Cài ứng dụng",
 };
