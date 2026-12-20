@@ -5,7 +5,7 @@
  * synthetic fixtures — `ops/release/check-bundle.mjs` enforces that on `dist-platform/`.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { execSync } from "node:child_process";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -33,7 +33,7 @@ function stampServiceWorker(): Plugin {
     name: "ogc-stamp-sw",
     apply: "build",
     configResolved(c) {
-      outDir = c.build.outDir;
+      outDir = resolve(c.root, c.build.outDir);
     },
     writeBundle() {
       const f = join(outDir, "sw.js");
