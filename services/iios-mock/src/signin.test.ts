@@ -109,6 +109,59 @@ describe("Google sign-in (OGC-ADR-047)", () => {
   });
 });
 
+describe("sign-in without naming an organization (OGC-ADR-052)", () => {
+  const signInAny = async (idToken: string) => {
+    const r = await app.inject({ method: "POST", url: "/v1/signin/google", headers: auth, payload: { idToken } });
+    return { status: r.statusCode, body: r.json() as { grant?: string; error?: string; orgId?: string; choose?: string[] } };
+  };
+
+  it("one organization: signs in there and says which", async () => {
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-staff-1", email: "s@x.vn", invitedBy: "t" });
+    const r = await signInAny("ok:sub-s:s@x.vn");
+    expect(r.status).toBe(200);
+    expect(r.body.orgId).toBe(ORG_NOVA);
+    expect((await resolve(r.body.grant!)).context.principalId).toBe("iios-principal-staff-1");
+  });
+
+  it("several organizations: the caller chooses; nothing is issued or consumed yet", async () => {
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-staff-1", email: "s@x.vn", invitedBy: "t" });
+    expect((await signIn("ok:sub-s:s@x.vn")).status).toBe(200); // linked in Nova
+    await ids.invite({ orgId: ORG_LUMEN, principalId: "iios-principal-lumen-admin", email: "S@x.vn", invitedBy: "t" });
+    const r = await signInAny("ok:sub-s:s@x.vn");
+    expect(r).toEqual({ status: 200, body: { choose: [ORG_NOVA, ORG_LUMEN].sort() } });
+    expect(ids.invites.filter((v) => !v.consumed)).toHaveLength(1);
+    // then with the chosen organization, as before
+    expect((await signIn("ok:sub-s:s@x.vn", ORG_NOVA)).status).toBe(200);
+  });
+
+  it("no organization → not_invited; another account's links are not listed", async () => {
+    await ids.invite({ orgId: ORG_NOVA, principalId: "iios-principal-staff-1", email: "s@x.vn", invitedBy: "t" });
+    expect(await signInAny("ok:sub-x:x@x.vn")).toEqual({ status: 403, body: { error: "not_invited" } });
+  });
+
+  it("with a kernel, only the organizations it serves are offered", async () => {
+    const kids = memoryIdentityStore();
+    const { app: kapp } = buildIiosMock({
+      key: randomBytes(32),
+      clientId: "ogc",
+      clientSecret: SECRET,
+      google: stub,
+      identities: kids,
+      kernel: {
+        async resolve(org: string, sub: string) {
+          return org === ORG_NOVA && sub === "p1" ? { role: "staff" as const, orgAdmin: true } : null;
+        },
+        orgIds: () => [ORG_NOVA],
+      },
+    });
+    await kids.invite({ orgId: ORG_NOVA, principalId: "p1", email: "a@x.vn", invitedBy: "t" });
+    await kids.invite({ orgId: ORG_LUMEN, principalId: "p2", email: "a@x.vn", invitedBy: "t" });
+    const r = await kapp.inject({ method: "POST", url: "/v1/signin/google", headers: auth, payload: { idToken: "ok:sub-a:a@x.vn" } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().orgId).toBe(ORG_NOVA);
+  });
+});
+
 describe("a teacher not yet on any class (OGC-ADR-049)", () => {
   // The kernel derives "teacher" from class assignments; a teacher just added from the Members page
   // has none. Stub kernel: resolve() finds no role, holds() says the kernel has the teacher principal.

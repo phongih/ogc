@@ -1300,4 +1300,11 @@ export const VI: Record<string, string> = {
   "Draft id: {id}": "Mã bản nháp: {id}",
   "Submitting…": "Đang gửi…",
   "Submit the organization": "Gửi tổ chức",
+
+  // ── multi-organization sign-in (ADR-052) ──
+  "Sign in with the Google account your center invited.": "Đăng nhập bằng tài khoản Google mà trung tâm đã mời.",
+  "Choose an organization": "Chọn tổ chức",
+  "Your Google account belongs to several organizations.": "Tài khoản Google của bạn thuộc nhiều tổ chức.",
+  "Organization {id}": "Tổ chức {id}",
+  "Use another Google account": "Dùng tài khoản Google khác",
 };

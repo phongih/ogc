@@ -190,10 +190,21 @@ export function buildIiosMock(opts: IiosMockOptions): {
   if (google && identities) {
     app.post("/v1/signin/google", async (req, reply) => {
       const b = (req.body ?? {}) as Record<string, unknown>;
-      const orgId = typeof b.orgId === "string" ? b.orgId : "";
-      if (!UUID_RE.test(orgId)) return reply.code(400).send({ error: "bad_request" });
+      let orgId = typeof b.orgId === "string" ? b.orgId : "";
+      if (orgId && !UUID_RE.test(orgId)) return reply.code(400).send({ error: "bad_request" });
       const who = await google.verify(typeof b.idToken === "string" ? b.idToken : "");
       if (!who) return reply.code(401).send({ error: "not_signed_in" });
+      // No organization named (OGC-ADR-052): the account's own organizations decide. One → sign in
+      // there; several → the caller chooses (the list goes only to the holder of this Google token);
+      // none → not invited. With a kernel, only organizations the kernel serves count.
+      if (!orgId) {
+        if (!identities.orgsFor) return reply.code(400).send({ error: "bad_request" });
+        const served = opts.kernel?.orgIds ? new Set(opts.kernel.orgIds()) : null;
+        const orgs = (await identities.orgsFor(who.sub, who.email)).filter((o) => !served || served.has(o)).sort();
+        if (orgs.length === 0) return reply.code(403).send({ error: "not_invited" });
+        if (orgs.length > 1) return { choose: orgs };
+        orgId = orgs[0]!;
+      }
       const link = await identities.signIn(orgId, who.sub, who.email);
       if (!link) return reply.code(403).send({ error: "not_invited" });
       const member = opts.kernel
@@ -223,6 +234,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
       return {
         grant: token,
         expiresAt: new Date(payload.exp * 1000).toISOString(),
+        orgId,
         principalId: link.principalId,
         displayName: who.name ?? who.email,
       };

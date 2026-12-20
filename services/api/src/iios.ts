@@ -51,7 +51,8 @@ export interface IiosClient {
    * Real sign-in (OGC-ADR-047): hand a Google ID token to IIOS, which verifies it, maps the
    * account to an invited principal and issues a grant. OGC never inspects the token.
    */
-  signInGoogle?(idToken: string, orgId: string): Promise<SignInOutcome>;
+  /** No orgId → IIOS picks the account's organization, or asks to choose (OGC-ADR-052). */
+  signInGoogle?(idToken: string, orgId?: string): Promise<SignInOutcome>;
   /** Sign-out (A2b-3): IIOS revokes the grant. true when IIOS confirmed. */
   revoke?(grant: string): Promise<boolean>;
   /** User management (OGC-ADR-049), with the caller's grant; IIOS checks who the caller is. */
@@ -99,7 +100,8 @@ export interface ConsentStatus {
 }
 
 export type SignInOutcome =
-  | { kind: "ok"; grant: string; expiresAt: string; principalId: string; displayName: string }
+  | { kind: "ok"; grant: string; expiresAt: string; orgId?: string; principalId: string; displayName: string }
+  | { kind: "choose"; orgIds: string[] }
   | { kind: "refused"; reason: "not_signed_in" | "not_invited" | "not_a_member" | "consent_required" }
   | { kind: "unavailable" };
 
@@ -170,7 +172,7 @@ export function httpIiosClient(opts: {
             "content-type": "application/json",
             authorization: `Bearer ${opts.clientSecret}`,
           },
-          body: JSON.stringify({ idToken, orgId }),
+          body: JSON.stringify(orgId ? { idToken, orgId } : { idToken }),
           // Google's JWKS may need fetching on the IIOS side: allow more than a resolve.
           signal: AbortSignal.timeout(Math.max(opts.timeoutMs ?? 2000, 8000)),
         });
@@ -178,6 +180,10 @@ export function httpIiosClient(opts: {
         return { kind: "unavailable" };
       }
       const b = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (res.status === 200 && b && Array.isArray(b.choose)) {
+        const orgIds = b.choose.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
+        return orgIds.length ? { kind: "choose", orgIds } : { kind: "unavailable" };
+      }
       if (res.status === 200 && b) {
         const { grant, expiresAt, principalId, displayName } = b;
         if (
@@ -189,6 +195,7 @@ export function httpIiosClient(opts: {
             kind: "ok",
             grant,
             expiresAt,
+            ...(typeof b.orgId === "string" ? { orgId: b.orgId } : {}),
             principalId,
             displayName: typeof displayName === "string" ? displayName : principalId,
           };

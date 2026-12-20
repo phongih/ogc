@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Card, ErrorState, Spinner } from "../../ui";
-import { ApiError, platformApi, type Persona, type SignedIn } from "../client";
+import { ApiError, platformApi, type OrgChoice, type Persona, type SignedIn } from "../client";
 import { homeFor, useSession } from "../App";
 import { useI18n } from "../../i18n";
 
@@ -87,6 +87,65 @@ function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: st
   );
 }
 
+const LAST_ORG = "ogc.lastOrg";
+function lastOrg(): string | null {
+  try {
+    return localStorage.getItem(LAST_ORG);
+  } catch {
+    return null;
+  }
+}
+function rememberOrg(orgId: string) {
+  try {
+    localStorage.setItem(LAST_ORG, orgId);
+  } catch {
+    /* private mode: nothing to remember */
+  }
+}
+
+/** The account belongs to several organizations (OGC-ADR-052): pick one. */
+export function OrgChooser({
+  orgs,
+  busy,
+  onPick,
+  onCancel,
+}: {
+  orgs: OrgChoice[];
+  busy: boolean;
+  onPick: (orgId: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div>
+      <h2 className="text-center font-brand text-lg font-semibold">{t("Choose an organization")}</h2>
+      <p className="mb-3 mt-1 text-center text-sm text-muted">{t("Your Google account belongs to several organizations.")}</p>
+      <ul className="space-y-2">
+        {orgs.map((o) => (
+          <li key={o.orgId}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onPick(o.orgId)}
+              className="flex w-full items-center gap-3 rounded-ogc border border-border bg-surface px-4 py-3 text-left transition hover:border-brand hover:bg-brand-weak disabled:opacity-50"
+            >
+              <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-weak font-semibold text-brand-ink">
+                {(o.orgName ?? "?").trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1 truncate font-medium">{o.orgName ?? t("Organization {id}", { id: o.orgId.slice(0, 8) })}</span>
+              <span aria-hidden="true" className="text-muted">›</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {busy ? <Spinner label="Signing in" /> : null}
+      <button type="button" onClick={onCancel} className="mt-3 w-full text-center text-sm text-muted underline">
+        {t("Use another Google account")}
+      </button>
+    </div>
+  );
+}
+
 export function LoginPage() {
   const { t } = useI18n();
   const { setSession } = useSession();
@@ -100,12 +159,15 @@ export function LoginPage() {
     retry: false,
   });
 
+  const [choice, setChoice] = useState<{ idToken: string; orgs: OrgChoice[] } | null>(null);
   const signedIn = (s: SignedIn) => {
+    rememberOrg(s.orgId);
+    setChoice(null);
     setSession({
       grant: s.grant,
       expiresAt: s.expiresAt,
       orgId: s.orgId,
-      orgName: s.orgName,
+      orgName: s.orgName ?? t("Organization"),
       principalId: s.principalId,
       displayName: s.displayName,
       role: s.role,
@@ -113,9 +175,18 @@ export function LoginPage() {
     });
     nav(homeFor(s.role));
   };
-  const google = useMutation({ mutationFn: platformApi.googleLogin, onSuccess: signedIn });
+  const google = useMutation({
+    mutationFn: (v: { idToken: string; orgId?: string }) => platformApi.googleLogin(v.idToken, v.orgId),
+    onSuccess: (r, v) => {
+      if ("choose" in r) {
+        // the organization used last time first
+        const last = lastOrg();
+        setChoice({ idToken: v.idToken, orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)) });
+      } else signedIn(r);
+    },
+  });
   const { mutate: googleMutate } = google;
-  const onToken = useCallback((t: string) => googleMutate(t), [googleMutate]);
+  const onToken = useCallback((idToken: string) => googleMutate({ idToken }), [googleMutate]);
 
   const dev = useMutation({
     mutationFn: async (p: Persona) => ({ p, g: await platformApi.login(p.principalId, p.orgId) }),
@@ -151,17 +222,27 @@ export function LoginPage() {
         <h1 className="text-2xl font-bold tracking-tight">{production ? t("Sign in") : t("Sign in (staging)")}</h1>
         <p className="mt-1 text-sm text-muted">
           {signIn
-            ? t("Sign in to {org} with the Google account your center invited.", { org: signIn.orgName })
+            ? t("Sign in with the Google account your center invited.")
             : t("Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page.")}
         </p>
       </div>
       {signIn ? (
         <Card className="mb-4">
-          <h2 className="mb-3 text-center font-brand text-lg font-semibold">{signIn.orgName}</h2>
-          {google.isPending ? (
-            <Spinner label="Signing in" />
+          {choice ? (
+            <OrgChooser
+              orgs={choice.orgs}
+              busy={google.isPending}
+              onPick={(orgId) => google.mutate({ idToken: choice.idToken, orgId })}
+              onCancel={() => {
+                setChoice(null);
+                google.reset();
+              }}
+            />
           ) : (
-            <GoogleButton clientId={signIn.google} onToken={onToken} />
+            <>
+              <h2 className="mb-3 text-center font-brand text-lg font-semibold">{t("Sign in with Google")}</h2>
+              {google.isPending ? <Spinner label="Signing in" /> : <GoogleButton clientId={signIn.google} onToken={onToken} />}
+            </>
           )}
           {refusal ? (
             <p role="alert" className="mt-3 rounded-ogc bg-danger-weak px-3 py-2 text-sm text-danger">

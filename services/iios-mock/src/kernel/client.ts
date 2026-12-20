@@ -22,7 +22,7 @@ export interface ResolvedMember {
  *  tests may pass a stub. */
 export interface KernelResolver {
   resolve(orgId: string, principalSub: string): Promise<ResolvedMember | null>;
-  /** The mock org ids this resolver is configured for (operator status only; no DB access). */
+  /** The org ids this resolver is configured for (operator status; which orgs sign-in offers, ADR-052). */
   orgIds?(): string[];
   /** Does the kernel hold this principal with this type? (A teacher not yet on any class.) */
   holds?(orgId: string, principalSub: string, type: KernelRole): Promise<boolean>;

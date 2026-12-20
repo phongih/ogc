@@ -247,11 +247,15 @@ export interface ConsentView {
 }
 
 /** What a real sign-in returns: the IIOS grant and the role IIOS resolved for it. */
+export interface OrgChoice {
+  orgId: string;
+  orgName: string | null;
+}
 export interface SignedIn {
   grant: string;
   expiresAt: string;
   orgId: string;
-  orgName: string;
+  orgName: string | null;
   principalId: string;
   displayName: string;
   role: string;
@@ -392,10 +396,11 @@ export const platformApi = {
     return r.body as PlatformHealth;
   },
   /** Real sign-in: the Google ID token goes to IIOS through the API; IIOS decides. */
-  googleLogin: async (idToken: string): Promise<SignedIn> => {
-    const r = await send(null, "POST", "/v1/auth/google", { idToken });
+  /** With several organizations the answer is a choice (OGC-ADR-052); call again with the pick. */
+  googleLogin: async (idToken: string, orgId?: string): Promise<SignedIn | { choose: OrgChoice[] }> => {
+    const r = await send(null, "POST", "/v1/auth/google", orgId ? { idToken, orgId } : { idToken });
     if (r.status !== 200) throw new ApiError(r.status, r.body);
-    return r.body as SignedIn;
+    return r.body as SignedIn | { choose: OrgChoice[] };
   },
   personas: async (): Promise<Persona[]> => {
     const r = await send(null, "GET", "/v1/dev/personas");

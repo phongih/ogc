@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
 import { buildIiosMock } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
@@ -11,6 +12,7 @@ import { freshDb, hasPg, type TestDb } from "./test/pg.js";
 
 const SECRET = "test-client-secret-0123456789";
 const NOVA = "00000000-0000-4000-8000-000000000001";
+const LUMEN = "00000000-0000-4000-8000-000000000002";
 const SIGN_IN = { googleClientId: "123-test.apps.googleusercontent.com", orgId: NOVA, orgName: "Nova Learning" };
 
 // Stub verifier: a "token" is `ok-token:<sub>:<email>:<name>`.
@@ -23,7 +25,13 @@ const google = {
 // Invite-first store with one open invite (the IIOS store has its own tests).
 const invites = new Map([["olivia@example.com", "iios-principal-admin-1"], ["linh@example.com", "iios-principal-learner-1"], ["ghost@example.com", "iios-principal-nobody"]]);
 const links = new Map<string, string>();
+// An account invited in two organizations (OGC-ADR-052): it must choose.
+const MULTI = "multi@example.com";
 const identities = {
+  async orgsFor(sub: string, email: string) {
+    if (email === MULTI) return [LUMEN, NOVA];
+    return links.get(sub) || invites.get(email) ? [NOVA] : [];
+  },
   async invite() {
     return { ok: true as const };
   },
@@ -32,7 +40,7 @@ const identities = {
   },
   async signIn(orgId: string, sub: string, email: string) {
     if (orgId !== NOVA) return null;
-    const p = links.get(sub) ?? invites.get(email);
+    const p = links.get(sub) ?? (email === MULTI ? "iios-principal-staff-1" : invites.get(email));
     if (!p) return null;
     links.set(sub, p);
     return { provider: "google" as const, subject: sub, orgId, principalId: p, email };
@@ -47,6 +55,11 @@ describe.skipIf(!hasPg)("api — Google sign-in relay (ADR-047)", () => {
 
   beforeAll(async () => {
     t = await freshDb();
+    const o = new pg.Client({ connectionString: t.ownerUrl });
+    await o.connect();
+    await o.query(`BEGIN; SELECT set_config('app.org_id', '${LUMEN}', true);
+      INSERT INTO public_org (slug, org_id, name) VALUES ('lumen', '${LUMEN}', 'Lumen Academy'); COMMIT;`);
+    await o.end();
     ({ app: iios } = buildIiosMock({
       key: randomBytes(32),
       clientId: "ogc",
@@ -117,6 +130,27 @@ describe.skipIf(!hasPg)("api — Google sign-in relay (ADR-047)", () => {
     expect([stranger.statusCode, stranger.json()]).toEqual([403, { error: "not_invited" }]);
     const ghost = await post("ok-token-padding-xx:sub-g:ghost@example.com");
     expect([ghost.statusCode, ghost.json()]).toEqual([403, { error: "not_a_member" }]);
+  });
+
+  it("an account in several organizations chooses; the configured one comes first; then it signs in to the pick", async () => {
+    const r = await post("ok-token-padding-xx:sub-multi:multi@example.com:Mai");
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({
+      choose: [
+        { orgId: NOVA, orgName: "Nova Learning" },
+        { orgId: LUMEN, orgName: "Lumen Academy" },
+      ],
+    });
+    expect(r.json().grant).toBeUndefined();
+    const pick = await api.inject({
+      method: "POST",
+      url: "/v1/auth/google",
+      payload: { idToken: "ok-token-padding-xx:sub-multi:multi@example.com:Mai", orgId: NOVA },
+    });
+    expect(pick.statusCode).toBe(200);
+    expect(pick.json()).toMatchObject({ orgId: NOVA, orgName: "Nova Learning", principalId: "iios-principal-staff-1", role: "staff" });
+    const bad = await api.inject({ method: "POST", url: "/v1/auth/google", payload: { idToken: "ok-token-padding-xx:sub-multi:multi@example.com", orgId: "nope" } });
+    expect(bad.statusCode).toBe(400);
   });
 
   it("without sign-in configured there is no route and health says nothing about it", async () => {
