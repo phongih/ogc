@@ -53,6 +53,11 @@ export interface IiosClient {
    */
   /** No orgId → IIOS picks the account's organization, or asks to choose (OGC-ADR-052). */
   signInGoogle?(idToken: string, orgId?: string): Promise<SignInOutcome>;
+  /**
+   * Trial sign-up (OGC-ADR-057): IIOS verifies a Google ID token and says whose it is. Nothing is
+   * issued. "refused" = not a valid token; null = IIOS unreachable.
+   */
+  verifySignup?(idToken: string): Promise<{ sub: string; email: string; name: string | null } | "refused" | null>;
   /** Sign-out (A2b-3): IIOS revokes the grant. true when IIOS confirmed. */
   revoke?(grant: string): Promise<boolean>;
   /** User management (OGC-ADR-049), with the caller's grant; IIOS checks who the caller is. */
@@ -206,6 +211,14 @@ export function httpIiosClient(opts: {
       if (res.status === 403 && (e === "not_invited" || e === "not_a_member" || e === "consent_required"))
         return { kind: "refused", reason: e };
       return { kind: "unavailable" };
+    },
+    async verifySignup(idToken) {
+      const r = await post("/v1/signup/google", { idToken }, 8000);
+      if (!r) return null;
+      if (r.status === 401) return "refused";
+      const b = r.body as { sub?: unknown; email?: unknown; name?: unknown } | null;
+      if (r.status !== 200 || typeof b?.sub !== "string" || typeof b.email !== "string") return null;
+      return { sub: b.sub, email: b.email.toLowerCase(), name: typeof b.name === "string" ? b.name : null };
     },
     async revoke(grant) {
       const r = (await call("POST", "/v1/grants/revoke", { grant })) as { ok?: unknown } | null;

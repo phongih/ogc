@@ -31,6 +31,7 @@ import { registerAppearance } from "./domains/appearance.js";
 import { registerSetup } from "./domains/setup.js";
 import { registerBusiness } from "./domains/business.js";
 import { registerPlatform } from "./domains/platform.js";
+import { registerSignup } from "./domains/signup.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
 import { registerTuitionPay } from "./domains/tuitionPay.js";
 import { registerAdmissions } from "./domains/admissions.js";
@@ -258,6 +259,8 @@ export function buildApi(deps: ApiDeps): Api {
         ok: true,
         environment: deps.environment ?? "staging",
         ...(deps.signIn ? { signIn: { google: deps.signIn.googleClientId, orgId: deps.signIn.orgId, orgName: deps.signIn.orgName } } : {}),
+        // ADR-057: the public trial sign-up is open (Google sign-in + the platform organization)
+        ...(deps.signIn && deps.platform && deps.iios.verifySignup ? { signup: true } : {}),
       };
     } catch {
       return reply.code(503).send({ ok: false });
@@ -426,6 +429,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerAppearance(app);
   registerSetup(app, deps.iios, isPlatformAdmin, deps.platform?.orgId);
   registerBusiness(app, deps.db, isPlatformAdmin, deps.signIn, { sepay: !!deps.sepay }, deps.platform);
+  registerSignup(app, deps.db, deps.iios, isPlatformAdmin, deps.platform, deps.now ?? Date.now);
   registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
     ...(deps.platform ? { platform: deps.platform } : {}),
     ...(deps.signIn ? { signIn: deps.signIn } : {}),

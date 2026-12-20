@@ -3,11 +3,11 @@
 // help it. Read-only.
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Card, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Card, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { useI18n, useT } from "../../i18n";
 import { useSession } from "../App";
-import { platformApi, type PlatformOrg, type PlatformSystem } from "../client";
+import { ApiError, platformApi, type PlatformOrg, type PlatformSystem, type SignupRequest, type SignupState } from "../client";
 import { STATUS, Pill } from "../business/shared";
 import { dayLabel } from "../business/format";
 
@@ -95,6 +95,128 @@ function OrgCard({ o }: { o: PlatformOrg }) {
   );
 }
 
+const SIGNUP_STATE: Record<SignupState, { label: string; tone: string }> = {
+  pending: { label: "Waiting for approval", tone: "bg-amber-weak text-amber-ink" },
+  approved: { label: "Opening…", tone: "bg-brand-weak text-brand-ink" },
+  provisioned: { label: "Opened — trial running", tone: "bg-success-weak text-success-ink" },
+  rejected: { label: "Rejected", tone: "bg-surface-2 text-muted" },
+  failed: { label: "Could not open", tone: "bg-danger-weak text-danger" },
+};
+
+function SignupRow({ s }: { s: SignupRequest }) {
+  const t = useT();
+  const { locale } = useI18n();
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["platform-signups"] });
+    void qc.invalidateQueries({ queryKey: ["platform-orgs"] });
+  };
+  const approve = useMutation({ mutationFn: () => platformApi.approveSignup(session!, s.id), onSuccess: done });
+  const reject = useMutation({ mutationFn: () => platformApi.rejectSignup(session!, s.id, reason), onSuccess: done });
+  const failure = approve.error ?? reject.error;
+  const why = failure instanceof ApiError ? String((failure.body as { error?: unknown } | null)?.error ?? "") : failure ? "unavailable" : "";
+  const st = SIGNUP_STATE[s.state];
+  const open = s.state === "pending" || s.state === "failed";
+  return (
+    <li className="rounded-ogc border border-border p-3 text-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-semibold">{s.orgName}</p>
+          <p className="text-muted">
+            {s.centerName}
+            {s.centerAddress ? ` · ${s.centerAddress}` : ""}
+          </p>
+        </div>
+        <Pill tone={st.tone}>{t(st.label)}</Pill>
+      </div>
+      <p className="mt-1">
+        {s.contactName} · {s.email} · {s.phone}
+        {s.learnersHint !== null ? ` · ${t("about {n} learners", { n: s.learnersHint })}` : ""}
+      </p>
+      {s.note ? <p className="mt-1 italic text-muted">“{s.note}”</p> : null}
+      <p className="mt-1 text-xs text-muted">{t("Asked {when}", { when: when(s.createdAt, locale) })}</p>
+      {s.state === "failed" && s.error ? <p className="mt-1 text-xs text-danger">{t("Reason: {r}", { r: s.error })}</p> : null}
+      {s.state === "rejected" && s.rejectReason ? <p className="mt-1 text-xs text-muted">{t("Reason: {r}", { r: s.rejectReason })}</p> : null}
+      {open ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button disabled={approve.isPending || reject.isPending} onClick={() => approve.mutate()}>
+            {approve.isPending ? t("Opening…") : t(s.state === "failed" ? "Try again" : "Approve & open the school")}
+          </Button>
+          {rejecting ? (
+            <>
+              <input
+                className="min-w-0 flex-1 rounded-ogc border border-border bg-surface px-3 py-1.5"
+                aria-label={t("Reason (optional)")}
+                placeholder={t("Reason (optional)")}
+                maxLength={300}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <Button variant="ghost" disabled={reject.isPending} onClick={() => reject.mutate()}>
+                {t("Reject")}
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" onClick={() => setRejecting(true)}>
+              {t("Reject…")}
+            </Button>
+          )}
+        </div>
+      ) : null}
+      {why ? (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {t(why === "not_platform" ? "IIOS does not recognise this organization as OGC Platform." : why === "not_pending" ? "Someone already decided this request." : "Could not do that. Please try again.")}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+/** Trial sign-up requests (OGC-ADR-057): approve with one click, or reject. */
+export function SignupsPanel() {
+  const t = useT();
+  const { session } = useSession();
+  const q = useQuery({
+    queryKey: ["platform-signups"],
+    queryFn: () => platformApi.signups(session!),
+    enabled: !!session,
+    retry: false,
+    refetchInterval: (x) => (x.state.data?.signups.some((s) => s.state === "approved") ? 5_000 : 60_000),
+  });
+  if (!q.data) return null;
+  const list = q.data.signups;
+  const waiting = list.filter((s) => s.state === "pending" || s.state === "failed" || s.state === "approved");
+  const rest = list.filter((s) => !waiting.includes(s)).slice(0, 10);
+  const tr = q.data.trial;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-bold">{t("Trial sign-ups")}</h2>
+        <p className="text-xs text-muted">{t("Trial: {d} days, up to {l} learners, {c} center", { d: tr.days, l: tr.maxLearners, c: tr.maxCenters })}</p>
+      </div>
+      {waiting.length === 0 ? <p className="mt-2 text-sm text-muted">{t("No requests waiting.")}</p> : null}
+      <ul className="mt-3 space-y-2">
+        {waiting.map((s) => (
+          <SignupRow key={s.id} s={s} />
+        ))}
+      </ul>
+      {rest.length ? (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm text-muted">{t("Decided ({n})", { n: rest.length })}</summary>
+          <ul className="mt-2 space-y-2">
+            {rest.map((s) => (
+              <SignupRow key={s.id} s={s} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </Card>
+  );
+}
+
 export function PlatformPage() {
   const t = useT();
   const { session } = useSession();
@@ -111,6 +233,7 @@ export function PlatformPage() {
         <StatTile label={t("Centers")} value={sum("centers")} />
         <StatTile label={t("Learners")} value={sum("learners")} />
       </div>
+      <SignupsPanel />
       <div className="grid gap-4 lg:grid-cols-2">
         {orgs.map((o) => (
           <OrgCard key={o.orgId} o={o} />

@@ -208,6 +208,40 @@ export interface PlatformHealth {
   ok: boolean;
   environment?: "staging" | "production";
   signIn?: { google: string; orgId: string; orgName: string };
+  /** The public trial sign-up is open (OGC-ADR-057). */
+  signup?: boolean;
+}
+
+/** Trial sign-up (OGC-ADR-057). */
+export interface SignupForm {
+  idToken: string;
+  orgName: string;
+  centerName: string;
+  centerAddress: string;
+  contactName: string;
+  phone: string;
+  learnersHint: number | null;
+  note: string;
+  terms: string;
+}
+export type SignupState = "pending" | "approved" | "provisioned" | "rejected" | "failed";
+export interface SignupRequest {
+  id: string;
+  state: SignupState;
+  email: string;
+  contactName: string;
+  phone: string;
+  orgName: string;
+  centerName: string;
+  centerAddress: string;
+  learnersHint: number | null;
+  note: string;
+  createdAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  rejectReason: string | null;
+  newOrgId: string | null;
+  error: string | null;
 }
 
 /** User management (OGC-ADR-049). */
@@ -582,6 +616,16 @@ export const platformApi = {
   platformOrgs: (s: PlatformSession) => read<{ orgs: PlatformOrg[] }>(s, "/v1/platform/orgs"),
   platformOrg: (s: PlatformSession, id: string) => read<PlatformOrgDetail>(s, `/v1/platform/orgs/${encodeURIComponent(id)}`),
   platformSystem: (s: PlatformSession) => read<PlatformSystem>(s, "/v1/platform/system"),
+  // Trial sign-up (OGC-ADR-057).
+  myTrial: (s: PlatformSession) =>
+    read<{ trial: { endsOn: string; daysLeft: number; maxLearners: number; maxCenters: number } | null }>(s, "/v1/me/trial"),
+  signup: async (v: SignupForm) => ok(await send(null, "POST", "/v1/public/signup", v), 200) as Promise<{ ok: true; email: string }>,
+  signups: (s: PlatformSession) =>
+    read<{ signups: SignupRequest[]; trial: { days: number; maxLearners: number; maxCenters: number }; terms: string }>(s, "/v1/platform/signups"),
+  approveSignup: async (s: PlatformSession, id: string) =>
+    ok(await send(s, "POST", `/v1/platform/signups/${encodeURIComponent(id)}/approve`, {}), 200) as Promise<{ ok: true; orgId: string }>,
+  rejectSignup: async (s: PlatformSession, id: string, reason: string) =>
+    ok(await send(s, "POST", `/v1/platform/signups/${encodeURIComponent(id)}/reject`, { reason }), 200),
   // Tuition paid by transfer (OGC-ADR-055).
   paymentAccount: (s: PlatformSession) => read<PaymentAccount>(s, "/v1/billing/payment-account"),
   savePaymentAccount: async (s: PlatformSession, v: { bankBin: string; accountNo: string; accountName: string; sepaySecret?: string }) =>

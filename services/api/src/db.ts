@@ -165,10 +165,33 @@ export interface BankTxnTable {
 export interface StaffNoticeTable {
   org_id: string;
   id: Generated<string>;
-  kind: "payment_received" | "payment_to_check";
+  kind: "payment_received" | "payment_to_check" | "signup_request";
   text: string;
   at: Generated<Date>;
   read: Generated<boolean>;
+}
+export interface SignupRequestTable {
+  org_id: string;
+  id: string;
+  state: Generated<"pending" | "approved" | "provisioned" | "rejected" | "failed">;
+  google_sub: string;
+  email: string;
+  contact_name: string;
+  phone: string;
+  org_name: string;
+  center_name: string;
+  center_address: Generated<string>;
+  learners_hint: number | null;
+  note: Generated<string>;
+  terms_version: string;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  decided_by: string | null;
+  decided_at: Date | null;
+  reject_reason: string | null;
+  iios_request: string | null;
+  new_org_id: string | null;
+  error: string | null;
 }
 export interface BizSettingsTable {
   org_id: string;
@@ -839,6 +862,7 @@ export interface DB {
   org_webhook_route: OrgWebhookRouteTable;
   bank_txn: BankTxnTable;
   staff_notice: StaffNoticeTable;
+  signup_request: SignupRequestTable;
   teacher: TeacherTable;
   learner: LearnerTable;
   class: ClassTable;

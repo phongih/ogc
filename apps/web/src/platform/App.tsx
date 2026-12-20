@@ -12,6 +12,7 @@ import { Shell } from "./Shell";
 import { AppearanceProvider } from "./appearance/AppearanceProvider";
 import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { SignupPage } from "./pages/SignupPage";
 import { ConsentPage } from "./pages/ConsentPage";
 import { ClassesPage, MembersPage } from "./pages/MembersPage";
 import { SetupPage } from "./setup/SetupPage";
@@ -100,6 +101,7 @@ export function App() {
           <Shell>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
               <Route path="/join" element={<PlatformJoinPage />} />
               <Route path="/showcase" element={<ShowcaseHomePage />} />
               <Route path="/showcase/:org" element={<ShowcaseOrgPage />} />

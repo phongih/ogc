@@ -2,6 +2,7 @@
 // with the signed-in member, the language switch and sign-out. Which links a member sees is display
 // only: the API and IIOS decide every request.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { TrialBanner } from "./TrialBanner";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { OgcLogo } from "../ui";
 import { useI18n, useT, type Lang } from "../i18n";
@@ -550,7 +551,10 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
           </header>
 
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">
+            {session && !navSession?.platformOrg ? <TrialBanner /> : null}
+            {children}
+          </main>
           <footer className={`px-4 pb-6 sm:px-6 ${session && expanded ? "lg:hidden" : ""}`}>{footer}</footer>
         </div>
       </div>

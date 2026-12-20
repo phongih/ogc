@@ -47,7 +47,7 @@ const REFUSAL: Record<string, string> = {
   iios_unavailable: "Sign-in is temporarily unavailable. Please try again in a minute.",
 };
 
-function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: string) => void }) {
+export function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: string) => void }) {
   const { t, lang } = useI18n();
   const el = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -276,6 +276,14 @@ export function LoginPage() {
             </Card>
           ))}
         </>
+      ) : null}
+      {health.data?.signup ? (
+        <p className="mb-2 text-center text-sm">
+          {t("New to OGC?")}{" "}
+          <Link to="/signup" className="font-semibold text-brand underline">
+            {t("Try it free for 14 days")}
+          </Link>
+        </p>
       ) : null}
       <p className="text-center text-sm">
         {t("Not signed in?")}{" "}
