@@ -308,8 +308,8 @@ export function registerSetup(app: Api, iios: IiosClient, platformAdmins: readon
       if (bad) return { status: 422, error: "unknown_course", path: "courses" };
       return { plan };
     });
-    if (!("plan" in pre)) return reply.code(pre.status).send({ error: pre.error, ...("path" in pre ? { path: pre.path } : {}) });
     const plan = pre.plan;
+    if (!plan) return reply.code(pre.status ?? 400).send({ error: pre.error, ...(pre.path ? { path: pre.path } : {}) });
     const grant = grantOf(req);
     const r = await dir.request(grant, caller.ctx.orgId, "open_center", {
       name: plan.info.name,
