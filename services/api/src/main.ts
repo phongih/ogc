@@ -1,4 +1,5 @@
 /* OGC Platform API process entry (ADR-040). Configuration comes from the environment only. */
+import { parseSecretsKey } from "./secretBox.js";
 import { connect } from "./db.js";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
@@ -35,6 +36,7 @@ const app = buildApi({
         return { sepay: { secret: process.env.OGC_SEPAY_SECRET, orgId } };
       })()
     : {}),
+  secretsKey: parseSecretsKey(process.env.OGC_SECRETS_KEY),
   platformAdmins: (process.env.OGC_PLATFORM_ADMINS ?? "")
     .split(",")
     .map((s) => s.trim())

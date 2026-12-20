@@ -3,10 +3,12 @@
 import { BillingView } from "../../features/billing/BillingView";
 import { TuitionView } from "../../features/billing/TuitionView";
 import { PlatformBillingApi, PlatformTuitionApi } from "../billing";
+import { TuitionAutopay } from "../tuitionAutopay";
 
 export function PlatformBillingPage() {
   return (
     <PlatformBillingApi>
+      <TuitionAutopay />
       <BillingView />
     </PlatformBillingApi>
   );

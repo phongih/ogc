@@ -129,6 +129,47 @@ export interface BizBankTxnTable {
   received_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
+export interface OrgPaymentAccountTable {
+  org_id: string;
+  bank_bin: Generated<string>;
+  account_no: Generated<string>;
+  account_name: Generated<string>;
+  sepay_secret: Buffer | null;
+  webhook_token: string;
+  updated_by: string;
+  updated_at: Generated<Date>;
+}
+export interface OrgWebhookRouteTable {
+  token: string;
+  org_id: string;
+}
+export interface BankTxnTable {
+  org_id: string;
+  id: string;
+  provider: "sepay";
+  provider_id: string | number;
+  txn_at: string | Date;
+  gateway: Generated<string>;
+  amount_vnd: string | number;
+  applied_vnd: Generated<string | number>;
+  content: Generated<string>;
+  reference: Generated<string>;
+  status: "applied" | "unmatched" | "assigned" | "ignored";
+  reason: "no_invoice" | "ambiguous" | "overpaid" | "invoice_closed" | null;
+  invoice_id: string | null;
+  receipt_no: string | null;
+  handled_by: string | null;
+  received_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+export interface StaffNoticeTable {
+  org_id: string;
+  id: Generated<string>;
+  kind: "payment_received" | "payment_to_check";
+  text: string;
+  at: Generated<Date>;
+  read: Generated<boolean>;
+}
 export interface BizSettingsTable {
   org_id: string;
   bank_bin: Generated<string>;
@@ -794,6 +835,10 @@ export interface DB {
   biz_invoice: BizInvoiceTable;
   biz_settings: BizSettingsTable;
   biz_bank_txn: BizBankTxnTable;
+  org_payment_account: OrgPaymentAccountTable;
+  org_webhook_route: OrgWebhookRouteTable;
+  bank_txn: BankTxnTable;
+  staff_notice: StaffNoticeTable;
   teacher: TeacherTable;
   learner: LearnerTable;
   class: ClassTable;

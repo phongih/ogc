@@ -1,6 +1,6 @@
 // OGC business management (OGC-ADR-053): monthly invoices, payments recorded by hand, and the
 // printable invoice with its VietQR code (drawn here from the payload the API builds).
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, ErrorState, Spinner } from "../../ui";
@@ -9,7 +9,7 @@ import { useSession } from "../App";
 import { platformApi, type BizInvoice, type BizView } from "../client";
 import { Field, Pill, bizReason, inputClass } from "./shared";
 import { bankName, dayLabel, monthLabel, nextPeriod, vnd } from "./format";
-import { qrMatrix, qrPath } from "./qr";
+import { VietQr } from "../../ui/VietQr";
 import { UnmatchedTransfers } from "./BankTxns";
 
 export const INVOICE_STATUS: Record<BizInvoice["status"], { label: string; tone: string }> = {
@@ -148,17 +148,6 @@ export function InvoicesTab({ v }: { v: BizView }) {
         )
       ) : null}
     </div>
-  );
-}
-
-/** A VietQR code, drawn as SVG from the payload. */
-export function VietQr({ payload, label }: { payload: string; label: string }) {
-  const { path, size } = useMemo(() => qrPath(qrMatrix(payload)), [payload]);
-  return (
-    <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} className="h-56 w-56 rounded-ogc bg-white" shapeRendering="crispEdges">
-      <rect width={size} height={size} fill="#fff" />
-      <path d={path} fill="#000" />
-    </svg>
   );
 }
 
