@@ -30,7 +30,7 @@ export function InvoicesTab({ v }: { v: BizView }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const list = useQuery({
     queryKey: ["business-invoices", customer, customer ? "" : period, status],
-    queryFn: () => platformApi.invoices(session!, { ...(customer ? { customer } : { period }), status }),
+    queryFn: () => platformApi.bizInvoices(session!, { ...(customer ? { customer } : { period }), status }),
     enabled: !!session,
   });
   const issue = useMutation({
@@ -166,7 +166,7 @@ export function InvoicePage() {
   const { id = "" } = useParams();
   const { session } = useSession();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["business-invoice", id], queryFn: () => platformApi.invoice(session!, id), enabled: !!session && !!id, retry: false });
+  const q = useQuery({ queryKey: ["business-invoice", id], queryFn: () => platformApi.bizInvoice(session!, id), enabled: !!session && !!id, retry: false });
   const [pay, setPay] = useState<{ paidOn: string; method: "transfer" | "cash" | "other"; ref: string } | null>(null);
   const [voiding, setVoiding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

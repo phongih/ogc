@@ -516,11 +516,11 @@ export const platformApi = {
     ok(await send(s, "POST", "/v1/business/customers", c), 201),
   saveCustomer: async (s: PlatformSession, orgId: string, c: CustomerInput) =>
     ok(await send(s, "PUT", `/v1/business/customers/${encodeURIComponent(orgId)}`, c), 200),
-  invoices: (s: PlatformSession, q: { period?: string; status?: string; customer?: string } = {}) => {
+  bizInvoices: (s: PlatformSession, q: { period?: string; status?: string; customer?: string } = {}) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString();
     return read<{ invoices: BizInvoice[] }>(s, `/v1/business/invoices${p ? `?${p}` : ""}`);
   },
-  invoice: (s: PlatformSession, id: string) => read<BizInvoiceDetail>(s, `/v1/business/invoices/${encodeURIComponent(id)}`),
+  bizInvoice: (s: PlatformSession, id: string) => read<BizInvoiceDetail>(s, `/v1/business/invoices/${encodeURIComponent(id)}`),
   issueInvoices: async (s: PlatformSession, period: string) =>
     (await ok(await send(s, "POST", "/v1/business/invoices/generate", { period }), 200)) as { created: number; skipped: number; numbers: string[] },
   payInvoice: async (s: PlatformSession, id: string, p: { paidOn: string; method: "transfer" | "cash" | "other"; ref: string }) =>

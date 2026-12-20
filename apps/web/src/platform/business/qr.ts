@@ -3,7 +3,7 @@
 // Written here because the app has no QR dependency; verified by decoding with OpenCV.
 
 // Level M, per version: [EC codewords per block, [blocks, data codewords]...]
-const BLOCKS: [number, ...[number, number][]][] = [
+const TABLE: (number | [number, number])[][] = [
   [10, [1, 16]],
   [16, [1, 28]],
   [26, [1, 44]],
@@ -20,6 +20,7 @@ const BLOCKS: [number, ...[number, number][]][] = [
   [24, [4, 40], [5, 41]],
   [24, [5, 41], [5, 42]],
 ];
+const BLOCKS = TABLE.map(([ec, ...groups]) => ({ ec: ec as number, groups: groups as [number, number][] }));
 const ALIGN: number[][] = [
   [],
   [6, 18],
@@ -76,7 +77,7 @@ function ecc(data: number[], n: number): number[] {
 }
 
 // ── data codewords ──────────────────────────────────────────────────────────────────────────
-const capacity = (v: number) => BLOCKS[v - 1]!.slice(1).reduce((s, b) => s + (b as [number, number])[0] * (b as [number, number])[1], 0);
+const capacity = (v: number) => BLOCKS[v - 1]!.groups.reduce((s, [count, len]) => s + count * len, 0);
 
 function codewords(bytes: Uint8Array, v: number): number[] {
   const bits: number[] = [];
@@ -93,10 +94,10 @@ function codewords(bytes: Uint8Array, v: number): number[] {
   for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
   for (let pad = 0xec; data.length < capacity(v); pad ^= 0xec ^ 0x11) data.push(pad);
   // split into blocks, add error correction, interleave
-  const [ecLen, ...groups] = BLOCKS[v - 1]!;
+  const { ec: ecLen, groups } = BLOCKS[v - 1]!;
   const blocks: number[][] = [];
   let at = 0;
-  for (const [count, len] of groups as [number, number][])
+  for (const [count, len] of groups)
     for (let i = 0; i < count; i++) {
       blocks.push(data.slice(at, at + len));
       at += len;

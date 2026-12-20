@@ -120,7 +120,7 @@ describe("business page", () => {
 
   it("invoices tab issues the month's invoices", async () => {
     vi.spyOn(platformApi, "business").mockResolvedValue(view);
-    vi.spyOn(platformApi, "invoices").mockResolvedValue({ invoices: [] });
+    vi.spyOn(platformApi, "bizInvoices").mockResolvedValue({ invoices: [] });
     const issue = vi.spyOn(platformApi, "issueInvoices").mockResolvedValue({ created: 1, skipped: 0, numbers: ["OGC-202612-001"] });
     renderAt("/business?tab=invoices", "/business", <BusinessPage />);
     await userEvent.click(await screen.findByRole("button", { name: /Phát hành hoá đơn tháng/ }));
@@ -154,7 +154,7 @@ describe("invoice page", () => {
   };
 
   it("shows the VietQR code and bank details, and records a payment", async () => {
-    vi.spyOn(platformApi, "invoice").mockResolvedValue(inv);
+    vi.spyOn(platformApi, "bizInvoice").mockResolvedValue(inv);
     const pay = vi.spyOn(platformApi, "payInvoice").mockResolvedValue({ ok: true });
     renderAt("/business/invoices/i1", "/business/invoices/:id", <InvoicePage />);
     const qr = await screen.findByRole("img", { name: "Mã VietQR thanh toán OGC-202612-001" });
