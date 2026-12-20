@@ -277,7 +277,13 @@ export function inviteCommands(d) {
 // while Node reports the module by its resolved path — a plain string compare silently did nothing.
 const isMain = () => {
   try {
-    return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+    // Bundled into the directory worker (ADR-057), import.meta.url is the bundle: the CLI runs only
+    // when this file itself is the program.
+    return (
+      !!process.argv[1] &&
+      /(^|[\\/])directory\.mjs$/.test(process.argv[1]) &&
+      realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+    );
   } catch {
     return false;
   }
