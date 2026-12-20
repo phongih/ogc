@@ -65,6 +65,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0023_bank_transactions.sql",
           "0024_tuition_autopay.sql",
           "0025_signup_request.sql",
+          "0026_annual_upgrade.sql",
         ],
       });
     });

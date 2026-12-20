@@ -13,6 +13,7 @@ import { AppearanceProvider } from "./appearance/AppearanceProvider";
 import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { PlanPage } from "./PlanPage";
 import { ConsentPage } from "./pages/ConsentPage";
 import { ClassesPage, MembersPage } from "./pages/MembersPage";
 import { SetupPage } from "./setup/SetupPage";
@@ -232,6 +233,14 @@ export function App() {
                 element={
                   <Protected>
                     <MyMakeupsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/plan"
+                element={
+                  <Protected>
+                    <PlanPage />
                   </Protected>
                 }
               />

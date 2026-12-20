@@ -32,6 +32,7 @@ import { registerSetup } from "./domains/setup.js";
 import { registerBusiness } from "./domains/business.js";
 import { registerPlatform } from "./domains/platform.js";
 import { registerSignup } from "./domains/signup.js";
+import { registerSubscription } from "./domains/subscription.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
 import { registerTuitionPay } from "./domains/tuitionPay.js";
 import { registerAdmissions } from "./domains/admissions.js";
@@ -430,6 +431,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerSetup(app, deps.iios, isPlatformAdmin, deps.platform?.orgId);
   registerBusiness(app, deps.db, isPlatformAdmin, deps.signIn, { sepay: !!deps.sepay }, deps.platform);
   registerSignup(app, deps.db, deps.iios, isPlatformAdmin, deps.platform, deps.now ?? Date.now);
+  registerSubscription(app, deps.db, deps.platform);
   registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
     ...(deps.platform ? { platform: deps.platform } : {}),
     ...(deps.signIn ? { signIn: deps.signIn } : {}),

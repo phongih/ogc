@@ -212,6 +212,34 @@ export interface PlatformHealth {
   signup?: boolean;
 }
 
+/** Upgrade to a 12-month plan (OGC-ADR-058). */
+export interface MySubscription {
+  customer: {
+    status: "trial" | "active" | "suspended" | "churned";
+    plan: { code: string; name: string; maxLearners: number; maxCenters: number } | null;
+    trialEndsOn: string | null;
+    paidUntil: string | null;
+    daysLeft: number | null;
+  } | null;
+  usage: { learners: number; centers: number };
+  discountPct: number;
+  termMonths: number;
+  paymentsReady: boolean;
+  plans: { code: string; name: string; description: string; monthlyVnd: number; annualVnd: number; fullVnd: number; maxLearners: number; maxCenters: number; fits: boolean }[];
+  invoice: {
+    id: string;
+    number: string;
+    planCode: string;
+    planName: string;
+    amountVnd: number;
+    status: "issued" | "paid";
+    dueOn: string;
+    paidOn: string | null;
+    bank: { bin: string; accountNo: string; accountName: string } | null;
+    vietqr: string | null;
+  } | null;
+}
+
 /** Trial sign-up (OGC-ADR-057). */
 export interface SignupForm {
   idToken: string;
@@ -391,6 +419,7 @@ export interface BizCustomer {
   startedOn: string;
   trialEndsOn: string | null;
   churnedOn: string | null;
+  paidUntil?: string | null;
   usage: { learners: number; centers: number } | null;
   overLimit: boolean;
   trialEnded: boolean;
@@ -403,6 +432,8 @@ export interface BizSettings {
   accountName: string;
   invoicePrefix: string;
   dueDays: number;
+  /** ADR-058: discount for paying 12 months at once (0–50 %). */
+  annualDiscountPct?: number;
 }
 export interface BizView {
   today: string;
@@ -618,7 +649,13 @@ export const platformApi = {
   platformSystem: (s: PlatformSession) => read<PlatformSystem>(s, "/v1/platform/system"),
   // Trial sign-up (OGC-ADR-057).
   myTrial: (s: PlatformSession) =>
-    read<{ trial: { endsOn: string; daysLeft: number; maxLearners: number; maxCenters: number } | null }>(s, "/v1/me/trial"),
+    read<{
+      trial: { endsOn: string; daysLeft: number; maxLearners: number; maxCenters: number } | null;
+      renewal?: { paidUntil: string; daysLeft: number };
+    }>(s, "/v1/me/trial"),
+  mySubscription: (s: PlatformSession) => read<MySubscription>(s, "/v1/me/subscription"),
+  checkout: async (s: PlatformSession, planCode: string) =>
+    ok(await send(s, "POST", "/v1/me/subscription/checkout", { planCode }), 200) as Promise<{ ok: true; number: string; amountVnd: number }>,
   signup: async (v: SignupForm) => ok(await send(null, "POST", "/v1/public/signup", v), 200) as Promise<{ ok: true; email: string }>,
   signups: (s: PlatformSession) =>
     read<{ signups: SignupRequest[]; trial: { days: number; maxLearners: number; maxCenters: number }; terms: string }>(s, "/v1/platform/signups"),

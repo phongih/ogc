@@ -166,10 +166,15 @@ export function registerSignup(
           "status",
           sql<string | null>`to_char(trial_ends_on, 'YYYY-MM-DD')`.as("ends"),
           sql<number | null>`trial_ends_on - (now() at time zone 'Asia/Ho_Chi_Minh')::date`.as("days_left"),
+          sql<string | null>`to_char(paid_until, 'YYYY-MM-DD')`.as("paid_until"),
+          sql<number | null>`paid_until - (now() at time zone 'Asia/Ho_Chi_Minh')::date`.as("paid_days_left"),
         ])
         .where("customer_org", "=", caller.ctx.orgId)
         .executeTakeFirst(),
     );
+    // ADR-058: a paid plan ending within 30 days (or ended) is a renewal reminder; never a lock
+    if (c?.status === "active" && c.paid_until && c.paid_days_left !== null && Number(c.paid_days_left) <= 30)
+      return { trial: null, renewal: { paidUntil: c.paid_until, daysLeft: Number(c.paid_days_left) } };
     if (c?.status !== "trial" || !c.ends || c.days_left === null) return { trial: null };
     return { trial: { endsOn: c.ends, daysLeft: Number(c.days_left), maxLearners: TRIAL.maxLearners, maxCenters: TRIAL.maxCenters } };
   });
