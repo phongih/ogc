@@ -128,7 +128,7 @@ export function Wizard<D>({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <ol className="mb-5 flex gap-2 overflow-x-auto pb-1" aria-label={t("Steps")}>
+      <ol className="mb-5 flex flex-wrap gap-2" aria-label={t("Steps")}>
         {steps.map((s, i) => {
           const done = i < current && !s.problem?.(data);
           const state = i === current ? "current" : done ? "done" : "todo";
@@ -153,7 +153,7 @@ export function Wizard<D>({
                 >
                   {state === "done" ? "✓" : i + 1}
                 </span>
-                {t(s.title)}
+                <span className={i === current ? "" : "hidden sm:inline"}>{t(s.title)}</span>
               </button>
             </li>
           );
