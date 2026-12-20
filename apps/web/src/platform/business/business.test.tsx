@@ -108,7 +108,7 @@ describe("business page", () => {
     renderAt("/business", "/business", <BusinessPage />);
     expect(await screen.findByRole("heading", { name: "Kinh doanh OGC" })).toBeInTheDocument();
     expect(screen.getByText("Doanh thu định kỳ hằng tháng (MRR)")).toBeInTheDocument();
-    expect(screen.getByText("Super Youth đang vượt giới hạn của gói.")).toBeInTheDocument();
+    expect(screen.getByText(/Super Youth đang vượt giới hạn của gói\./)).toBeInTheDocument();
   });
 
   it("customers tab shows usage against the plan", async () => {
