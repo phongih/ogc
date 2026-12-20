@@ -6,9 +6,14 @@ export const vnd = (n: number, locale: string) =>
 /** "2026-12" → "12/2026" (vi) or "Dec 2026" (en). */
 export const monthLabel = (period: string, locale: string) => {
   const [y, m] = period.split("-").map(Number) as [number, number];
-  return new Intl.DateTimeFormat(locale, { month: locale.startsWith("vi") ? "2-digit" : "short", year: "numeric", timeZone: "UTC" }).format(
-    new Date(Date.UTC(y, m - 1, 1)),
-  );
+  if (locale.startsWith("vi")) return `${String(m).padStart(2, "0")}/${y}`;
+  return new Intl.DateTimeFormat(locale, { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
+};
+/** For a chart axis: "12/26" (vi) or "Dec 26" (en). */
+export const monthShort = (period: string, locale: string) => {
+  const [y, m] = period.split("-").map(Number) as [number, number];
+  if (locale.startsWith("vi")) return `${String(m).padStart(2, "0")}/${String(y).slice(2)}`;
+  return new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
 };
 
 /** "2026-12-27" → a short local date. */
