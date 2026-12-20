@@ -523,9 +523,9 @@ export const platformApi = {
   bizInvoice: (s: PlatformSession, id: string) => read<BizInvoiceDetail>(s, `/v1/business/invoices/${encodeURIComponent(id)}`),
   issueInvoices: async (s: PlatformSession, period: string) =>
     (await ok(await send(s, "POST", "/v1/business/invoices/generate", { period }), 200)) as { created: number; skipped: number; numbers: string[] },
-  payInvoice: async (s: PlatformSession, id: string, p: { paidOn: string; method: "transfer" | "cash" | "other"; ref: string }) =>
+  bizPayInvoice: async (s: PlatformSession, id: string, p: { paidOn: string; method: "transfer" | "cash" | "other"; ref: string }) =>
     ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/pay`, p), 200),
-  voidInvoice: async (s: PlatformSession, id: string, reason: string) =>
+  bizVoidInvoice: async (s: PlatformSession, id: string, reason: string) =>
     ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/void`, { reason }), 200),
   saveBizSettings: async (s: PlatformSession, v: BizSettings) => ok(await send(s, "PUT", "/v1/business/settings", v), 200),
   // Setup wizards (OGC-ADR-051): drafts on the server, then open (center) or submit (organization).

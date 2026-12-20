@@ -178,8 +178,8 @@ export function InvoicePage() {
     void qc.invalidateQueries({ queryKey: ["business-invoices"] });
     void qc.invalidateQueries({ queryKey: ["business"] });
   };
-  const payM = useMutation({ mutationFn: () => platformApi.payInvoice(session!, id, pay!), onSuccess: done, onError: (e) => setError(bizReason(t, e)) });
-  const voidM = useMutation({ mutationFn: () => platformApi.voidInvoice(session!, id, voiding!), onSuccess: done, onError: (e) => setError(bizReason(t, e)) });
+  const payM = useMutation({ mutationFn: () => platformApi.bizPayInvoice(session!, id, pay!), onSuccess: done, onError: (e) => setError(bizReason(t, e)) });
+  const voidM = useMutation({ mutationFn: () => platformApi.bizVoidInvoice(session!, id, voiding!), onSuccess: done, onError: (e) => setError(bizReason(t, e)) });
 
   if (q.isError) return <ErrorState message={bizReason(t, q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data) return <Spinner />;

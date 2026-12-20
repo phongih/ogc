@@ -155,7 +155,7 @@ describe("invoice page", () => {
 
   it("shows the VietQR code and bank details, and records a payment", async () => {
     vi.spyOn(platformApi, "bizInvoice").mockResolvedValue(inv);
-    const pay = vi.spyOn(platformApi, "payInvoice").mockResolvedValue({ ok: true });
+    const pay = vi.spyOn(platformApi, "bizPayInvoice").mockResolvedValue({ ok: true });
     renderAt("/business/invoices/i1", "/business/invoices/:id", <InvoicePage />);
     const qr = await screen.findByRole("img", { name: "Mã VietQR thanh toán OGC-202612-001" });
     expect(qr.querySelector("path")?.getAttribute("d")?.length).toBeGreaterThan(100);
