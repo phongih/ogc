@@ -124,7 +124,7 @@ export function registerAppearance(app: Api): void {
   app.secured("PUT", "/v1/appearance/mine", async (caller, req, reply) => {
     const b = PutMine.safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "bad_request" });
-    await caller.write("PUT /v1/appearance/mine", b.data, async (tx) => {
+    await caller.write<unknown>("PUT /v1/appearance/mine", b.data, async (tx) => {
       const bg = b.data.background;
       if (bg && bg.kind === "image" && !(await visibleImage(tx, caller, bg.imageId)))
         return { status: 404, body: { error: "unknown_image" }, audit: { action: "appearance:mine", resource: {}, outcome: "denied", reason: "unknown_image" } };
@@ -137,7 +137,7 @@ export function registerAppearance(app: Api): void {
     if (!caller.ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
     const b = PutOrg.safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "bad_request" });
-    await caller.write("PUT /v1/appearance/org", b.data, async (tx) => {
+    await caller.write<unknown>("PUT /v1/appearance/org", b.data, async (tx) => {
       const bg = b.data.background;
       // the organization's background may only use an organization image (everyone must see it)
       if (bg && bg.kind === "image" && !(await visibleImage(tx, caller, bg.imageId, true)))
@@ -162,7 +162,7 @@ export function registerAppearance(app: Api): void {
       if (!type) return reply.code(400).send({ error: "bad_image" });
       const owner = b.data.scope === "org" ? ORG : caller.ctx.principalId;
       const sha256 = createHash("sha256").update(bytes).digest("hex");
-      await caller.write("POST /v1/appearance/images", { scope: b.data.scope, sha256 }, async (tx) => {
+      await caller.write<unknown>("POST /v1/appearance/images", { scope: b.data.scope, sha256 }, async (tx) => {
         const n = await tx
           .selectFrom("appearance_image")
           .select((e) => e.fn.countAll<string>().as("n"))
@@ -184,7 +184,7 @@ export function registerAppearance(app: Api): void {
   app.secured("DELETE", "/v1/appearance/images/:id", async (caller, req, reply) => {
     const id = String((req.params as { id?: string }).id ?? "");
     if (!z.string().uuid().safeParse(id).success) return reply.code(400).send({ error: "bad_request" });
-    await caller.write(`DELETE /v1/appearance/images/${id}`, {}, async (tx) => {
+    await caller.write<unknown>(`DELETE /v1/appearance/images/${id}`, {}, async (tx) => {
       const img = await visibleImage(tx, caller, id);
       if (!img) return { status: 404, body: { error: "unknown_image" }, audit: { action: "appearance:image-delete", resource: { id }, outcome: "denied", reason: "unknown_image" } };
       if (img.owner_principal_id === ORG && !caller.ctx.orgAdmin)
