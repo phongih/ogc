@@ -1,12 +1,18 @@
 // Applies the signed-in member's appearance (owner 20/12): the theme on <html data-theme> and the
-// background on the shell. The member's choice wins over the organization's default; both come
-// from the API, so they follow the member to any device. The last theme is also kept in the
-// browser so the next page load does not flash the wrong one.
+// background layer behind the shell — a colour, gradient, picture, photo, an animated background
+// or a video. The member's choice wins over the organization's default; both come from the API,
+// so they follow the member to any device. The last theme is kept in the browser so the next page
+// load does not flash the wrong one.
+//
+// Motion: animated and video backgrounds move only when the member's motion setting is "auto",
+// the system does not ask for reduced motion, the screen is not phone-sized and the browser is
+// not in data-saver mode. Otherwise they stand still (a paused animation / the video's poster),
+// and an uploaded video is not even downloaded.
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { platformApi, type AppearanceView, type Background, type ThemeChoice } from "../client";
+import { platformApi, type AppearanceView, type Background, type MotionChoice, type ThemeChoice } from "../client";
 import type { PlatformSession } from "../session";
-import { backgroundCss, effectiveBackground } from "./presets";
+import { effectiveBackground, layerFor, type Layer } from "./presets";
 
 const THEME_KEY = "ogc.theme";
 
@@ -14,13 +20,26 @@ interface Appearance {
   view: AppearanceView | null;
   background: Background;
   theme: ThemeChoice;
+  motion: MotionChoice;
   dark: boolean;
-  /** CSS `background` for the page, or undefined for the default. */
-  css: string | undefined;
-  /** Object URLs of uploaded images, by id (for previews). */
+  /** True when moving backgrounds actually move here. */
+  moving: boolean;
+  layer: Layer | null;
+  /** Object URLs of uploaded images and video posters, by id (for previews). */
   imageUrls: Record<string, string>;
+  posterUrls: Record<string, string>;
 }
-const Ctx = createContext<Appearance>({ view: null, background: null, theme: "system", dark: false, css: undefined, imageUrls: {} });
+const Ctx = createContext<Appearance>({
+  view: null,
+  background: null,
+  theme: "system",
+  motion: "auto",
+  dark: false,
+  moving: false,
+  layer: null,
+  imageUrls: {},
+  posterUrls: {},
+});
 export const useAppearance = () => useContext(Ctx);
 
 function storedTheme(): ThemeChoice {
@@ -44,19 +63,55 @@ export function applyTheme(theme: ThemeChoice) {
   }
 }
 
-function useSystemDark(): boolean {
+function useMedia(query: string): boolean {
   const q = useMemo(
-    () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null),
-    [],
+    () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(query) : null),
+    [query],
   );
-  const [dark, setDark] = useState(() => q?.matches ?? false);
+  const [on, setOn] = useState(() => q?.matches ?? false);
   useEffect(() => {
     if (!q) return;
-    const on = (e: MediaQueryListEvent) => setDark(e.matches);
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
+    const f = (e: MediaQueryListEvent) => setOn(e.matches);
+    q.addEventListener("change", f);
+    return () => q.removeEventListener("change", f);
   }, [q]);
-  return dark;
+  return on;
+}
+
+/** Fetch blobs with the grant and keep their object URLs while `ids` stays the same. */
+function useBlobUrls(
+  session: PlatformSession | null,
+  ids: string[],
+  get: (s: PlatformSession, id: string) => Promise<string>,
+) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const key = ids.join(",");
+  useEffect(() => {
+    if (!session || !key) {
+      setUrls({});
+      return;
+    }
+    let live = true;
+    const made: string[] = [];
+    void Promise.all(
+      key.split(",").map(async (id) => {
+        try {
+          const u = await get(session, id);
+          made.push(u);
+          return [id, u] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((pairs) => {
+      if (live) setUrls(Object.fromEntries(pairs.filter((p): p is readonly [string, string] => !!p)));
+    });
+    return () => {
+      live = false;
+      made.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [session, key, get]);
+  return urls;
 }
 
 export function AppearanceProvider({ session, children }: { session: PlatformSession | null; children: ReactNode }) {
@@ -68,46 +123,48 @@ export function AppearanceProvider({ session, children }: { session: PlatformSes
   });
   const view = session ? (q.data ?? null) : null;
   const theme: ThemeChoice = view?.mine.theme ?? storedTheme();
+  const motion: MotionChoice = view?.mine.motion ?? "auto";
   useEffect(() => {
     if (view || !session) applyTheme(session ? theme : storedTheme());
   }, [theme, view, session]);
-  const systemDark = useSystemDark();
+
+  const systemDark = useMedia("(prefers-color-scheme: dark)");
+  const reduced = useMedia("(prefers-reduced-motion: reduce)");
+  const phone = useMedia("(max-width: 640px)");
+  const saveData =
+    typeof navigator !== "undefined" &&
+    (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
   const dark = theme === "dark" || (theme === "system" && systemDark);
+  const moving = motion === "auto" && !reduced && !phone && !saveData;
 
-  // uploaded images need the grant, so they are fetched once and shown through object URLs
-  const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
-  const ids = (view?.images ?? []).map((i) => i.id).join(",");
-  useEffect(() => {
-    if (!session || !ids) {
-      setImageUrls({});
-      return;
-    }
-    let live = true;
-    const made: string[] = [];
-    void Promise.all(
-      ids.split(",").map(async (id) => {
-        try {
-          const u = await platformApi.backgroundImageUrl(session, id);
-          made.push(u);
-          return [id, u] as const;
-        } catch {
-          return null;
-        }
-      }),
-    ).then((pairs) => {
-      if (live) setImageUrls(Object.fromEntries(pairs.filter((p): p is readonly [string, string] => !!p)));
-    });
-    return () => {
-      live = false;
-      made.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, [session, ids]);
-
+  const imageUrls = useBlobUrls(session, (view?.images ?? []).map((i) => i.id), platformApi.backgroundImageUrl);
+  const posterUrls = useBlobUrls(
+    session,
+    (view?.videos ?? []).filter((v) => v.hasPoster).map((v) => v.id),
+    platformApi.backgroundPosterUrl,
+  );
   const background = view ? effectiveBackground(view.org.background, view.mine.background) : null;
-  const css = backgroundCss(background, dark, background?.kind === "image" ? imageUrls[background.imageId] : undefined);
+  // an uploaded video is downloaded only when it will actually play here
+  const playId = background?.kind === "video" && moving ? [background.videoId] : [];
+  const videoUrls = useBlobUrls(session, playId, platformApi.backgroundVideoUrl);
+
+  const mediaUrl =
+    background?.kind === "image"
+      ? imageUrls[background.imageId]
+      : background?.kind === "video"
+        ? posterUrls[background.videoId]
+        : undefined;
+  const videoUrl = background?.kind === "video" ? videoUrls[background.videoId] : undefined;
+  const layer = layerFor(background, {
+    dark,
+    moving,
+    ...(mediaUrl ? { mediaUrl } : {}),
+    ...(videoUrl ? { videoUrl } : {}),
+  });
+
   const value = useMemo<Appearance>(
-    () => ({ view, background, theme, dark, css, imageUrls }),
-    [view, background, theme, dark, css, imageUrls],
+    () => ({ view, background, theme, motion, dark, moving, layer, imageUrls, posterUrls }),
+    [view, background, theme, motion, dark, moving, layer, imageUrls, posterUrls],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

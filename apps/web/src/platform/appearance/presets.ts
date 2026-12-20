@@ -3,13 +3,17 @@
 // the id (`{ kind: "preset", id }`); unknown ids fall back to the default.
 import type { Background } from "../client";
 
-export type PresetKind = "color" | "gradient" | "picture";
+export type PresetKind = "color" | "gradient" | "picture" | "animated" | "video";
 export interface Preset {
   id: string;
   label: string;
   kind: PresetKind;
-  light: string; // CSS `background` value
+  light: string; // CSS `background` value (for animated/video: the still shown as a fallback)
   dark: string;
+  /** Animated presets: the CSS class of the moving layer (motion.css). */
+  animation?: string;
+  /** Video presets: a short muted loop bundled with the app, and its poster. */
+  video?: { src: string; poster: string };
 }
 
 const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
@@ -91,22 +95,79 @@ export const PRESETS: Preset[] = [
   { id: "topo", label: "Contours", kind: "picture", light: cover(topo("#f5f8fd", "#d6e1f2"), "#f5f8fd"), dark: cover(topo("#0b1226", "#1c2a4a"), "#0b1226") },
   { id: "dots", label: "Dots", kind: "picture", light: tile(dots("#f3f7ff", "#c9d6ee"), "#f3f7ff"), dark: tile(dots("#0a1124", "#24345a"), "#0a1124") },
   { id: "notebook", label: "Notebook", kind: "picture", light: tile(notebook("#fbfcff", "#dbe5f5", "#f2a3b3"), "#fbfcff"), dark: tile(notebook("#0c1328", "#1d2947", "#7a3346"), "#0c1328") },
+  // animated (CSS only: transform/opacity, nearly free)
+  { id: "anim-flow", label: "Drifting colours", kind: "animated", animation: "ogc-anim-flow",
+    light: "linear-gradient(115deg,#e8efff,#f3e8ff,#e3f8f0,#fff1e6) fixed", dark: "linear-gradient(115deg,#0c1636,#1d1340,#0a2a24,#2a1a14) fixed" },
+  { id: "anim-aurora", label: "Drifting aurora", kind: "animated", animation: "ogc-anim-aurora",
+    light: "radial-gradient(60% 50% at 20% 20%,#cbdaff,transparent),radial-gradient(50% 50% at 85% 35%,#ead6ff,transparent),radial-gradient(60% 50% at 45% 90%,#cff3e4,transparent),#f4f6ff",
+    dark: "radial-gradient(60% 50% at 20% 20%,#1f3f8a,transparent),radial-gradient(50% 50% at 85% 35%,#46207a,transparent),radial-gradient(60% 50% at 45% 90%,#0f5040,transparent),#070d1e" },
+  { id: "anim-waves", label: "Rolling waves", kind: "animated", animation: "ogc-anim-waves",
+    light: "linear-gradient(180deg,#f3f8ff 60%,#c9dcfa 60%,#b3cdf5)", dark: "linear-gradient(180deg,#0a1124 60%,#14264a 60%,#1b3160)" },
+  { id: "anim-stars", label: "Twinkling sky", kind: "animated", animation: "ogc-anim-stars",
+    light: "radial-gradient(circle,#9fb6e8 1px,transparent 1.5px) 0 0/40px 40px,linear-gradient(180deg,#eef3ff,#f6f0ff)",
+    dark: "radial-gradient(circle,#9fb6e8 1px,transparent 1.5px) 0 0/40px 40px,linear-gradient(180deg,#070c1d,#120c26)" },
+  // videos bundled with the app (12 s loops, 80–380 kB each)
+  ...(
+    [
+      ["bokeh", "Bokeh lights"],
+      ["flow", "Flowing colours"],
+      ["particles", "Starfield"],
+      ["waves", "Ocean waves"],
+    ] as const
+  ).map(
+    ([v, label]): Preset => ({
+      id: `video-${v}`,
+      label,
+      kind: "video",
+      light: `url("/backgrounds/${v}.jpg") center / cover no-repeat fixed`,
+      dark: `url("/backgrounds/${v}.jpg") center / cover no-repeat fixed`,
+      video: { src: `/backgrounds/${v}.mp4`, poster: `/backgrounds/${v}.jpg` },
+    }),
+  ),
 ];
 
 const byId = new Map(PRESETS.map((p) => [p.id, p]));
 export const presetById = (id: string) => byId.get(id);
 
-/** The CSS `background` for a stored background; `imageUrl` is the uploaded image's object URL. */
-export function backgroundCss(bg: Background, dark: boolean, imageUrl?: string): string | undefined {
+const scrimOf = (dark: boolean) => (dark ? "rgba(10,17,36,.55)" : "rgba(243,247,255,.45)");
+
+/** The still CSS `background` for a stored background; `mediaUrl` = an uploaded image or poster. */
+export function backgroundCss(bg: Background, dark: boolean, mediaUrl?: string): string | undefined {
   if (!bg) return undefined;
   if (bg.kind === "preset") {
     const p = byId.get(bg.id);
-    return p ? (dark ? p.dark : p.light) : undefined;
+    if (!p) return undefined;
+    const css = dark ? p.dark : p.light;
+    return p.kind === "video" ? `linear-gradient(${scrimOf(dark)}, ${scrimOf(dark)}) fixed, ${css}` : css;
   }
-  if (!imageUrl) return undefined;
+  if (!mediaUrl) return undefined;
   // a scrim of the theme's page colour keeps headings and empty states readable on any photo
-  const scrim = dark ? "rgba(10,17,36,.55)" : "rgba(243,247,255,.45)";
-  return `linear-gradient(${scrim}, ${scrim}) fixed, url("${imageUrl}") center / cover no-repeat fixed`;
+  const scrim = scrimOf(dark);
+  return `linear-gradient(${scrim}, ${scrim}) fixed, url("${mediaUrl}") center / cover no-repeat fixed`;
+}
+
+/** What the background layer shows. Moving only when `moving` (motion allowed and reasonable). */
+export interface Layer {
+  css?: string;
+  animation?: string;
+  video?: { src: string; poster?: string };
+  scrim: string;
+}
+export function layerFor(
+  bg: Background,
+  o: { dark: boolean; moving: boolean; mediaUrl?: string; videoUrl?: string },
+): Layer | null {
+  const scrim = scrimOf(o.dark);
+  if (!bg) return null;
+  if (bg.kind === "preset") {
+    const p = byId.get(bg.id);
+    if (!p) return null;
+    if (p.kind === "animated") return { css: o.dark ? p.dark : p.light, animation: p.animation!, scrim };
+    if (p.kind === "video" && o.moving) return { video: p.video!, scrim };
+  }
+  if (bg.kind === "video" && o.moving && o.videoUrl) return { video: { src: o.videoUrl, ...(o.mediaUrl ? { poster: o.mediaUrl } : {}) }, scrim };
+  const css = backgroundCss(bg, o.dark, o.mediaUrl);
+  return css ? { css, scrim } : null;
 }
 
 /** The member's choice wins over the organization's default. */

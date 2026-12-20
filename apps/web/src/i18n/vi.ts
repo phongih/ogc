@@ -1132,4 +1132,31 @@ export const VI: Record<string, string> = {
   Install: "Cài đặt",
   Later: "Để sau",
   "Install the app": "Cài ứng dụng",
+
+  // ── moving backgrounds ───────────────────────────────────────────────────────────────────
+  Motion: "Chuyển động",
+  "Moving backgrounds on": "Bật nền chuyển động",
+  "Always still": "Luôn đứng yên",
+  "Animated and video backgrounds stay still on phones, in data-saver mode, when the system asks for less motion, and pause when the tab is hidden.":
+    "Nền động và video tự đứng yên trên điện thoại, khi bật tiết kiệm dữ liệu hoặc khi máy yêu cầu giảm chuyển động, và tạm dừng khi bạn chuyển sang tab khác.",
+  Animated: "Nền động",
+  Videos: "Video có sẵn",
+  "Drifting colours": "Dải màu trôi",
+  "Drifting aurora": "Cực quang trôi",
+  "Rolling waves": "Sóng lăn",
+  "Twinkling sky": "Trời sao lấp lánh",
+  "Bokeh lights": "Đốm sáng",
+  "Flowing colours": "Dòng màu",
+  Starfield: "Hạt sáng",
+  "Ocean waves": "Sóng biển",
+  "Center video": "Video của trung tâm",
+  "My video": "Video của tôi",
+  "Upload a photo or video": "Tải ảnh hoặc video lên",
+  "Photos: JPEG, PNG or WebP (large photos are reduced). Videos: MP4 or WebM, at most 15 MB; a short silent loop works best.":
+    "Ảnh: JPEG, PNG hoặc WebP (ảnh lớn được thu nhỏ). Video: MP4 hoặc WebM, tối đa 15 MB; video ngắn, không tiếng, lặp lại là đẹp nhất.",
+  "You have reached the limit of uploads. Delete one first.": "Bạn đã tải lên đủ số lượng cho phép. Hãy xoá bớt một mục trước.",
+  "This video is too large (at most 15 MB).": "Video quá lớn (tối đa 15 MB).",
+  "Use an MP4 or WebM video.": "Hãy dùng video MP4 hoặc WebM.",
+  "The center's uploads": "Ảnh & video của trung tâm",
+  Uploads: "Ảnh & video tải lên",
 };

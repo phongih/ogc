@@ -7,7 +7,7 @@ import { I18nProvider } from "../../i18n";
 import { VI } from "../../i18n/vi";
 import { platformApi } from "../client";
 import { AppearanceDialog } from "./AppearanceDialog";
-import { backgroundCss, effectiveBackground, PRESETS } from "./presets";
+import { backgroundCss, effectiveBackground, layerFor, PRESETS } from "./presets";
 
 const session = {
   grant: "g",
@@ -41,6 +41,26 @@ describe("presets", () => {
   });
 });
 
+describe("moving backgrounds", () => {
+  it("an animated preset keeps its animation (paused by the layer when not moving)", () => {
+    expect(layerFor({ kind: "preset", id: "anim-aurora" }, { dark: false, moving: false })).toMatchObject({ animation: "ogc-anim-aurora" });
+  });
+  it("a video preset plays only when moving; otherwise its poster is shown", () => {
+    expect(layerFor({ kind: "preset", id: "video-bokeh" }, { dark: false, moving: true })?.video).toEqual({
+      src: "/backgrounds/bokeh.mp4",
+      poster: "/backgrounds/bokeh.jpg",
+    });
+    const still = layerFor({ kind: "preset", id: "video-bokeh" }, { dark: true, moving: false });
+    expect(still?.video).toBeUndefined();
+    expect(still?.css).toContain("/backgrounds/bokeh.jpg");
+  });
+  it("an uploaded video plays from its object URL when moving; still = its poster", () => {
+    const bg = { kind: "video" as const, videoId: "v1" };
+    expect(layerFor(bg, { dark: false, moving: true, videoUrl: "blob:v", mediaUrl: "blob:p" })?.video).toEqual({ src: "blob:v", poster: "blob:p" });
+    expect(layerFor(bg, { dark: false, moving: false, mediaUrl: "blob:p" })?.css).toContain('url("blob:p")');
+  });
+});
+
 describe("AppearanceDialog", () => {
   afterEach(() => vi.restoreAllMocks());
   it("saves a picked background and theme to the member's account; no center option for a learner", async () => {
@@ -60,6 +80,10 @@ describe("AppearanceDialog", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Tối" }));
     expect(mine).toHaveBeenLastCalledWith(session, { theme: "dark" });
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    await userEvent.click(screen.getByRole("radio", { name: "Luôn đứng yên" }));
+    expect(mine).toHaveBeenLastCalledWith(session, { motion: "off" });
+    expect(screen.getByRole("button", { name: "Đốm sáng" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cực quang trôi" })).toBeInTheDocument();
     expect(org).not.toHaveBeenCalled();
   });
 });
