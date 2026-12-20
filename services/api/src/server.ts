@@ -304,21 +304,43 @@ export function buildApi(deps: ApiDeps): Api {
   const signIn = deps.signIn;
   const signInGoogle = deps.iios.signInGoogle?.bind(deps.iios);
   if (signIn && signInGoogle) {
+    // Organization names for the chooser and the session: the configured pilot name, else the
+    // public directory (public_org), else none (the web shows a neutral label).
+    const orgNames = async (ids: string[]): Promise<Map<string, string>> => {
+      const m = new Map<string, string>();
+      if (ids.length)
+        for (const o of await deps.db.selectFrom("public_org").select(["org_id", "name"]).where("org_id", "in", ids).execute())
+          m.set(o.org_id, o.name);
+      if (ids.includes(signIn.orgId)) m.set(signIn.orgId, signIn.orgName);
+      return m;
+    };
     app.post("/v1/auth/google", { config: { public: true } }, async (req, reply) => {
-      const b = (req.body ?? {}) as { idToken?: unknown };
+      const b = (req.body ?? {}) as { idToken?: unknown; orgId?: unknown };
       if (typeof b.idToken !== "string" || b.idToken.length < 20 || b.idToken.length > 8192)
         return reply.code(400).send({ error: "bad_request" });
-      const r = await signInGoogle(b.idToken, signIn.orgId);
+      if (b.orgId !== undefined && (typeof b.orgId !== "string" || !UUID.test(b.orgId)))
+        return reply.code(400).send({ error: "bad_request" });
+      // OGC-ADR-052: without a chosen organization IIOS uses the account's own; with several, the
+      // browser shows a chooser and calls again with the one picked.
+      const r = await signInGoogle(b.idToken, b.orgId as string | undefined);
       if (r.kind === "unavailable") return reply.code(503).send({ error: "iios_unavailable" });
       if (r.kind === "refused")
         return reply.code(r.reason === "not_signed_in" ? 401 : 403).send({ error: r.reason });
-      const d = await deps.iios.resolve(r.grant, signIn.orgId);
+      if (r.kind === "choose") {
+        const names = await orgNames(r.orgIds);
+        const orgs = r.orgIds
+          .map((id) => ({ orgId: id, orgName: names.get(id) ?? null }))
+          .sort((a, b2) => Number(b2.orgId === signIn.orgId) - Number(a.orgId === signIn.orgId) || String(a.orgName).localeCompare(String(b2.orgName)));
+        return { choose: orgs };
+      }
+      const orgId = r.orgId ?? (b.orgId as string | undefined) ?? signIn.orgId;
+      const d = await deps.iios.resolve(r.grant, orgId);
       if (d.kind !== "valid") return reply.code(503).send({ error: "iios_unavailable" });
       return {
         grant: r.grant,
         expiresAt: r.expiresAt,
-        orgId: signIn.orgId,
-        orgName: signIn.orgName,
+        orgId,
+        orgName: (await orgNames([orgId])).get(orgId) ?? null,
         principalId: r.principalId,
         displayName: r.displayName,
         role: d.context.role,

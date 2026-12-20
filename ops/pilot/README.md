@@ -75,8 +75,18 @@ chmod 600 /root/org-*.sql /root/org-invites.sh
   re-run agree. The tool creates one admin (`adm-…`, with the Google e-mail entered in the
   wizard), the first center with its details and rooms, the brand, the public link and the
   default background. It then marks the draft **done**.
-- **Before the new organization can sign in**, two more pieces are needed:
-  - the IIOS service must be given that kernel login's credentials (`provision-keys.sh`);
-  - sign-in must offer more than one organization. Today `OGC_SIGNIN_ORG_ID` names a single one.
+- **Before the new organization can sign in** (multi-organization sign-in, ADR-052):
+  1. Apply the generated SQL:
+     - `/root/org-kernel.sql` as bootstrap, on port 5433, db `dak`;
+     - `/root/org-ogc.sql` as the owner role (`DATABASE_URL_MIGRATE`).
+  2. Give IIOS keys for that kernel login, keeping the pilot on its own login:
+     ```bash
+     sudo env OGC_IIOS_ORG_ALPHA=<pilot org id> OGC_IIOS_ORG_BETA=<new org id> bash $R/ops/iios/provision-keys.sh
+     sudo systemctl restart ogc-iios
+     ```
+     (Swap ALPHA and BETA if the pilot is on beta.)
+  3. Run the invite line in `/root/org-invites.sh` from the IIOS service directory, with its env
+     loaded.
 
-  Until both exist, provisioning prepares the organization's data only.
+  The first admin then signs in with Google. An account that belongs to both organizations is
+  asked to choose.

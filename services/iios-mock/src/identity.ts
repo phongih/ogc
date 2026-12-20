@@ -34,6 +34,11 @@ export interface IdentityStore {
   signIn(orgId: string, sub: string, email: string): Promise<IdentityLink | null>;
   /** Linked accounts and open invites of an org (members view, OGC-ADR-049). */
   states(orgId: string): Promise<{ principal: string; email: string; state: "linked" | "invited" }[]>;
+  /**
+   * The organizations this Google account may sign in to (OGC-ADR-052): a link by its subject, or
+   * an open invite to its e-mail. Membership is still checked at sign-in, per organization.
+   */
+  orgsFor?(sub: string, email: string): Promise<string[]>;
   /** Is this principal linked to a Google account in this org? (Deactivation deletes the link.) */
   linked?(orgId: string, principalId: string): Promise<boolean>;
 }
@@ -59,6 +64,12 @@ export function memoryIdentityStore(): IdentityStore & {
     },
     async linked(orgId, principalId) {
       return links.some((l) => l.orgId === orgId && l.principalId === principalId);
+    },
+    async orgsFor(sub, email) {
+      const out = new Set<string>();
+      for (const l of links) if (l.subject === sub) out.add(l.orgId);
+      for (const v of invites) if (!v.consumed && v.email === norm(email)) out.add(v.orgId);
+      return [...out];
     },
     async states(orgId) {
       return [
@@ -94,6 +105,15 @@ export function pgIdentityStore(pool: pg.Pool): IdentityStore {
     async linked(orgId, principalId) {
       const r = await pool.query("select 1 from iios_identity_link where org_id = $1 and principal_id = $2", [orgId, principalId]);
       return (r.rowCount ?? 0) > 0;
+    },
+    async orgsFor(sub, email) {
+      const r = await pool.query<{ org_id: string }>(
+        `select org_id from iios_identity_link where provider = 'google' and subject = $1
+         union
+         select org_id from iios_identity_invite where email = $2 and consumed_at is null`,
+        [sub, norm(email)],
+      );
+      return r.rows.map((x) => x.org_id);
     },
     async states(orgId) {
       const r = await pool.query<{ principal: string; email: string; state: "linked" | "invited" }>(
