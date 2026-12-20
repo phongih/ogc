@@ -40,6 +40,8 @@ jobs:
       - run: pnpm --filter @ogc/iios-mock test # mock IIOS: issue / resolve / revoke / narrowing
       - run: pnpm --filter @ogc/api test # Platform API on PostgreSQL: RLS, audit, idempotency, fail-closed
       - run: pnpm --filter @ogc/iios-mock build
+      # the worker bundle must start as the worker, not as an inlined CLI (ADR-057 incident 20/12)
+      - run: "! node services/iios-mock/dist/directory-worker.mjs 2>&1 | grep -q 'usage: directory.mjs'"
       - run: pnpm --filter @ogc/api build
       - run: pnpm --filter @ogc/web build
       - run: pnpm --filter @ogc/web build:platform
