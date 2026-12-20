@@ -29,6 +29,7 @@ import { registerConsent } from "./domains/consent.js";
 import { registerMembers } from "./domains/members.js";
 import { registerAppearance } from "./domains/appearance.js";
 import { registerSetup } from "./domains/setup.js";
+import { registerBusiness } from "./domains/business.js";
 import { registerAdmissions } from "./domains/admissions.js";
 import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
@@ -397,5 +398,6 @@ export function buildApi(deps: ApiDeps): Api {
   registerMembers(app, deps.iios);
   registerAppearance(app);
   registerSetup(app, deps.iios, deps.platformAdmins ?? []);
+  registerBusiness(app, deps.db, deps.platformAdmins ?? [], deps.signIn);
   return app;
 }
