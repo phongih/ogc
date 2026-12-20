@@ -10,6 +10,8 @@ import type { PlatformSession } from "./session";
 import { homeFor, useSession } from "./App";
 import { AppLauncher } from "./AppLauncher";
 import { AppIcon, TONE, TONE_CLASS } from "./appIcons";
+import { useAppearance } from "./appearance/AppearanceProvider";
+import { AppearanceDialog } from "./appearance/AppearanceDialog";
 
 interface NavItem {
   to: string;
@@ -215,6 +217,7 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
   const t = useT();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [looks, setLooks] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
@@ -277,6 +280,26 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
             <span className="text-muted">{t("Language")}</span>
             <LangSwitch />
           </div>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 rounded-ogc px-3 py-2.5 text-left text-sm hover:bg-surface-2"
+            onClick={() => {
+              setOpen(false);
+              setLooks(true);
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path
+                d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.5-1.9-.3-1 .4-2.1 1.5-2.1H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"
+                strokeLinejoin="round"
+              />
+              <circle cx="7.5" cy="11" r="1.2" fill="currentColor" />
+              <circle cx="10.5" cy="7" r="1.2" fill="currentColor" />
+              <circle cx="15" cy="7.5" r="1.2" fill="currentColor" />
+            </svg>
+            {t("Background & theme")}
+          </button>
           <div className="my-1 h-px bg-border" aria-hidden="true" />
           <button
             type="button"
@@ -294,6 +317,7 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
           </button>
         </div>
       ) : null}
+      {looks ? <AppearanceDialog session={session} onClose={() => setLooks(false)} /> : null}
     </div>
   );
 }
@@ -312,6 +336,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const nav = useNavigate();
   const location = useLocation();
   const production = useProduction();
+  const looks = useAppearance();
   const [open, setOpen] = useState(false);
   // Desktop side menu: a rail of icons by default (owner, 19/12); the choice is kept per browser.
   const [expanded, setExpanded] = useState(() => {
@@ -358,7 +383,7 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-full bg-bg text-fg">
+    <div className="min-h-full bg-bg text-fg" style={looks.css ? { background: looks.css } : undefined}>
       {production ? null : (
         <div className="border-b border-border bg-amber-weak px-3 py-1 text-center text-xs text-amber-ink">
           {t("STAGING · synthetic data · mock sign-in · not for real learner data")}

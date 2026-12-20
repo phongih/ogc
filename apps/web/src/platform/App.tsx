@@ -9,6 +9,7 @@ import { ApiError } from "./client";
 import { loadSession, saveSession, type PlatformSession } from "./session";
 import { I18nProvider } from "../i18n";
 import { Shell } from "./Shell";
+import { AppearanceProvider } from "./appearance/AppearanceProvider";
 import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { ConsentPage } from "./pages/ConsentPage";
@@ -88,6 +89,7 @@ export function App() {
     <I18nProvider>
     <SessionCtx.Provider value={{ session, setSession }}>
       <QueryClientProvider client={qc}>
+        <AppearanceProvider session={session}>
         <BrowserRouter>
           <Shell>
             <Routes>
@@ -344,6 +346,7 @@ export function App() {
             </Routes>
           </Shell>
         </BrowserRouter>
+        </AppearanceProvider>
       </QueryClientProvider>
     </SessionCtx.Provider>
     </I18nProvider>
