@@ -62,6 +62,65 @@ export interface CenterCourseTable {
   center_id: string;
   course_id: string;
 }
+export interface BizPlanTable {
+  org_id: string;
+  code: string;
+  name: string;
+  price_vnd: string | number; // bigint
+  max_learners: number;
+  max_centers: number;
+  description: Generated<string>;
+  active: Generated<boolean>;
+  sort: Generated<number>;
+  updated_by: string;
+  updated_at: Generated<Date>;
+}
+export interface BizCustomerTable {
+  org_id: string;
+  customer_org: string;
+  name: string;
+  status: "trial" | "active" | "suspended" | "churned";
+  plan_code: string | null;
+  contact_name: Generated<string>;
+  contact_phone: Generated<string>;
+  contact_email: Generated<string>;
+  tax_code: Generated<string>;
+  notes: Generated<string>;
+  started_on: string | Date;
+  trial_ends_on: string | Date | null;
+  churned_on: string | Date | null;
+  created_by: string;
+  updated_at: Generated<Date>;
+}
+export interface BizInvoiceTable {
+  org_id: string;
+  id: string;
+  number: string;
+  customer_org: string;
+  period: string;
+  plan_code: string;
+  plan_name: string;
+  amount_vnd: string | number; // bigint
+  status: Generated<"issued" | "paid" | "void">;
+  issued_on: string | Date;
+  due_on: string | Date;
+  paid_on: string | Date | null;
+  paid_method: "transfer" | "cash" | "other" | null;
+  paid_ref: string | null;
+  void_reason: string | null;
+  created_by: string;
+  updated_at: Generated<Date>;
+}
+export interface BizSettingsTable {
+  org_id: string;
+  bank_bin: Generated<string>;
+  account_no: Generated<string>;
+  account_name: Generated<string>;
+  invoice_prefix: Generated<string>;
+  due_days: Generated<number>;
+  updated_by: string;
+  updated_at: Generated<Date>;
+}
 export interface SetupDraftTable {
   org_id: string;
   id: string;
@@ -712,6 +771,10 @@ export interface DB {
   center_staff: CenterStaffTable;
   center_course: CenterCourseTable;
   setup_draft: SetupDraftTable;
+  biz_plan: BizPlanTable;
+  biz_customer: BizCustomerTable;
+  biz_invoice: BizInvoiceTable;
+  biz_settings: BizSettingsTable;
   teacher: TeacherTable;
   learner: LearnerTable;
   class: ClassTable;
