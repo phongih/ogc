@@ -14,7 +14,7 @@ import {
   type CustomerInput,
   type CustomerStatus,
 } from "../client";
-import { BANKS, dayLabel, monthLabel, vnd } from "./format";
+import { BANKS, dayLabel, monthLabel, monthShort, vnd } from "./format";
 import { InvoicesTab } from "./InvoicesTab";
 import { Field, Pill, STATUS, bizReason, inputClass, useBusiness } from "./shared";
 
@@ -102,7 +102,7 @@ function Overview({ v, go }: { v: BizView; go: (t: Tab) => void }) {
                 <div className="w-1/2 max-w-4 rounded-t bg-brand-weak ring-1 ring-brand" style={{ height: `${(m.invoicedVnd / max) * 100}%` }} />
                 <div className="w-1/2 max-w-4 rounded-t bg-brand" style={{ height: `${(m.collectedVnd / max) * 100}%` }} />
               </div>
-              <span className="truncate text-[10px] text-muted">{monthLabel(m.period, locale)}</span>
+              <span className="truncate text-[11px] text-muted">{monthShort(m.period, locale)}</span>
             </div>
           ))}
         </div>

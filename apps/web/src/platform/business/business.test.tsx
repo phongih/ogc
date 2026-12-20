@@ -96,7 +96,7 @@ describe("QR encoder", () => {
   });
   it("months", () => {
     expect(nextPeriod("2026-12")).toBe("2027-01");
-    expect(monthLabel("2026-12", "vi-VN")).toContain("2026");
+    expect(monthLabel("2026-12", "vi-VN")).toBe("12/2026");
   });
 });
 
