@@ -37,6 +37,14 @@ const app = buildApi({
       })()
     : {}),
   secretsKey: parseSecretsKey(process.env.OGC_SECRETS_KEY),
+  // OGC-ADR-056: both or neither.
+  ...(process.env.OGC_PLATFORM_ORG_ID
+    ? (() => {
+        const orgId = need("OGC_PLATFORM_ORG_ID");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(orgId)) throw new Error("OGC_PLATFORM_ORG_ID must be a uuid");
+        return { platform: { orgId, orgName: need("OGC_PLATFORM_ORG_NAME") } };
+      })()
+    : {}),
   platformAdmins: (process.env.OGC_PLATFORM_ADMINS ?? "")
     .split(",")
     .map((s) => s.trim())

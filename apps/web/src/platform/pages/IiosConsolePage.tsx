@@ -10,6 +10,7 @@
  * Later slices hang off this page: real sign-in (replacing the synthetic persona picker), and
  * access-policy / principal administration against the real kernel. Synthetic / staging only.
  */
+import { SystemPanel } from "../platformAdmin/PlatformPage";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -60,6 +61,7 @@ export function IiosConsolePage() {
   return (
     <section className="space-y-7">
       <PageHeader title="IIOS Console" subtitle="Operator view · read-only — IIOS decides every request" />
+      <SystemPanel />
 
       {/* The one thing an operator checks: where IIOS actually resolves membership from. */}
       <Card>

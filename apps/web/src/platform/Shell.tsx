@@ -25,25 +25,33 @@ interface NavGroup {
 }
 
 /** The menu for a member, in groups. Exported for tests. */
-export type NavSession = Pick<PlatformSession, "role" | "orgAdmin"> & { platformAdmin?: boolean };
+export type NavSession = Pick<PlatformSession, "role" | "orgAdmin"> & {
+  platformAdmin?: boolean;
+  /** ADR-056: signed in to the OGC Platform organization — platform pages only */
+  platformOrg?: boolean;
+  /** may open the technical IIOS console (super admins; every org admin before the platform org exists) */
+  iiosConsole?: boolean;
+};
+type AdminFlags = { platformAdmin: boolean; platformOrg: boolean; iiosConsole: boolean };
 
-/** The session plus whether the caller is a platform admin (asked once, org admins only). */
-const platformAdminSeen = new Map<string, boolean>();
+/** The session plus the admin flags the API decides (asked once per account, org admins only). */
+const flagsSeen = new Map<string, AdminFlags>();
 export function useNavSession(session: PlatformSession | null): NavSession | null {
   const key = session ? `${session.orgId}:${session.principalId}` : "";
-  const [platformAdmin, setPlatformAdmin] = useState(() => platformAdminSeen.get(key) === true);
+  const [flags, setFlags] = useState<AdminFlags | null>(() => flagsSeen.get(key) ?? null);
   useEffect(() => {
     if (!session?.orgAdmin) return undefined;
-    if (platformAdminSeen.has(key)) {
-      setPlatformAdmin(platformAdminSeen.get(key) === true);
+    if (flagsSeen.has(key)) {
+      setFlags(flagsSeen.get(key)!);
       return undefined;
     }
     let live = true;
     platformApi
       .myAccess(session)
       .then((a) => {
-        platformAdminSeen.set(key, a.platformAdmin === true);
-        if (live) setPlatformAdmin(a.platformAdmin === true);
+        const f = { platformAdmin: a.platformAdmin === true, platformOrg: a.platformOrg === true, iiosConsole: a.iiosConsole ?? a.orgAdmin === true };
+        flagsSeen.set(key, f);
+        if (live) setFlags(f);
       })
       .catch(() => undefined);
     return () => {
@@ -51,10 +59,37 @@ export function useNavSession(session: PlatformSession | null): NavSession | nul
     };
   }, [session, key]);
   if (!session) return null;
-  return { role: session.role, orgAdmin: session.orgAdmin, platformAdmin: !!session.orgAdmin && platformAdmin };
+  const admin = !!session.orgAdmin;
+  return {
+    role: session.role,
+    orgAdmin: session.orgAdmin,
+    platformAdmin: admin && flags?.platformAdmin === true,
+    platformOrg: admin && flags?.platformOrg === true,
+    iiosConsole: admin && flags?.iiosConsole === true,
+  };
 }
 
+/** The pages of the OGC Platform organization (ADR-056). */
+export const PLATFORM_PATHS = ["/platform", "/business", "/setup", "/iios"];
+
 export function navFor(s: NavSession): NavGroup[] {
+  if (s.platformOrg)
+    return [
+      {
+        title: "OGC Platform",
+        items: [
+          { to: "/platform", label: "Schools & organizations" },
+          { to: "/business", label: "OGC business" },
+          { to: "/setup", label: "Open an organization" },
+          { to: "/iios", label: "System monitoring" },
+        ],
+      },
+    ];
+  return schoolNav(s);
+}
+
+function schoolNav(s: NavSession): NavGroup[] {
+
   const g: NavGroup[] = [];
   if (s.role === "staff") {
     g.push(
@@ -130,8 +165,9 @@ export function navFor(s: NavSession): NavGroup[] {
         { to: "/members", label: "Members" },
         { to: "/classes", label: "Classes" },
         { to: "/setup", label: "Setup" },
+        // before the platform organization exists (ADR-053), its pages sit here for platform admins
         ...(s.platformAdmin ? [{ to: "/business", label: "OGC business" }] : []),
-        { to: "/iios", label: "IIOS" },
+        ...(s.iiosConsole ? [{ to: "/iios", label: "IIOS" }] : []),
         { to: "/access", label: "Access" },
       ],
     });
@@ -420,7 +456,12 @@ export function Shell({ children }: { children: ReactNode }) {
   };
   const navSession = useNavSession(session);
   const groups = navSession ? navFor(navSession) : [];
-  const home = session ? homeFor(session.role) : "/login";
+  const home = navSession?.platformOrg ? "/platform" : session ? homeFor(session.role) : "/login";
+  // ADR-056: in the OGC Platform organization, school pages do not exist — go to the platform's
+  useEffect(() => {
+    if (navSession?.platformOrg && !PLATFORM_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)))
+      nav("/platform", { replace: true });
+  }, [navSession?.platformOrg, location.pathname, nav]);
   const logo = (
     <Link to={home} aria-label="OGC Platform" className="shrink-0">
       <OgcLogo wordmark="Platform" />

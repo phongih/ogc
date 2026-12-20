@@ -31,7 +31,11 @@ describe("navFor", () => {
   it("staff see operations; only an org admin sees Administration", () => {
     expect(labels({ role: "staff", orgAdmin: false })).toContain("/schedule");
     expect(labels({ role: "staff", orgAdmin: false })).not.toContain("/members");
-    expect(labels({ role: "staff", orgAdmin: true })).toEqual(expect.arrayContaining(["/members", "/classes", "/iios", "/access"]));
+    expect(labels({ role: "staff", orgAdmin: true, iiosConsole: true })).toEqual(expect.arrayContaining(["/members", "/classes", "/iios", "/access"]));
+    // ADR-056: a school admin keeps Access; the IIOS console belongs to super admins
+    expect(labels({ role: "staff", orgAdmin: true })).toEqual(expect.arrayContaining(["/members", "/classes", "/access"]));
+    expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/iios");
+    expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/business");
   });
   it("a teacher sees teaching only", () => {
     expect(labels({ role: "teacher" })).toEqual(["/teaching", "/courses", "/students", "/public-profile"]);
@@ -41,9 +45,17 @@ describe("navFor", () => {
     expect(labels({ role: "learner" })).not.toContain("/consent");
     expect(labels({ role: "learner" })).toContain("/my-courses");
   });
+  it("ADR-056: the OGC Platform organization has the platform pages only", () => {
+    expect(labels({ role: "staff", orgAdmin: true, platformAdmin: true, platformOrg: true, iiosConsole: true })).toEqual([
+      "/platform",
+      "/business",
+      "/setup",
+      "/iios",
+    ]);
+  });
   it("every page is reachable for its role (nothing dropped from the old header)", () => {
     const all = new Set([
-      ...labels({ role: "staff", orgAdmin: true }),
+      ...labels({ role: "staff", orgAdmin: true, iiosConsole: true }),
       ...labels({ role: "teacher" }),
       ...labels({ role: "learner" }),
       ...labels({ role: "guardian" }),

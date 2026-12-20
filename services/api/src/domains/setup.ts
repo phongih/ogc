@@ -108,8 +108,10 @@ const nameOf = (d: DraftRow): string => {
   return typeof data.info?.name === "string" ? data.info.name.slice(0, 80) : "";
 };
 
-export function registerSetup(app: Api, iios: IiosClient, platformAdmins: readonly string[]): void {
-  const isPlatformAdmin = (c: Caller) => c.ctx.orgAdmin === true && platformAdmins.includes(c.ctx.principalId);
+export type PlatformRule = (ctx: { orgId: string; principalId: string; orgAdmin?: boolean }) => boolean;
+
+export function registerSetup(app: Api, iios: IiosClient, platformRule: PlatformRule, platformOrgId?: string): void {
+  const isPlatformAdmin = (c: Caller) => platformRule(c.ctx);
   const mayUse = (c: Caller, kind: "center" | "org") => (kind === "org" ? isPlatformAdmin(c) : c.ctx.orgAdmin === true);
 
   const readDraft = (tx: TenantTx, id: string) =>
@@ -181,6 +183,7 @@ export function registerSetup(app: Api, iios: IiosClient, platformAdmins: readon
       const courses = await tx.selectFrom("course").select(["id", "code", "name"]).orderBy("code").execute();
       return {
         platformAdmin: isPlatformAdmin(caller),
+        platformOrg: !!platformOrgId && caller.ctx.orgId === platformOrgId,
         drafts: drafts.map((d) => {
           const v = view(d);
           return { id: v.id, kind: v.kind, step: v.step, state: v.state, name: v.name, updatedAt: v.updatedAt, result: v.result };

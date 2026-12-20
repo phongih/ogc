@@ -19,6 +19,7 @@ import { CenterWizardPage } from "./setup/CenterWizard";
 import { OrgWizardPage } from "./setup/OrgWizard";
 import { BusinessPage } from "./business/BusinessPage";
 import { InvoicePage } from "./business/InvoicesTab";
+import { PlatformPage } from "./platformAdmin/PlatformPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { TeachingPage } from "./pages/TeachingPage";
 import { ClassPage } from "./pages/ClassPage";
@@ -309,6 +310,14 @@ export function App() {
                 element={
                   <Protected>
                     <MembersPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/platform"
+                element={
+                  <Protected>
+                    <PlatformPage />
                   </Protected>
                 }
               />
