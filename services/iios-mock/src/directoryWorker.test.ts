@@ -172,7 +172,7 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
       center: { name: "Sunrise — Q1", address: "1 Example St", phone: "0901 234 567" },
       trialDays: 14,
     };
-    expect(await run("provision_org", payload)).toMatchObject({ state: "applied" });
+    expect(await run("provision_org", payload)).toEqual({ id: expect.any(String), state: "applied" });
     expect(await k1("select org_id from iios.org_roles where role_name = $1", [LOGIN])).toEqual({ org_id: NEW });
     expect(await k1("select count(*)::int n from authz.principal_keys where org_id = $1", [NEW])).toEqual({ n: 1 });
     // OGC: the new school's center, its admin; the trial customer in the requesting (platform) organization
