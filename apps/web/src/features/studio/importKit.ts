@@ -487,15 +487,26 @@ export function fromPptx(files: Map<string, string>, title: string): ImportResul
   return toLessons(segs, title, images);
 }
 
+/** The file's bytes (FileReader where Blob.arrayBuffer is missing, as in older browsers). */
+function bytesOf(file: Blob): Promise<ArrayBuffer> {
+  if (typeof file.arrayBuffer === "function") return file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as ArrayBuffer);
+    r.onerror = () => reject(new ImportError("not_zip"));
+    r.readAsArrayBuffer(file);
+  });
+}
+
 /** Any supported file → lessons. */
 export async function importFile(file: File): Promise<ImportResult> {
   if (file.size > MAX_IMPORT_BYTES) throw new ImportError("too_big");
   const title = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || "Imported";
   const ext = /\.([a-z]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? "";
-  if (ext === "csv") return fromCsv(await file.text(), title);
+  if (ext === "csv") return fromCsv(dec.decode(await bytesOf(file)), title);
   if (ext === "doc" || ext === "xls" || ext === "ppt") throw new ImportError("old_format");
   if (!["docx", "xlsx", "pptx"].includes(ext)) throw new ImportError("unsupported");
-  const files = await unzip(await file.arrayBuffer());
+  const files = await unzip(await bytesOf(file));
   return ext === "docx" ? fromDocx(files, title) : ext === "xlsx" ? fromXlsx(files, title) : fromPptx(files, title);
 }
 
