@@ -373,6 +373,7 @@ export interface BizView {
   plans: BizPlan[];
   customers: BizCustomer[];
   candidates: { orgId: string; name: string | null; self: boolean }[];
+  bank?: { sepay: boolean; unmatched: number };
   report: {
     mrrVnd: number;
     byStatus: Record<CustomerStatus, number>;
@@ -403,6 +404,18 @@ export interface BizInvoiceDetail extends BizInvoice {
   customer: { name: string; contactName: string; taxCode: string; email: string };
   bank: { bin: string; accountNo: string; accountName: string };
   vietqr: string | null;
+}
+export interface BankTxn {
+  id: string;
+  txnAt: string;
+  gateway: string;
+  amountVnd: number;
+  content: string;
+  reference: string;
+  status: "matched" | "unmatched" | "assigned" | "ignored";
+  reason: "no_invoice" | "amount_short" | "ambiguous" | "not_payable" | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
 }
 export type CustomerInput = Pick<
   BizCustomer,
@@ -528,6 +541,10 @@ export const platformApi = {
   bizVoidInvoice: async (s: PlatformSession, id: string, reason: string) =>
     ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/void`, { reason }), 200),
   saveBizSettings: async (s: PlatformSession, v: BizSettings) => ok(await send(s, "PUT", "/v1/business/settings", v), 200),
+  bankTxns: (s: PlatformSession, status = "") => read<{ txns: BankTxn[] }>(s, `/v1/business/bank-txns${status ? `?status=${status}` : ""}`),
+  assignBankTxn: async (s: PlatformSession, id: string, invoiceId: string) =>
+    ok(await send(s, "POST", `/v1/business/bank-txns/${encodeURIComponent(id)}/assign`, { invoiceId }), 200),
+  ignoreBankTxn: async (s: PlatformSession, id: string) => ok(await send(s, "POST", `/v1/business/bank-txns/${encodeURIComponent(id)}/ignore`), 200),
   // Setup wizards (OGC-ADR-051): drafts on the server, then open (center) or submit (organization).
   setup: (s: PlatformSession) => read<SetupView>(s, "/v1/setup"),
   createDraft: async (s: PlatformSession, kind: DraftKind) => {

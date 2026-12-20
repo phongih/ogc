@@ -26,6 +26,15 @@ const app = buildApi({
   // mock; set IIOS_BACKEND=kernel on the deploy that points IIOS_URL at the real kernel surface.
   iiosBackend: process.env.IIOS_BACKEND === "kernel" ? "kernel" : "mock",
   environment: process.env.NODE_ENV === "production" ? "production" : "staging",
+  // OGC-ADR-054: both or neither.
+  ...(process.env.OGC_SEPAY_SECRET
+    ? (() => {
+        const orgId = need("OGC_SEPAY_ORG_ID");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(orgId)) throw new Error("OGC_SEPAY_ORG_ID must be a uuid");
+        if (process.env.OGC_SEPAY_SECRET.length < 16) throw new Error("OGC_SEPAY_SECRET is too short");
+        return { sepay: { secret: process.env.OGC_SEPAY_SECRET, orgId } };
+      })()
+    : {}),
   platformAdmins: (process.env.OGC_PLATFORM_ADMINS ?? "")
     .split(",")
     .map((s) => s.trim())

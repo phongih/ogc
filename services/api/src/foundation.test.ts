@@ -62,6 +62,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0020_appearance_video.sql",
           "0021_setup_wizard.sql",
           "0022_business.sql",
+          "0023_bank_transactions.sql",
         ],
       });
     });

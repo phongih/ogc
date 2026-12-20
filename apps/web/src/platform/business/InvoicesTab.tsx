@@ -10,6 +10,7 @@ import { platformApi, type BizInvoice, type BizView } from "../client";
 import { Field, Pill, bizReason, inputClass } from "./shared";
 import { bankName, dayLabel, monthLabel, nextPeriod, vnd } from "./format";
 import { qrMatrix, qrPath } from "./qr";
+import { UnmatchedTransfers } from "./BankTxns";
 
 export const INVOICE_STATUS: Record<BizInvoice["status"], { label: string; tone: string }> = {
   issued: { label: "Unpaid", tone: "bg-amber-weak text-amber-ink" },
@@ -49,6 +50,7 @@ export function InvoicesTab({ v }: { v: BizView }) {
 
   return (
     <div className="space-y-4">
+      {v.bank?.sepay ? <UnmatchedTransfers /> : null}
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           {customer ? (

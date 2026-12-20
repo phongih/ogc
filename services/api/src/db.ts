@@ -111,6 +111,24 @@ export interface BizInvoiceTable {
   created_by: string;
   updated_at: Generated<Date>;
 }
+export interface BizBankTxnTable {
+  org_id: string;
+  id: string;
+  provider: "sepay";
+  provider_id: string | number;
+  txn_at: string | Date;
+  gateway: Generated<string>;
+  account_no: Generated<string>;
+  amount_vnd: string | number;
+  content: Generated<string>;
+  reference: Generated<string>;
+  status: "matched" | "unmatched" | "assigned" | "ignored";
+  reason: "no_invoice" | "amount_short" | "ambiguous" | "not_payable" | null;
+  invoice_id: string | null;
+  handled_by: string | null;
+  received_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
 export interface BizSettingsTable {
   org_id: string;
   bank_bin: Generated<string>;
@@ -775,6 +793,7 @@ export interface DB {
   biz_customer: BizCustomerTable;
   biz_invoice: BizInvoiceTable;
   biz_settings: BizSettingsTable;
+  biz_bank_txn: BizBankTxnTable;
   teacher: TeacherTable;
   learner: LearnerTable;
   class: ClassTable;
