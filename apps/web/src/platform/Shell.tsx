@@ -100,6 +100,7 @@ export function navFor(s: Pick<PlatformSession, "role" | "orgAdmin">): NavGroup[
       items: [
         { to: "/members", label: "Members" },
         { to: "/classes", label: "Classes" },
+        { to: "/setup", label: "Setup" },
         { to: "/iios", label: "IIOS" },
         { to: "/access", label: "Access" },
       ],

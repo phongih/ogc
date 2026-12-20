@@ -14,6 +14,9 @@ import { LearnerHomePage } from "./pages/LearnerHomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { ConsentPage } from "./pages/ConsentPage";
 import { ClassesPage, MembersPage } from "./pages/MembersPage";
+import { SetupPage } from "./setup/SetupPage";
+import { CenterWizardPage } from "./setup/CenterWizard";
+import { OrgWizardPage } from "./setup/OrgWizard";
 import { SchedulePage } from "./pages/SchedulePage";
 import { TeachingPage } from "./pages/TeachingPage";
 import { ClassPage } from "./pages/ClassPage";
@@ -304,6 +307,30 @@ export function App() {
                 element={
                   <Protected>
                     <MembersPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/setup"
+                element={
+                  <Protected>
+                    <SetupPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/setup/center/:id"
+                element={
+                  <Protected>
+                    <CenterWizardPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/setup/org/:id"
+                element={
+                  <Protected>
+                    <OrgWizardPage />
                   </Protected>
                 }
               />

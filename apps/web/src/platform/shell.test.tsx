@@ -51,7 +51,7 @@ describe("navFor", () => {
     for (const to of [
       "/schedule", "/makeups", "/workforce", "/admissions", "/billing", "/partners", "/courses", "/students",
       "/engine", "/growth", "/brand", "/home", "/my-makeups", "/tuition", "/my-courses", "/my-rewards",
-      "/referrals", "/teaching", "/public-profile", "/consent", "/members", "/classes", "/iios", "/access",
+      "/referrals", "/teaching", "/public-profile", "/consent", "/members", "/classes", "/setup", "/iios", "/access",
     ])
       expect(all.has(to), to).toBe(true);
   });
