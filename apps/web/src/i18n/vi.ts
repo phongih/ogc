@@ -1547,7 +1547,6 @@ export const VI: Record<string, string> = {
   "Sign in with Google first.": "Hãy đăng nhập bằng Google trước.",
   "Already have an account?": "Đã có tài khoản?",
   "Opened — trial running": "Đã mở, đang dùng thử",
-  "Rejected": "Đã từ chối",
   "Could not open": "Không mở được",
   "about {n} learners": "khoảng {n} học viên",
   "Asked {when}": "Gửi lúc {when}",
@@ -1566,5 +1565,4 @@ export const VI: Record<string, string> = {
   "Your free trial ended {n} days ago. Everything still works — please contact OGC to choose a plan.": "Bản dùng thử miễn phí đã hết {n} ngày trước. Mọi thứ vẫn hoạt động, vui lòng liên hệ OGC để chọn gói.",
   "Your free trial ends today. Please contact OGC to choose a plan.": "Bản dùng thử miễn phí kết thúc hôm nay. Vui lòng liên hệ OGC để chọn gói.",
   "Free trial: {n} days left (up to {l} learners, {c} center).": "Dùng thử miễn phí: còn {n} ngày (tối đa {l} học viên, {c} cơ sở).",
-  "Loading": "Đang tải",
 };
