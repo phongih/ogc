@@ -638,7 +638,27 @@ export interface SettlementBatchEntryTable {
   entry_id: string;
 }
 
+export interface AppearanceSettingTable {
+  org_id: string;
+  principal_id: string; // '' = organization default
+  background: unknown; // jsonb: { kind: "preset", id } | { kind: "image", imageId } | null
+  theme: "system" | "light" | "dark";
+  updated_by: string;
+  updated_at: Generated<Date>;
+}
+export interface AppearanceImageTable {
+  org_id: string;
+  id: string;
+  owner_principal_id: string; // '' = organization image
+  content_type: "image/jpeg" | "image/png" | "image/webp";
+  bytes: Buffer;
+  sha256: string;
+  uploaded_by: string;
+  created_at: Generated<Date>;
+}
 export interface DB {
+  appearance_setting: AppearanceSettingTable;
+  appearance_image: AppearanceImageTable;
   center: CenterTable;
   teacher: TeacherTable;
   learner: LearnerTable;
