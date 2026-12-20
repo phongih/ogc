@@ -58,6 +58,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0016_brand_profile.sql",
           "0017_gamification.sql",
           "0018_mission_box.sql",
+          "0019_appearance.sql",
         ],
       });
     });
