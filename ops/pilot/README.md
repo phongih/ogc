@@ -90,3 +90,29 @@ chmod 600 /root/org-*.sql /root/org-invites.sh
 
   The first admin then signs in with Google. An account that belongs to both organizations is
   asked to choose.
+
+## The OGC Platform organization (OGC-ADR-056)
+
+Super admins work in an organization of their own, "OGC Platform": OGC's business, organizations,
+support and monitoring. School admins work in their school's organization. The platform
+organization has admins only: no centers, courses, classes or learners.
+
+1. Write `/etc/ogc/platform-directory.json` (root, 0600):
+   - `org`: a **new** UUID, a name, `"kernelRole": "iios_app_o_platform"` and `"platform": true`;
+   - `people`: one admin per super admin, with a label that differs from their school label
+     (e.g. `phong-super`) and their Google e-mail;
+   - `centers`, `courses` and `classes`: empty.
+2. Add the kernel login, then load the directory:
+   ```bash
+   R=/opt/ogc-platform/current
+   P=<platform org id>
+   sudo bash $R/ops/iios/add-org-login.sh platform "$P"
+   node $R/ops/pilot/directory.mjs /etc/ogc/platform-directory.json check
+   node $R/ops/pilot/directory.mjs /etc/ogc/platform-directory.json kernel  > /root/platform-kernel.sql
+   node $R/ops/pilot/directory.mjs /etc/ogc/platform-directory.json ogc     > /root/platform-ogc.sql
+   node $R/ops/pilot/directory.mjs /etc/ogc/platform-directory.json invites > /root/platform-invites.sh
+   ```
+   Apply the kernel SQL as bootstrap and the OGC SQL as the owner role, then run the invite line.
+   Restart `ogc-iios`.
+3. In `api.env`, set `OGC_PLATFORM_ORG_ID` and `OGC_PLATFORM_ORG_NAME`. Point `OGC_SEPAY_ORG_ID`
+   at the platform organization too, then move OGC's business data there (see ADR-056).

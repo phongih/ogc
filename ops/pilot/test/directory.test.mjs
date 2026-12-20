@@ -115,5 +115,24 @@ check("consent: required with learners; hash in the kernel, body in IIOS; a chan
   if (!i.includes(`'${h}', 'TEMPLATE`)) throw new Error("iios body");
   if (!i.includes("changed without a new version") || !k.includes("changed without a new version")) throw new Error("no change guard");
 });
+check("ADR-056: more org logins are accepted; arbitrary role names are not", () => {
+  if (validate({ ...base(), org: { ...base().org, kernelRole: "iios_app_o_platform" } }).length) throw new Error("platform login refused");
+  has(mut((d) => (d.org.kernelRole = "iios_app_o_x; drop role")), /kernelRole/);
+});
+check("ADR-056: the platform organization has admins only, no centers, courses or classes", () => {
+  const platform = {
+    org: { id: "6b1f0c8e-2d4a-4e7b-9c3f-5a8d2e1b7c90", name: "OGC Platform", kernelRole: "iios_app_o_platform", platform: true },
+    centers: [],
+    courses: [],
+    classes: [],
+    people: [{ id: "super-1", person: "super-1", role: "admin", name: "Super Admin", email: "super@example.com" }],
+  };
+  const e = validate(platform);
+  if (e.length) throw new Error(e.join("; "));
+  if (!kernelSql(platform).includes("'iios_app_o_platform'")) throw new Error("kernel SQL maps the login");
+  has(validate({ ...platform, people: [...platform.people, { id: "t-1", person: "t-1", role: "teacher", name: "T", email: "t@example.com" }] }), /admins only/);
+  has(validate({ ...platform, centers: [{ id: "c1", name: "HQ" }] }), /no centers/);
+  has(validate({ ...platform, org: { ...platform.org, platform: false } }), /at least one center/);
+});
 console.log(`\n${pass}/${pass + fail} pilot-directory checks passed`);
 process.exit(fail ? 1 : 0);
