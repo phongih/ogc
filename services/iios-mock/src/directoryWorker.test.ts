@@ -187,7 +187,7 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
         c.release();
       }
     };
-    expect(await inNew("select id, name, address from center")).toEqual([{ id: "c1", name: "Sunrise — Q1", address: "1 Example St" }]);
+    expect(await inNew("select id, name, address from center")).toEqual([{ id: "ctr-7a1b2c3d4e5f", name: "Sunrise — Q1", address: "1 Example St" }]);
     expect(await inNew("select role from staff_member")).toEqual([{ role: "admin" }]);
     expect(await ogcRows("select status, plan_code, contact_email, trial_ends_on - started_on as days from biz_customer where customer_org = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'"))
       .toEqual([{ status: "trial", plan_code: "dung-thu", contact_email: "lan@example.com", days: 14 }]);

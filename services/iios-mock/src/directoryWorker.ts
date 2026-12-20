@@ -252,6 +252,7 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       if (!EMAIL.test(email)) refuse("bad_email");
       if (str(center.name, 80).length < 2) refuse("center_required");
       const adminLabel = `adm-${O.replace(/-/g, "").slice(0, 8)}`;
+      const centerId = `ctr-${O.replace(/-/g, "").slice(0, 12)}`; // center ids are unique across organizations
       // The guardian consent text: the platform organization's current one (the standard text OGC
       // agreed with counsel for trial schools), so the school can add learners from day one.
       const text = (
@@ -261,7 +262,7 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
         ...(text ? { consent: { version: text.version, body: text.body } } : {}),
         org: { id: O, name, kernelRole: login },
         maxLearners: P.MAX_LEARNERS,
-        centers: [{ id: "c1", name: str(center.name, 80) }],
+        centers: [{ id: centerId, name: str(center.name, 80) }],
         courses: [],
         classes: [],
         people: [{ id: adminLabel, person: adminLabel, role: "admin", name: str(admin.name, 120) || email, email }],
@@ -282,8 +283,8 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
         [
           "BEGIN;",
           `SELECT set_config('app.org_id', ${q(O)}, true);`,
-          `UPDATE center SET address = ${q(str(center.address, 200))}, phone = ${q(str(center.phone, 20).replace(/[^0-9 +().-]/g, ""))}, opened_at = coalesce(opened_at, now()), opened_by = coalesce(opened_by, 'trial-signup') WHERE id = 'c1';`,
-          `INSERT INTO center_staff (org_id, center_id, principal_id, duty) VALUES (${q(O)}, 'c1', ${q(adminLabel)}, 'manager') ON CONFLICT DO NOTHING;`,
+          `UPDATE center SET address = ${q(str(center.address, 200))}, phone = ${q(str(center.phone, 20).replace(/[^0-9 +().-]/g, ""))}, opened_at = coalesce(opened_at, now()), opened_by = coalesce(opened_by, 'trial-signup') WHERE id = ${q(centerId)};`,
+          `INSERT INTO center_staff (org_id, center_id, principal_id, duty) VALUES (${q(O)}, ${q(centerId)}, ${q(adminLabel)}, 'manager') ON CONFLICT DO NOTHING;`,
           "COMMIT;",
           // OGC's business record, in the platform organization: a trial customer on the trial plan
           "BEGIN;",
