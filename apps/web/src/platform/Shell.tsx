@@ -190,7 +190,7 @@ function NavGroups({ groups, compact = false }: { groups: NavGroup[]; compact?: 
                   className={({ isActive }) =>
                     compact
                       ? `mx-auto flex h-10 w-10 items-center justify-center rounded-ogc transition ${
-                          isActive ? "bg-brand-weak ring-2 ring-brand" : "hover:bg-surface-2"
+                          isActive ? "bg-brand-weak ring-2 ring-inset ring-brand" : "hover:bg-surface-2"
                         }`
                       : `flex items-center gap-2.5 rounded-ogc px-2.5 py-1.5 text-sm transition ${
                           isActive ? "bg-brand-weak font-semibold text-brand-ink" : "text-fg hover:bg-surface-2"
@@ -434,7 +434,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </svg>
               </button>
             </div>
-            <nav aria-label={t("Main menu")} className="flex-1 overflow-y-auto">
+            <nav aria-label={t("Main menu")} className="-mx-2 flex-1 overflow-y-auto overflow-x-hidden px-2 py-1">
               <NavGroups groups={groups} compact={!expanded} />
             </nav>
             <div className={`mt-4 ${expanded ? "space-y-3 px-2" : "flex justify-center"}`}>
