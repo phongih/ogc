@@ -29,6 +29,7 @@ const HEX = /^#[0-9a-f]{6}$/;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const KERNEL_ROLES = ["iios_app_o_alpha", "iios_app_o_beta"];
+const KERNEL_ROLE = /^iios_app_o_[a-z][a-z0-9_]{0,20}$/; // more logins: ops/iios/add-org-login.sh (ADR-056)
 const q = (s) => (s === null || s === undefined ? "NULL" : `'${String(s).replace(/'/g, "''")}'`);
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -62,7 +63,7 @@ export function idsOf(row) {
 
 /** A directory file (ops/pilot/directory.mjs) for the new organization. */
 export function directoryOf(row, kernelRole) {
-  if (!KERNEL_ROLES.includes(kernelRole)) throw new Error(`--kernel-role must be one of ${KERNEL_ROLES.join(", ")}`);
+  if (!KERNEL_ROLE.test(kernelRole ?? "")) throw new Error(`--kernel-role must be an org login such as ${KERNEL_ROLES.join(" or ")}`);
   const d = row.data;
   const I = idsOf(row);
   return {
@@ -148,7 +149,7 @@ if (isMain()) {
     for (const p of problems) console.error(`org-from-draft: ${p}`);
     process.exit(1);
   }
-  if ((cmd === "directory" || cmd === "kernel") && !KERNEL_ROLES.includes(role ?? "")) {
+  if ((cmd === "directory" || cmd === "kernel") && !KERNEL_ROLE.test(role ?? "")) {
     console.error(`org-from-draft: ${cmd} needs --kernel-role ${KERNEL_ROLES.join("|")} (the FREE kernel login)`);
     process.exit(2);
   }

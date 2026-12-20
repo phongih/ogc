@@ -35,7 +35,9 @@ export function loadDirectory(path) {
   return d;
 }
 const ROLES = new Set(["admin", "staff", "teacher", "learner", "guardian"]);
-const KERNEL_ROLES = new Set(["iios_app_o_alpha", "iios_app_o_beta"]); // fixed by kernel p00
+// Org logins: alpha and beta come with the kernel (p00); more are added with
+// ops/iios/add-org-login.sh (OGC-ADR-056), e.g. iios_app_o_platform for the OGC Platform organization.
+export const KERNEL_ROLE = /^iios_app_o_[a-z][a-z0-9_]{0,20}$/;
 const LABEL = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SYNTHETIC = /^00000000-0000-4000-8000-/;
@@ -48,7 +50,9 @@ export function validate(d) {
   if (!UUID.test(org.id ?? "")) e.push("org.id must be a lower-case UUID");
   else if (SYNTHETIC.test(org.id)) e.push("org.id is a synthetic staging id — use a new UUID");
   if (!org.name) e.push("org.name is required");
-  if (!KERNEL_ROLES.has(org.kernelRole)) e.push(`org.kernelRole must be one of ${[...KERNEL_ROLES].join(", ")}`);
+  if (!KERNEL_ROLE.test(org.kernelRole ?? "")) e.push(`org.kernelRole must be an org login such as iios_app_o_alpha (${KERNEL_ROLE})`);
+  // The OGC Platform organization (ADR-056): super admins only — no centers, classes or learners.
+  const platform = org.platform === true;
   const cap = Math.min(d?.maxLearners ?? MAX_LEARNERS, MAX_LEARNERS);
 
   const seen = new Set();
@@ -58,7 +62,11 @@ export function validate(d) {
     else seen.add(id);
   };
   const centers = new Map((d?.centers ?? []).map((c) => (label("center", c.id), [c.id, c])));
-  if (centers.size === 0) e.push("at least one center is required");
+  if (centers.size === 0 && !platform) e.push("at least one center is required");
+  if (platform) {
+    if (centers.size || (d?.classes ?? []).length || (d?.courses ?? []).length) e.push("the platform organization has no centers, courses or classes");
+    for (const p of d?.people ?? []) if (p.role !== "admin") e.push(`${p.id}: the platform organization has admins only`);
+  }
   for (const c of centers.values()) if (!c.name) e.push(`center ${c.id}: name is required`);
   const courses = new Map((d?.courses ?? []).map((c) => (label("course", c.id), [c.id, c])));
   for (const c of courses.values()) if (!c.code || !c.name) e.push(`course ${c.id}: code and name are required`);
