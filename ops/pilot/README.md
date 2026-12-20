@@ -48,3 +48,35 @@ chmod 600 /root/pilot-*.sql /root/pilot-invites.sh
 
 Applying them is part of the production cut-over (OGC-DEPLOY-003): the kernel is re-provisioned
 without the synthetic seed, the OGC database is new and never seeded (ADR-046 F2).
+
+## A new organization from the wizard (OGC-ADR-051)
+
+A platform admin (`OGC_PLATFORM_ADMINS` in the API env) prepares the organization in **Setup →
+Open a new organization** and submits it. The web app never provisions an organization, because
+that needs a kernel login, which is an operator step. On VM 2, as root:
+
+```bash
+R=/opt/ogc-platform/current
+D=<draft id shown on the submitted page>
+sudo -u postgres psql -d <ogc db> -Atc \
+  "select row_to_json(d) from setup_draft d where id = '$D' and kind = 'org' and state = 'submitted'" > /root/org-draft.json
+chmod 600 /root/org-draft.json
+node $R/ops/pilot/org-from-draft.mjs /root/org-draft.json check
+node $R/ops/pilot/org-from-draft.mjs /root/org-draft.json kernel --kernel-role <FREE login> > /root/org-kernel.sql
+node $R/ops/pilot/org-from-draft.mjs /root/org-draft.json ogc     > /root/org-ogc.sql
+node $R/ops/pilot/org-from-draft.mjs /root/org-draft.json invites > /root/org-invites.sh
+chmod 600 /root/org-*.sql /root/org-invites.sh
+```
+
+- **Kernel login.** The kernel has exactly two organization logins. Use the one that is **not**
+  serving the pilot. The kernel SQL starts with a guard: it refuses a login that already serves
+  another organization with people.
+- **What it creates.** The new org id is derived from the draft, so every command and every
+  re-run agree. The tool creates one admin (`adm-…`, with the Google e-mail entered in the
+  wizard), the first center with its details and rooms, the brand, the public link and the
+  default background. It then marks the draft **done**.
+- **Before the new organization can sign in**, two more pieces are needed:
+  - the IIOS service must be given that kernel login's credentials (`provision-keys.sh`);
+  - sign-in must offer more than one organization. Today `OGC_SIGNIN_ORG_ID` names a single one.
+
+  Until both exist, provisioning prepares the organization's data only.
