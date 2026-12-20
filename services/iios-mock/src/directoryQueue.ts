@@ -11,6 +11,7 @@ export const KINDS = [
   "remove_from_class",
   "deactivate_person",
   "link_guardian_ogc",
+  "open_center",
 ] as const;
 export type RequestKind = (typeof KINDS)[number];
 

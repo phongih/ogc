@@ -380,8 +380,9 @@ export function buildIiosMock(opts: IiosMockOptions): {
       // New people and classes get a server-chosen id; the UI never invents principal ids.
       if (kind === "add_person") payload.id = `${PREFIX[String(payload.role)] ?? "usr"}-${randomBytes(4).toString("hex")}`;
       if (kind === "add_class") payload.id = `cls-${randomBytes(4).toString("hex")}`;
+      if (kind === "open_center") payload.id = `ctr-${randomBytes(4).toString("hex")}`;
       if (typeof payload.id === "string" && !LABEL.test(payload.id)) return reply.code(400).send({ error: "bad_request" });
-      if (JSON.stringify(payload).length > 4000) return reply.code(400).send({ error: "bad_request" });
+      if (JSON.stringify(payload).length > (kind === "open_center" ? 8000 : 4000)) return reply.code(400).send({ error: "bad_request" });
       const id = await directory.queue.enqueue(c.org, kind, payload, c.sub);
       return { ok: true, requestId: id, ...(typeof payload.id === "string" ? { id: payload.id } : {}) };
     });

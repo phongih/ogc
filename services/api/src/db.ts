@@ -39,6 +39,41 @@ export interface CenterTable {
   org_id: string;
   id: string;
   name: string;
+  address: Generated<string>;
+  phone: Generated<string>;
+  hours: Generated<string>;
+  opened_at: Date | null;
+  opened_by: string | null;
+}
+export interface RoomTable {
+  org_id: string;
+  center_id: string;
+  name: string;
+  capacity: number;
+}
+export interface CenterStaffTable {
+  org_id: string;
+  center_id: string;
+  principal_id: string;
+  duty: "manager" | "staff" | "teacher";
+}
+export interface CenterCourseTable {
+  org_id: string;
+  center_id: string;
+  course_id: string;
+}
+export interface SetupDraftTable {
+  org_id: string;
+  id: string;
+  kind: "center" | "org";
+  step: Generated<number>;
+  data: unknown; // jsonb
+  state: Generated<"draft" | "submitted" | "done" | "discarded">;
+  result: unknown; // jsonb | null
+  created_by: string;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  submitted_at: Date | null;
 }
 export interface TeacherTable {
   org_id: string;
@@ -673,6 +708,10 @@ export interface DB {
   appearance_video: AppearanceVideoTable;
   appearance_image: AppearanceImageTable;
   center: CenterTable;
+  room: RoomTable;
+  center_staff: CenterStaffTable;
+  center_course: CenterCourseTable;
+  setup_draft: SetupDraftTable;
   teacher: TeacherTable;
   learner: LearnerTable;
   class: ClassTable;

@@ -125,6 +125,40 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
     expect(await run("add_to_class", { class: "nope", learner: "learner-1" })).toMatchObject({ error: "unknown_class" });
   });
 
+  it("opens a center (ADR-051): kernel center + staff grant, OGC details, rooms, staff, courses; then a class there", async () => {
+    expect(await run("open_center", {
+      id: "ctr-new1", name: "Example — Branch 2", address: "1 Example St", phone: "0900 000 000", hours: "Mon–Sat 8:00–21:00",
+      rooms: [{ name: "R1", capacity: 12 }, { name: "R2", capacity: 8 }],
+      staff: [{ id: "assistant", duty: "manager" }, { id: "teacher-1", duty: "teacher" }],
+      courses: ["course-kids-a1"],
+    })).toMatchObject({ state: "applied" });
+    const C = uuid5(`center:${O}:ctr-new1`);
+    expect(await k1("select name from app.centers where org_id = $1 and center_id = $2", [O, C])).toEqual({ name: "Example — Branch 2" });
+    expect(await k1(
+      "select count(*)::int n from authz.staff_center_grants where org_id = $1 and center_id = $2 and staff_id = $3 and valid_to is null",
+      [O, C, uuid5("assistant")])).toEqual({ n: 1 });
+    expect(await ogcRows("select name, address, phone, hours, opened_by from center where id = 'ctr-new1'"))
+      .toEqual([{ name: "Example — Branch 2", address: "1 Example St", phone: "0900 000 000", hours: "Mon–Sat 8:00–21:00", opened_by: "owner" }]);
+    expect(await ogcRows("select name, capacity from room where center_id = 'ctr-new1' order by name")).toEqual([{ name: "R1", capacity: 12 }, { name: "R2", capacity: 8 }]);
+    expect(await ogcRows("select principal_id, duty from center_staff where center_id = 'ctr-new1' order by principal_id"))
+      .toEqual([{ principal_id: "assistant", duty: "manager" }, { principal_id: "teacher-1", duty: "teacher" }]);
+    expect(await ogcRows("select course_id from center_course where center_id = 'ctr-new1'")).toEqual([{ course_id: "course-kids-a1" }]);
+    // the wizard's first class, queued right after the center
+    expect(await run("add_class", { id: "cls-b2", name: "Kids A1 — B2", center: "ctr-new1", teacher: "teacher-1", course: "course-kids-a1" }))
+      .toMatchObject({ state: "applied" });
+    expect(await ogcRows("select center_id, course_id, teacher_id from class where id = 'cls-b2'"))
+      .toEqual([{ center_id: "ctr-new1", course_id: "course-kids-a1", teacher_id: "teacher-1" }]);
+  });
+
+  it("refuses a center: same name, a teacher as manager, unknown course, duplicate room, unknown class course", async () => {
+    expect(await run("open_center", { id: "ctr-x1", name: "example — branch 2" })).toMatchObject({ error: "name_taken" });
+    expect(await run("open_center", { id: "ctr-x2", name: "Branch 3", staff: [{ id: "teacher-1", duty: "manager" }] })).toMatchObject({ error: "unknown_person" });
+    expect(await run("open_center", { id: "ctr-x3", name: "Branch 3", courses: ["nope"] })).toMatchObject({ error: "unknown_course" });
+    expect(await run("open_center", { id: "ctr-x4", name: "Branch 3", rooms: [{ name: "A", capacity: 5 }, { name: "a", capacity: 5 }] })).toMatchObject({ error: "duplicate_room" });
+    expect(await run("add_class", { id: "cls-x", name: "X", center: "c1", course: "nope" })).toMatchObject({ error: "unknown_course" });
+    expect(await ogcRows("select count(*)::int n from center where id like 'ctr-x%'")).toEqual([{ n: 0 }]);
+  });
+
   it("a guardian who is the same person as the owner: one person in the kernel, a claim waiting for D-14", async () => {
     expect(await run("add_person", {
       id: "gdn-own2", role: "guardian", name: "Owner again", email: "owner.second@example.com",

@@ -79,8 +79,35 @@ export function kernelAddClass(O, k) {
 export function ogcAddClass(O, k) {
   return [
     `SELECT set_config('app.org_id', ${q(O)}, true);`,
-    `INSERT INTO class (org_id, id, center_id, name, teacher_id, course_id) VALUES (${q(O)}, ${q(k.id)}, ${q(k.center)}, ${q(k.name)}, ${q(k.teacher)}, NULL) ON CONFLICT DO NOTHING;`,
+    `INSERT INTO class (org_id, id, center_id, name, teacher_id, course_id) VALUES (${q(O)}, ${q(k.id)}, ${q(k.center)}, ${q(k.name)}, ${q(k.teacher)}, ${q(k.course)}) ON CONFLICT DO NOTHING;`,
   ].join("\n");
+}
+
+/**
+ * Kernel: a new center (OGC-ADR-051, setup wizard) and, for each staff member or manager working
+ * there, the center-scoped capability staff hold (guardian.verify). Teachers get no center grant:
+ * a teacher's reach comes from their class assignments.
+ */
+export function kernelOpenCenter(O, c) {
+  const I = ids(O);
+  const out = [`INSERT INTO app.centers (org_id, center_id, name) VALUES (${q(O)}, ${q(I.center(c.id))}, ${q(c.name)}) ON CONFLICT DO NOTHING;`];
+  for (const s of c.staff ?? [])
+    if (s.duty !== "teacher") out.push(grant(O, I.principal(s.id), `${q(I.center(c.id))}::uuid`, "guardian.verify"));
+  return out.join("\n");
+}
+/** OGC: the center with its details, rooms, who works there and the courses it offers. */
+export function ogcOpenCenter(O, c, by) {
+  const out = [
+    `SELECT set_config('app.org_id', ${q(O)}, true);`,
+    `INSERT INTO center (org_id, id, name, address, phone, hours, opened_at, opened_by) VALUES (${q(O)}, ${q(c.id)}, ${q(c.name)}, ${q(c.address ?? "")}, ${q(c.phone ?? "")}, ${q(c.hours ?? "")}, now(), ${q(by)}) ON CONFLICT DO NOTHING;`,
+  ];
+  for (const r of c.rooms ?? [])
+    out.push(`INSERT INTO room (org_id, center_id, name, capacity) VALUES (${q(O)}, ${q(c.id)}, ${q(r.name)}, ${Number(r.capacity) | 0}) ON CONFLICT DO NOTHING;`);
+  for (const s of c.staff ?? [])
+    out.push(`INSERT INTO center_staff (org_id, center_id, principal_id, duty) VALUES (${q(O)}, ${q(c.id)}, ${q(s.id)}, ${q(s.duty)}) ON CONFLICT DO NOTHING;`);
+  for (const k of c.courses ?? [])
+    out.push(`INSERT INTO center_course (org_id, center_id, course_id) VALUES (${q(O)}, ${q(c.id)}, ${q(k)}) ON CONFLICT DO NOTHING;`);
+  return out.join("\n");
 }
 
 /** Kernel: end the class's current assignment(s) and assign this teacher. */

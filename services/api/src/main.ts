@@ -26,6 +26,10 @@ const app = buildApi({
   // mock; set IIOS_BACKEND=kernel on the deploy that points IIOS_URL at the real kernel surface.
   iiosBackend: process.env.IIOS_BACKEND === "kernel" ? "kernel" : "mock",
   environment: process.env.NODE_ENV === "production" ? "production" : "staging",
+  platformAdmins: (process.env.OGC_PLATFORM_ADMINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(s)),
   // Real sign-in (OGC-ADR-047): all three or none.
   ...(process.env.OGC_GOOGLE_CLIENT_ID
     ? {
