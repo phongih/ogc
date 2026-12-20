@@ -44,6 +44,7 @@ import {
   PlatformClassLessonPage,
   PlatformCoursePage,
   PlatformCoursesPage,
+  PlatformCourseWizardPage,
   PlatformMyCoursesPage,
 } from "./pages/CoursesPage";
 
@@ -281,6 +282,22 @@ export function App() {
                 element={
                   <Protected>
                     <PlatformCoursesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/courses/new"
+                element={
+                  <Protected>
+                    <PlatformCourseWizardPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/courses/new/:ref"
+                element={
+                  <Protected>
+                    <PlatformCourseWizardPage />
                   </Protected>
                 }
               />

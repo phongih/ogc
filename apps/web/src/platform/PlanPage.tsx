@@ -70,7 +70,7 @@ function PayBox({ inv }: { inv: NonNullable<MySubscription["invoice"]> }) {
         </dl>
       </div>
       <p className="mt-3 flex items-center gap-2 text-sm text-muted">
-        <Spinner />
+        <span aria-hidden="true" className="inline-block h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-brand" />
         {t("Scan the code with your banking app. This page updates by itself as soon as the payment arrives.")}
       </p>
     </Card>
