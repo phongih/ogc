@@ -15,6 +15,7 @@ import type { Api, Caller } from "../server.js";
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import { vietQrPayload } from "./vietqr.js";
 import { payByTransfer } from "./sepay.js";
+import { activateIfAnnual } from "./subscription.js";
 import type { PlatformRule } from "./setup.js";
 
 const UUID = z.string().uuid();
@@ -58,6 +59,7 @@ const Settings = z.object({
     .transform((s) => s.toUpperCase()),
   invoicePrefix: z.string().regex(/^[A-Z0-9]{2,8}$/),
   dueDays: z.number().int().min(0).max(60),
+  annualDiscountPct: z.number().int().min(0).max(50).default(0),
 });
 
 const vnd = (v: string | number | bigint) => Number(v);
@@ -89,8 +91,8 @@ export function registerBusiness(
   const settingsOf = async (tx: TenantTx) =>
     (await tx
       .selectFrom("biz_settings")
-      .select(["bank_bin", "account_no", "account_name", "invoice_prefix", "due_days"])
-      .executeTakeFirst()) ?? { bank_bin: "", account_no: "", account_name: "", invoice_prefix: "OGC", due_days: 7 };
+      .select(["bank_bin", "account_no", "account_name", "invoice_prefix", "due_days", "annual_discount_pct"])
+      .executeTakeFirst()) ?? { bank_bin: "", account_no: "", account_name: "", invoice_prefix: "OGC", due_days: 7, annual_discount_pct: 0 };
   const customers = (tx: TenantTx) =>
     tx
       .selectFrom("biz_customer")
@@ -107,6 +109,7 @@ export function registerBusiness(
         sql<string>`started_on::text`.as("started_on"),
         sql<string | null>`trial_ends_on::text`.as("trial_ends_on"),
         sql<string | null>`churned_on::text`.as("churned_on"),
+        sql<string | null>`paid_until::text`.as("paid_until"),
       ])
       .orderBy("name")
       .execute();
@@ -253,6 +256,7 @@ export function registerBusiness(
         accountName: base.settings.account_name,
         invoicePrefix: base.settings.invoice_prefix,
         dueDays: base.settings.due_days,
+        annualDiscountPct: base.settings.annual_discount_pct,
       },
       plans: base.ps.map((p) => ({
         code: p.code,
@@ -281,6 +285,7 @@ export function registerBusiness(
           startedOn: c.started_on,
           trialEndsOn: c.trial_ends_on,
           churnedOn: c.churned_on,
+          paidUntil: c.paid_until,
           usage: u,
           overLimit: !!(u && plan && (u.learners > plan.max_learners || u.centers > plan.max_centers)),
           trialEnded: c.status === "trial" && !!c.trial_ends_on && c.trial_ends_on < day,
@@ -451,7 +456,8 @@ export function registerBusiness(
     await caller.write<unknown>("POST /v1/business/invoices/generate", b.data, async (tx) => {
       const day = today(caller.now());
       const s = await settingsOf(tx);
-      const cs = (await customers(tx)).filter((c) => c.status === "active" && c.plan_code);
+      // a customer whose 12-month plan covers the month gets no monthly invoice (ADR-058)
+      const cs = (await customers(tx)).filter((c) => c.status === "active" && c.plan_code && !(c.paid_until && c.paid_until >= `${b.data.period}-01`));
       const planOf = new Map((await plans(tx)).map((p) => [p.code, p]));
       const existing = new Set(
         (await tx.selectFrom("biz_invoice").select("customer_org").where("period", "=", b.data.period).where("status", "<>", "void").execute()).map((r) => r.customer_org),
@@ -508,6 +514,7 @@ export function registerBusiness(
         .where("status", "=", "issued")
         .executeTakeFirst();
       if (Number(r.numUpdatedRows) === 0) return deny("business:invoice-pay", 409, "not_payable", { id: id.data });
+      await activateIfAnnual(tx, id.data); // ADR-058
       return { status: 200, body: { ok: true }, audit: { action: "business:invoice-pay", resource: { id: id.data }, outcome: "allowed", after: { paidOn: b.data.paidOn, method: b.data.method } } };
     });
   });
@@ -622,6 +629,7 @@ export function registerBusiness(
         account_name: v.accountName,
         invoice_prefix: v.invoicePrefix,
         due_days: v.dueDays,
+        annual_discount_pct: v.annualDiscountPct,
         updated_by: caller.ctx.principalId,
         updated_at: new Date(),
       };

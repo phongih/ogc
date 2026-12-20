@@ -19,6 +19,7 @@ import { z } from "zod";
 import type { IiosGrantedContext } from "@ogc/contracts";
 import { audit } from "../audit.js";
 import { withTenant, type Db, type TenantTx } from "../db.js";
+import { activateIfAnnual } from "./subscription.js";
 
 export interface SepayConfig {
   /** The webhook's secret key, as set in SePay (HMAC-SHA256). */
@@ -90,7 +91,9 @@ export async function payByTransfer(tx: TenantTx, invoiceId: string, txnAt: stri
     .where("id", "=", invoiceId)
     .where("status", "=", "issued")
     .executeTakeFirst();
-  return Number(r.numUpdatedRows) === 1;
+  if (Number(r.numUpdatedRows) !== 1) return false;
+  await activateIfAnnual(tx, invoiceId); // ADR-058: a 12-month invoice turns its plan on
+  return true;
 }
 
 export function registerSepay(app: FastifyInstance, db: Db, cfg: SepayConfig | undefined, now: () => number): void {

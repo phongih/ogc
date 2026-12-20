@@ -89,6 +89,7 @@ export interface BizCustomerTable {
   started_on: string | Date;
   trial_ends_on: string | Date | null;
   churned_on: string | Date | null;
+  paid_until: string | Date | null;
   created_by: string;
   updated_at: Generated<Date>;
 }
@@ -108,6 +109,7 @@ export interface BizInvoiceTable {
   paid_method: "transfer" | "cash" | "other" | null;
   paid_ref: string | null;
   void_reason: string | null;
+  term_months: Generated<number>;
   created_by: string;
   updated_at: Generated<Date>;
 }
@@ -165,7 +167,7 @@ export interface BankTxnTable {
 export interface StaffNoticeTable {
   org_id: string;
   id: Generated<string>;
-  kind: "payment_received" | "payment_to_check" | "signup_request";
+  kind: "payment_received" | "payment_to_check" | "signup_request" | "subscription_paid";
   text: string;
   at: Generated<Date>;
   read: Generated<boolean>;
@@ -200,6 +202,7 @@ export interface BizSettingsTable {
   account_name: Generated<string>;
   invoice_prefix: Generated<string>;
   due_days: Generated<number>;
+  annual_discount_pct: Generated<number>;
   updated_by: string;
   updated_at: Generated<Date>;
 }

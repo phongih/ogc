@@ -378,6 +378,7 @@ function Customers({ v }: { v: BizView }) {
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {c.overLimit ? <Pill tone="bg-amber-weak text-amber-ink">{t("Over the plan's limits")}</Pill> : null}
                   {c.trialEnded ? <Pill tone="bg-amber-weak text-amber-ink">{t("Trial ended")}</Pill> : null}
+                  {c.paidUntil ? <Pill tone="bg-success-weak text-success-ink">{t("12 months paid until {d}", { d: dayLabel(c.paidUntil, locale) })}</Pill> : null}
                   {c.overdue ? <Pill tone="bg-danger-weak text-danger">{t("Overdue")}</Pill> : null}
                 </div>
                 {open ? (
@@ -627,6 +628,16 @@ function SettingsTab({ v }: { v: BizView }) {
         </Field>
         <Field label="Days to pay">
           <input className={inputClass} type="number" min={0} max={60} value={s.dueDays} onChange={(e) => setS({ ...s, dueDays: Math.min(60, Math.max(0, Math.round(Number(e.target.value)))) })} />
+        </Field>
+        <Field label="Discount for 12 months (%)" hint="Schools upgrade themselves: 12 × the monthly price, less this discount (0–50).">
+          <input
+            className={inputClass}
+            type="number"
+            min={0}
+            max={50}
+            value={s.annualDiscountPct ?? 0}
+            onChange={(e) => setS({ ...s, annualDiscountPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })}
+          />
         </Field>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-end gap-3">

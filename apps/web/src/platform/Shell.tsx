@@ -166,6 +166,8 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/members", label: "Members" },
         { to: "/classes", label: "Classes" },
         { to: "/setup", label: "Setup" },
+        // ADR-058: the school's own plan with OGC (not in the platform organization)
+        { to: "/plan", label: "Plan & payment" },
         // before the platform organization exists (ADR-053), its pages sit here for platform admins
         ...(s.platformAdmin ? [{ to: "/business", label: "OGC business" }] : []),
         ...(s.iiosConsole ? [{ to: "/iios", label: "IIOS" }] : []),
