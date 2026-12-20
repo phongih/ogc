@@ -76,6 +76,14 @@ export function CourseLibrary({ base }: { base: string }) {
         </table>
         </div>
         {q.data.canCreate ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-ogc bg-brand-weak px-3 py-2">
+            <span className="text-sm">{t("Build a course in four short steps: lessons from a template, paste your vocabulary and questions.")}</span>
+            <Link to={`${base}/new`} className="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-brand-fg">
+              {t("Course wizard")}
+            </Link>
+          </div>
+        ) : null}
+        {q.data.canCreate ? (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <input
               aria-label="New course title"

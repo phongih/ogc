@@ -3,6 +3,7 @@
 // staff link with weekly prep hours that count in Workforce). Learners: My courses — the linked
 // course, on the version they started. Owner 22/11 + 23/11, on the API. Synthetic courses.
 import { CourseEditorView } from "../../features/studio/CourseEditorView";
+import { CourseWizardView } from "../../features/studio/CourseWizard";
 import { StudioCoursesView } from "../../features/studio/StudioCoursesView";
 import { ClassLessonView, MyClassCoursesView } from "../../features/learner/ClassCoursesView";
 import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
@@ -26,6 +27,15 @@ export function PlatformCoursesPage() {
       <PlatformStudioLinksApi>
         <StudioCoursesView back={null} base="/courses" />
       </PlatformStudioLinksApi>
+    </PlatformCourseStudioApi>
+  );
+}
+
+/** The course wizard (owner 20/12): /courses/new and /courses/new/:ref. */
+export function PlatformCourseWizardPage() {
+  return (
+    <PlatformCourseStudioApi>
+      <CourseWizardView base="/courses" />
     </PlatformCourseStudioApi>
   );
 }
