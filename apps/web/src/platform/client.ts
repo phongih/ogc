@@ -259,18 +259,45 @@ export interface SignedIn {
 }
 
 // ── appearance (owner 20/12) ─────────────────────────────────────────────────────────────────
-export type Background = { kind: "preset"; id: string } | { kind: "image"; imageId: string } | null;
+export type Background =
+  | { kind: "preset"; id: string }
+  | { kind: "image"; imageId: string }
+  | { kind: "video"; videoId: string }
+  | null;
 export type ThemeChoice = "system" | "light" | "dark";
+export type MotionChoice = "auto" | "off";
 export interface AppearanceView {
   org: { background: Background };
-  mine: { background: Background; theme: ThemeChoice };
+  mine: { background: Background; theme: ThemeChoice; motion?: MotionChoice };
   images: { id: string; scope: "org" | "mine"; contentType: string; createdAt: string }[];
+  videos?: { id: string; scope: "org" | "mine"; contentType: string; hasPoster: boolean; createdAt: string }[];
   canEditOrg: boolean;
 }
 
+/** A raw upload (video / poster bytes) with the grant. */
+async function sendRaw(s: PlatformSession, method: "POST" | "PUT", path: string, type: string, body: Blob) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${s.grant}`,
+      "x-ogc-org": s.orgId,
+      "idempotency-key": crypto.randomUUID(),
+      "content-type": type,
+      accept: "application/json",
+    },
+    body,
+  });
+  return { status: res.status, body: (await res.json().catch(() => null)) as unknown };
+}
+const blobUrl = async (s: PlatformSession, path: string) => {
+  const res = await fetch(`${BASE}${path}`, { headers: { authorization: `Bearer ${s.grant}`, "x-ogc-org": s.orgId } });
+  if (!res.ok) throw new ApiError(res.status, null);
+  return URL.createObjectURL(await res.blob());
+};
+
 export const platformApi = {
   appearance: (s: PlatformSession) => read<AppearanceView>(s, "/v1/appearance"),
-  setMyAppearance: async (s: PlatformSession, v: { background?: Background; theme?: ThemeChoice }) => {
+  setMyAppearance: async (s: PlatformSession, v: { background?: Background; theme?: ThemeChoice; motion?: MotionChoice }) => {
     const r = await send(s, "PUT", "/v1/appearance/mine", v);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
@@ -287,6 +314,21 @@ export const platformApi = {
     const r = await send(s, "DELETE", `/v1/appearance/images/${encodeURIComponent(id)}`);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
+  uploadBackgroundVideo: async (s: PlatformSession, scope: "mine" | "org", file: Blob, type: string) => {
+    const r = await sendRaw(s, "POST", `/v1/appearance/videos?scope=${scope}`, type, file);
+    if (r.status !== 201) throw new ApiError(r.status, r.body);
+    return r.body as { id: string };
+  },
+  setVideoPoster: async (s: PlatformSession, id: string, jpeg: Blob) => {
+    const r = await sendRaw(s, "PUT", `/v1/appearance/videos/${encodeURIComponent(id)}/poster`, "image/jpeg", jpeg);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  deleteBackgroundVideo: async (s: PlatformSession, id: string) => {
+    const r = await send(s, "DELETE", `/v1/appearance/videos/${encodeURIComponent(id)}`);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  backgroundVideoUrl: (s: PlatformSession, id: string) => blobUrl(s, `/v1/appearance/videos/${encodeURIComponent(id)}`),
+  backgroundPosterUrl: (s: PlatformSession, id: string) => blobUrl(s, `/v1/appearance/videos/${encodeURIComponent(id)}/poster`),
   /** An uploaded image as an object URL (the request needs the grant, so no plain <img src>). */
   backgroundImageUrl: async (s: PlatformSession, id: string) => {
     const res = await fetch(`${BASE}/v1/appearance/images/${encodeURIComponent(id)}`, {

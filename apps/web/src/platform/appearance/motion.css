@@ -1,0 +1,51 @@
+/*
+ * Animated backgrounds (owner 20/12). Only transform and opacity move (the GPU composites them; no
+ * repaint per frame). A layer with .ogc-still, or a system asking for reduced motion, stands still.
+ */
+.ogc-anim { position: absolute; inset: 0; overflow: hidden; }
+.ogc-anim > i { position: absolute; display: block; will-change: transform; }
+
+/* Flowing gradient: a 300% plane drifting slowly */
+.ogc-anim-flow > i { inset: -100%; animation: ogc-drift 38s ease-in-out infinite alternate;
+  background: linear-gradient(115deg, #e8efff 10%, #f3e8ff 30%, #e3f8f0 50%, #fff1e6 70%, #e8efff 90%); }
+.ogc-dark .ogc-anim-flow > i {
+  background: linear-gradient(115deg, #0c1636 10%, #1d1340 30%, #0a2a24 50%, #2a1a14 70%, #0c1636 90%); }
+@keyframes ogc-drift { from { transform: translate3d(-12%, -8%, 0) rotate(0deg); } to { transform: translate3d(12%, 8%, 0) rotate(6deg); } }
+
+/* Drifting aurora: three blurred blobs */
+.ogc-anim-aurora { background: #f4f6ff; }
+.ogc-dark .ogc-anim-aurora { background: #070d1e; }
+.ogc-anim-aurora > i { width: 60vmax; height: 40vmax; border-radius: 50%; filter: blur(70px); opacity: .55; }
+.ogc-anim-aurora > i:nth-child(1) { left: -10%; top: -10%; background: #b9cdff; animation: ogc-blob-a 34s ease-in-out infinite alternate; }
+.ogc-anim-aurora > i:nth-child(2) { right: -15%; top: 10%; background: #e3c6ff; animation: ogc-blob-b 41s ease-in-out infinite alternate; }
+.ogc-anim-aurora > i:nth-child(3) { left: 20%; bottom: -20%; background: #bdf0dc; animation: ogc-blob-c 47s ease-in-out infinite alternate; }
+.ogc-dark .ogc-anim-aurora > i:nth-child(1) { background: #1f3f8a; }
+.ogc-dark .ogc-anim-aurora > i:nth-child(2) { background: #46207a; }
+.ogc-dark .ogc-anim-aurora > i:nth-child(3) { background: #0f5040; }
+@keyframes ogc-blob-a { to { transform: translate3d(25vw, 18vh, 0) scale(1.15); } }
+@keyframes ogc-blob-b { to { transform: translate3d(-22vw, 20vh, 0) scale(.9); } }
+@keyframes ogc-blob-c { to { transform: translate3d(15vw, -22vh, 0) scale(1.2); } }
+
+/* Rolling waves: two 200%-wide wave strips at the bottom */
+.ogc-anim-waves { background: linear-gradient(180deg, #f3f8ff 0%, #e6f0ff 100%); }
+.ogc-dark .ogc-anim-waves { background: linear-gradient(180deg, #0a1124 0%, #0d1a36 100%); }
+.ogc-anim-waves > i { left: 0; bottom: 0; width: 200%; height: 38vh; background-repeat: repeat-x; background-size: 50% 100%; }
+.ogc-anim-waves > i:nth-child(1) { opacity: .55; animation: ogc-roll 26s linear infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 200' preserveAspectRatio='none'%3E%3Cpath d='M0 80 Q200 20 400 80 T800 80 V200 H0Z' fill='%23c9dcfa'/%3E%3C/svg%3E"); }
+.ogc-anim-waves > i:nth-child(2) { height: 28vh; opacity: .7; animation: ogc-roll 18s linear infinite reverse;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 200' preserveAspectRatio='none'%3E%3Cpath d='M0 100 Q200 50 400 100 T800 100 V200 H0Z' fill='%23b3cdf5'/%3E%3C/svg%3E"); }
+.ogc-dark .ogc-anim-waves > i:nth-child(1) { filter: brightness(.28) saturate(1.4); }
+.ogc-dark .ogc-anim-waves > i:nth-child(2) { filter: brightness(.36) saturate(1.4); }
+@keyframes ogc-roll { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+
+/* Twinkling sky: two dot layers fading in turn */
+.ogc-anim-stars { background: linear-gradient(180deg, #eef3ff, #f6f0ff); }
+.ogc-dark .ogc-anim-stars { background: linear-gradient(180deg, #070c1d, #120c26); }
+.ogc-anim-stars > i { inset: 0; background-size: 120px 120px; animation: ogc-twinkle 6s ease-in-out infinite alternate; }
+.ogc-anim-stars > i:nth-child(1) { background-image: radial-gradient(circle at 20px 30px, #9fb6e8 1.2px, transparent 1.6px), radial-gradient(circle at 80px 90px, #b6a6e6 1px, transparent 1.4px); }
+.ogc-anim-stars > i:nth-child(2) { background-image: radial-gradient(circle at 60px 20px, #9fb6e8 1px, transparent 1.4px), radial-gradient(circle at 100px 70px, #a7d7c8 1.2px, transparent 1.6px); animation-delay: -3s; }
+.ogc-dark .ogc-anim-stars > i { filter: brightness(1.6); }
+@keyframes ogc-twinkle { from { opacity: .25; } to { opacity: 1; } }
+
+.ogc-still .ogc-anim > i, .ogc-still.ogc-anim > i { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .ogc-anim > i { animation: none !important; } }

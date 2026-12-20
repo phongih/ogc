@@ -10,7 +10,7 @@ import type { PlatformSession } from "./session";
 import { homeFor, useSession } from "./App";
 import { AppLauncher } from "./AppLauncher";
 import { AppIcon, TONE, TONE_CLASS } from "./appIcons";
-import { useAppearance } from "./appearance/AppearanceProvider";
+import { BackgroundLayer } from "./appearance/BackgroundLayer";
 import { AppearanceDialog } from "./appearance/AppearanceDialog";
 import { InstallPrompt } from "./pwa/InstallPrompt";
 import { promptInstall, useInstallState } from "./pwa/install";
@@ -355,7 +355,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const nav = useNavigate();
   const location = useLocation();
   const production = useProduction();
-  const looks = useAppearance();
   const [open, setOpen] = useState(false);
   // Desktop side menu: a rail of icons by default (owner, 19/12); the choice is kept per browser.
   const [expanded, setExpanded] = useState(() => {
@@ -402,7 +401,8 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-full bg-bg text-fg" style={looks.css ? { background: looks.css } : undefined}>
+    <div className="relative isolate min-h-full bg-bg text-fg">
+      <BackgroundLayer />
       {production ? null : (
         <div className="border-b border-border bg-amber-weak px-3 py-1 text-center text-xs text-amber-ink">
           {t("STAGING · synthetic data · mock sign-in · not for real learner data")}
