@@ -643,6 +643,7 @@ export interface AppearanceSettingTable {
   principal_id: string; // '' = organization default
   background: unknown; // jsonb: { kind: "preset", id } | { kind: "image", imageId } | null
   theme: "system" | "light" | "dark";
+  motion: Generated<"auto" | "off">;
   updated_by: string;
   updated_at: Generated<Date>;
 }
@@ -656,8 +657,20 @@ export interface AppearanceImageTable {
   uploaded_by: string;
   created_at: Generated<Date>;
 }
+export interface AppearanceVideoTable {
+  org_id: string;
+  id: string;
+  owner_principal_id: string; // '' = organization video
+  content_type: "video/mp4" | "video/webm";
+  bytes: Buffer;
+  poster: Buffer | null;
+  sha256: string;
+  uploaded_by: string;
+  created_at: Generated<Date>;
+}
 export interface DB {
   appearance_setting: AppearanceSettingTable;
+  appearance_video: AppearanceVideoTable;
   appearance_image: AppearanceImageTable;
   center: CenterTable;
   teacher: TeacherTable;
