@@ -12,6 +12,7 @@ export const KINDS = [
   "deactivate_person",
   "link_guardian_ogc",
   "open_center",
+  "provision_org", // ADR-057: platform admins only
 ] as const;
 export type RequestKind = (typeof KINDS)[number];
 

@@ -26,6 +26,8 @@ export interface KernelResolver {
   orgIds?(): string[];
   /** Does the kernel hold this principal with this type? (A teacher not yet on any class.) */
   holds?(orgId: string, principalSub: string, type: KernelRole): Promise<boolean>;
+  /** The kernel login an organization signs in through (ADR-056/057: the platform's is iios_app_o_platform). */
+  roleOf?(orgId: string): string | undefined;
 }
 
 export interface KernelOrg {
@@ -67,6 +69,17 @@ export class KernelDirectory implements KernelResolver {
 
   orgIds(): string[] {
     return [...this.cfg.orgs.keys()];
+  }
+
+  roleOf(orgId: string): string | undefined {
+    return this.cfg.orgs.get(orgId)?.role;
+  }
+
+  /** Serve one more organization (ADR-057: provisioned while running). Existing ones are kept. */
+  register(orgId: string, org: KernelOrg): boolean {
+    if (this.cfg.orgs.has(orgId)) return false;
+    this.cfg.orgs.set(orgId, org);
+    return true;
   }
 
   private pool(org: KernelOrg): pg.Pool {

@@ -175,3 +175,36 @@ export function ogcGuardianLink(O, guardian, learner, guardianName) {
     `INSERT INTO guardian_link (org_id, guardian_principal_id, learner_id, guardian_name) VALUES (${q(O)}, ${q(guardian)}, ${q(learner)}, ${q(String(guardianName ?? "").slice(0, 80))}) ON CONFLICT DO NOTHING;`,
   ].join("\n");
 }
+
+/**
+ * Kernel: one more organization login (ADR-057), as ops/iios/add-org-login.sh does by hand:
+ * refuse a login serving another org or an org that already has another login; map it; create or
+ * re-password the role; grant iios_app exactly as p00; set the signing key. Apply as bootstrap.
+ */
+export function kernelAddOrgLogin(O, login, password, keyHex) {
+  if (!/^iios_app_o_[a-z][a-z0-9_]{0,20}$/.test(login)) throw new Error("bad login");
+  if (!/^[0-9a-f]{32,128}$/.test(password) || !/^[0-9a-f]{64}$/.test(keyHex)) throw new Error("bad secret");
+  return [
+    "BEGIN;",
+    `DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM iios.org_roles WHERE org_id = ${q(O)} AND role_name <> ${q(login)}) THEN
+    RAISE EXCEPTION 'organization already signs in through another login';
+  END IF;
+  IF EXISTS (SELECT 1 FROM iios.org_roles WHERE role_name = ${q(login)} AND org_id <> ${q(O)}) THEN
+    RAISE EXCEPTION 'login already serves another organization';
+  END IF;
+END $$;`,
+    `INSERT INTO iios.org_roles (role_name, org_id) VALUES (${q(login)}, ${q(O)}) ON CONFLICT (role_name) DO NOTHING;`,
+    `DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${q(login)}) THEN
+    EXECUTE format('ALTER ROLE %I LOGIN PASSWORD %L', ${q(login)}, ${q(password)});
+  ELSE
+    EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L', ${q(login)}, ${q(password)});
+  END IF;
+END $$;`,
+    `GRANT iios_app TO ${login} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;`,
+    `INSERT INTO authz.principal_keys (org_id, key_id, secret, not_before, not_after) VALUES (${q(O)}, 'k1', decode(${q(keyHex)}, 'hex'), now() - interval '1 hour', now() + interval '3650 days')
+  ON CONFLICT (org_id, key_id) DO UPDATE SET secret = excluded.secret, not_before = excluded.not_before, not_after = excluded.not_after, revoked_at = NULL;`,
+    "COMMIT;",
+  ].join("\n");
+}

@@ -18,6 +18,9 @@ import { pgIdentityStore } from "./identity.js";
 import * as P from "../../../ops/pilot/provision.mjs";
 // @ts-expect-error — plain .mjs helper (no types)
 import { uuid5 } from "../../../ops/iios/gen-seed.mjs";
+// @ts-expect-error — plain .mjs tool (no types)
+import { iiosSql as dirIiosSql, kernelSql as dirKernelSql, ogcSql as dirOgcSql, validate as dirValidate } from "../../../ops/pilot/directory.mjs";
+import { randomBytes } from "node:crypto";
 
 export interface WorkerPools {
   iios: pg.Pool; // the IIOS database (queue, identity links)
@@ -46,6 +49,19 @@ async function tx(pool: pg.Pool, sql: string): Promise<void> {
   }
 }
 // OGC reads under RLS: the owner role is FORCEd too, so scope every read to the org.
+/** Run a script that holds its own BEGIN/COMMIT; on error, never hand back an aborted session. */
+async function script(pool: pg.Pool, sql: string): Promise<void> {
+  const c = await pool.connect();
+  try {
+    await c.query(sql);
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 async function ogcRows<T>(pool: pg.Pool, org: string, sql: string, args: unknown[]): Promise<T[]> {
   const c = await pool.connect();
   try {
@@ -217,6 +233,81 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
         if ((await ogcRows(w.ogc, org, "SELECT 1 FROM course WHERE org_id = $1 AND id = $2", [org, k])).length === 0) refuse("unknown_course");
       await tx(w.kernel, P.kernelOpenCenter(org, c));
       await tx(w.ogc, P.ogcOpenCenter(org, c, by));
+      return;
+    }
+    case "provision_org": {
+      // OGC-ADR-057: a trial sign-up the platform's super admin approved. IIOS chose the id and the
+      // login; `org` (the request's organization) is the OGC Platform organization.
+      const O = str(p.orgId, 36);
+      const login = str(p.login, 40);
+      const name = str(p.name, 80);
+      const admin = (p.admin ?? {}) as Record<string, unknown>;
+      const center = (p.center ?? {}) as Record<string, unknown>;
+      const email = str(admin.email, 254).toLowerCase();
+      const trialDays = Math.min(Math.max(Number(p.trialDays) || 14, 1), 90);
+      const signupId = str(p.signupId, 36);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(O)) refuse("bad_id");
+      if (!/^iios_app_o_[a-z][a-z0-9_]{0,20}$/.test(login)) refuse("bad_login");
+      if (name.length < 2) refuse("name_required");
+      if (!EMAIL.test(email)) refuse("bad_email");
+      if (str(center.name, 80).length < 2) refuse("center_required");
+      const adminLabel = `adm-${O.replace(/-/g, "").slice(0, 8)}`;
+      const centerId = `ctr-${O.replace(/-/g, "").slice(0, 12)}`; // center ids are unique across organizations
+      // The guardian consent text: the platform organization's current one (the standard text OGC
+      // agreed with counsel for trial schools), so the school can add learners from day one.
+      const text = (
+        await w.iios.query("SELECT version, body FROM iios_consent_text WHERE org_id = $1 AND purpose = 'ogc.platform' AND is_current", [org])
+      ).rows[0] as { version: string; body: string } | undefined;
+      const dir = {
+        ...(text ? { consent: { version: text.version, body: text.body } } : {}),
+        org: { id: O, name, kernelRole: login },
+        maxLearners: P.MAX_LEARNERS,
+        centers: [{ id: centerId, name: str(center.name, 80) }],
+        courses: [],
+        classes: [],
+        people: [{ id: adminLabel, person: adminLabel, role: "admin", name: str(admin.name, 120) || email, email }],
+      };
+      const invalid = dirValidate(dir) as string[];
+      if (invalid.length) refuse(`invalid: ${invalid[0]}`.slice(0, 120));
+      // a login that already serves this organization keeps working: re-use its secrets
+      const prev = (await w.iios.query("SELECT role, password, key_b64 FROM iios_kernel_org WHERE org_id = $1", [O])).rows[0];
+      const password: string = prev?.password ?? randomBytes(24).toString("hex");
+      const keyHex: string = prev ? Buffer.from(prev.key_b64, "base64").toString("hex") : randomBytes(32).toString("hex");
+      await script(w.kernel, P.kernelAddOrgLogin(O, login, password, keyHex));
+      await script(w.kernel, dirKernelSql(dir));
+      await script(w.ogc, dirOgcSql(dir));
+      if (text) await script(w.iios, dirIiosSql(dir));
+      const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+      await script(
+        w.ogc,
+        [
+          "BEGIN;",
+          `SELECT set_config('app.org_id', ${q(O)}, true);`,
+          `UPDATE center SET address = ${q(str(center.address, 200))}, phone = ${q(str(center.phone, 20).replace(/[^0-9 +().-]/g, ""))}, opened_at = coalesce(opened_at, now()), opened_by = coalesce(opened_by, 'trial-signup') WHERE id = ${q(centerId)};`,
+          `INSERT INTO center_staff (org_id, center_id, principal_id, duty) VALUES (${q(O)}, ${q(centerId)}, ${q(adminLabel)}, 'manager') ON CONFLICT DO NOTHING;`,
+          "COMMIT;",
+          // OGC's business record, in the platform organization: a trial customer on the trial plan
+          "BEGIN;",
+          `SELECT set_config('app.org_id', ${q(org)}, true);`,
+          `INSERT INTO biz_plan (org_id, code, name, price_vnd, max_learners, max_centers, description, active, sort, updated_by)
+             VALUES (${q(org)}, 'dung-thu', 'Dùng thử', 0, ${P.MAX_LEARNERS}, 1, 'Gói dùng thử ${trialDays} ngày', false, 0, 'trial-signup') ON CONFLICT DO NOTHING;`,
+          `INSERT INTO biz_customer (org_id, customer_org, name, status, plan_code, contact_name, contact_email, started_on, trial_ends_on, created_by)
+             VALUES (${q(org)}, ${q(O)}, ${q(name)}, 'trial', 'dung-thu', ${q(str(admin.name, 120))}, ${q(email)}, (now() at time zone 'Asia/Ho_Chi_Minh')::date,
+                     (now() at time zone 'Asia/Ho_Chi_Minh')::date + ${trialDays}, 'trial-signup') ON CONFLICT DO NOTHING;`,
+          signupId
+            ? `DO $$ BEGIN IF to_regclass('signup_request') IS NOT NULL THEN
+                 UPDATE signup_request SET state = 'provisioned', new_org_id = ${q(O)}, updated_at = now() WHERE id = ${q(signupId)};
+               END IF; END $$;`
+            : "",
+          "COMMIT;",
+        ].join("\n"),
+      );
+      await w.iios.query(
+        `INSERT INTO iios_kernel_org (org_id, role, password, key_b64) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (org_id) DO UPDATE SET role = excluded.role, password = excluded.password, key_b64 = excluded.key_b64`,
+        [O, login, password, Buffer.from(keyHex, "hex").toString("base64")],
+      );
+      await pgIdentityStore(w.iios).invite({ orgId: O, principalId: adminLabel, email, invitedBy: `trial:${by}` });
       return;
     }
     case "link_guardian_ogc": {
