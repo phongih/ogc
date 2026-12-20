@@ -258,6 +258,8 @@ export function buildApi(deps: ApiDeps): Api {
       principalId: ctx.principalId,
       role: ctx.role,
       orgAdmin: ctx.orgAdmin ?? false,
+      // OGC-ADR-051/053: may prepare organizations and run OGC's business pages
+      platformAdmin: ctx.orgAdmin === true && (deps.platformAdmins ?? []).includes(ctx.principalId),
       activeCenter: ctx.activeCenter ?? null,
       narrowing:
         n.state === "policy"
