@@ -94,6 +94,7 @@ export interface IiosMockState {
 }
 
 const DEFAULT_TTL = 8 * 3600;
+const PLATFORM_LOGIN = "iios_app_o_platform"; // ADR-056
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TTL = 24 * 3600;
 
@@ -187,6 +188,15 @@ export function buildIiosMock(opts: IiosMockOptions): {
   // same sealed grant as the dev path. Refusals carry no detail beyond their code.
   const google = opts.google;
   const identities = opts.identities;
+  // ADR-057: a trial sign-up proves who is asking with Google; IIOS verifies the token and says
+  // which verified e-mail it is. Nothing is linked or issued.
+  if (google)
+    app.post("/v1/signup/google", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const who = await google.verify(typeof b.idToken === "string" ? b.idToken : "");
+      if (!who) return reply.code(401).send({ error: "not_signed_in" });
+      return { sub: who.sub, email: who.email, name: who.name ?? null };
+    });
   if (google && identities) {
     app.post("/v1/signin/google", async (req, reply) => {
       const b = (req.body ?? {}) as Record<string, unknown>;
@@ -393,10 +403,23 @@ export function buildIiosMock(opts: IiosMockOptions): {
       if (kind === "add_person") payload.id = `${PREFIX[String(payload.role)] ?? "usr"}-${randomBytes(4).toString("hex")}`;
       if (kind === "add_class") payload.id = `cls-${randomBytes(4).toString("hex")}`;
       if (kind === "open_center") payload.id = `ctr-${randomBytes(4).toString("hex")}`;
+      // ADR-057: only the OGC Platform organization's admins open organizations; IIOS picks the
+      // new organization's id and its kernel login (never the caller).
+      if (kind === "provision_org") {
+        if (opts.kernel?.roleOf?.(c.org) !== PLATFORM_LOGIN) return reply.code(403).send({ error: "not_platform" });
+        const orgId = randomUUID();
+        payload.orgId = orgId;
+        payload.login = `iios_app_o_t${orgId.replace(/-/g, "").slice(0, 12)}`;
+      }
       if (typeof payload.id === "string" && !LABEL.test(payload.id)) return reply.code(400).send({ error: "bad_request" });
-      if (JSON.stringify(payload).length > (kind === "open_center" ? 8000 : 4000)) return reply.code(400).send({ error: "bad_request" });
+      if (JSON.stringify(payload).length > (kind === "open_center" || kind === "provision_org" ? 8000 : 4000)) return reply.code(400).send({ error: "bad_request" });
       const id = await directory.queue.enqueue(c.org, kind, payload, c.sub);
-      return { ok: true, requestId: id, ...(typeof payload.id === "string" ? { id: payload.id } : {}) };
+      return {
+        ok: true,
+        requestId: id,
+        ...(typeof payload.id === "string" ? { id: payload.id } : {}),
+        ...(typeof payload.orgId === "string" ? { orgId: payload.orgId } : {}),
+      };
     });
 
     app.post("/v1/directory/verify-guardian", async (req, reply) => {

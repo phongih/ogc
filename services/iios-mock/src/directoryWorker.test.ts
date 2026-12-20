@@ -9,6 +9,8 @@ import { dropKernel, installKernel } from "./kernel/install.js";
 import { migrate } from "./pgStore.js";
 import { pgDirectoryQueue, type RequestKind } from "./directoryQueue.js";
 import { processPending, type WorkerPools } from "./directoryWorker.js";
+import { KernelDirectory } from "./kernel/client.js";
+import { loadKernelOrgs } from "./kernel/dynamic.js";
 // @ts-expect-error — plain .mjs tool (no types)
 import { kernelSql, loadDirectory, ogcSql } from "../../../ops/pilot/directory.mjs";
 // @ts-expect-error — plain .mjs helper (no types)
@@ -157,6 +159,55 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
     expect(await run("open_center", { id: "ctr-x4", name: "Branch 3", rooms: [{ name: "A", capacity: 5 }, { name: "a", capacity: 5 }] })).toMatchObject({ error: "duplicate_room" });
     expect(await run("add_class", { id: "cls-x", name: "X", center: "c1", course: "nope" })).toMatchObject({ error: "unknown_course" });
     expect(await ogcRows("select count(*)::int n from center where id like 'ctr-x%'")).toEqual([{ n: 0 }]);
+  });
+
+  it("provisions an organization from an approved trial sign-up (ADR-057): kernel login, directory, OGC, trial customer, invite — and IIOS serves it without a restart", async () => {
+    const NEW = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const LOGIN = "iios_app_o_t7a1b2c3d4e5f";
+    const payload = {
+      orgId: NEW,
+      login: LOGIN,
+      name: "Sunrise English",
+      admin: { name: "Lan Tran", email: "Lan@Example.com" },
+      center: { name: "Sunrise — Q1", address: "1 Example St", phone: "0901 234 567" },
+      trialDays: 14,
+    };
+    expect(await run("provision_org", payload)).toMatchObject({ state: "applied" });
+    expect(await k1("select org_id from iios.org_roles where role_name = $1", [LOGIN])).toEqual({ org_id: NEW });
+    expect(await k1("select count(*)::int n from authz.principal_keys where org_id = $1", [NEW])).toEqual({ n: 1 });
+    // OGC: the new school's center, its admin; the trial customer in the requesting (platform) organization
+    const inNew = async (q: string) => {
+      const c = await w.ogc.connect();
+      try {
+        await c.query("begin");
+        await c.query("select set_config('app.org_id', $1, true)", [NEW]);
+        return (await c.query(q)).rows;
+      } finally {
+        await c.query("commit");
+        c.release();
+      }
+    };
+    expect(await inNew("select id, name, address from center")).toEqual([{ id: "c1", name: "Sunrise — Q1", address: "1 Example St" }]);
+    expect(await inNew("select role from staff_member")).toEqual([{ role: "admin" }]);
+    expect(await ogcRows("select status, plan_code, contact_email, trial_ends_on - started_on as days from biz_customer where customer_org = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'"))
+      .toEqual([{ status: "trial", plan_code: "dung-thu", contact_email: "lan@example.com", days: 14 }]);
+    expect((await w.iios.query("select email from iios_identity_invite where org_id = $1 and consumed_at is null", [NEW])).rows).toEqual([{ email: "lan@example.com" }]);
+    // the running IIOS picks the login up from iios_kernel_org and resolves the new admin through it
+    const au = new URL(ADMIN_URL);
+    const dir = new KernelDirectory({ host: au.hostname, port: Number(au.port || 5432), database: "dak", orgs: new Map() });
+    try {
+      expect(await loadKernelOrgs(w.iios, dir)).toEqual([NEW]);
+      expect(dir.roleOf(NEW)).toBe(LOGIN);
+      expect(await dir.resolve(NEW, `adm-${NEW.replace(/-/g, "").slice(0, 8)}`)).toEqual({ role: "staff", orgAdmin: true });
+      expect(await loadKernelOrgs(w.iios, dir)).toEqual([]); // once
+    } finally {
+      await dir.close();
+    }
+    // running it again changes nothing
+    expect(await run("provision_org", payload)).toMatchObject({ state: "applied" });
+    expect(await k1("select count(*)::int n from iios.org_roles where org_id = $1", [NEW])).toEqual({ n: 1 });
+    // another login may not take the organization
+    expect(await run("provision_org", { ...payload, login: "iios_app_o_tother" })).toMatchObject({ state: "rejected" });
   });
 
   it("a guardian who is the same person as the owner: one person in the kernel, a claim waiting for D-14", async () => {

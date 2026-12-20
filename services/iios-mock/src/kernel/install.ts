@@ -136,6 +136,13 @@ export async function dropKernel(adminUrl: string, dbName: string): Promise<void
   await admin.connect();
   try {
     await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    // organization logins added at run time (ADR-056/057) go too
+    await admin.query(
+      `DO $$ DECLARE r text; BEGIN
+         FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'iios\\_app\\_o\\_%' AND rolname NOT IN ('iios_app_o_alpha', 'iios_app_o_beta') LOOP
+           EXECUTE format('DROP ROLE %I', r);
+         END LOOP; END $$`,
+    );
     await admin.query(
       `DROP ROLE IF EXISTS iios_app_o_alpha, iios_app_o_beta, iios_migrate, iios_scheduler, iios_auditor, iios_maint, iios_app, iios_owner`,
     );

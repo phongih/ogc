@@ -8,6 +8,7 @@ import { migrate, pgStore, seedIfMissing } from "./pgStore.js";
 import { seedPolicies } from "./seed.js";
 import { buildIiosMock } from "./server.js";
 import { kernelFromEnv } from "./kernel/config.js";
+import { watchKernelOrgs } from "./kernel/dynamic.js";
 import { googleVerifier } from "./google.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 import { pgRevocationStore } from "./revocations.js";
@@ -42,8 +43,9 @@ let revocations: RevocationStore | undefined;
 let consentTexts: ConsentTextStore | undefined;
 let centerConsents: CenterConsentStore | undefined;
 let directoryQueue: DirectoryQueue | undefined;
+let pool: pg.Pool | undefined;
 if (dbUrl) {
-  const pool = new pg.Pool({ connectionString: dbUrl, max: 4 });
+  pool = new pg.Pool({ connectionString: dbUrl, max: 4 });
   identities = pgIdentityStore(pool);
   revocations = pgRevocationStore(pool);
   consentTexts = pgConsentTexts(pool);
@@ -94,6 +96,9 @@ const { app } = buildIiosMock({
   ...(directoryQueue ? { directory: { queue: directoryQueue, ...(kernel ? { verifier: kernel } : {}) } } : {}),
   production,
 });
+// ADR-057: organizations provisioned from trial sign-ups join without a restart.
+if (kernel && pool) watchKernelOrgs(pool, kernel);
+// …and only the OGC Platform organization's admins may ask for one (kind provision_org).
 const port = Number(process.env.PORT ?? 8790);
 await app.listen({ host: process.env.HOST ?? "127.0.0.1", port });
 console.log(
