@@ -84,7 +84,10 @@ describe("import lesson files", () => {
     }
     const comp = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let at = 0;
-    for (const p of parts) (comp.set(p, at), (at += p.length));
+    for (const p of parts) {
+      comp.set(p, at);
+      at += p.length;
+    }
     // a stored zip, then switch its one entry to deflate with the compressed bytes
     const z = zip([["x.xml", "_".repeat(comp.length)]]);
     const v = new DataView(z.buffer);
