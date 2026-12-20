@@ -294,10 +294,11 @@ export function registerSetup(app: Api, iios: IiosClient, platformAdmins: readon
     if (!caller.ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
     const dir = iios.directory;
     if (!dir) return reply.code(501).send({ error: "directory_not_configured" });
-    const pre = await caller.tenant(async (tx) => {
+    type Pre = { plan: z.infer<typeof CenterPlan> } | { plan?: undefined; status: number; error: string; path?: string };
+    const pre = await caller.tenant(async (tx): Promise<Pre> => {
       const d = await ownDraft(caller, tx, id);
-      if (!d || d.kind !== "center") return { error: "unknown_draft" as const, status: 404 };
-      if (d.state !== "draft") return { error: "not_a_draft" as const, status: 409 };
+      if (!d || d.kind !== "center") return { error: "unknown_draft", status: 404 };
+      if (d.state !== "draft") return { error: "not_a_draft", status: 409 };
       const p = CenterPlan.safeParse(d.data);
       if (!p.success) return { status: 422, ...problemOf(p.error) };
       const plan = p.data;
@@ -308,8 +309,8 @@ export function registerSetup(app: Api, iios: IiosClient, platformAdmins: readon
       if (bad) return { status: 422, error: "unknown_course", path: "courses" };
       return { plan };
     });
+    if (!pre.plan) return reply.code(pre.status).send({ error: pre.error, ...(pre.path ? { path: pre.path } : {}) });
     const plan = pre.plan;
-    if (!plan) return reply.code(pre.status ?? 400).send({ error: pre.error, ...(pre.path ? { path: pre.path } : {}) });
     const grant = grantOf(req);
     const r = await dir.request(grant, caller.ctx.orgId, "open_center", {
       name: plan.info.name,
