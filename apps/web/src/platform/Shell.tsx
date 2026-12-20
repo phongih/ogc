@@ -12,6 +12,8 @@ import { AppLauncher } from "./AppLauncher";
 import { AppIcon, TONE, TONE_CLASS } from "./appIcons";
 import { useAppearance } from "./appearance/AppearanceProvider";
 import { AppearanceDialog } from "./appearance/AppearanceDialog";
+import { InstallPrompt } from "./pwa/InstallPrompt";
+import { promptInstall, useInstallState } from "./pwa/install";
 
 interface NavItem {
   to: string;
@@ -218,6 +220,7 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [looks, setLooks] = useState(false);
+  const install = useInstallState();
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
@@ -300,6 +303,22 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
             </svg>
             {t("Background & theme")}
           </button>
+          {install === "available" ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 rounded-ogc px-3 py-2.5 text-left text-sm hover:bg-surface-2"
+              onClick={() => {
+                setOpen(false);
+                void promptInstall();
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {t("Install the app")}
+            </button>
+          ) : null}
           <div className="my-1 h-px bg-border" aria-hidden="true" />
           <button
             type="button"
@@ -463,6 +482,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
+      {session ? <InstallPrompt /> : null}
       {session && open ? (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t("Main menu")}>
           <button type="button" aria-label={t("Close menu")} className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
