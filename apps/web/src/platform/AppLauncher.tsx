@@ -6,8 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useT } from "../i18n";
 import { AppIcon, TONE, TONE_CLASS } from "./appIcons";
-import { navFor } from "./Shell";
-import type { PlatformSession } from "./session";
+import { navFor, type NavSession } from "./Shell";
 
 const MAX_FAVOURITES = 9;
 const keyFor = (role: string, admin: boolean) => `ogc.launcher.favourites.${role}${admin ? ".admin" : ""}`;
@@ -86,7 +85,7 @@ function Tile({
   );
 }
 
-export function AppLauncher({ session }: { session: Pick<PlatformSession, "role" | "orgAdmin"> }) {
+export function AppLauncher({ session }: { session: NavSession }) {
   const t = useT();
   const location = useLocation();
   const [open, setOpen] = useState(false);

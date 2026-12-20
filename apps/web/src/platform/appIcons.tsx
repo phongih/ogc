@@ -94,6 +94,12 @@ const PATHS: Record<string, ReactNode> = {
       {P("M19 8v4M17 10h4")}
     </>
   ),
+  "/business": (
+    <>
+      {P("M4 20V10M10 20V4M16 20v-7M22 20H2")}
+      {P("M3.5 8.5 9 4l6 5 5.5-4.5")}
+    </>
+  ),
   "/setup": (
     <>
       {P("M4 20 14.5 9.5M13 8l3 3")}
@@ -144,6 +150,7 @@ export const TONE: Record<string, Tone> = {
   "/members": "brand",
   "/classes": "practice",
   "/setup": "amber",
+  "/business": "assess",
   "/iios": "ink",
   "/access": "ink",
 };

@@ -25,7 +25,36 @@ interface NavGroup {
 }
 
 /** The menu for a member, in groups. Exported for tests. */
-export function navFor(s: Pick<PlatformSession, "role" | "orgAdmin">): NavGroup[] {
+export type NavSession = Pick<PlatformSession, "role" | "orgAdmin"> & { platformAdmin?: boolean };
+
+/** The session plus whether the caller is a platform admin (asked once, org admins only). */
+const platformAdminSeen = new Map<string, boolean>();
+export function useNavSession(session: PlatformSession | null): NavSession | null {
+  const key = session ? `${session.orgId}:${session.principalId}` : "";
+  const [platformAdmin, setPlatformAdmin] = useState(() => platformAdminSeen.get(key) === true);
+  useEffect(() => {
+    if (!session?.orgAdmin) return undefined;
+    if (platformAdminSeen.has(key)) {
+      setPlatformAdmin(platformAdminSeen.get(key) === true);
+      return undefined;
+    }
+    let live = true;
+    platformApi
+      .myAccess(session)
+      .then((a) => {
+        platformAdminSeen.set(key, a.platformAdmin === true);
+        if (live) setPlatformAdmin(a.platformAdmin === true);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [session, key]);
+  if (!session) return null;
+  return { role: session.role, orgAdmin: session.orgAdmin, platformAdmin: !!session.orgAdmin && platformAdmin };
+}
+
+export function navFor(s: NavSession): NavGroup[] {
   const g: NavGroup[] = [];
   if (s.role === "staff") {
     g.push(
@@ -101,6 +130,7 @@ export function navFor(s: Pick<PlatformSession, "role" | "orgAdmin">): NavGroup[
         { to: "/members", label: "Members" },
         { to: "/classes", label: "Classes" },
         { to: "/setup", label: "Setup" },
+        ...(s.platformAdmin ? [{ to: "/business", label: "OGC business" }] : []),
         { to: "/iios", label: "IIOS" },
         { to: "/access", label: "Access" },
       ],
@@ -388,7 +418,8 @@ export function Shell({ children }: { children: ReactNode }) {
     setSession(null);
     nav("/login");
   };
-  const groups = session ? navFor(session) : [];
+  const navSession = useNavSession(session);
+  const groups = navSession ? navFor(navSession) : [];
   const home = session ? homeFor(session.role) : "/login";
   const logo = (
     <Link to={home} aria-label="OGC Platform" className="shrink-0">
@@ -470,7 +501,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="flex-1" />
             {session ? (
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                <AppLauncher session={session} />
+                <AppLauncher session={navSession ?? session} />
                 <UserMenu session={session} onSignOut={signOut} />
               </div>
             ) : (

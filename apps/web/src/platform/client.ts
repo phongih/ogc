@@ -142,6 +142,7 @@ export interface IiosStatus {
 export interface MyAccess {
   role: string;
   orgAdmin: boolean;
+  platformAdmin?: boolean;
   narrowing: {
     state: string;
     name?: string;
@@ -328,6 +329,91 @@ export interface SetupView {
   courses: { id: string; code: string; name: string }[];
 }
 
+// ── OGC business management (OGC-ADR-053) ───────────────────────────────────────────────────
+export type CustomerStatus = "trial" | "active" | "suspended" | "churned";
+export interface BizPlan {
+  code: string;
+  name: string;
+  priceVnd: number;
+  maxLearners: number;
+  maxCenters: number;
+  description: string;
+  active: boolean;
+  sort: number;
+}
+export interface BizCustomer {
+  orgId: string;
+  name: string;
+  status: CustomerStatus;
+  planCode: string | null;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+  taxCode: string;
+  notes: string;
+  startedOn: string;
+  trialEndsOn: string | null;
+  churnedOn: string | null;
+  usage: { learners: number; centers: number } | null;
+  overLimit: boolean;
+  trialEnded: boolean;
+  outstandingVnd: number;
+  overdue: boolean;
+}
+export interface BizSettings {
+  bankBin: string;
+  accountNo: string;
+  accountName: string;
+  invoicePrefix: string;
+  dueDays: number;
+}
+export interface BizView {
+  today: string;
+  settings: BizSettings;
+  plans: BizPlan[];
+  customers: BizCustomer[];
+  candidates: { orgId: string; name: string | null; self: boolean }[];
+  report: {
+    mrrVnd: number;
+    byStatus: Record<CustomerStatus, number>;
+    outstandingVnd: number;
+    overdueVnd: number;
+    months: { period: string; invoicedVnd: number; collectedVnd: number; newCustomers: number; churned: number }[];
+  };
+}
+export interface BizInvoice {
+  id: string;
+  number: string;
+  customerOrg: string;
+  customerName: string;
+  period: string;
+  planCode: string;
+  planName: string;
+  amountVnd: number;
+  status: "issued" | "paid" | "void";
+  overdue: boolean;
+  issuedOn: string;
+  dueOn: string;
+  paidOn: string | null;
+  paidMethod: "transfer" | "cash" | "other" | null;
+  paidRef: string | null;
+  voidReason: string | null;
+}
+export interface BizInvoiceDetail extends BizInvoice {
+  customer: { name: string; contactName: string; taxCode: string; email: string };
+  bank: { bin: string; accountNo: string; accountName: string };
+  vietqr: string | null;
+}
+export type CustomerInput = Pick<
+  BizCustomer,
+  "name" | "status" | "planCode" | "contactName" | "contactPhone" | "contactEmail" | "taxCode" | "notes" | "trialEndsOn"
+>;
+
+async function ok(r: { status: number; body: unknown }, ...expect: number[]) {
+  if (!expect.includes(r.status)) throw new ApiError(r.status, r.body);
+  return r.body;
+}
+
 async function sendRaw(s: PlatformSession, method: "POST" | "PUT", path: string, type: string, body: Blob) {
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -422,6 +508,26 @@ export const platformApi = {
   },
   // User management (OGC-ADR-049): changes are queued and applied by the directory worker.
   members: (s: PlatformSession) => read<MembersView>(s, "/v1/admin/members"),
+  // OGC business management (OGC-ADR-053): platform admins only.
+  business: (s: PlatformSession) => read<BizView>(s, "/v1/business"),
+  savePlan: async (s: PlatformSession, code: string, p: Omit<BizPlan, "code">) =>
+    ok(await send(s, "PUT", `/v1/business/plans/${encodeURIComponent(code)}`, p), 200),
+  addCustomer: async (s: PlatformSession, c: CustomerInput & { orgId: string; startedOn: string }) =>
+    ok(await send(s, "POST", "/v1/business/customers", c), 201),
+  saveCustomer: async (s: PlatformSession, orgId: string, c: CustomerInput) =>
+    ok(await send(s, "PUT", `/v1/business/customers/${encodeURIComponent(orgId)}`, c), 200),
+  bizInvoices: (s: PlatformSession, q: { period?: string; status?: string; customer?: string } = {}) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString();
+    return read<{ invoices: BizInvoice[] }>(s, `/v1/business/invoices${p ? `?${p}` : ""}`);
+  },
+  bizInvoice: (s: PlatformSession, id: string) => read<BizInvoiceDetail>(s, `/v1/business/invoices/${encodeURIComponent(id)}`),
+  issueInvoices: async (s: PlatformSession, period: string) =>
+    (await ok(await send(s, "POST", "/v1/business/invoices/generate", { period }), 200)) as { created: number; skipped: number; numbers: string[] },
+  bizPayInvoice: async (s: PlatformSession, id: string, p: { paidOn: string; method: "transfer" | "cash" | "other"; ref: string }) =>
+    ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/pay`, p), 200),
+  bizVoidInvoice: async (s: PlatformSession, id: string, reason: string) =>
+    ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/void`, { reason }), 200),
+  saveBizSettings: async (s: PlatformSession, v: BizSettings) => ok(await send(s, "PUT", "/v1/business/settings", v), 200),
   // Setup wizards (OGC-ADR-051): drafts on the server, then open (center) or submit (organization).
   setup: (s: PlatformSession) => read<SetupView>(s, "/v1/setup"),
   createDraft: async (s: PlatformSession, kind: DraftKind) => {
