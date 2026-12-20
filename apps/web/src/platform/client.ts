@@ -275,6 +275,55 @@ export interface AppearanceView {
 }
 
 /** A raw upload (video / poster bytes) with the grant. */
+// ── setup wizards (OGC-ADR-051) ─────────────────────────────────────────────────────────────
+export type DraftKind = "center" | "org";
+export type DraftState = "draft" | "submitted" | "done" | "discarded";
+export interface CenterInfoData {
+  name?: string;
+  address?: string;
+  phone?: string;
+  hours?: string;
+}
+export interface RoomData {
+  name: string;
+  capacity: number;
+}
+export type Duty = "manager" | "staff" | "teacher";
+export interface CenterPlanData {
+  info?: CenterInfoData;
+  rooms?: RoomData[];
+  staff?: { id: string; duty: Duty }[];
+  courses?: string[];
+  classes?: { name: string; course?: string; teacher?: string }[];
+}
+export interface OrgPlanData {
+  info?: { name?: string; slug?: string; phone?: string; taxCode?: string };
+  brand?: { primaryColor?: string; accentColor?: string; tagline?: string; background?: string };
+  admin?: { name?: string; email?: string };
+  center?: { info?: CenterInfoData; rooms?: RoomData[] };
+}
+export interface DraftSummary {
+  id: string;
+  kind: DraftKind;
+  step: number;
+  state: DraftState;
+  name: string;
+  updatedAt: string;
+  result: Record<string, unknown> | null;
+}
+export interface Draft<D = Record<string, unknown>> extends DraftSummary {
+  data: D;
+  createdBy: string;
+  submittedAt: string | null;
+}
+export interface SetupView {
+  platformAdmin: boolean;
+  drafts: DraftSummary[];
+  centers: { id: string; name: string; address: string; phone: string; hours: string; openedAt: string | null; rooms: RoomData[] }[];
+  people: { id: string; name: string; role: "admin" | "staff" | "teacher" }[];
+  courses: { id: string; code: string; name: string }[];
+}
+
 async function sendRaw(s: PlatformSession, method: "POST" | "PUT", path: string, type: string, body: Blob) {
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -368,6 +417,37 @@ export const platformApi = {
   },
   // User management (OGC-ADR-049): changes are queued and applied by the directory worker.
   members: (s: PlatformSession) => read<MembersView>(s, "/v1/admin/members"),
+  // Setup wizards (OGC-ADR-051): drafts on the server, then open (center) or submit (organization).
+  setup: (s: PlatformSession) => read<SetupView>(s, "/v1/setup"),
+  createDraft: async (s: PlatformSession, kind: DraftKind) => {
+    const r = await send(s, "POST", "/v1/setup/drafts", { kind });
+    if (r.status !== 201) throw new ApiError(r.status, r.body);
+    return r.body as { id: string; kind: DraftKind };
+  },
+  draft: <D,>(s: PlatformSession, id: string) => read<Draft<D>>(s, `/v1/setup/drafts/${encodeURIComponent(id)}`),
+  saveDraft: async (s: PlatformSession, id: string, step: number, data: object) => {
+    const r = await send(s, "PUT", `/v1/setup/drafts/${encodeURIComponent(id)}`, { step, data });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  discardDraft: async (s: PlatformSession, id: string) => {
+    const r = await send(s, "DELETE", `/v1/setup/drafts/${encodeURIComponent(id)}`);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  openCenter: async (s: PlatformSession, id: string) => {
+    const r = await send(s, "POST", `/v1/setup/drafts/${encodeURIComponent(id)}/open`);
+    if (r.status !== 202) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true; center: string; classesQueued: number; classesPlanned: number };
+  },
+  submitOrg: async (s: PlatformSession, id: string) => {
+    const r = await send(s, "POST", `/v1/setup/drafts/${encodeURIComponent(id)}/submit`);
+    if (r.status !== 202) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true; slug: string; name: string };
+  },
+  checkSlug: (s: PlatformSession, value: string, draft?: string) =>
+    read<{ value: string; ok: boolean; reason?: "format" | "reserved" | "taken" }>(
+      s,
+      `/v1/setup/slug?value=${encodeURIComponent(value)}${draft ? `&draft=${encodeURIComponent(draft)}` : ""}`,
+    ),
   directoryChange: async (s: PlatformSession, kind: string, payload: Record<string, unknown>) => {
     const r = await send(s, "POST", "/v1/admin/directory", { kind, payload });
     if (r.status !== 202) throw new ApiError(r.status, r.body);
