@@ -154,8 +154,9 @@ describe.skipIf(!hasPg)("api — upgrade to a 12-month plan (ADR-058)", () => {
     await inPlatform(`update biz_customer set paid_until = (now() at time zone 'Asia/Ho_Chi_Minh')::date + 10`);
     expect((await as("GET", "/v1/me/trial")).json()).toMatchObject({ trial: null, renewal: { daysLeft: 10 } });
     // (the paid invoice belongs to an earlier month in real life)
-    await inPlatform(`update biz_invoice set period = '2026-11' where number = 'OGC-202612-002'; update biz_customer set paid_until = '2027-01-10'`);
+    await inPlatform(`update biz_invoice set period = '2026-11', number = 'OGC-202611-001' where number = 'OGC-202612-002'; update biz_customer set paid_until = '2027-01-10'`);
     const c = (await as("POST", "/v1/me/subscription/checkout", { planCode: "basic" })).json();
+    expect(c).toMatchObject({ ok: true, number: "OGC-202612-002" });
     await pay(502, c.number, c.amountVnd);
     expect(await inPlatform("select paid_until::text from biz_customer")).toEqual([{ paid_until: "2028-01-10" }]);
   });
