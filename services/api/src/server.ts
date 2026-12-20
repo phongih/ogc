@@ -343,6 +343,13 @@ export function buildApi(deps: ApiDeps): Api {
           m.set(o.org_id, o.name);
       if (ids.includes(signIn.orgId)) m.set(signIn.orgId, signIn.orgName);
       if (deps.platform && ids.includes(deps.platform.orgId)) m.set(deps.platform.orgId, deps.platform.orgName);
+      // ADR-057: a school opened from a trial sign-up is known by OGC's customer record
+      const rest = ids.filter((i) => !m.has(i));
+      if (deps.platform && rest.length)
+        for (const c of await withTenant(deps.db, { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" }, (tx) =>
+          tx.selectFrom("biz_customer").select(["customer_org", "name"]).where("customer_org", "in", rest).execute(),
+        ))
+          m.set(c.customer_org, c.name);
       return m;
     };
     app.post("/v1/auth/google", { config: { public: true } }, async (req, reply) => {
