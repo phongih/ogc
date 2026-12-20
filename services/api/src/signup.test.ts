@@ -13,7 +13,7 @@ import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
 
 const SECRET = "test-client-secret-0123456789";
 const NOVA = "00000000-0000-4000-8000-000000000001"; // here: the OGC Platform organization
-const LUMEN = "00000000-0000-4000-8000-000000000002"; // a school
+const LUMEN = "00000000-0000-4000-8000-000000000002"; // the platform as seen by `school`
 const ADMIN = "iios-principal-admin-1";
 
 describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
@@ -21,6 +21,8 @@ describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
   let iios: ReturnType<typeof buildIiosMock>["app"];
   let base: string;
   let api: ReturnType<typeof buildApi>;
+  // the same people, but here NOVA is a school and LUMEN is the platform organization
+  let school: ReturnType<typeof buildApi>;
   let su: pg.Client;
   const queue = memoryDirectoryQueue();
 
@@ -57,10 +59,13 @@ describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
       signIn: { googleClientId: "client.apps.googleusercontent.com", orgId: NOVA, orgName: "OGC Platform" },
     });
     await api.ready();
+    school = buildApi({ db: t.app, iios: httpIiosClient({ baseUrl: base, clientSecret: SECRET }), platform: { orgId: LUMEN, orgName: "OGC Platform" } });
+    await school.ready();
   });
   afterAll(async () => {
     await su?.end();
     await api?.close();
+    await school?.close();
     await iios?.close();
     await t?.drop();
   });
@@ -79,7 +84,7 @@ describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
     terms: TERMS_VERSION,
     ...extra,
   });
-  const grant = async (org: string) =>
+  const grant = async (org = NOVA) =>
     (
       (await (
         await fetch(`${base}/v1/dev/grants`, {
@@ -89,11 +94,11 @@ describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
         })
       ).json()) as { grant: string }
     ).grant;
-  const as = async (org: string, method: "GET" | "POST", url: string, payload?: unknown) =>
-    api.inject({
+  const as = async (who: "platform" | "school", method: "GET" | "POST", url: string, payload?: unknown) =>
+    (who === "platform" ? api : school).inject({
       method,
       url,
-      headers: { authorization: `Bearer ${await grant(org)}`, "x-ogc-org": org, "idempotency-key": randomBytes(12).toString("hex") },
+      headers: { authorization: `Bearer ${await grant()}`, "x-ogc-org": NOVA, "idempotency-key": randomBytes(12).toString("hex") },
       ...(payload !== undefined ? { payload: payload as Record<string, unknown> } : {}),
     });
 
@@ -116,16 +121,16 @@ describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
   });
 
   it("only the platform's super admins see and decide requests", async () => {
-    expect((await as(LUMEN, "GET", "/v1/platform/signups")).statusCode).toBe(403);
-    const l = (await as(NOVA, "GET", "/v1/platform/signups")).json();
+    expect((await as("school", "GET", "/v1/platform/signups")).statusCode).toBe(403);
+    const l = (await as("platform", "GET", "/v1/platform/signups")).json();
     expect(l.trial).toEqual({ days: 14, maxLearners: 15, maxCenters: 1 });
     expect(l.signups).toEqual([expect.objectContaining({ state: "pending", email: "a@example.com", orgName: "Trường a", centerName: "Cơ sở 1", learnersHint: 12 })]);
-    expect((await as(LUMEN, "POST", `/v1/platform/signups/${l.signups[0].id}/approve`, {})).statusCode).toBe(403);
+    expect((await as("school", "POST", `/v1/platform/signups/${l.signups[0].id}/approve`, {})).statusCode).toBe(403);
   });
 
   it("approve: one click queues provision_org with the request's details; a second click is refused", async () => {
-    const [s] = (await as(NOVA, "GET", "/v1/platform/signups")).json().signups;
-    const r = await as(NOVA, "POST", `/v1/platform/signups/${s.id}/approve`, {});
+    const [s] = (await as("platform", "GET", "/v1/platform/signups")).json().signups;
+    const r = await as("platform", "POST", `/v1/platform/signups/${s.id}/approve`, {});
     expect(r.statusCode).toBe(200);
     const orgId = r.json().orgId as string;
     expect(queue.items).toEqual([
@@ -142,13 +147,13 @@ describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
         }),
       }),
     ]);
-    expect((await as(NOVA, "POST", `/v1/platform/signups/${s.id}/approve`, {})).json()).toEqual({ error: "not_pending" });
+    expect((await as("platform", "POST", `/v1/platform/signups/${s.id}/approve`, {})).json()).toEqual({ error: "not_pending" });
     expect(queue.items).toHaveLength(1);
-    expect((await as(NOVA, "GET", "/v1/platform/signups")).json().signups[0]).toMatchObject({ state: "approved", newOrgId: orgId, decidedBy: ADMIN });
+    expect((await as("platform", "GET", "/v1/platform/signups")).json().signups[0]).toMatchObject({ state: "approved", newOrgId: orgId, decidedBy: ADMIN });
     // the worker refused it → shown as failed with the reason; it may be approved again
     queue.items[0]!.state = "rejected";
     queue.items[0]!.error = "invalid: example";
-    expect((await as(NOVA, "GET", "/v1/platform/signups")).json().signups[0]).toMatchObject({ state: "failed", error: "invalid: example" });
+    expect((await as("platform", "GET", "/v1/platform/signups")).json().signups[0]).toMatchObject({ state: "failed", error: "invalid: example" });
     // the worker marks it provisioned (as the owner role, in the platform organization)
     await su.query("update signup_request set state = 'provisioned' where id = $1", [s.id]);
     expect((await signup(form("a"))).json()).toEqual({ error: "already_has_trial" });
@@ -156,22 +161,22 @@ describe.skipIf(!hasPg)("api — trial sign-up (ADR-057)", () => {
 
   it("reject: with a reason; the school may ask again later", async () => {
     await signup(form("b"));
-    const s = (await as(NOVA, "GET", "/v1/platform/signups")).json().signups.find((x: { email: string }) => x.email === "b@example.com");
-    expect((await as(NOVA, "POST", `/v1/platform/signups/${s.id}/reject`, { reason: "Không phải trung tâm" })).json()).toEqual({ ok: true });
-    expect((await as(NOVA, "POST", `/v1/platform/signups/${s.id}/reject`, {})).json()).toEqual({ error: "not_pending" });
+    const s = (await as("platform", "GET", "/v1/platform/signups")).json().signups.find((x: { email: string }) => x.email === "b@example.com");
+    expect((await as("platform", "POST", `/v1/platform/signups/${s.id}/reject`, { reason: "Không phải trung tâm" })).json()).toEqual({ ok: true });
+    expect((await as("platform", "POST", `/v1/platform/signups/${s.id}/reject`, {})).json()).toEqual({ error: "not_pending" });
     expect((await signup(form("b"))).json()).toEqual({ ok: true, email: "b@example.com" });
   });
 
   it("a school on a trial sees how many days are left (expiry only warns); others see none", async () => {
-    expect((await as(LUMEN, "GET", "/v1/me/trial")).json()).toEqual({ trial: null });
+    expect((await as("school", "GET", "/v1/me/trial")).json()).toEqual({ trial: null });
     await su.query(`
-      INSERT INTO biz_plan (org_id, code, name, price_vnd, max_learners, max_centers, updated_by) VALUES ('${NOVA}', 'dung-thu', 'Dùng thử', 0, 15, 1, 'x') ON CONFLICT DO NOTHING;
+      INSERT INTO biz_plan (org_id, code, name, price_vnd, max_learners, max_centers, updated_by) VALUES ('${LUMEN}', 'dung-thu', 'Dùng thử', 0, 15, 1, 'x') ON CONFLICT DO NOTHING;
       INSERT INTO biz_customer (org_id, customer_org, name, status, plan_code, started_on, trial_ends_on, created_by)
-        VALUES ('${NOVA}', '${LUMEN}', 'Lumen', 'trial', 'dung-thu', current_date, (now() at time zone 'Asia/Ho_Chi_Minh')::date + 3, 'x');`);
-    expect((await as(LUMEN, "GET", "/v1/me/trial")).json()).toMatchObject({ trial: { daysLeft: 3, maxLearners: 15, maxCenters: 1 } });
-    await su.query(`UPDATE biz_customer SET trial_ends_on = (now() at time zone 'Asia/Ho_Chi_Minh')::date - 2 WHERE customer_org = '${LUMEN}'`);
-    expect((await as(LUMEN, "GET", "/v1/me/trial")).json()).toMatchObject({ trial: { daysLeft: -2 } });
-    expect((await as(NOVA, "GET", "/v1/me/trial")).json()).toEqual({ trial: null });
+        VALUES ('${LUMEN}', '${NOVA}', 'Nova', 'trial', 'dung-thu', current_date, (now() at time zone 'Asia/Ho_Chi_Minh')::date + 3, 'x');`);
+    expect((await as("school", "GET", "/v1/me/trial")).json()).toMatchObject({ trial: { daysLeft: 3, maxLearners: 15, maxCenters: 1 } });
+    await su.query(`UPDATE biz_customer SET trial_ends_on = (now() at time zone 'Asia/Ho_Chi_Minh')::date - 2 WHERE org_id = '${LUMEN}' AND customer_org = '${NOVA}'`);
+    expect((await as("school", "GET", "/v1/me/trial")).json()).toMatchObject({ trial: { daysLeft: -2 } });
+    expect((await as("platform", "GET", "/v1/me/trial")).json()).toEqual({ trial: null });
   });
 
   it("limits sign-ups from one address", async () => {

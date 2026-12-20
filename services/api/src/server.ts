@@ -260,7 +260,7 @@ export function buildApi(deps: ApiDeps): Api {
         environment: deps.environment ?? "staging",
         ...(deps.signIn ? { signIn: { google: deps.signIn.googleClientId, orgId: deps.signIn.orgId, orgName: deps.signIn.orgName } } : {}),
         // ADR-057: the public trial sign-up is open (Google sign-in + the platform organization)
-        signup: !!(deps.signIn && deps.platform && deps.iios.verifySignup),
+        ...(deps.signIn && deps.platform && deps.iios.verifySignup ? { signup: true } : {}),
       };
     } catch {
       return reply.code(503).send({ ok: false });
