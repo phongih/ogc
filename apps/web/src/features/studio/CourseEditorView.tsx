@@ -26,6 +26,8 @@ import { useCourseStudioApi } from "./courseStudioApi";
 import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { LessonView } from "./BlockView";
+import { ImportLessons, importSummary } from "./ImportLessons";
+import type { ImportResult } from "./importKit";
 import { useI18n, useT } from "../../i18n";
 
 export const AUTHORED_STATUS: Record<AuthoredStatus, string> = {
@@ -288,6 +290,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
   const [draft, setDraft] = useState<CourseContent>(base);
   const [lessonIx, setLessonIx] = useState(0);
   const [preview, setPreview] = useState(false);
+  const [imported, setImported] = useState<string | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(base);
   useEffect(() => {
     if (lessonIx >= draft.lessons.length) setLessonIx(Math.max(0, draft.lessons.length - 1));
@@ -480,6 +483,30 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                   }))
                 }
               />
+              <details className="rounded-ogc border border-dashed border-border px-3 py-2">
+                <summary className="cursor-pointer text-sm font-medium">{t("Import into this lesson from a file")}</summary>
+                <div className="mt-2">
+                  <ImportLessons
+                    label="Choose a file"
+                    onResult={(r: ImportResult) => {
+                      // a file with several lessons: each lesson's title becomes a heading here
+                      const add = r.lessons.flatMap((l) =>
+                        r.lessons.length > 1 ? [{ id: newId("heading"), kind: "heading", text: l.title.slice(0, AUTHORING_LIMITS.shortText) } as CourseBlock, ...l.blocks] : l.blocks,
+                      );
+                      const room = AUTHORING_LIMITS.blocksPerLesson - lesson.blocks.length;
+                      setLesson(lessonIx, (l) => ({ ...l, blocks: [...l.blocks, ...add.slice(0, Math.max(0, room))] }));
+                      setImported(
+                        `${importSummary(t, r)}${add.length > room ? ` ${t("Only {n} blocks fit in this lesson.", { n: Math.max(0, room) })}` : ""} ${t("Save the draft to keep it.")}`,
+                      );
+                    }}
+                  />
+                  {imported ? (
+                    <p role="status" className="mt-2 rounded-ogc bg-success-weak px-3 py-2 text-sm text-success-ink">
+                      {imported}
+                    </p>
+                  ) : null}
+                </div>
+              </details>
             </div>
           ) : (
             <p className="text-muted">{t("No lessons yet — add one.")}</p>

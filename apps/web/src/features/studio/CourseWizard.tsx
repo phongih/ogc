@@ -12,6 +12,8 @@ import { AUTHORING_LIMITS, contentIssue, type AuthoredCourseDetail, type Authori
 import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
 import { useT } from "../../i18n";
 import { useCourseStudioApi } from "./courseStudioApi";
+import { ImportLessons, importSummary } from "./ImportLessons";
+import type { ImportResult } from "./importKit";
 import {
   TEMPLATES,
   cloneContent,
@@ -84,7 +86,8 @@ function AboutStep({ base, course }: { base: string; course: AuthoredCourseDetai
   const [level, setLevel] = useState(course?.draft.level ?? "");
   const [description, setDescription] = useState(prev.description);
   const [audience, setAudience] = useState(prev.audience);
-  const [start, setStart] = useState<"template" | "copy">("template");
+  const [start, setStart] = useState<"template" | "copy" | "file">("template");
+  const [file, setFile] = useState<{ r: ImportResult; name: string } | null>(null);
   const [template, setTemplate] = useState<TemplateId>(course ? recall(course.ref).template : "standard");
   const [source, setSource] = useState("");
   const list = useQuery({ queryKey: [...api.key, "list"], queryFn: () => api.list(), enabled: !course });
@@ -107,6 +110,7 @@ function AboutStep({ base, course }: { base: string; course: AuthoredCourseDetai
         if (!v) return t("Could not read that course.");
         content = cloneContent(v, title.trim(), level.trim(), summary);
       }
+      if (!course && start === "file" && file) content = { ...content, lessons: file.r.lessons };
       const s = await api.saveDraft(ref, content, d.draftRevision);
       if (!s.ok) return s;
       remember(ref, { template });
@@ -115,7 +119,7 @@ function AboutStep({ base, course }: { base: string; course: AuthoredCourseDetai
       return s;
     },
   });
-  const ready = title.trim().length >= 3 && !!level.trim() && (course || start === "template" || !!source);
+  const ready = title.trim().length >= 3 && !!level.trim() && (course || start === "template" || (start === "copy" && !!source) || (start === "file" && !!file));
   return (
     <Card>
       <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
@@ -148,6 +152,25 @@ function AboutStep({ base, course }: { base: string; course: AuthoredCourseDetai
             {t("A copy of a published course")}
             {published.length === 0 ? <span className="text-xs text-muted">({t("none yet")})</span> : null}
           </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="start" checked={start === "file"} onChange={() => setStart("file")} />
+            {t("My lesson file (Word, Excel, CSV, PowerPoint)")}
+          </label>
+          {start === "file" ? (
+            <div className="rounded-ogc border border-border p-3">
+              <ImportLessons
+                onResult={(r, name) => {
+                  setFile({ r, name });
+                  if (!title.trim()) setTitle(name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, AUTHORING_LIMITS.title));
+                }}
+              />
+              {file ? (
+                <p role="status" className="mt-2 rounded-ogc bg-success-weak px-3 py-2 text-success-ink">
+                  {file.name}: {importSummary(t, file.r)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {start === "copy" ? (
             <select className={input} value={source} onChange={(e) => setSource(e.target.value)} aria-label={t("Course to copy")}>
               <option value="">{t("— choose —")}</option>
