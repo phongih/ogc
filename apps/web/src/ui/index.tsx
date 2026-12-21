@@ -222,7 +222,7 @@ const STAT_ICON_GUESS: [RegExp, StatIconName][] = [
   [/learner|student|học viên|referrer|người|customer|khách|member|thành viên|staff|teacher|giáo viên|guardian|phụ huynh|class|lớp/i, "users"],
 ];
 
-function StatGlyph({ name }: { name: StatIconName }) {
+export function StatGlyph({ name }: { name: StatIconName }) {
   return (
     <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

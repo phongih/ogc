@@ -83,3 +83,19 @@ body {
   .ogc-plan-twinkle { animation: ogc-twinkle 3.2s ease-in-out infinite; }
 }
 @keyframes ogc-twinkle { 0%, 100% { opacity: 0.35; transform: scale(0.9); } 50% { opacity: 0.9; transform: scale(1.05); } }
+
+/* Toned sections (Schedule class cards): the same four soft tones as the stat tiles. */
+.ogc-tone { --stat-c: var(--cat-learn); --stat-w: var(--cat-learn-weak); }
+.ogc-tone[data-tone="1"] { --stat-c: var(--cat-practice); --stat-w: var(--cat-practice-weak); }
+.ogc-tone[data-tone="2"] { --stat-c: var(--cat-warm); --stat-w: var(--cat-warm-weak); }
+.ogc-tone[data-tone="3"] { --stat-c: var(--cat-adapt); --stat-w: var(--cat-adapt-weak); }
+.ogc-tone-head {
+  background:
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--stat-c) 12%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--stat-w), color-mix(in srgb, var(--stat-w) 45%, var(--ogc-surface)));
+  border-bottom: 1px solid color-mix(in srgb, var(--stat-c) 14%, transparent);
+}
+.ogc-tone-solid { background: var(--stat-c); color: #fff; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--stat-c) 65%, transparent); }
+.ogc-tone-soft { background: var(--stat-w); color: var(--stat-c); }
+.ogc-tone-deco { color: var(--stat-c); opacity: 0.14; }
+.ogc-tone-chip { background: color-mix(in srgb, var(--ogc-surface) 75%, transparent); border: 1px solid color-mix(in srgb, var(--stat-c) 18%, transparent); }
