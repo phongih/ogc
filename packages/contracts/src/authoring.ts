@@ -899,6 +899,29 @@ export interface CourseAssignView {
   progress: CourseProgressRow[];
   today: string; // center date the API counted "overdue" from
 }
+/** W-1 (owner 21/12): a word the learner met in a completed lesson, and where it is in review. */
+export interface LearnedWord {
+  key: string; // the word, lower-cased
+  word: string;
+  meaning: string;
+  example: string;
+  translation: string;
+  imageUrl: string;
+  from: string; // the course and lesson it came from
+  box: number; // 0 = never reviewed, 1–5 (Leitner)
+  dueOn: string | null; // center date; null = review now
+  known: boolean; // box 4 or more
+}
+export interface MyWords {
+  learnerId: string;
+  name: string;
+  words: LearnedWord[];
+  due: number;
+  reviewedToday: number;
+  today: string;
+  canReview: boolean;
+}
+
 /** C-5: the school's mascot on lessons (null image → OGC's own). */
 export interface SchoolMascot {
   name: string;

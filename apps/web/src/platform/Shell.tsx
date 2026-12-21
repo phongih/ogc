@@ -138,6 +138,7 @@ function schoolNav(s: NavSession): NavGroup[] {
       items: [
         { to: "/home", label: "Home" },
         { to: "/my-courses", label: "My courses" },
+        { to: "/my-words", label: "Words I know" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },
       ],
@@ -147,6 +148,7 @@ function schoolNav(s: NavSession): NavGroup[] {
       title: "My child",
       items: [
         { to: "/child-courses", label: "Courses" },
+        { to: "/my-words", label: "Words I know" },
         { to: "/consent", label: "Consent" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },

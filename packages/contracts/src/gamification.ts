@@ -20,6 +20,7 @@ export const RewardKind = z.enum([
   "speaking_approved",
   "makeup_done",
   "mission_approved",
+  "words_reviewed",
 ]);
 export type RewardKind = z.infer<typeof RewardKind>;
 
@@ -178,6 +179,9 @@ export interface GamificationPort {
 
 // ── shared derivation (owner 24/11: the demo and the Platform API use the same rules) ─────────
 
+/** W-1: words to review in a day for the day's XP. */
+export const WORDS_PER_DAY = 5;
+
 export const DEFAULT_GAMIFICATION: GamificationSettings = {
   rules: [
     {
@@ -215,6 +219,13 @@ export const DEFAULT_GAMIFICATION: GamificationSettings = {
       description: "The class teacher approved a real-world mission (Mission Box).",
       enabled: true,
       xp: 20,
+    },
+    {
+      kind: "words_reviewed",
+      name: "Words reviewed",
+      description: `A day on which the learner reviewed at least ${WORDS_PER_DAY} words they learned (once a day).`,
+      enabled: true,
+      xp: 5,
     },
   ],
   badges: [
@@ -285,7 +296,9 @@ export type RewardEvidence =
   | { kind: "activity"; at: string; title: string; score: number | null; practice?: number | null }
   | { kind: "speaking"; at: string; title: string }
   | { kind: "mission"; at: string; title: string } // approved by the class teacher (XP only)
-  | { kind: "makeup"; at: string; dueAt: string; unitTitle: string; className: string };
+  | { kind: "makeup"; at: string; dueAt: string; unitTitle: string; className: string }
+  // W-1: a center day of word reviews (count = words reviewed that day)
+  | { kind: "words"; at: string; count: number };
 
 export interface DerivedRewards {
   events: RewardEvent[]; // newest first
@@ -340,6 +353,10 @@ export function deriveRewards(
           xp: r.xp,
           evidence: `Mission: ${e.title} · approved by your teacher`,
         });
+    } else if (e.kind === "words") {
+      const r = ruleOn(s, "words_reviewed");
+      if (r && e.count >= WORDS_PER_DAY)
+        events.push({ at: e.at, kind: r.kind, xp: r.xp, evidence: `Reviewed ${e.count} words` });
     } else if (e.kind === "activity") {
       out.first = earliest(out.first, e.at);
       const done = ruleOn(s, "activity_completed");

@@ -615,6 +615,32 @@ const myCourse = (b: Book, learnerId: string, o: ReturnType<typeof openTo>[numbe
   };
 };
 
+/** W-1: the vocabulary cards of the lessons a learner completed, on the version they learned. */
+export async function learnedVocab(tx: TenantTx, learnerId: string) {
+  const b = await loadBook(tx);
+  const out: { key: string; word: string; meaning: string; example: string; translation: string; imageUrl: string; from: string }[] = [];
+  const seen = new Set<string>();
+  for (const o of openTo(b, learnerId)) {
+    const v = versionFor(b, o.ref, learnerId);
+    const done = b.done.get(k(learnerId, o.ref));
+    if (!v || !done) continue;
+    for (const lesson of v.content.lessons) {
+      if (!done.has(lesson.id)) continue;
+      for (const raw of lesson.blocks) {
+        const blk = normalizeLesson({ ...lesson, blocks: [raw] }).blocks[0]!;
+        if (blk.kind !== "vocab") continue;
+        for (const c of blk.cards) {
+          const key = c.word.trim().toLowerCase().slice(0, 80);
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          out.push({ key, word: c.word.trim(), meaning: c.meaning, example: c.example, translation: c.translation, imageUrl: c.imageUrl, from: `${v.content.title} · ${lesson.title}` });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /** C-4/R-1: the courses a learner has (class and given), as My Learning shows them. */
 export async function learnerCourses(tx: TenantTx, learnerId: string): Promise<MyClassCourse[]> {
   const b = await loadBook(tx);
