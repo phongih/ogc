@@ -18,14 +18,18 @@ production API at `https://app.ogc.eduos.vn` across origins.
 
 ## Each release
 
+zmp-cli reads `app-config.json` from the folder it runs in, or else from `www/`. It does not
+look in the dist folder you name. So the build writes to `www/`, and no `app-config.json` may
+be left in `apps/web/` itself.
+
 The Mini App can be built from a release snapshot. The snapshot already has the dependencies
 from `vm2-build.sh`.
 
 ```bash
 cd ~/ogc-stage/work/<SHA>/apps/web
-ZALO_MINIAPP_ID=<mini app id> pnpm build:miniapp     # → dist-miniapp/ with app-config.json
+ZALO_MINIAPP_ID=<mini app id> pnpm build:miniapp     # → www/ with app-config.json
 npx zmp-cli@4.0.7 login                               # scan the QR with the Zalo account that owns the Mini App
-npx zmp-cli@4.0.7 deploy                              # "Deploy your existing project", folder: dist-miniapp
+npx zmp-cli@4.0.7 deploy                              # "Deploy your existing project", folder: www
 ```
 
 `zmp deploy` prints a QR code for testing in Zalo. Submit the version for review, then publish

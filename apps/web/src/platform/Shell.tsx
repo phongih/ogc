@@ -188,7 +188,8 @@ function useProduction(): boolean {
   const [production, setProduction] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch("/v1/health")
+    // the Mini App calls the API on another origin (ADR-060), so ask the same base the client uses
+    fetch(`${(import.meta.env.VITE_OGC_API_BASE as string | undefined) ?? ""}/v1/health`)
       .then((r) => (r.ok ? (r.json() as Promise<{ environment?: string }>) : null))
       .then((b) => {
         if (live) setProduction(b?.environment === "production");

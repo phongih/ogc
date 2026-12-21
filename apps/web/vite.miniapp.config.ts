@@ -2,7 +2,7 @@
  * OGC Zalo Mini App build (OGC-ADR-060): the Platform app with the Mini App entry. Zalo's plugin
  * sets base "./", es2015 targets and writes app-config.json (our CSS and JS for Zalo's index).
  * The API is the production one across origins (OGC_CORS_ORIGINS on the API allows Zalo's host).
- *   ZALO_MINIAPP_ID=<id> pnpm --filter @ogc/web build:miniapp   → dist-miniapp/, then `zmp deploy`
+ *   ZALO_MINIAPP_ID=<id> pnpm --filter @ogc/web build:miniapp   → www/, then `zmp deploy`
  */
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
@@ -54,7 +54,7 @@ export default defineConfig({
   },
   publicDir: false,
   build: {
-    outDir: "dist-miniapp",
+    outDir: "www",
     emptyOutDir: true,
     rollupOptions: { input: "miniapp.html" },
   },
