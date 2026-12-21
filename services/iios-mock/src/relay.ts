@@ -61,7 +61,7 @@ export function relayFetch(relay: string, opts: RelayOptions = {}): typeof fetch
           path: `${url.pathname}${url.search}`,
           method: init.method ?? "GET",
           headers,
-          agent: false,
+          // no agent: Node then uses createConnection — the tunnel (an agent would dial the host itself)
           createConnection: () => socket,
           timeout,
         },
