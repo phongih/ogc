@@ -565,6 +565,64 @@ async function whoAmI(tx: TenantTx, caller: Caller): Promise<Who> {
   return { staff: false, teacherId: null, name: ctx.principalId };
 }
 
+/** The courses open to a learner: the linked course of each of their classes, and (C-4) the
+ *  published courses given to them directly. */
+export const openTo = (b: Book, learnerId: string) => {
+  const open: { ref: string; className: string; dueOn?: string | null; assigned?: boolean }[] = [];
+  for (const [id, cls] of [...b.classes.entries()].sort((a, z) =>
+    a[1].name.localeCompare(z[1].name),
+  )) {
+    if (!(b.roster.get(id) ?? []).some((r) => r.learnerId === learnerId)) continue;
+    const l = activeLinkOf(b, id);
+    if (l && !open.some((o) => o.ref === l.courseRef))
+      open.push({ ref: l.courseRef, className: cls.name });
+  }
+  for (const a of b.assigned) {
+    if (a.learnerId !== learnerId) continue;
+    const o = open.find((x) => x.ref === a.courseRef);
+    // the class follows it too: the due date still applies
+    if (o) Object.assign(o, { dueOn: a.dueOn, assigned: true });
+    else if (b.courses.get(a.courseRef) && latest(b.courses.get(a.courseRef)!))
+      open.push({ ref: a.courseRef, className: "", dueOn: a.dueOn, assigned: true });
+  }
+  return open;
+};
+/** My Learning's view of one open course for a learner. */
+const myCourse = (b: Book, learnerId: string, o: ReturnType<typeof openTo>[number]): MyClassCourse | null => {
+  const c = b.courses.get(o.ref);
+  const v = versionFor(b, o.ref, learnerId);
+  if (!c || !v) return null;
+  const d = b.done.get(k(learnerId, o.ref));
+  const lessons = v.content.lessons.map((l) => ({
+    lessonId: l.id,
+    title: l.title,
+    completedAt: d?.get(l.id)?.at ?? null,
+    score: d?.get(l.id)?.score ?? null,
+  }));
+  const done = lessons.filter((l) => l.completedAt).length;
+  return {
+    ref: o.ref,
+    className: o.className,
+    ...(o.assigned ? { assigned: true, dueOn: o.dueOn ?? null } : {}),
+    cover: c.cover,
+    title: v.content.title,
+    summary: v.content.summary,
+    version: v.version,
+    latestVersion: latest(c)?.version ?? v.version,
+    lessons,
+    completedLessons: done,
+    pct: lessons.length ? Math.round((done / lessons.length) * 100) : 0,
+  };
+};
+
+/** C-4/R-1: the courses a learner has (class and given), as My Learning shows them. */
+export async function learnerCourses(tx: TenantTx, learnerId: string): Promise<MyClassCourse[]> {
+  const b = await loadBook(tx);
+  return openTo(b, learnerId)
+    .map((o) => myCourse(b, learnerId, o))
+    .filter((x): x is MyClassCourse => x !== null);
+}
+
 export function registerClassCourses(app: Api): void {
   const mayLink = (c: Caller, centerId: string) =>
     c.ctx.role === "staff" &&
@@ -881,55 +939,6 @@ export function registerClassCourses(app: Api): void {
             .executeTakeFirst()
         )?.id ?? null)
       : null;
-  /** The courses open to a learner: the linked course of each of their classes, and (C-4) the
-   *  published courses given to them directly. */
-  const openTo = (b: Book, learnerId: string) => {
-    const open: { ref: string; className: string; dueOn?: string | null; assigned?: boolean }[] = [];
-    for (const [id, cls] of [...b.classes.entries()].sort((a, z) =>
-      a[1].name.localeCompare(z[1].name),
-    )) {
-      if (!(b.roster.get(id) ?? []).some((r) => r.learnerId === learnerId)) continue;
-      const l = activeLinkOf(b, id);
-      if (l && !open.some((o) => o.ref === l.courseRef))
-        open.push({ ref: l.courseRef, className: cls.name });
-    }
-    for (const a of b.assigned) {
-      if (a.learnerId !== learnerId) continue;
-      const o = open.find((x) => x.ref === a.courseRef);
-      // the class follows it too: the due date still applies
-      if (o) Object.assign(o, { dueOn: a.dueOn, assigned: true });
-      else if (b.courses.get(a.courseRef) && latest(b.courses.get(a.courseRef)!))
-        open.push({ ref: a.courseRef, className: "", dueOn: a.dueOn, assigned: true });
-    }
-    return open;
-  };
-  /** My Learning's view of one open course for a learner. */
-  const myCourse = (b: Book, learnerId: string, o: ReturnType<typeof openTo>[number]): MyClassCourse | null => {
-    const c = b.courses.get(o.ref);
-    const v = versionFor(b, o.ref, learnerId);
-    if (!c || !v) return null;
-    const d = b.done.get(k(learnerId, o.ref));
-    const lessons = v.content.lessons.map((l) => ({
-      lessonId: l.id,
-      title: l.title,
-      completedAt: d?.get(l.id)?.at ?? null,
-      score: d?.get(l.id)?.score ?? null,
-    }));
-    const done = lessons.filter((l) => l.completedAt).length;
-    return {
-      ref: o.ref,
-      className: o.className,
-      ...(o.assigned ? { assigned: true, dueOn: o.dueOn ?? null } : {}),
-      cover: c.cover,
-      title: v.content.title,
-      summary: v.content.summary,
-      version: v.version,
-      latestVersion: latest(c)?.version ?? v.version,
-      lessons,
-      completedLessons: done,
-      pct: lessons.length ? Math.round((done / lessons.length) * 100) : 0,
-    };
-  };
   app.secured("GET", "/v1/me/class-courses", async (caller, _req, reply) =>
     caller.tenant(async (tx) => {
       const learnerId = await learnerOf(tx, caller);

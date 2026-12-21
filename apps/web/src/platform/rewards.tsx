@@ -2,6 +2,7 @@
 // Rewards come only from learning evidence; learners and guardians see them; staff with
 // rewards:manage tune the closed catalog. Synthetic data.
 import { useMemo, type ReactNode } from "react";
+import { ShopAdminCard, ShopGarden } from "./shopGarden";
 import { Link } from "react-router-dom";
 import {
   RewardsAdminApiContext,
@@ -70,6 +71,7 @@ export function PlatformMyRewardsPage() {
   return (
     <section className="space-y-4">
       <PageHeader title="Rewards" />
+      <ShopGarden />
       <PlatformRewardsApi>
         <MyRewardsList />
       </PlatformRewardsApi>
@@ -80,9 +82,12 @@ export function PlatformMyRewardsPage() {
 /** Staff: the closed catalog. */
 export function PlatformRewardsSettingsPage() {
   return (
-    <PlatformRewardsAdminApi>
-      <RewardsSettingsView />
-    </PlatformRewardsAdminApi>
+    <section className="space-y-4">
+      <PlatformRewardsAdminApi>
+        <RewardsSettingsView />
+      </PlatformRewardsAdminApi>
+      <ShopAdminCard />
+    </section>
   );
 }
 

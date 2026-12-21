@@ -625,6 +625,38 @@ export interface CourseAssignmentTable {
   revoked_by: string | null;
   revoked_at: Date | null;
 }
+export interface RewardItemTable {
+  org_id: string;
+  id: string;
+  kind: "gift" | "garden";
+  name: string;
+  emoji: string;
+  price: number;
+  stock: number | null;
+  active: boolean;
+  created_by: string;
+  created_at: Date;
+}
+export interface RewardRedemptionTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  item_id: string;
+  name: string;
+  emoji: string;
+  kind: "gift" | "garden";
+  price: number;
+  status: "owned" | "requested" | "handed" | "cancelled";
+  at: Date;
+  decided_by: string | null;
+  decided_at: Date | null;
+}
+export interface GardenPlotTable {
+  org_id: string;
+  learner_id: string;
+  slot: number;
+  redemption_id: string;
+}
 export interface SchoolMascotTable {
   org_id: string;
   name: string;
@@ -882,6 +914,9 @@ export interface DB {
   appearance_image: AppearanceImageTable;
   media_image: MediaImageTable;
   school_mascot: SchoolMascotTable;
+  reward_item: RewardItemTable;
+  reward_redemption: RewardRedemptionTable;
+  garden_plot: GardenPlotTable;
   course_assignment: CourseAssignmentTable;
   center: CenterTable;
   room: RoomTable;
