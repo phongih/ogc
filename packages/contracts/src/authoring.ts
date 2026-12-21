@@ -955,6 +955,8 @@ export interface LetterRecipient {
   classes: string[];
 }
 export interface LettersView {
+  /** the sender's name on record, the default signature */
+  myName: string;
   canSend: boolean;
   canHide: boolean; // staff
   recipients: LetterRecipient[];

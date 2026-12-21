@@ -154,12 +154,32 @@ export function MyLetters({ compact = false }: { compact?: boolean }) {
   );
 }
 
-const STARTERS = [
-  "Con học rất chăm, cô/thầy rất vui!",
-  "Bài hôm nay con làm tốt lắm. Cố gắng tiếp nhé!",
-  "Bố mẹ tự hào về con!",
-  "Đừng nản nhé — mỗi ngày một chút là giỏi rồi.",
-];
+// quick starters by who writes: a parent does not sign as "cô/thầy"
+const STARTERS: Record<"teacher" | "guardian" | "staff", string[]> = {
+  teacher: [
+    "Con học rất chăm, cô/thầy rất vui!",
+    "Bài hôm nay con làm tốt lắm. Cố gắng tiếp nhé!",
+    "Con tiến bộ nhiều lắm!",
+    "Đừng nản nhé — mỗi ngày một chút là giỏi rồi.",
+  ],
+  guardian: [
+    "Bố mẹ tự hào về con!",
+    "Hôm nay con học giỏi lắm, cố lên nhé!",
+    "Cả nhà yêu con nhiều!",
+    "Đừng nản nhé — mỗi ngày một chút là giỏi rồi.",
+  ],
+  staff: [
+    "Chúc mừng con đã hoàn thành khoá học!",
+    "Trung tâm rất tự hào về con!",
+    "Con học rất chăm, cố gắng tiếp nhé!",
+  ],
+};
+const SIGNS: Record<"teacher" | "guardian" | "staff", string[]> = {
+  teacher: [],
+  guardian: ["Bố", "Mẹ", "Ông", "Bà"],
+  staff: [],
+};
+const SIGN_KEY = "ogc.letters.sign";
 
 function Compose({ v }: { v: LettersView }) {
   const t = useT();
@@ -171,8 +191,23 @@ function Compose({ v }: { v: LettersView }) {
   const [find, setFind] = useState("");
   const [body, setBody] = useState("");
   const [sticker, setSticker] = useState<string | null>("⭐");
+  const role = s.role === "teacher" || s.role === "guardian" ? s.role : "staff";
+  const [sign, setSign] = useState(() => {
+    try {
+      return localStorage.getItem(SIGN_KEY) ?? v.myName;
+    } catch {
+      return v.myName;
+    }
+  });
   const send = useMutation({
-    mutationFn: () => platformApi.sendLetter(s, [...picked], body, sticker),
+    mutationFn: () => {
+      try {
+        localStorage.setItem(SIGN_KEY, sign.trim());
+      } catch {
+        /* per-viewer convenience only */
+      }
+      return platformApi.sendLetter(s, [...picked], body, sticker, sign.trim());
+    },
     onSuccess: (r) => {
       if (r.ok) {
         setBody("");
@@ -243,7 +278,7 @@ function Compose({ v }: { v: LettersView }) {
         <p className="text-sm">{t("To {name}", { name: v.recipients[0]?.name ?? "" })}</p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        {STARTERS.map((x) => (
+        {STARTERS[role].map((x) => (
           <button
             key={x}
             type="button"
@@ -272,6 +307,28 @@ function Compose({ v }: { v: LettersView }) {
             aria-pressed={sticker === x}
             onClick={() => setSticker(sticker === x ? null : x)}
             className={`flex h-9 w-9 items-center justify-center rounded-xl text-xl ${sticker === x ? "bg-amber-weak ring-2 ring-amber" : "bg-surface-2"}`}
+          >
+            {x}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <label className="flex items-center gap-2 text-xs text-muted">
+          {t("Signed")}
+          <input
+            maxLength={40}
+            className="w-44 rounded-full border border-border bg-surface px-3 py-1.5 font-brand text-sm text-ink"
+            value={sign}
+            onChange={(e) => setSign(e.target.value)}
+          />
+        </label>
+        {SIGNS[role].map((x) => (
+          <button
+            key={x}
+            type="button"
+            aria-pressed={sign === x}
+            onClick={() => setSign(x)}
+            className={`rounded-full px-3 py-1 text-xs ${sign === x ? "bg-brand-weak font-semibold" : "bg-surface-2"}`}
           >
             {x}
           </button>
