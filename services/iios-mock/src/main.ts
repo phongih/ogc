@@ -11,6 +11,7 @@ import { kernelFromEnv } from "./kernel/config.js";
 import { watchKernelOrgs } from "./kernel/dynamic.js";
 import { googleVerifier } from "./google.js";
 import { httpZaloVerifier, memoryZaloLinks, pgZaloLinks } from "./zalo.js";
+import { relayFetch } from "./relay.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 import { pgRevocationStore } from "./revocations.js";
 import { pgCenterConsents, pgConsentTexts, type CenterConsentStore, type ConsentTextStore } from "./consent.js";
@@ -86,9 +87,17 @@ console.log(
 const zaloAppId = process.env.OGC_ZALO_APP_ID;
 const zaloSecret = process.env.OGC_ZALO_APP_SECRET;
 if (zaloAppId && !/^[0-9]{5,30}$/.test(zaloAppId)) throw new Error("iios: OGC_ZALO_APP_ID must be the numeric Zalo app id");
+// Zalo answers personal details only to Vietnamese IPs: OGC_ZALO_RELAY (http://ogc:<pw>@<host>:<port>)
+// sends IIOS's Zalo calls through a CONNECT relay in Viet Nam (ops/zalo-relay); TLS end to end.
+const zaloRelay = process.env.OGC_ZALO_RELAY;
+const zaloFetch = zaloRelay ? relayFetch(zaloRelay) : fetch;
 const zalo =
-  zaloAppId && zaloSecret ? { verifier: httpZaloVerifier(zaloAppId, zaloSecret), links: pool ? pgZaloLinks(pool) : memoryZaloLinks() } : undefined;
-console.log(zalo ? "iios-mock: Zalo sign-in on (OGC_ZALO_APP_ID set)" : "iios-mock: Zalo sign-in off (OGC_ZALO_APP_ID / OGC_ZALO_APP_SECRET not set)");
+  zaloAppId && zaloSecret ? { verifier: httpZaloVerifier(zaloAppId, zaloSecret, zaloFetch), links: pool ? pgZaloLinks(pool) : memoryZaloLinks() } : undefined;
+console.log(
+  zalo
+    ? `iios-mock: Zalo sign-in on (OGC_ZALO_APP_ID set${zaloRelay ? `; through the relay at ${new URL(zaloRelay).host}` : "; direct, no relay"})`
+    : "iios-mock: Zalo sign-in off (OGC_ZALO_APP_ID / OGC_ZALO_APP_SECRET not set)",
+);
 
 const { app } = buildIiosMock({
   key,
