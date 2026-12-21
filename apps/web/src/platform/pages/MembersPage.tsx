@@ -370,6 +370,7 @@ export function MembersPage() {
                     <strong>{m.name}</strong>
                     {m.email ? <span className="break-all text-muted">{m.email}</span> : null}
                     <SignInBadge state={m.signIn} />
+                    {m.zalo === "linked" ? <Pill tone="ok">{t("Zalo")}</Pill> : m.zalo === "code" ? <Pill tone="wait">{t("Zalo link sent")}</Pill> : null}
                     {m.classes.length ? <span className="text-muted">· {m.classes.map(className).join(", ")}</span> : null}
                   </span>
                   {m.id !== session?.principalId ? (
@@ -377,6 +378,7 @@ export function MembersPage() {
                       {t("Remove access")}
                     </Button>
                   ) : null}
+                  <ZaloLink m={m} />
                   {m.role === "learner" ? <ConsentLine m={m} /> : null}
                   {m.children?.length ? (
                     <ul className="w-full pl-4">
@@ -401,6 +403,47 @@ export function MembersPage() {
       )}
       <RequestLog v={v} />
     </section>
+  );
+}
+
+/**
+ * OGC-ADR-059: a one-time link that lets this person sign in with Zalo. The staff member sends it
+ * (usually by Zalo); the first sign-in through it links the Zalo account. Valid 7 days, once.
+ */
+function ZaloLink({ m }: { m: Member }) {
+  const { t, locale } = useI18n();
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const health = useQuery({ queryKey: ["health"], queryFn: platformApi.health, staleTime: 5 * 60_000 });
+  const [copied, setCopied] = useState(false);
+  const make = useMutation({
+    mutationFn: () => platformApi.zaloCode(session!, m.id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["members"] }),
+  });
+  if (!health.data?.signIn?.zalo) return null;
+  const url = make.data ? `${window.location.origin}/login/zalo?invite=${make.data.code}` : "";
+  return (
+    <div className="w-full">
+      {make.data ? (
+        <div className="mt-1 flex flex-wrap items-center gap-2 rounded-ogc bg-brand-weak px-3 py-2">
+          <span className="text-xs">{t("Send this link to {name} (by Zalo). It works once, until {d}:", { name: m.name, d: new Date(make.data.expiresAt).toLocaleDateString(locale) })}</span>
+          <input readOnly value={url} aria-label={t("Zalo sign-in link")} className="min-w-0 flex-1 rounded-ogc border border-border bg-surface px-2 py-1 font-mono text-xs" onFocus={(e) => e.target.select()} />
+          <Button
+            variant="ghost"
+            onClick={() => {
+              void navigator.clipboard?.writeText(url).then(() => setCopied(true));
+            }}
+          >
+            {copied ? t("Copied") : t("Copy")}
+          </Button>
+        </div>
+      ) : (
+        <button type="button" disabled={make.isPending} onClick={() => make.mutate()} className="text-xs font-medium text-brand underline disabled:opacity-50">
+          {m.zalo === "linked" ? t("New Zalo sign-in link") : t("Zalo sign-in link")}
+        </button>
+      )}
+      {make.isError ? <p role="alert" className="mt-1 text-xs text-danger">{reasonOf(t, make.error)}</p> : null}
+    </div>
   );
 }
 

@@ -61,7 +61,13 @@ export function registerMembers(app: Api, iios: IiosClient): void {
     const consentOf = new Map((s.consents ?? []).map((c) => [c.learner, { parent: c.parent, center: c.center }]));
     const signIn = new Map<string, { email: string; state: "linked" | "invited" }>();
     for (const x of s.signIn) if (!signIn.has(x.principal) || x.state === "linked") signIn.set(x.principal, x);
-    const who = (id: string) => ({ email: signIn.get(id)?.email ?? null, signIn: signIn.get(id)?.state ?? "none" });
+    const zalo = new Map<string, "linked" | "code">();
+    for (const x of s.zalo ?? []) if (!zalo.has(x.principal) || x.state === "linked") zalo.set(x.principal, x.state);
+    const who = (id: string) => ({
+      email: signIn.get(id)?.email ?? null,
+      signIn: signIn.get(id)?.state ?? "none",
+      ...(zalo.has(id) ? { zalo: zalo.get(id)! } : {}),
+    });
     const learnerName = new Map(ref.learners.map((l) => [l.id, l.display_name]));
     const classesOf = (pred: (c: (typeof ref.classes)[number]) => boolean) => ref.classes.filter(pred).map((c) => c.id);
 

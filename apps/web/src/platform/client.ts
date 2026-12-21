@@ -207,7 +207,7 @@ async function staffRead<T>(s: PlatformSession, path: string): Promise<T | null>
 export interface PlatformHealth {
   ok: boolean;
   environment?: "staging" | "production";
-  signIn?: { google: string; orgId: string; orgName: string };
+  signIn?: { google: string; orgId: string; orgName: string; /** OGC-ADR-059: Zalo app id */ zalo?: string };
   /** The public trial sign-up is open (OGC-ADR-057). */
   signup?: boolean;
 }
@@ -280,6 +280,8 @@ export interface Member {
   role: MemberRole;
   email: string | null;
   signIn: "linked" | "invited" | "none";
+  /** OGC-ADR-059: signs in with Zalo, or a link was sent and not used yet. */
+  zalo?: "linked" | "code";
   classes: string[];
   children?: { learner: string; name: string; verified: boolean }[];
   /** Learners (ADR-050): the parent's consent, recorded by the center or given from an account. */
@@ -622,6 +624,18 @@ export const platformApi = {
     const r = await send(null, "POST", "/v1/auth/google", orgId ? { idToken, orgId } : { idToken });
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as SignedIn | { choose: OrgChoice[] };
+  },
+  /** Sign-in with Zalo (OGC-ADR-059): Zalo's code + PKCE verifier (and a center's invite), or IIOS's ticket + the organization picked. */
+  zaloLogin: async (b: { code?: string; codeVerifier?: string; invite?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
+    const r = await send(null, "POST", "/v1/auth/zalo", b);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as SignedIn | { choose: OrgChoice[]; ticket: string };
+  },
+  /** A one-time link for signing in with Zalo (staff for anyone; anyone for themselves). */
+  zaloCode: async (s: PlatformSession, principalId?: string): Promise<{ code: string; expiresAt: string }> => {
+    const r = await send(s, "POST", "/v1/identity/zalo-code", principalId ? { principalId } : {});
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { code: string; expiresAt: string };
   },
   personas: async (): Promise<Persona[]> => {
     const r = await send(null, "GET", "/v1/dev/personas");

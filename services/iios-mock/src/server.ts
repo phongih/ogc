@@ -27,6 +27,7 @@ import { open, sign } from "./token.js";
 import type { KernelResolver } from "./kernel/client.js";
 import type { GoogleVerifier } from "./google.js";
 import type { IdentityStore } from "./identity.js";
+import { openZaloTicket, zaloTicket, type ZaloIdentity, type ZaloLinks, type ZaloVerifier } from "./zalo.js";
 import type { DirectoryQueue, RequestKind } from "./directoryQueue.js";
 import { KINDS } from "./directoryQueue.js";
 import {
@@ -52,6 +53,11 @@ export interface IiosMockOptions {
   /** Real sign-in (OGC-ADR-047): both set → POST /v1/signin/google is served. */
   google?: GoogleVerifier;
   identities?: IdentityStore;
+  /**
+   * Sign-in with Zalo (OGC-ADR-059): POST /v1/signin/zalo exchanges a PKCE code; accounts are
+   * linked by one-time codes the center creates (POST /v1/identity/zalo-code).
+   */
+  zalo?: { verifier: ZaloVerifier; links: ZaloLinks; codeTtlMs?: number };
   /**
    * Revoked grant ids. Default: in memory (`state.revoked`); main.ts passes the PostgreSQL store
    * so a sign-out survives a restart.
@@ -178,7 +184,8 @@ export function buildIiosMock(opts: IiosMockOptions): {
     const k = opts.kernel!;
     const m = await k.resolve(orgId, sub);
     if (m) return m;
-    if (k.holds && opts.identities?.linked && (await opts.identities.linked(orgId, sub)) && (await k.holds(orgId, sub, "teacher")))
+    const linked = (opts.identities?.linked ? await opts.identities.linked(orgId, sub) : false) || (opts.zalo ? await opts.zalo.links.linked(orgId, sub) : false);
+    if (k.holds && linked && (await k.holds(orgId, sub, "teacher")))
       return { role: "teacher" as const, orgAdmin: false };
     return null;
   };
@@ -247,6 +254,67 @@ export function buildIiosMock(opts: IiosMockOptions): {
         orgId,
         principalId: link.principalId,
         displayName: who.name ?? who.email,
+      };
+    });
+  }
+
+  // ── sign-in with Zalo (OGC-ADR-059) ─────────────────────────────────────────────────────────
+  const zalo = opts.zalo;
+  if (zalo) {
+    const ZCODE = /^[A-Za-z0-9_-]{16,64}$/;
+    app.post("/v1/signin/zalo", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const orgId = typeof b.orgId === "string" ? b.orgId : "";
+      if (orgId && !UUID_RE.test(orgId)) return reply.code(400).send({ error: "bad_request" });
+      // who: from a ticket (choosing an organization after signing in), or Zalo's code
+      let who: ZaloIdentity | null = null;
+      if (typeof b.ticket === "string" && b.ticket) who = openZaloTicket(opts.key, b.ticket, now());
+      else {
+        const code = typeof b.code === "string" ? b.code : "";
+        const verifier = typeof b.codeVerifier === "string" ? b.codeVerifier : "";
+        if (code.length < 8 || code.length > 2048 || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return reply.code(400).send({ error: "bad_request" });
+        try {
+          who = await zalo.verifier.exchange(code, verifier);
+        } catch {
+          return reply.code(503).send({ error: "zalo_unavailable" });
+        }
+      }
+      if (!who) return reply.code(401).send({ error: "not_signed_in" });
+      // a code from the center links this Zalo account first
+      if (typeof b.invite === "string" && b.invite) {
+        if (!ZCODE.test(b.invite)) return reply.code(403).send({ error: "invite_invalid" });
+        const r = await zalo.links.redeem(b.invite, who);
+        if (!r.ok) return reply.code(403).send({ error: r.reason });
+      }
+      const served = opts.kernel?.orgIds ? new Set(opts.kernel.orgIds()) : null;
+      const mine = (await zalo.links.links(who.sub)).filter((l) => !served || served.has(l.orgId));
+      const pick = orgId ? mine.find((l) => l.orgId === orgId) : mine.length === 1 ? mine[0] : undefined;
+      if (!pick) {
+        if (mine.length > 1 && !orgId) return { choose: mine.map((l) => l.orgId).sort(), ticket: zaloTicket(opts.key, who, now()) };
+        return reply.code(403).send({ error: "not_linked" });
+      }
+      const member = opts.kernel
+        ? await kernelMember(pick.orgId, pick.principalId)
+        : (() => {
+            const m = memberOf(pick.principalId, pick.orgId);
+            return m && m.role !== null ? m : null;
+          })();
+      if (!member) return reply.code(403).send({ error: "not_a_member" });
+      if (
+        opts.consent &&
+        member.role === "learner" &&
+        !(await opts.consent.kernel.hasConsent(pick.orgId, pick.principalId, CONSENT_PURPOSE)) &&
+        !(await opts.consent.center?.has(pick.orgId, pick.principalId))
+      )
+        return reply.code(403).send({ error: "consent_required" });
+      const iat = Math.floor(now() / 1000);
+      const { token, payload } = sign(opts.key, { cid: opts.clientId, org: pick.orgId, sub: pick.principalId, purpose: "ogc.platform", iat, exp: iat + DEFAULT_TTL });
+      return {
+        grant: token,
+        expiresAt: new Date(payload.exp * 1000).toISOString(),
+        orgId: pick.orgId,
+        principalId: pick.principalId,
+        displayName: who.name ?? "Zalo",
       };
     });
   }
@@ -325,6 +393,26 @@ export function buildIiosMock(opts: IiosMockOptions): {
       return { org: p.org, sub: p.sub, role: m.role === "admin" ? "staff" : m.role, orgAdmin: m.role === "admin" };
     };
     const LABEL = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+    // OGC-ADR-059: a one-time code that links a Zalo account to a person of the organization.
+    // The org admin or staff create it for anyone in the directory; anyone for themselves.
+    if (opts.zalo) {
+      const zl = opts.zalo.links;
+      app.post("/v1/identity/zalo-code", async (req, reply) => {
+        const b = (req.body ?? {}) as Record<string, unknown>;
+        const c = await callerOfGrant(b);
+        const pid = typeof b.principalId === "string" ? b.principalId : "";
+        if (!c) return reply.code(403).send({ error: "not_a_member" });
+        if (!LABEL.test(pid) && pid !== c.sub) return reply.code(400).send({ error: "bad_request" });
+        if (pid !== c.sub && !c.orgAdmin && c.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+        const exists = opts.kernel
+          ? !!(await opts.kernel.resolve(c.org, pid)) || (opts.kernel.holds ? await opts.kernel.holds(c.org, pid, "teacher") : false)
+          : !!memberOf(pid, c.org)?.role;
+        if (!exists) return reply.code(404).send({ error: "unknown_person" });
+        const r = await zl.createCode(c.org, pid, c.sub, opts.zalo!.codeTtlMs ?? 7 * 86400_000);
+        return { code: r.code, expiresAt: r.expiresAt.toISOString() };
+      });
+    }
     const PREFIX: Record<string, string> = { admin: "adm", staff: "stf", teacher: "tch", learner: "lrn", guardian: "gdn" };
 
     app.post("/v1/directory/state", async (req, reply) => {
@@ -346,6 +434,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
       );
       return {
         signIn: opts.identities ? await opts.identities.states(c.org) : [],
+        zalo: opts.zalo ? await opts.zalo.links.states(c.org) : [],
         claims: await directory.queue.claims(c.org),
         requests: await directory.queue.list(c.org, 50),
         consents,
