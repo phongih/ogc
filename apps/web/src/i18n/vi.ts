@@ -1700,4 +1700,6 @@ export const VI: Record<string, string> = {
   "Send this link to {name} (by Zalo). It works once, until {d}:": "Gửi link này cho {name} (qua Zalo). Link dùng được một lần, đến {d}:",
   "Zalo sign-in link": "Link đăng nhập Zalo",
   "New Zalo sign-in link": "Tạo link Zalo mới",
+  "Zalo did not confirm this sign-in. Please try again.": "Zalo chưa xác nhận lần đăng nhập này. Vui lòng thử lại.",
+  "Sign in with the Google or Zalo account your center invited.": "Đăng nhập bằng tài khoản Google hoặc Zalo mà trung tâm đã mời.",
 };

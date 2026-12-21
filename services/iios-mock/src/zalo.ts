@@ -27,16 +27,24 @@ export function httpZaloVerifier(appId: string, secret: string, fetchImpl: typeo
         body: new URLSearchParams({ app_id: appId, grant_type: "authorization_code", code, code_verifier: codeVerifier }).toString(),
         signal: AbortSignal.timeout(8000),
       });
-      const tb = (await t.json().catch(() => null)) as { access_token?: unknown } | null;
+      const tb = (await t.json().catch(() => null)) as { access_token?: unknown; error?: unknown; error_name?: unknown } | null;
       const token = typeof tb?.access_token === "string" ? tb.access_token : "";
-      if (!token) return null;
+      // Zalo's refusal code and name only (never the code, token or secret), so the operator can see why
+      if (!token) {
+        console.warn(`iios: Zalo refused the code (HTTP ${t.status}, error ${String(tb?.error ?? "?")} ${String(tb?.error_name ?? "")})`.trim());
+        return null;
+      }
       const me = await fetchImpl("https://graph.zalo.me/v2.0/me?fields=id,name", {
         headers: { access_token: token, appsecret_proof: createHmac("sha256", secret).update(token).digest("hex") },
         signal: AbortSignal.timeout(8000),
       });
       const mb = (await me.json().catch(() => null)) as { id?: unknown; name?: unknown; error?: unknown } | null;
       const id = typeof mb?.id === "string" || typeof mb?.id === "number" ? String(mb.id) : "";
-      if (!/^[0-9]{1,40}$/.test(id) || (mb?.error !== undefined && mb.error !== 0)) return null;
+      if (!/^[0-9]{1,40}$/.test(id) || (mb?.error !== undefined && mb.error !== 0)) {
+        const m = mb as { error?: unknown; message?: unknown } | null;
+        console.warn(`iios: Zalo /me refused (HTTP ${me.status}, error ${String(m?.error ?? "?")} ${String(m?.message ?? "")})`.trim());
+        return null;
+      }
       return { sub: id, name: typeof mb?.name === "string" ? mb.name.slice(0, 120) : null };
     },
   };
