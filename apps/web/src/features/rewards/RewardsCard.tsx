@@ -11,6 +11,17 @@ import { Card, ProgressBar } from "../../ui";
 import { useRewardsApi } from "./rewardsApi";
 import { useI18n } from "../../i18n";
 
+/** The evidence line in the learner's language: "Lesson 2 · completed" → "Lesson 2 · đã hoàn thành". */
+export function evidenceText(e: string, t: (k: string, v?: Record<string, string | number>) => string): string {
+  let m: RegExpExecArray | null;
+  if ((m = /^(.*) · completed$/.exec(e))) return `${m[1]} · ${t("completed")}`;
+  if ((m = /^(.*) · (scored|practice) (\d+)%$/.exec(e))) return `${m[1]} · ${t(m[2] === "scored" ? "quiz {pct}%" : "practice {pct}%", { pct: m[3]! })}`;
+  if ((m = /^(.*) · approved by your teacher$/.exec(e))) return `${m[1]} · ${t("approved by your teacher")}`;
+  if ((m = /^Reviewed (\d+) words$/.exec(e))) return t("Reviewed {n} words", { n: m[1]! });
+  if ((m = /^Made up (.*) \((.*)\)$/.exec(e))) return t("Made up {unit} ({cls})", { unit: m[1]!, cls: m[2]! });
+  return e;
+}
+
 export function useMyRewards() {
   const api = useRewardsApi();
   return useQuery({ queryKey: api.key, queryFn: () => api.mine() });
@@ -73,13 +84,13 @@ export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian:
           {g.badges.map((b) => (
             <li key={b.kind}>
               <span
-                title={b.how}
+                title={t(b.how)}
                 aria-label={`${b.title} ${b.earned ? "(earned)" : `(locked — ${b.how})`}`}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs ${
                   b.earned ? "border-border bg-surface" : "border-border/50 text-muted opacity-60"
                 }`}
               >
-                <span aria-hidden="true">{b.icon}</span> {b.title}
+                <span aria-hidden="true">{b.icon}</span> {t(b.title)}
               </span>
             </li>
           ))}
@@ -92,7 +103,7 @@ export function RewardsCard({ g, guardian }: { g: LearnerGamification; guardian:
               {g.recent.map((e, i) => (
                 <li key={i} className="flex flex-wrap justify-between gap-2">
                   <span>
-                    +{e.xp} XP · {e.evidence}
+                    +{e.xp} XP · {evidenceText(e.evidence, t)}
                   </span>
                   <span className="text-xs text-muted">{formatCenterDateTime(e.at, locale)}</span>
                 </li>

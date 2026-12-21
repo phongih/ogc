@@ -415,7 +415,8 @@ export interface RewardRuleTable {
     | "practice_scored"
     | "speaking_approved"
     | "makeup_done"
-    | "mission_approved";
+    | "mission_approved"
+    | "words_reviewed";
   enabled: boolean;
   xp: number;
 }
@@ -656,6 +657,23 @@ export interface GardenPlotTable {
   learner_id: string;
   slot: number;
   redemption_id: string;
+}
+export interface WordReviewTable {
+  org_id: string;
+  learner_id: string;
+  word_key: string;
+  box: number;
+  due_on: string;
+  reviews: number;
+  remembered: number;
+  last_at: Date;
+}
+export interface WordReviewEventTable {
+  org_id: string;
+  learner_id: string;
+  word_key: string;
+  remembered: boolean;
+  at: Date;
 }
 export interface SchoolMascotTable {
   org_id: string;
@@ -914,6 +932,8 @@ export interface DB {
   appearance_image: AppearanceImageTable;
   media_image: MediaImageTable;
   school_mascot: SchoolMascotTable;
+  word_review: WordReviewTable;
+  word_review_event: WordReviewEventTable;
   reward_item: RewardItemTable;
   reward_redemption: RewardRedemptionTable;
   garden_plot: GardenPlotTable;

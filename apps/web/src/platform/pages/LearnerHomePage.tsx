@@ -10,6 +10,7 @@
  */
 import { Link } from "react-router-dom";
 import { DueReminder } from "../../features/learner/due";
+import { WordsDueCard } from "./WordsPage";
 import { useQuery } from "@tanstack/react-query";
 import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
 import { confidenceWord, masteryWord } from "../../features/learning/intelligence/friendly";
@@ -57,6 +58,7 @@ export function LearnerHomePage() {
       />
 
       <DueReminder courses={list} />
+      <WordsDueCard />
 
       {/* Hero — continue learning (today's mission arrives in L2-3). */}
       <div className="grid gap-4 md:grid-cols-[1.7fr_1fr]">

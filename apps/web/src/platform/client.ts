@@ -52,6 +52,7 @@ import type {
   CourseCoverInput,
   CourseAssignView,
   LearnerShop,
+  MyWords,
   ShopAdmin,
   SchoolMascot,
   ChildCourses,
@@ -1334,6 +1335,10 @@ export const platformApi = {
     result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/due`, { dueOn }),
   revokeAssignment: (s: PlatformSession, ref: string, id: string) =>
     result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`, {}),
+  // W-1: words I know
+  myWords: (s: PlatformSession) => read<MyWords[]>(s, "/v1/me/words"),
+  reviewWord: (s: PlatformSession, key: string, remembered: boolean) =>
+    result<{ ok: boolean; box?: number; dueOn?: string; reason?: string }>(s, "POST", "/v1/me/words/review", { key, remembered }),
   // R-1: the reward shop and the garden
   myShop: (s: PlatformSession) => read<LearnerShop[]>(s, "/v1/me/shop"),
   buyShopItem: (s: PlatformSession, itemId: string) =>

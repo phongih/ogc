@@ -67,7 +67,7 @@ export async function evidenceByLearner(
   tx: TenantTx,
   now: number,
 ): Promise<Map<string, RewardEvidence[]>> {
-  const [lessons, speaking, ledger, missions] = await Promise.all([
+  const [lessons, speaking, ledger, missions, words] = await Promise.all([
     sql<{
       learner_id: string;
       at: Date;
@@ -105,6 +105,11 @@ export async function evidenceByLearner(
         join course_version v on v.org_id = p.org_id and v.course_ref = p.course_ref
                              and v.version = p.version
        where a.status = 'approved'`.execute(tx),
+    // W-1: a center day of word reviews
+    sql<{ learner_id: string; at: Date; n: number }>`
+      select learner_id, max(at) as at, count(distinct word_key)::int as n
+        from word_review_event
+       group by learner_id, (at + interval '7 hours')::date`.execute(tx),
   ]);
   const out = new Map<string, RewardEvidence[]>();
   const add = (id: string, e: RewardEvidence) => out.set(id, [...(out.get(id) ?? []), e]);
@@ -130,6 +135,7 @@ export async function evidenceByLearner(
     });
   for (const r of missions.rows)
     add(r.learner_id, { kind: "mission", at: iso(r.at), title: r.title ?? "Mission" });
+  for (const r of words.rows) add(r.learner_id, { kind: "words", at: iso(r.at), count: Number(r.n) });
   for (const m of makeupItems(ledger, now)) {
     if (m.status !== "done") continue;
     add(m.learnerId, {
