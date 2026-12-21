@@ -192,6 +192,9 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       await tx(w.kernel, P.kernelDeactivate(org, id, by));
       await tx(w.ogc, P.ogcDeactivate(org, id));
       await w.iios.query("DELETE FROM iios_identity_link WHERE org_id = $1 AND principal_id = $2", [org, id]);
+      // ADR-059: and its Zalo sign-in
+      await w.iios.query("DELETE FROM iios_zalo_link WHERE org_id = $1 AND principal_id = $2", [org, id]);
+      await w.iios.query("UPDATE iios_zalo_code SET consumed_at = now() WHERE org_id = $1 AND principal_id = $2 AND consumed_at IS NULL", [org, id]);
       await w.iios.query(
         "UPDATE iios_identity_invite SET consumed_at = now() WHERE org_id = $1 AND principal_id = $2 AND consumed_at IS NULL", [org, id]);
       await w.iios.query("DELETE FROM iios_guardian_claim WHERE org_id = $1 AND guardian = $2 AND verified_at IS NULL", [org, id]);

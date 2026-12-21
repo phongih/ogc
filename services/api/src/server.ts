@@ -91,7 +91,7 @@ export interface ApiDeps {
    * sign in to (the pilot has one). Served at GET /v1/health so the web shows the button; the
    * token goes to IIOS through POST /v1/auth/google. Unset → no Google sign-in.
    */
-  signIn?: { googleClientId: string; orgId: string; orgName: string };
+  signIn?: { googleClientId: string; orgId: string; orgName: string; /** OGC-ADR-059: Zalo app id (public); IIOS holds its secret. */ zaloAppId?: string };
   /**
    * Platform admins (OGC-ADR-051): IIOS principal ids allowed to prepare NEW organizations with the
    * organization wizard. Each must also be an org admin of the organization they sign in to.
@@ -259,7 +259,16 @@ export function buildApi(deps: ApiDeps): Api {
       return {
         ok: true,
         environment: deps.environment ?? "staging",
-        ...(deps.signIn ? { signIn: { google: deps.signIn.googleClientId, orgId: deps.signIn.orgId, orgName: deps.signIn.orgName } } : {}),
+        ...(deps.signIn
+          ? {
+              signIn: {
+                google: deps.signIn.googleClientId,
+                orgId: deps.signIn.orgId,
+                orgName: deps.signIn.orgName,
+                ...(deps.signIn.zaloAppId && deps.iios.signInZalo ? { zalo: deps.signIn.zaloAppId } : {}),
+              },
+            }
+          : {}),
         // ADR-057: the public trial sign-up is open (Google sign-in + the platform organization)
         ...(deps.signIn && deps.platform && deps.iios.verifySignup ? { signup: true } : {}),
       };
@@ -387,6 +396,74 @@ export function buildApi(deps: ApiDeps): Api {
       };
     });
   }
+
+  // Sign-in with Zalo (OGC-ADR-059): the browser did PKCE with Zalo; IIOS exchanges the code with
+  // the app's secret, links with a center's one-time code, and issues. Same answer as Google's.
+  const signInZalo = deps.iios.signInZalo?.bind(deps.iios);
+  if (signIn?.zaloAppId && signInZalo) {
+    const names = async (ids: string[]) => {
+      const m = new Map<string, string>();
+      for (const id of ids) if (id === signIn.orgId) m.set(id, signIn.orgName);
+      const rest = ids.filter((i) => !m.has(i));
+      if (rest.length)
+        for (const r of await deps.db.selectFrom("public_org").select(["org_id", "name"]).where("org_id", "in", rest).execute()) m.set(r.org_id, r.name);
+      if (deps.platform && ids.includes(deps.platform.orgId)) m.set(deps.platform.orgId, deps.platform.orgName);
+      const left = ids.filter((i) => !m.has(i));
+      if (deps.platform && left.length)
+        for (const c of await withTenant(deps.db, { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" }, (tx) =>
+          tx.selectFrom("biz_customer").select(["customer_org", "name"]).where("customer_org", "in", left).execute(),
+        ))
+          m.set(c.customer_org, c.name);
+      return m;
+    };
+    const s = (v: unknown, max: number, re: RegExp) => (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
+    app.post("/v1/auth/zalo", { config: { public: true } }, async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const code = s(b.code, 2048, /^[A-Za-z0-9._~-]{8,}$/);
+      const codeVerifier = s(b.codeVerifier, 128, /^[A-Za-z0-9._~-]{43,128}$/);
+      const invite = s(b.invite, 64, /^[A-Za-z0-9_-]{16,64}$/);
+      const orgId = s(b.orgId, 36, UUID);
+      const ticket = s(b.ticket, 1024, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      if (b.orgId !== undefined && !orgId) return reply.code(400).send({ error: "bad_request" });
+      if (b.invite !== undefined && !invite) return reply.code(403).send({ error: "invite_invalid" });
+      if (!ticket && !(code && codeVerifier)) return reply.code(400).send({ error: "bad_request" });
+      const r = await signInZalo({ ...(ticket ? { ticket } : { code, codeVerifier }), ...(invite ? { invite } : {}), ...(orgId ? { orgId } : {}) });
+      if (r.kind === "unavailable") return reply.code(503).send({ error: "iios_unavailable" });
+      if (r.kind === "refused") return reply.code(r.status).send({ error: r.reason });
+      if (r.kind === "choose") {
+        const n = await names(r.orgIds);
+        return { choose: r.orgIds.map((id) => ({ orgId: id, orgName: n.get(id) ?? null })), ticket: r.ticket };
+      }
+      const org = r.orgId ?? orgId ?? signIn.orgId;
+      const d = await deps.iios.resolve(r.grant, org);
+      if (d.kind !== "valid") return reply.code(503).send({ error: "iios_unavailable" });
+      return {
+        grant: r.grant,
+        expiresAt: r.expiresAt,
+        orgId: org,
+        orgName: (await names([org])).get(org) ?? null,
+        principalId: r.principalId,
+        displayName: r.displayName,
+        role: d.context.role,
+        orgAdmin: d.context.orgAdmin ?? false,
+      };
+    });
+  }
+  // A one-time link for signing in with Zalo: staff and the org admin for anyone; anyone for
+  // themselves. IIOS checks who may.
+  const zaloCode = deps.iios.zaloCode?.bind(deps.iios);
+  if (signIn?.zaloAppId && zaloCode)
+    app.secured("POST", "/v1/identity/zalo-code", async (caller, req, reply) => {
+      const b = (req.body ?? {}) as { principalId?: unknown };
+      const pid = b.principalId === undefined ? caller.ctx.principalId : b.principalId;
+      if (typeof pid !== "string" || pid.length > 128) return reply.code(400).send({ error: "bad_request" });
+      const grant = (req.headers.authorization ?? "").slice(7).trim();
+      const r = await zaloCode(grant, caller.ctx.orgId, pid);
+      if (!r) return reply.code(503).send({ error: "iios_unavailable" });
+      const body = (r.body ?? {}) as { code?: unknown; expiresAt?: unknown; error?: unknown };
+      if (r.status !== 200 || typeof body.code !== "string") return reply.code(r.status === 200 ? 502 : r.status).send({ error: typeof body.error === "string" ? body.error : "iios_refused" });
+      return { code: body.code, expiresAt: body.expiresAt };
+    });
 
   // Sign-out (A2b-3): IIOS revokes the presented grant. Public so an already-expired session can
   // still sign out cleanly; a grant that does not open is simply not revoked.

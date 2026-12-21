@@ -3,7 +3,8 @@
 // (dev login) as before; it is never shown in production.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { finishZalo, startZalo } from "../zaloAuth";
 import { Button, Card, ErrorState, Spinner } from "../../ui";
 import { ApiError, platformApi, type OrgChoice, type Persona, type SignedIn } from "../client";
 import { homeFor, useSession } from "../App";
@@ -45,7 +46,35 @@ const REFUSAL: Record<string, string> = {
   consent_required:
     "The center has not recorded your parent's consent yet. Please ask your parent to contact the center.",
   iios_unavailable: "Sign-in is temporarily unavailable. Please try again in a minute.",
+  // Zalo (OGC-ADR-059)
+  not_linked: "This Zalo account is not linked to your center yet. Ask your center for a Zalo sign-in link.",
+  invite_invalid: "This sign-in link is not valid. Ask your center for a new one.",
+  invite_expired: "This sign-in link has expired. Ask your center for a new one.",
+  invite_used: "This sign-in link has already been used. Sign in with Zalo, or ask your center for a new link.",
+  zalo_taken: "This Zalo account is already linked to someone else at this center.",
+  zalo_mismatch: "The Zalo sign-in did not complete in this tab. Please try again.",
 };
+
+function ZaloButton({ appId, invite, label }: { appId: string; invite?: string; label: string }) {
+  const { t } = useI18n();
+  const [going, setGoing] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={going}
+      onClick={() => {
+        setGoing(true);
+        void startZalo(appId, invite).catch(() => setGoing(false));
+      }}
+      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0068ff] px-4 py-2.5 font-semibold text-white hover:bg-[#0054cc] disabled:opacity-60"
+    >
+      <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-white text-xs font-bold text-[#0068ff]">
+        Z
+      </span>
+      {going ? t("Opening Zalo…") : t(label)}
+    </button>
+  );
+}
 
 export function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: string) => void }) {
   const { t, lang } = useI18n();
@@ -159,7 +188,10 @@ export function LoginPage() {
     retry: false,
   });
 
-  const [choice, setChoice] = useState<{ idToken: string; orgs: OrgChoice[] } | null>(null);
+  const [choice, setChoice] = useState<{ idToken?: string; ticket?: string; orgs: OrgChoice[] } | null>(null);
+  const loc = useLocation();
+  const params = new URLSearchParams(loc.search);
+  const invite = loc.pathname === "/login/zalo" && !params.get("code") ? params.get("invite") ?? undefined : undefined;
   const signedIn = (s: SignedIn) => {
     rememberOrg(s.orgId);
     setChoice(null);
@@ -186,6 +218,29 @@ export function LoginPage() {
     },
   });
   const { mutate: googleMutate } = google;
+  // Zalo came back to /login/zalo with a code (once; the URL is cleaned at once)
+  const zalo = useMutation({
+    mutationFn: (v: { code?: string; codeVerifier?: string; invite?: string; ticket?: string; orgId?: string }) => platformApi.zaloLogin(v),
+    onSuccess: (r) => {
+      if ("choose" in r) {
+        const last = lastOrg();
+        setChoice({ ticket: r.ticket, orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)) });
+      } else signedIn(r);
+    },
+  });
+  const [zaloMismatch, setZaloMismatch] = useState(false);
+  const handled = useRef(false);
+  const { mutate: zaloMutate } = zalo;
+  useEffect(() => {
+    if (handled.current || loc.pathname !== "/login/zalo") return;
+    const p = new URLSearchParams(loc.search);
+    if (!p.get("code") && !p.get("error")) return;
+    handled.current = true;
+    const back = finishZalo(p);
+    nav("/login", { replace: true });
+    if (back === "mismatch") setZaloMismatch(true);
+    else if (back) zaloMutate(back);
+  }, [loc.pathname, loc.search, nav, zaloMutate]);
   const onToken = useCallback((idToken: string) => googleMutate({ idToken }), [googleMutate]);
 
   const dev = useMutation({
@@ -206,12 +261,9 @@ export function LoginPage() {
     return <ErrorState message="Could not reach the Platform API." onRetry={() => health.refetch()} />;
 
   const signIn = health.data?.signIn;
-  const googleError =
-    google.error instanceof ApiError
-      ? REFUSAL[String((google.error.body as { error?: unknown } | null)?.error)] ?? REFUSAL.iios_unavailable
-      : google.isError
-        ? REFUSAL.iios_unavailable
-        : null;
+  const why = (e: unknown, isError: boolean) =>
+    e instanceof ApiError ? REFUSAL[String((e.body as { error?: unknown } | null)?.error)] ?? REFUSAL.iios_unavailable : isError ? REFUSAL.iios_unavailable : null;
+  const googleError = why(google.error, google.isError) ?? why(zalo.error, zalo.isError) ?? (zaloMismatch ? REFUSAL.zalo_mismatch! : null);
   const byOrg = new Map<string, Persona[]>();
   for (const p of personas.data ?? []) byOrg.set(p.orgName, [...(byOrg.get(p.orgName) ?? []), p]);
 
@@ -231,17 +283,29 @@ export function LoginPage() {
           {choice ? (
             <OrgChooser
               orgs={choice.orgs}
-              busy={google.isPending}
-              onPick={(orgId) => google.mutate({ idToken: choice.idToken, orgId })}
+              busy={google.isPending || zalo.isPending}
+              onPick={(orgId) => (choice.ticket ? zalo.mutate({ ticket: choice.ticket, orgId }) : google.mutate({ idToken: choice.idToken!, orgId }))}
               onCancel={() => {
                 setChoice(null);
                 google.reset();
+                zalo.reset();
               }}
             />
+          ) : invite && signIn.zalo ? (
+            <>
+              <h2 className="mb-2 text-center font-brand text-lg font-semibold">{t("Your center invited you")}</h2>
+              <p className="mb-4 text-center text-sm text-muted">{t("Sign in with Zalo once to link your account. Next time, just tap “Sign in with Zalo”.")}</p>
+              <ZaloButton appId={signIn.zalo} invite={invite} label="Sign in with Zalo" />
+            </>
           ) : (
             <>
               <h2 className="mb-3 text-center font-brand text-lg font-semibold">{t("Sign in with Google")}</h2>
-              {google.isPending ? <Spinner label="Signing in" /> : <GoogleButton clientId={signIn.google} onToken={onToken} />}
+              {google.isPending || zalo.isPending ? <Spinner label="Signing in" /> : <GoogleButton clientId={signIn.google} onToken={onToken} />}
+              {signIn.zalo && !google.isPending && !zalo.isPending ? (
+                <div className="mt-4 border-t border-border pt-4">
+                  <ZaloButton appId={signIn.zalo} label="Sign in with Zalo" />
+                </div>
+              ) : null}
             </>
           )}
           {refusal ? (
@@ -250,7 +314,7 @@ export function LoginPage() {
             </p>
           ) : null}
           <p className="mt-4 text-center text-xs text-muted">
-            {t("Only Google accounts your center has invited can sign in.")}
+            {signIn.zalo ? t("Only accounts your center has invited or linked can sign in.") : t("Only Google accounts your center has invited can sign in.")}
           </p>
         </Card>
       ) : production ? (

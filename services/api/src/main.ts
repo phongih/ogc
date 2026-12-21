@@ -56,6 +56,8 @@ const app = buildApi({
           googleClientId: process.env.OGC_GOOGLE_CLIENT_ID,
           orgId: need("OGC_SIGNIN_ORG_ID"),
           orgName: need("OGC_SIGNIN_ORG_NAME"),
+          // OGC-ADR-059: the Zalo app id (public); its secret is set for IIOS only
+          ...(/^[0-9]{5,30}$/.test(process.env.OGC_ZALO_APP_ID ?? "") ? { zaloAppId: process.env.OGC_ZALO_APP_ID } : {}),
         },
       }
     : {}),

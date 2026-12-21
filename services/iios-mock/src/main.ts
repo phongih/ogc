@@ -10,6 +10,7 @@ import { buildIiosMock } from "./server.js";
 import { kernelFromEnv } from "./kernel/config.js";
 import { watchKernelOrgs } from "./kernel/dynamic.js";
 import { googleVerifier } from "./google.js";
+import { httpZaloVerifier, memoryZaloLinks, pgZaloLinks } from "./zalo.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 import { pgRevocationStore } from "./revocations.js";
 import { pgCenterConsents, pgConsentTexts, type CenterConsentStore, type ConsentTextStore } from "./consent.js";
@@ -80,6 +81,15 @@ console.log(
     : "iios-mock: Google sign-in off (OGC_GOOGLE_CLIENT_ID not set)",
 );
 
+// Sign-in with Zalo (OGC-ADR-059): on when both the Zalo app id and its secret key are set. The
+// secret stays here: IIOS exchanges Zalo's code itself. Links live in the IIOS database.
+const zaloAppId = process.env.OGC_ZALO_APP_ID;
+const zaloSecret = process.env.OGC_ZALO_APP_SECRET;
+if (zaloAppId && !/^[0-9]{5,30}$/.test(zaloAppId)) throw new Error("iios: OGC_ZALO_APP_ID must be the numeric Zalo app id");
+const zalo =
+  zaloAppId && zaloSecret ? { verifier: httpZaloVerifier(zaloAppId, zaloSecret), links: pool ? pgZaloLinks(pool) : memoryZaloLinks() } : undefined;
+console.log(zalo ? "iios-mock: Zalo sign-in on (OGC_ZALO_APP_ID set)" : "iios-mock: Zalo sign-in off (OGC_ZALO_APP_ID / OGC_ZALO_APP_SECRET not set)");
+
 const { app } = buildIiosMock({
   key,
   clientId: process.env.IIOS_MOCK_CLIENT_ID ?? "ogc",
@@ -87,6 +97,7 @@ const { app } = buildIiosMock({
   ...(store ? { store } : {}),
   ...(kernel ? { kernel } : {}),
   ...(google && identities ? { google, identities } : {}),
+  ...(zalo ? { zalo } : {}),
   ...(revocations ? { revocations } : {}),
   // Guardian consent (A2b-3): needs the kernel (decides, stores) and the IIOS database (texts).
   ...(kernel && consentTexts

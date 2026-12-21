@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/server.ts",
     "./directory": "./src/directoryQueue.ts",
-    "./consent": "./src/consent.ts"
+    "./consent": "./src/consent.ts",
+    "./zalo": "./src/zalo.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

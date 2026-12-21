@@ -60,6 +60,13 @@ export interface IiosClient {
   verifySignup?(idToken: string): Promise<{ sub: string; email: string; name: string | null } | "refused" | null>;
   /** Sign-out (A2b-3): IIOS revokes the grant. true when IIOS confirmed. */
   revoke?(grant: string): Promise<boolean>;
+  /**
+   * Sign-in with Zalo (OGC-ADR-059): IIOS exchanges Zalo's PKCE code (or opens its own ticket
+   * when the person picks an organization), links with a center's one-time code, and issues.
+   */
+  signInZalo?(b: { code?: string; codeVerifier?: string; invite?: string; orgId?: string; ticket?: string }): Promise<ZaloSignInOutcome>;
+  /** A one-time code linking a Zalo account to a person (staff/admin; anyone for themselves). */
+  zaloCode?(grant: string, orgId: string, principalId: string): Promise<{ status: number; body: unknown } | null>;
   /** User management (OGC-ADR-049), with the caller's grant; IIOS checks who the caller is. */
   directory?: {
     state(grant: string, orgId: string, learners?: string[]): Promise<DirectoryState | "denied" | null>;
@@ -89,6 +96,8 @@ export interface IiosClient {
 
 export interface DirectoryState {
   signIn: { principal: string; email: string; state: "linked" | "invited" }[];
+  /** OGC-ADR-059: Zalo sign-in per principal — linked, or a link code waiting. */
+  zalo?: { principal: string; state: "linked" | "code" }[];
   claims: { guardian: string; learner: string; claimedBy: string; verifiedAt: string | null; verifiedBy: string | null }[];
   requests: { id: string; kind: string; payload: Record<string, unknown>; requestedBy: string; state: string; error: string | null; createdAt: string; doneAt: string | null }[];
   /** Per learner asked for (ADR-050): consent the center recorded, and a parent's own consent. */
@@ -109,6 +118,12 @@ export type SignInOutcome =
   | { kind: "choose"; orgIds: string[] }
   | { kind: "refused"; reason: "not_signed_in" | "not_invited" | "not_a_member" | "consent_required" }
   | { kind: "unavailable" };
+
+export type ZaloSignInOutcome =
+  | Exclude<SignInOutcome, { kind: "choose" } | { kind: "refused" }>
+  | { kind: "choose"; orgIds: string[]; ticket: string }
+  | { kind: "refused"; status: number; reason: string };
+const ZALO_REFUSALS = new Set(["not_signed_in", "not_linked", "not_a_member", "consent_required", "invite_invalid", "invite_expired", "invite_used", "zalo_taken"]);
 
 export function httpIiosClient(opts: {
   baseUrl: string;
@@ -211,6 +226,49 @@ export function httpIiosClient(opts: {
       if (res.status === 403 && (e === "not_invited" || e === "not_a_member" || e === "consent_required"))
         return { kind: "refused", reason: e };
       return { kind: "unavailable" };
+    },
+    async signInZalo(body) {
+      let res: Response;
+      try {
+        res = await fetch(`${opts.baseUrl}/v1/signin/zalo`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${opts.clientSecret}` },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(Math.max(opts.timeoutMs ?? 2000, 15000)), // IIOS calls Zalo twice
+        });
+      } catch {
+        return { kind: "unavailable" };
+      }
+      const b = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (res.status === 200 && b && Array.isArray(b.choose) && typeof b.ticket === "string") {
+        const orgIds = b.choose.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
+        return orgIds.length ? { kind: "choose", orgIds, ticket: b.ticket } : { kind: "unavailable" };
+      }
+      if (res.status === 200 && b && typeof b.grant === "string" && typeof b.expiresAt === "string" && typeof b.principalId === "string")
+        return {
+          kind: "ok",
+          grant: b.grant,
+          expiresAt: b.expiresAt,
+          ...(typeof b.orgId === "string" ? { orgId: b.orgId } : {}),
+          principalId: b.principalId,
+          displayName: typeof b.displayName === "string" ? b.displayName : b.principalId,
+        };
+      const e = typeof b?.error === "string" ? b.error : "";
+      if ((res.status === 401 || res.status === 403) && ZALO_REFUSALS.has(e)) return { kind: "refused", status: res.status, reason: e };
+      return { kind: "unavailable" };
+    },
+    async zaloCode(grant, orgId, principalId) {
+      try {
+        const res = await fetch(`${opts.baseUrl}/v1/identity/zalo-code`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${opts.clientSecret}` },
+          body: JSON.stringify({ grant, orgId, principalId }),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 2000),
+        });
+        return { status: res.status, body: await res.json().catch(() => null) };
+      } catch {
+        return null;
+      }
     },
     async verifySignup(idToken) {
       const r = await post("/v1/signup/google", { idToken }, 8000);
