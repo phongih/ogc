@@ -25,6 +25,13 @@ describe("Course Studio page", () => {
     const list = await screen.findByRole("list", { name: "Course list" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(4); // the 4 courses of the org
     expect(await screen.findByTestId("to-review")).toHaveTextContent("A2 Pronunciation Lab");
+    // C-3: search (accents and case ignored) and the status filter
+    await user.type(screen.getByPlaceholderText("Search courses"), "pronunciation");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    await user.clear(screen.getByPlaceholderText("Search courses"));
+    await user.selectOptions(screen.getByLabelText("Status"), "in_review");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    await user.selectOptions(screen.getByLabelText("Status"), "");
     const b1 = await screen.findByRole("region", { name: "Class B1 Evening — Tue/Thu" });
     await user.click(within(b1).getByRole("button", { name: "Link · CS-B1-SPEAK" }));
     expect(await within(b1).findByTestId("linked-B1 Evening — Tue/Thu")).toHaveTextContent(

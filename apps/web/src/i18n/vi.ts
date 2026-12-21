@@ -1792,4 +1792,9 @@ export const VI: Record<string, string> = {
   "Edit block {n}": "Sửa khối {n}",
   "Click to edit": "Bấm để sửa",
   "Empty — press Edit to write it.": "Còn trống — bấm Sửa để viết.",
+  "Drag to reorder": "Kéo để sắp xếp",
+  "Search courses": "Tìm khoá học",
+  "Owned by anyone": "Người soạn: tất cả",
+  "Any status": "Mọi trạng thái",
+  "No course matches.": "Không có khoá học phù hợp.",
 };
