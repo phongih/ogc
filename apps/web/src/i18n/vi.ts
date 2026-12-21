@@ -1738,4 +1738,8 @@ export const VI: Record<string, string> = {
   "1 center": "1 cơ sở",
   "Up to {n} centers": "Tối đa {n} cơ sở",
   "12 months of use": "Dùng trọn 12 tháng",
+  // Schedule
+  "No sessions yet.": "Chưa có buổi học nào.",
+  "Upcoming sessions": "Buổi sắp tới",
+  "Marked sessions": "Buổi đã điểm danh",
 };
