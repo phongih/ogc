@@ -4,6 +4,7 @@
  */
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { MiniAppCtx, type MiniAppHost } from "./miniapp";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { ApiError } from "./client";
 import { loadSession, saveSession, type PlatformSession } from "./session";
@@ -76,7 +77,7 @@ function Protected({ children }: { children: ReactNode }) {
   return useSession().session ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
-export function App() {
+export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost } = {}) {
   const [session, setSessionState] = useState<PlatformSession | null>(loadSession);
   const setSession = (s: PlatformSession | null) => {
     saveSession(s);
@@ -96,10 +97,11 @@ export function App() {
   );
   return (
     <I18nProvider>
+    <MiniAppCtx.Provider value={mini ?? null}>
     <SessionCtx.Provider value={{ session, setSession }}>
       <QueryClientProvider client={qc}>
         <AppearanceProvider session={session}>
-        <BrowserRouter>
+        <BrowserRouter {...(basename ? { basename } : {})}>
           <Shell>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
@@ -432,6 +434,7 @@ export function App() {
         </AppearanceProvider>
       </QueryClientProvider>
     </SessionCtx.Provider>
+    </MiniAppCtx.Provider>
     </I18nProvider>
   );
 }

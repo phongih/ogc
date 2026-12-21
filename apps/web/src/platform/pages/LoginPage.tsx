@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { finishZalo, startZalo } from "../zaloAuth";
+import { useMiniApp } from "../miniapp";
 import { Button, Card, ErrorState, Spinner } from "../../ui";
 import { ApiError, platformApi, type OrgChoice, type Persona, type SignedIn } from "../client";
 import { homeFor, useSession } from "../App";
@@ -221,7 +222,7 @@ export function LoginPage() {
   const { mutate: googleMutate } = google;
   // Zalo came back to /login/zalo with a code (once; the URL is cleaned at once)
   const zalo = useMutation({
-    mutationFn: (v: { code?: string; codeVerifier?: string; invite?: string; ticket?: string; orgId?: string }) => platformApi.zaloLogin(v),
+    mutationFn: (v: { code?: string; codeVerifier?: string; accessToken?: string; invite?: string; ticket?: string; orgId?: string }) => platformApi.zaloLogin(v),
     onSuccess: (r) => {
       if ("choose" in r) {
         const last = lastOrg();
@@ -243,6 +244,22 @@ export function LoginPage() {
     else if (back) zaloMutate(back);
   }, [loc.pathname, loc.search, nav, zaloMutate]);
   const onToken = useCallback((idToken: string) => googleMutate({ idToken }), [googleMutate]);
+  // ADR-060: in the Zalo Mini App the person is already signed in to Zalo — sign in to OGC at once
+  const mini = useMiniApp();
+  const [miniTry, setMiniTry] = useState(0);
+  const [miniFail, setMiniFail] = useState(false);
+  useEffect(() => {
+    if (!mini) return;
+    let live = true;
+    setMiniFail(false);
+    mini
+      .getZaloToken()
+      .then((accessToken) => live && zaloMutate({ accessToken, ...(mini.invite ? { invite: mini.invite } : {}) }))
+      .catch(() => live && setMiniFail(true));
+    return () => {
+      live = false;
+    };
+  }, [mini, miniTry, zaloMutate]);
 
   const dev = useMutation({
     mutationFn: async (p: Persona) => ({ p, g: await platformApi.login(p.principalId, p.orgId) }),
@@ -273,6 +290,40 @@ export function LoginPage() {
   for (const p of personas.data ?? []) byOrg.set(p.orgName, [...(byOrg.get(p.orgName) ?? []), p]);
 
   const refusal = googleError ? t(googleError) : null;
+  if (mini)
+    return (
+      <section className="mx-auto max-w-md py-6">
+        <Card>
+          {choice ? (
+            <OrgChooser
+              orgs={choice.orgs}
+              busy={zalo.isPending}
+              onPick={(orgId) => zalo.mutate({ ticket: choice.ticket!, orgId })}
+              onCancel={() => {
+                setChoice(null);
+                zalo.reset();
+              }}
+            />
+          ) : refusal || miniFail ? (
+            <div className="space-y-3 text-center">
+              <p role="alert" className="rounded-ogc bg-danger-weak px-3 py-2 text-sm text-danger">
+                {refusal ?? t("Zalo did not give OGC your sign-in. Please try again.")}
+              </p>
+              <Button
+                onClick={() => {
+                  zalo.reset();
+                  setMiniTry((n) => n + 1);
+                }}
+              >
+                {t("Try again")}
+              </Button>
+            </div>
+          ) : (
+            <Spinner label={t("Signing in with Zalo…")} />
+          )}
+        </Card>
+      </section>
+    );
   return (
     <section className="mx-auto max-w-md py-4 sm:py-10">
       <div className="mb-6 text-center">

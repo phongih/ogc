@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
 import { ApiError, platformApi, type ConsentMethod, type Member, type MemberRole, type MembersView } from "../client";
 import { useSession } from "../App";
+import { publicOrigin } from "../miniapp";
 import { useI18n, useT, type T } from "../../i18n";
 
 const ROLE_LABEL: Record<MemberRole, string> = {
@@ -423,7 +424,7 @@ function ZaloLink({ m }: { m: Member }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["members"] }),
   });
   if (!health.data?.signIn?.zalo) return null;
-  const url = make.data ? `${window.location.origin}/login/zalo?invite=${make.data.code}` : "";
+  const url = make.data ? `${publicOrigin()}/login/zalo?invite=${make.data.code}` : "";
   return (
     <div className="w-full">
       {make.data ? (
