@@ -14,8 +14,16 @@ const devLogin = process.env.OGC_DEV_LOGIN === "1";
 if (devLogin && process.env.NODE_ENV === "production")
   throw new Error("api: OGC_DEV_LOGIN is a staging tool — refused with NODE_ENV=production");
 const db = connect(need("DATABASE_URL")); // the ogc_app role — never the owner role
+// ADR-060: origins allowed across origins, e.g. the Zalo Mini App (OGC_CORS_ORIGINS=https://h5.zdn.vn)
+const corsOrigins = (process.env.OGC_CORS_ORIGINS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+for (const o of corsOrigins) if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(o)) throw new Error(`OGC_CORS_ORIGINS: not an https origin: ${o}`);
+
 const app = buildApi({
   db,
+  ...(corsOrigins.length ? { corsOrigins } : {}),
   iios: httpIiosClient({
     baseUrl: need("IIOS_URL"),
     clientSecret: need("IIOS_CLIENT_SECRET"),

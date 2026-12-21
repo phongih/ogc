@@ -12,6 +12,11 @@ const auth = { authorization: `Bearer ${SECRET}` };
 const VERIFIER = "v".repeat(43);
 // "code-<sub>" is a good code for Zalo account <sub>
 const verifier: ZaloVerifier = {
+  // a Mini App token "mat-<sub>" belongs to Zalo account <sub>
+  async identify(token) {
+    const m = /^mat-(\d+)$/.exec(token);
+    return m ? { sub: m[1]!, name: null } : null;
+  },
   async exchange(code, v) {
     if (v !== VERIFIER) return null;
     if (code === "code-down") throw new Error("unreachable");
@@ -93,6 +98,15 @@ describe("Zalo sign-in (ADR-059)", () => {
     expect((await post("/v1/signin/zalo", { ticket: `${ticket}x`, orgId: ORG_LUMEN })).status).toBe(401);
     t += 6 * 60_000;
     expect((await post("/v1/signin/zalo", { ticket, orgId: ORG_LUMEN })).status).toBe(401);
+  });
+
+  it("the Mini App signs in with its Zalo access token: linked by a code first, then the token alone (ADR-060)", async () => {
+    const code = (await codeFor("iios-principal-admin-1", "iios-principal-guardian-1")).body.code as string;
+    expect(await post("/v1/signin/zalo", { accessToken: "mat-777" })).toEqual({ status: 403, body: { error: "not_linked" } });
+    expect((await post("/v1/signin/zalo", { accessToken: "mat-777", invite: code })).body).toMatchObject({ principalId: "iios-principal-guardian-1", displayName: null });
+    expect((await post("/v1/signin/zalo", { accessToken: "mat-777" })).body).toMatchObject({ principalId: "iios-principal-guardian-1" });
+    expect((await post("/v1/signin/zalo", { accessToken: "not-a-zalo-token" })).status).toBe(401);
+    expect((await post("/v1/signin/zalo", { accessToken: "bad token!" })).status).toBe(400);
   });
 
   it("refuses: a bad Zalo code, Zalo unreachable, a malformed request, no client secret", async () => {

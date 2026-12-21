@@ -269,7 +269,15 @@ export function buildIiosMock(opts: IiosMockOptions): {
       // who: from a ticket (choosing an organization after signing in), or Zalo's code
       let who: ZaloIdentity | null = null;
       if (typeof b.ticket === "string" && b.ticket) who = openZaloTicket(opts.key, b.ticket, now());
-      else {
+      else if (typeof b.accessToken === "string" && zalo.verifier.identify) {
+        // ADR-060: the Zalo Mini App's own access token (zmp-sdk); Zalo says whose it is
+        if (!/^[A-Za-z0-9._~+/=-]{10,4096}$/.test(b.accessToken)) return reply.code(400).send({ error: "bad_request" });
+        try {
+          who = await zalo.verifier.identify(b.accessToken);
+        } catch {
+          return reply.code(503).send({ error: "zalo_unavailable" });
+        }
+      } else {
         const code = typeof b.code === "string" ? b.code : "";
         const verifier = typeof b.codeVerifier === "string" ? b.codeVerifier : "";
         if (code.length < 8 || code.length > 2048 || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return reply.code(400).send({ error: "bad_request" });

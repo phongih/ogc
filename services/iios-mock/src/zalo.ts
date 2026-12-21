@@ -16,10 +16,37 @@ export interface ZaloIdentity {
 export interface ZaloVerifier {
   /** Exchange a PKCE authorization code; null when Zalo refuses it. Throws when Zalo is unreachable. */
   exchange(code: string, codeVerifier: string): Promise<ZaloIdentity | null>;
+  /**
+   * Who holds this Zalo access token (the Mini App's, from zmp-sdk getAccessToken; ADR-060).
+   * Zalo is asked — the token is never trusted on its own.
+   */
+  identify?(accessToken: string): Promise<ZaloIdentity | null>;
 }
 
 export function httpZaloVerifier(appId: string, secret: string, fetchImpl: typeof fetch = fetch): ZaloVerifier {
+  const identify = async (token: string): Promise<ZaloIdentity | null> => {
+    const proof = createHmac("sha256", secret).update(token).digest("hex");
+    const ask = async (fields: string) => {
+      const r = await fetchImpl(`https://graph.zalo.me/v2.0/me?fields=${fields}`, {
+        headers: { access_token: token, appsecret_proof: proof },
+        signal: AbortSignal.timeout(8000),
+      });
+      return { status: r.status, body: (await r.json().catch(() => null)) as { id?: unknown; name?: unknown; error?: unknown; message?: unknown } | null };
+    };
+    // Zalo withholds personal details (the name) from servers outside Viet Nam (error -501): then
+    // ask for the id alone — enough to sign in; the name comes from the center's directory.
+    let me = await ask("id,name");
+    if (me.body?.error === -501) me = await ask("id");
+    const mb = me.body;
+    const id = typeof mb?.id === "string" || typeof mb?.id === "number" ? String(mb.id) : "";
+    if (!/^[0-9]{1,40}$/.test(id) || (mb?.error !== undefined && mb.error !== 0)) {
+      console.warn(`iios: Zalo /me refused (HTTP ${me.status}, error ${String(mb?.error ?? "?")} ${String(mb?.message ?? "")})`.trim());
+      return null;
+    }
+    return { sub: id, name: typeof mb?.name === "string" ? mb.name.slice(0, 120) : null };
+  };
   return {
+    identify,
     async exchange(code, codeVerifier) {
       const t = await fetchImpl("https://oauth.zaloapp.com/v4/access_token", {
         method: "POST",
@@ -34,25 +61,7 @@ export function httpZaloVerifier(appId: string, secret: string, fetchImpl: typeo
         console.warn(`iios: Zalo refused the code (HTTP ${t.status}, error ${String(tb?.error ?? "?")} ${String(tb?.error_name ?? "")})`.trim());
         return null;
       }
-      const proof = createHmac("sha256", secret).update(token).digest("hex");
-      const ask = async (fields: string) => {
-        const r = await fetchImpl(`https://graph.zalo.me/v2.0/me?fields=${fields}`, {
-          headers: { access_token: token, appsecret_proof: proof },
-          signal: AbortSignal.timeout(8000),
-        });
-        return { status: r.status, body: (await r.json().catch(() => null)) as { id?: unknown; name?: unknown; error?: unknown; message?: unknown } | null };
-      };
-      // Zalo withholds personal details (the name) from servers outside Viet Nam (error -501): then
-      // ask for the id alone — enough to sign in; the name comes from the center's directory.
-      let me = await ask("id,name");
-      if (me.body?.error === -501) me = await ask("id");
-      const mb = me.body;
-      const id = typeof mb?.id === "string" || typeof mb?.id === "number" ? String(mb.id) : "";
-      if (!/^[0-9]{1,40}$/.test(id) || (mb?.error !== undefined && mb.error !== 0)) {
-        console.warn(`iios: Zalo /me refused (HTTP ${me.status}, error ${String(mb?.error ?? "?")} ${String(mb?.message ?? "")})`.trim());
-        return null;
-      }
-      return { sub: id, name: typeof mb?.name === "string" ? mb.name.slice(0, 120) : null };
+      return identify(token);
     },
   };
 }

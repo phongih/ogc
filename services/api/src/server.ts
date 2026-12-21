@@ -105,6 +105,11 @@ export interface ApiDeps {
    */
   platform?: { orgId: string; orgName: string };
   /**
+   * OGC-ADR-060: browser origins allowed to call the API across origins — the Zalo Mini App runs
+   * on https://h5.zdn.vn. Credentials go in headers (Authorization), never cookies.
+   */
+  corsOrigins?: string[];
+  /**
    * Automatic payment matching (OGC-ADR-054): SePay's webhook secret and the organization that
    * holds OGC's business data. Unset → POST /v1/public/sepay/webhook answers 404.
    */
@@ -165,6 +170,29 @@ export function buildApi(deps: ApiDeps): Api {
     reply.header("x-request-id", req.id);
     reply.header("cache-control", "no-store");
   });
+
+  // Cross-origin calls from listed origins only (the Zalo Mini App, ADR-060).
+  const cors = new Set(deps.corsOrigins ?? []);
+  if (cors.size) {
+    const allow = (req: FastifyRequest, reply: FastifyReply) => {
+      const o = req.headers.origin;
+      if (typeof o !== "string" || !cors.has(o)) return false;
+      reply.header("access-control-allow-origin", o);
+      reply.header("vary", "Origin");
+      reply.header("access-control-expose-headers", "x-request-id");
+      return true;
+    };
+    app.addHook("onRequest", async (req, reply) => {
+      allow(req, reply);
+    });
+    app.options("/v1/*", { config: { public: true } }, async (req, reply) => {
+      if (!allow(req, reply)) return reply.code(403).send();
+      reply.header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE");
+      reply.header("access-control-allow-headers", "authorization, content-type, x-ogc-org, idempotency-key");
+      reply.header("access-control-max-age", "600");
+      return reply.code(204).send();
+    });
+  }
 
   // Grant resolution for every non-public route. Fail-closed.
   app.addHook("preHandler", async (req, reply) => {
@@ -424,10 +452,16 @@ export function buildApi(deps: ApiDeps): Api {
       const invite = s(b.invite, 64, /^[A-Za-z0-9_-]{16,64}$/);
       const orgId = s(b.orgId, 36, UUID);
       const ticket = s(b.ticket, 1024, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      // ADR-060: the Zalo Mini App sends its own Zalo access token (zmp-sdk) instead of a code
+      const accessToken = s(b.accessToken, 4096, /^[A-Za-z0-9._~+/=-]{10,}$/);
       if (b.orgId !== undefined && !orgId) return reply.code(400).send({ error: "bad_request" });
       if (b.invite !== undefined && !invite) return reply.code(403).send({ error: "invite_invalid" });
-      if (!ticket && !(code && codeVerifier)) return reply.code(400).send({ error: "bad_request" });
-      const r = await signInZalo({ ...(ticket ? { ticket } : { code, codeVerifier }), ...(invite ? { invite } : {}), ...(orgId ? { orgId } : {}) });
+      if (!ticket && !accessToken && !(code && codeVerifier)) return reply.code(400).send({ error: "bad_request" });
+      const r = await signInZalo({
+        ...(ticket ? { ticket } : accessToken ? { accessToken } : { code, codeVerifier }),
+        ...(invite ? { invite } : {}),
+        ...(orgId ? { orgId } : {}),
+      });
       if (r.kind === "unavailable") return reply.code(503).send({ error: "iios_unavailable" });
       if (r.kind === "refused") return reply.code(r.status).send({ error: r.reason });
       if (r.kind === "choose") {
