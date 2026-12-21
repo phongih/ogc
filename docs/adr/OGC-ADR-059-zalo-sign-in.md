@@ -56,3 +56,21 @@ cannot link a Zalo account.
   - Linking by phone number, which needs a Zalo permission; to be checked when registering.
   - Zalo notifications (ZNS / OA).
   - The Mini App, which is phase 2.
+
+## Addendum (21/12): Zalo answers only to IP addresses in Viet Nam
+
+In the first real test, Zalo's `/me` answered error -501 ("Personal information is limited due
+to IP address not inside Vietnam"). This happened even when OGC asked for the id alone, because
+VM2 is in Singapore.
+
+IIOS therefore sends its Zalo calls through a **CONNECT relay in Viet Nam**:
+
+- The relay is `tinyproxy` on the owner's Vietnamese server, set up by
+  `ops/zalo-relay/setup-tinyproxy.sh`. It accepts only VM2's IP, requires a password, and opens
+  tunnels only to `graph.zalo.me` and `oauth.zaloapp.com` on port 443.
+- TLS runs from IIOS to Zalo end to end: IIOS checks Zalo's certificate. The relay sees neither
+  tokens nor the app secret, and it cannot alter Zalo's answer.
+- IIOS uses the relay when `OGC_ZALO_RELAY=http://ogc:<password>@<host>:<port>` is set in its
+  env file.
+- If the relay is down, only Zalo sign-in fails.
+- A later Zalo Mini App, and Zalo notifications, need the same relay or hosting in Viet Nam.
