@@ -48,6 +48,12 @@ jobs:
       # ADR-040 §5: the demo and Platform builds must not leak into each other.
       - run: node ops/release/check-bundle.mjs demo apps/web/dist
       - run: node ops/release/check-bundle.mjs platform apps/web/dist-platform
+      # ADR-060: the Zalo Mini App build — no demo data in it, and app-config.json lists our files
+      - run: ZALO_MINIAPP_ID=1000000000 pnpm --filter @ogc/web build:miniapp
+      - run: node ops/release/check-bundle.mjs platform apps/web/dist-miniapp
+      - run: node -e "const c=require('./apps/web/dist-miniapp/app-config.json'); if(!c.listSyncJS.length||!c.listCSS.length) process.exit(1)"
+      # and the web build has no Zalo SDK
+      - run: "! grep -l 'zmp-sdk' apps/web/dist-platform/assets/*.js"
       - run: node ops/release/test/release.test.mjs # release toolkit (browser smoke self-skips without Playwright)
       - run: node ops/pilot/test/directory.test.mjs # pilot directory generator (ADR-046/047)
       - run: node ops/pilot/test/org-from-draft.test.mjs # organization from a wizard draft (ADR-051)

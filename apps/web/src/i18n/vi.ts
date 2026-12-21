@@ -1706,4 +1706,6 @@ export const VI: Record<string, string> = {
   "{name}, tap this link inside Zalo to sign in to OGC:": "{name} bấm vào link này ngay trong Zalo để đăng nhập OGC:",
   "Share": "Chia sẻ",
   "Ask them to open the link right inside Zalo (not in another browser): Zalo then recognises their account.": "Nhắc người nhận bấm mở link ngay trong Zalo (không chép sang trình duyệt khác): khi đó Zalo tự nhận ra tài khoản.",
+  "Zalo did not give OGC your sign-in. Please try again.": "Zalo chưa chuyển thông tin đăng nhập cho OGC. Vui lòng thử lại.",
+  "Signing in with Zalo…": "Đang đăng nhập bằng Zalo…",
 };

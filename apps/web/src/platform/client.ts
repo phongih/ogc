@@ -626,7 +626,7 @@ export const platformApi = {
     return r.body as SignedIn | { choose: OrgChoice[] };
   },
   /** Sign-in with Zalo (OGC-ADR-059): Zalo's code + PKCE verifier (and a center's invite), or IIOS's ticket + the organization picked. */
-  zaloLogin: async (b: { code?: string; codeVerifier?: string; invite?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
+  zaloLogin: async (b: { code?: string; codeVerifier?: string; accessToken?: string; invite?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
     const r = await send(null, "POST", "/v1/auth/zalo", b);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as SignedIn | { choose: OrgChoice[]; ticket: string };
