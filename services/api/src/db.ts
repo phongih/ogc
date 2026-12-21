@@ -625,6 +625,13 @@ export interface CourseAssignmentTable {
   revoked_by: string | null;
   revoked_at: Date | null;
 }
+export interface SchoolMascotTable {
+  org_id: string;
+  name: string;
+  image_id: string | null;
+  updated_by: string;
+  updated_at: Date;
+}
 export interface MediaImageTable {
   org_id: string;
   id: string;
@@ -874,6 +881,7 @@ export interface DB {
   appearance_video: AppearanceVideoTable;
   appearance_image: AppearanceImageTable;
   media_image: MediaImageTable;
+  school_mascot: SchoolMascotTable;
   course_assignment: CourseAssignmentTable;
   center: CenterTable;
   room: RoomTable;

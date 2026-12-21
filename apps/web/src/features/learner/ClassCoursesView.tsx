@@ -4,16 +4,77 @@
  * reflection, then complete the lesson (answers show only after completion; reflections are kept,
  * never scored). Shared by the demo (mock) and the Platform (API) through ClassCoursePlayerApi.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CourseBlock } from "@ogc/contracts";
-import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, ProgressBar, Spinner } from "../../ui";
+import type { CourseBlock, MyClassCourse } from "@ogc/contracts";
+import { Button, Chip, EmptyState, ErrorState, ProgressBar, Spinner } from "../../ui";
 import { DueChip, DueReminder } from "./due";
 import { LessonView, type Interaction } from "../studio/BlockView";
 import { Refused } from "../studio/CourseEditorView";
 import { useClassCoursePlayerApi } from "./classCoursePlayerApi";
+import { Mascot } from "./Mascot";
 import { useT } from "../../i18n";
+
+/** A course's cover for learners (library images through the player API). */
+function LearnerCover({ cover, className = "", children }: { cover: MyClassCourse["cover"]; className?: string; children?: ReactNode }) {
+  const t = useT();
+  const api = useClassCoursePlayerApi();
+  const img = useQuery({
+    queryKey: ["media-image", cover?.kind === "image" ? cover.imageId : null],
+    queryFn: () => api.imageUrl!((cover as { imageId: string }).imageId),
+    enabled: cover?.kind === "image" && !!api.imageUrl,
+    staleTime: Infinity,
+  });
+  const src = cover?.kind === "unsplash" ? cover.url : img.data;
+  return (
+    <div
+      className={`relative overflow-hidden ${src ? "" : "bg-gradient-to-br from-[#7cc8f5] via-[#8f9dff] to-[#c79bff]"} ${className}`}
+      style={cover?.kind === "unsplash" && cover.color ? { backgroundColor: cover.color } : undefined}
+    >
+      {src ? <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+      {cover?.kind === "unsplash" ? (
+        <span className="absolute bottom-1.5 right-2 max-w-[70%] truncate rounded-full bg-black/45 px-2 py-0.5 text-[10px] text-white/90">
+          {t("Photo by {name} on Unsplash", { name: cover.author.name })}
+        </span>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+/** The lessons of a course as stepping stones: ✓ done, the next one glowing. */
+function LessonStones({ c, current }: { c: MyClassCourse; current?: string }) {
+  const t = useT();
+  const api = useClassCoursePlayerApi();
+  const next = c.lessons.find((l) => !l.completedAt)?.lessonId;
+  return (
+    <ol className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label={t("Lesson list")}>
+      {c.lessons.map((l, i) => {
+        const done = !!l.completedAt;
+        const here = current === l.lessonId;
+        return (
+          <li key={l.lessonId} className="flex items-center gap-1">
+            {i > 0 ? <span aria-hidden="true" className="tracking-[0.2em] text-muted">····</span> : null}
+            <Link
+              to={api.lessonPath(c.ref, l.lessonId)}
+              aria-current={here ? "page" : undefined}
+              aria-label={`${i + 1}. ${l.title}`}
+              className={`flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm font-semibold transition ${here ? "ogc-learn-card bg-surface" : "bg-surface hover:bg-surface-2"}`}
+            >
+              <span
+                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${done ? "bg-success text-white" : next === l.lessonId ? "ogc-stone-next bg-brand text-brand-fg" : "bg-surface-2 text-muted ring-1 ring-border"}`}
+              >
+                {done ? "✓" : i + 1}
+              </span>
+              <span className="max-w-[12rem] truncate">{i + 1}. {l.title}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function MyClassCoursesView() {
   const t = useT();
@@ -21,52 +82,79 @@ export function MyClassCoursesView() {
   const q = useQuery({ queryKey: [...api.key, "mine"], queryFn: () => api.mine() });
   if (!q.data || q.data.length === 0) return null;
   return (
-    <section aria-label={t("Class courses")} className="space-y-2">
+    <section aria-label={t("Class courses")} className="space-y-4">
       <DueReminder courses={q.data} />
-      <h2 className="text-lg font-medium">{t(q.data.length > 1 ? "Your courses" : "Your class course")}</h2>
-      {q.data.map((c) => {
-        const next = c.lessons.find((l) => !l.completedAt) ?? null;
-        return (
-          <Card key={c.ref}>
-            <p className="font-medium">{c.title}</p>
-            {c.assigned || c.dueOn ? (
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {c.assigned && !c.className ? <Chip tone="info">{t("Given to you")}</Chip> : null}
-                <DueChip c={c} />
+      <h2 className="font-brand text-xl font-bold">{t(q.data.length > 1 ? "Your courses" : "Your class course")}</h2>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {q.data.map((c) => {
+          const next = c.lessons.find((l) => !l.completedAt) ?? null;
+          const go = next ?? c.lessons[0];
+          return (
+            <article key={c.ref} className="ogc-learn-card overflow-hidden rounded-[1.75rem] bg-surface">
+              <LearnerCover cover={c.cover} className="h-36 sm:h-44">
+                <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-[#0b1f4b] shadow">
+                  {t("{n}/{total} lessons", { n: c.completedLessons, total: c.lessons.length })}
+                </span>
+              </LearnerCover>
+              <div className="space-y-3 p-5">
+                <div>
+                  <h3 className="font-brand text-xl font-bold leading-tight">{c.title}</h3>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {c.className ? <Chip icon="users">{c.className}</Chip> : null}
+                    {c.assigned && !c.className ? <Chip tone="info">{t("Given to you")}</Chip> : null}
+                    <DueChip c={c} />
+                    <span className="self-center text-xs text-muted">{t("version {v}", { v: c.version })}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <ProgressBar pct={c.pct} label={t("{title} progress", { title: c.title })} />
+                  </div>
+                  <span className="text-sm font-bold tabular-nums">{c.pct}%</span>
+                </div>
+                <p className="sr-only">{t("{n} of {total} lessons done", { n: c.completedLessons, total: c.lessons.length })}</p>
+                <LessonStones c={c} />
+                {c.latestVersion > c.version ? (
+                  <p className="text-xs text-muted">
+                    {t("a newer version (v{latest}) exists — you continue on v{v}", { latest: c.latestVersion, v: c.version })}
+                  </p>
+                ) : null}
+                {go ? (
+                  <Link
+                    to={api.lessonPath(c.ref, go.lessonId)}
+                    className="inline-flex items-center gap-2 rounded-full bg-success px-6 py-2.5 font-brand text-sm font-bold text-white shadow-[0_4px_0_0_rgba(0,0,0,0.18)] transition hover:brightness-105"
+                  >
+                    {t(!next ? "Review again" : c.completedLessons > 0 ? "Continue" : "Let's go")} →
+                  </Link>
+                ) : null}
               </div>
-            ) : null}
-            <p className="text-sm text-muted">
-              {c.className ? `${c.className} · ` : ""}{t("version {v}", { v: c.version })}
-              {c.latestVersion > c.version
-                ? ` · ${t("a newer version (v{latest}) exists — you continue on v{v}", { latest: c.latestVersion, v: c.version })}`
-                : ""}
-            </p>
-            <div className="my-2">
-              <ProgressBar pct={c.pct} label={t("{title} progress", { title: c.title })} />
-            </div>
-            <p className="text-sm">
-              {t("{n} of {total} lessons done", { n: c.completedLessons, total: c.lessons.length })}
-            </p>
-            <ol className="mt-2 space-y-1 text-sm">
-              {c.lessons.map((l, i) => (
-                <li key={l.lessonId}>
-                  <Link to={api.lessonPath(c.ref, l.lessonId)} className="text-brand underline">
-                    {i + 1}. {l.title}
-                  </Link>{" "}
-                  <span className="text-muted">
-                    {l.completedAt
-                      ? `✓ ${t("done")}${l.score !== null ? ` · ${t("quiz {pct}%", { pct: l.score })}` : ""}`
-                      : ""}
-                    {next?.lessonId === l.lessonId ? `← ${t("next")}` : ""}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </Card>
-        );
-      })}
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
+}
+
+const CHEERS = ["Take your time. What do you think?", "Read it carefully, then go on.", "You are doing great!"];
+
+/** A lesson in steps: a heading starts a new step; a lesson with no headings goes block by block. */
+export function stepsOf(blocks: CourseBlock[]): CourseBlock[][] {
+  if (blocks.length === 0) return [[]];
+  const out: CourseBlock[][] = [];
+  for (const b of blocks) {
+    if (b.kind === "heading" || out.length === 0) out.push([b]);
+    else out[out.length - 1]!.push(b);
+  }
+  if (out.length === 1 && blocks.length > 2) return blocks.map((b) => [b]);
+  // a heading alone on a step is shown with what follows it
+  const merged: CourseBlock[][] = [];
+  for (let i = 0; i < out.length; i++) {
+    const s = out[i]!;
+    if (s.length === 1 && s[0]!.kind === "heading" && i + 1 < out.length) out[i + 1] = [...s, ...out[i + 1]!];
+    else merged.push(s);
+  }
+  return merged;
 }
 
 export function ClassLessonView() {
@@ -86,6 +174,24 @@ export function ClassLessonView() {
   const [practice, setPractice] = useState<Record<string, number[]>>({});
   const [missions, setMissions] = useState<Record<string, { done: boolean; note: string }>>({});
   const [missionAgain, setMissionAgain] = useState<Record<string, string>>({});
+  // C-5: one step at a time (or the whole page), remembered on this device
+  const [whole, setWhole] = useState(() => {
+    try {
+      return window.localStorage.getItem("ogc.lesson.view") === "page";
+    } catch {
+      return false;
+    }
+  });
+  const [stepAt, setStepAt] = useState(0);
+  const toggleWhole = () =>
+    setWhole((w) => {
+      try {
+        window.localStorage.setItem("ogc.lesson.view", w ? "steps" : "page");
+      } catch {
+        /* no storage (Zalo Mini App): kept for this visit */
+      }
+      return !w;
+    });
   const done = useMutation({
     mutationFn: () => {
       // a Time Detective left untouched is answered in the order it was shown
@@ -185,15 +291,113 @@ export function ClassLessonView() {
     : [];
   const mine = course.data?.find((x) => x.ref === ref);
   const nextId = mine?.lessons[v.index + 1]?.lessonId;
+  const steps = stepsOf(v.lesson.blocks);
+  const at = Math.min(stepAt, steps.length - 1);
+  const last = at >= steps.length - 1;
+  const shown = whole ? v.lesson.blocks : (steps[at] ?? []);
+  const answeredHere = shown.some((b) => answers[b.id] !== undefined || (practice[b.id]?.length ?? 0) > 0);
+  const say = c
+    ? t("Wonderful! You finished this lesson.")
+    : at === 0 && !whole
+      ? t("Hi, explorer! Ready for a new discovery?")
+      : last || whole
+        ? t("Almost there! Press Complete lesson when you are ready.")
+        : answeredHere
+          ? t("Nice thinking! Keep exploring!")
+          : t(CHEERS[at % CHEERS.length]!);
+  const completeBar = c ? null : (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button className="!bg-success !px-6 font-brand" onClick={() => done.mutate()} disabled={done.isPending}>
+        {t("Complete lesson")}
+      </Button>
+      <Refused r={done.data} />
+    </div>
+  );
   return (
-    <section className="space-y-4">
-      <PageHeader
-        title={v.lesson.title}
-        subtitle={`${mine?.title ?? ref} · ${t("lesson {n} of {total}", { n: v.index + 1, total: v.total })} · ${t("version {v}", { v: v.version })}`}
-      />
-      <Card>
-        <LessonView blocks={v.lesson.blocks} io={io} />
-      </Card>
+    <section className="ogc-learn-sky space-y-5 rounded-[2rem] p-4 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link to={api.home.to} className="rounded-full bg-surface px-4 py-1.5 text-sm font-semibold shadow-sm hover:bg-surface-2">
+          ← {t(api.home.label)}
+        </Link>
+        <span className="flex-1" />
+        <span className="text-xs text-muted">{t("version {v}", { v: v.version })}</span>
+      </div>
+      <header className="space-y-3">
+        <p className="font-brand text-sm font-semibold text-success">{mine?.title ?? ref}</p>
+        <h1 className="font-brand text-3xl font-extrabold leading-tight sm:text-4xl">{v.lesson.title}</h1>
+        <p className="sr-only">{t("lesson {n} of {total}", { n: v.index + 1, total: v.total })}</p>
+        {mine ? <LessonStones c={mine} current={lessonId} /> : null}
+      </header>
+      {c ? (
+        <div className="ogc-linked rounded-2xl border-2 px-4 py-3 text-sm" data-testid="lesson-done">
+          <span className="font-bold">{t("Lesson completed")}</span>
+          {c.score !== null
+            ? ` · ${t("quiz {pct}%", { pct: c.score })}${api.scoreNote ? ` (${t(api.scoreNote)})` : ""}`
+            : ""}
+          {c.practiceScore !== undefined && c.practiceScore !== null
+            ? ` · ${t("practice {pct}% (XP only, not your skill profile)", { pct: c.practiceScore })}`
+            : ""}
+          .
+        </div>
+      ) : null}
+
+      <div className="ogc-learn-card rounded-[1.75rem] bg-surface p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          {!whole && steps.length > 1 ? (
+            <div className="flex items-center gap-1.5" aria-label={t("Step {n} of {total}", { n: at + 1, total: steps.length })}>
+              {steps.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={t("Step {n}", { n: i + 1 })}
+                  aria-current={i === at ? "step" : undefined}
+                  onClick={() => setStepAt(i)}
+                  className={`h-3.5 w-3.5 rounded-full border-2 transition ${i === at ? "border-[#0b1f4b] bg-amber" : i < at ? "border-success bg-success" : "border-[#0b1f4b]/50 bg-surface"}`}
+                />
+              ))}
+            </div>
+          ) : null}
+          <span className="flex-1" />
+          {steps.length > 1 ? (
+            <button type="button" onClick={toggleWhole} className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold hover:bg-brand-weak">
+              {t(whole ? "One step at a time" : "See the whole page")}
+            </button>
+          ) : null}
+        </div>
+        <div className="grid gap-5 md:grid-cols-[1fr_13rem] md:items-start">
+          <div className="min-w-0 rounded-2xl border-2 border-border p-4 sm:p-5">
+            <LessonView blocks={shown} io={io} />
+          </div>
+          <div className="order-first md:order-none md:sticky md:top-4">
+            <div className="md:hidden">
+              <Mascot say={say} compact />
+            </div>
+            <div className="hidden md:block">
+              <Mascot say={say} />
+            </div>
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          {!whole && steps.length > 1 ? (
+            <Button variant="ghost" className="!border-2 !border-[#0b1f4b]/70 !px-6" disabled={at === 0} onClick={() => setStepAt(at - 1)}>
+              {t("Back")}
+            </Button>
+          ) : null}
+          <span className="flex-1" />
+          {!whole && !last ? (
+            <Button className="!bg-success !px-7 font-brand" onClick={() => setStepAt(at + 1)}>
+              {t(at === 0 ? "Let's go" : "Next")}
+            </Button>
+          ) : completeBar ? (
+            completeBar
+          ) : c && nextId ? (
+            <Link to={api.lessonPath(ref, nextId)} className="rounded-full bg-success px-6 py-2.5 font-brand text-sm font-bold text-white">
+              {t("Next lesson")} →
+            </Link>
+          ) : null}
+        </div>
+      </div>
+
       {returned.map((a) => (
         <div key={a.blockId} className="flex items-center gap-2">
           <Button
@@ -218,35 +422,6 @@ export function ClassLessonView() {
           <Refused r={resend.data} />
         </div>
       ))}
-      {c ? (
-        <p className="text-sm" data-testid="lesson-done">
-          {t("Lesson completed")}
-          {c.score !== null
-            ? ` · ${t("quiz {pct}%", { pct: c.score })}${api.scoreNote ? ` (${t(api.scoreNote)})` : ""}`
-            : ""}
-          {c.practiceScore !== undefined && c.practiceScore !== null
-            ? ` · ${t("practice {pct}% (XP only, not your skill profile)", { pct: c.practiceScore })}`
-            : ""}
-          .
-        </p>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => done.mutate()} disabled={done.isPending}>
-            {t("Complete lesson")}
-          </Button>
-          <Refused r={done.data} />
-        </div>
-      )}
-      <div className="flex gap-4 text-sm">
-        <Link to={api.home.to} className="text-brand">
-          ← {t(api.home.label)}
-        </Link>
-        {c && nextId ? (
-          <Link to={api.lessonPath(ref, nextId)} className="text-brand">
-            {t("Next lesson")} →
-          </Link>
-        ) : null}
-      </div>
     </section>
   );
 }

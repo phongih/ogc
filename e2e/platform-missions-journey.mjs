@@ -11,6 +11,8 @@ import { apiAs, runPlatformJourney } from "./platform-stack.mjs";
 
 runPlatformJourney("platform missions E2E", async ({ browser, base, check }) => {
   const page = await browser.newPage();
+  // C-5: lessons open one step at a time; these journeys answer the whole page at once
+  await page.addInitScript(() => localStorage.setItem("ogc.lesson.view", "page"));
   const signIn = async (name, heading) => {
     await page.goto(`${base}/login`);
     if (await page.getByRole("button", { name: "Sign out" }).count())

@@ -17,3 +17,14 @@ describe("due dates (C-4)", () => {
     expect(dueLabel("2026-12-04", "vi-VN")).toBe("04/12");
   });
 });
+
+import { stepsOf } from "./ClassCoursesView";
+describe("lesson steps (C-5)", () => {
+  const b = (id: string, kind: string) => ({ id, kind, text: id }) as never;
+  it("a heading starts a step; no headings → block by block", () => {
+    expect(stepsOf([b("h1", "heading"), b("t1", "text"), b("h2", "heading"), b("q", "quiz")]).map((s) => s.length)).toEqual([2, 2]);
+    expect(stepsOf([b("t1", "text"), b("t2", "text"), b("q", "quiz")]).map((s) => s.length)).toEqual([1, 1, 1]);
+    expect(stepsOf([b("t1", "text"), b("q", "quiz")]).map((s) => s.length)).toEqual([2]);
+    expect(stepsOf([b("h1", "heading"), b("h2", "heading"), b("t", "text"), b("h3", "heading"), b("q", "quiz")]).map((s) => s.length)).toEqual([3, 2]);
+  });
+});

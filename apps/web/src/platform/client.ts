@@ -51,6 +51,7 @@ import type {
   AuthoringResult,
   CourseCoverInput,
   CourseAssignView,
+  SchoolMascot,
   ChildCourses,
   LibraryImage,
   UnsplashHit,
@@ -1331,6 +1332,11 @@ export const platformApi = {
     result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/due`, { dueOn }),
   revokeAssignment: (s: PlatformSession, ref: string, id: string) =>
     result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`, {}),
+  mascot: (s: PlatformSession) => read<SchoolMascot>(s, "/v1/mascot"),
+  setMascot: async (s: PlatformSession, m: { name: string; imageId: string | null } | null) => {
+    const r = await send(s, "PUT", "/v1/mascot", m);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
   childCourses: (s: PlatformSession) => read<ChildCourses[]>(s, "/v1/me/child-courses"),
   // C-1: course covers — the school's image library and Unsplash (through the API)
   mediaImages: (s: PlatformSession) => read<{ images: LibraryImage[]; unsplash: boolean }>(s, "/v1/media/images"),

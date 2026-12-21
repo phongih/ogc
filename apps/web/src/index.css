@@ -111,3 +111,13 @@ body {
 .ogc-savebar { background: color-mix(in srgb, var(--ogc-surface) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .ogc-iconbtn { display: inline-flex; height: 1.9rem; width: 1.9rem; align-items: center; justify-content: center; border-radius: 9999px; color: var(--ogc-muted); }
 .ogc-iconbtn:hover { background: var(--ogc-surface); color: var(--ogc-fg); }
+
+/* C-5: the learner's lesson — mascot bob, step dots, lesson path stones. */
+@media (prefers-reduced-motion: no-preference) {
+  .ogc-mascot-bob { animation: ogc-bob 3.6s ease-in-out infinite; }
+  .ogc-stone-next { animation: ogc-ring 2s ease-in-out infinite; }
+}
+@keyframes ogc-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes ogc-ring { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ogc-brand) 45%, transparent); } 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--ogc-brand) 0%, transparent); } }
+.ogc-learn-card { border: 2px solid color-mix(in srgb, var(--ogc-fg) 85%, transparent); box-shadow: 0 6px 0 0 color-mix(in srgb, var(--ogc-fg) 12%, transparent); }
+.ogc-learn-sky { background: linear-gradient(180deg, color-mix(in srgb, #8fd3f4 35%, var(--ogc-bg)), var(--ogc-bg) 60%); }

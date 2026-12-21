@@ -126,7 +126,7 @@ describe.skipIf(!hasPg)("api — course covers and the school's image library", 
       body: JSON.stringify({ principalId, orgId: NOVA }),
     });
     const g = ((await r.json()) as { grant: string }).grant;
-    return (method: "GET" | "POST" | "DELETE", url: string, body?: unknown) =>
+    return (method: "GET" | "POST" | "PUT" | "DELETE", url: string, body?: unknown) =>
       api.inject({
         method,
         url,
@@ -198,5 +198,28 @@ describe.skipIf(!hasPg)("api — course covers and the school's image library", 
     const r = await tara("GET", "/v1/media/unsplash?q=history&page=1");
     expect(r.statusCode).toBe(200);
     expect(r.json().results.map((x: { id: string }) => x.id)).toEqual(["abcDEF123"]);
+  });
+
+  it("the school's mascot: staff with brand:manage set it, every member reads it; learners see course covers", async () => {
+    const sam = await as(SAM);
+    const tara = await as(TARA);
+    const linh = await as(LINH);
+    expect((await linh("GET", "/v1/mascot")).json()).toEqual({ name: "", imageId: null, canManage: false });
+    const id = (await tara("POST", "/v1/media/images", { dataUrl: png })).json().id as string;
+    expect((await tara("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: id })).statusCode).toBe(403);
+    expect((await sam("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: "00000000-0000-4000-8000-000000000099" })).statusCode).toBe(404);
+    expect((await sam("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: id })).statusCode).toBe(200);
+    expect((await linh("GET", "/v1/mascot")).json()).toMatchObject({ name: "Cú Mèo", imageId: id });
+    expect((await linh("GET", `/v1/media/images/${id}`)).statusCode).toBe(200);
+    // the image leaves the library: the mascot keeps its name, loses its picture
+    expect((await sam("DELETE", `/v1/media/images/${id}`)).statusCode).toBe(200);
+    expect((await linh("GET", "/v1/mascot")).json()).toMatchObject({ name: "Cú Mèo", imageId: null });
+    expect((await sam("PUT", "/v1/mascot", null)).statusCode).toBe(200);
+    expect((await linh("GET", "/v1/mascot")).json().name).toBe("");
+
+    // a cover set on the class course reaches the learner's My Learning
+    await sam("POST", "/v1/courses/CS-A2-EVERYDAY/cover", { cover: { kind: "unsplash", photoId: "abcDEF123" } });
+    const mine = (await linh("GET", "/v1/me/class-courses")).json() as { ref: string; cover?: { kind: string } }[];
+    expect(mine.find((c) => c.ref === "CS-A2-EVERYDAY")?.cover).toMatchObject({ kind: "unsplash" });
   });
 });
