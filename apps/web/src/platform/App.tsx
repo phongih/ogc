@@ -34,6 +34,7 @@ import { MyMakeupsPage } from "./pages/MyMakeupsPage";
 import { ChildCoursesPage } from "./pages/ChildCoursesPage";
 import { WordsPage } from "./pages/WordsPage";
 import { LettersPage } from "./pages/LettersPage";
+import { ZaloNotifyPage, ZaloOaCallbackPage } from "./pages/ZaloNotifyPage";
 import { PlatformWorkforcePage } from "./pages/WorkforcePage";
 import { PlatformAdmissionsPage } from "./pages/AdmissionsPage";
 import { PlatformBillingPage, PlatformTuitionPage } from "./pages/BillingPage";
@@ -110,6 +111,7 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
               <Route path="/login" element={<LoginPage />} />
               <Route path="/login/zalo" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
+              <Route path="/zalo-oa" element={<ZaloOaCallbackPage />} />
               <Route path="/join" element={<PlatformJoinPage />} />
               <Route path="/showcase" element={<ShowcaseHomePage />} />
               <Route path="/showcase/:org" element={<ShowcaseOrgPage />} />
@@ -232,6 +234,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <ConsentPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/zalo-notify"
+                element={
+                  <Protected>
+                    <ZaloNotifyPage />
                   </Protected>
                 }
               />

@@ -937,6 +937,54 @@ export interface Letter {
   hidden: boolean; // staff hid it, or the sender withdrew it (only staff and the sender see it)
   mine: boolean; // the viewer sent it
 }
+/** Z-1 (OGC-ADR-067): reminders by Zalo, sent from OGC's Official Account by phone number. */
+export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change";
+export const NOTIFY_EVENTS: NotifyEvent[] = [
+  "letter",
+  "course_due",
+  "tuition_due",
+  "schedule_change",
+];
+export type NotifyConsentMethod = "self" | "paper" | "zalo" | "in_person" | "phone";
+export interface NotifyContact {
+  principalId: string;
+  role: "guardian" | "learner";
+  name: string;
+  /** e.g. "09•• ••• 123" — the full number only to its owner */
+  phoneMasked: string;
+  events: NotifyEvent[];
+  consentMethod: NotifyConsentMethod;
+  consentAt: string;
+  optedOut: boolean;
+}
+export interface NotifyMessage {
+  id: string;
+  name: string;
+  event: NotifyEvent;
+  status: "queued" | "sent" | "failed" | "skipped";
+  at: string;
+  sentAt: string | null;
+  error: string | null;
+}
+export interface MyNotifyView {
+  contact: (NotifyContact & { phone: string }) | null;
+  /** a guardian may add their own number; a learner only after staff confirmed they are 16+ */
+  canSelfRegister: boolean;
+  recent: NotifyMessage[];
+}
+export interface NotifyCandidate {
+  principalId: string;
+  role: "guardian" | "learner";
+  name: string;
+  /** a guardian's children, or the learner's classes */
+  detail: string;
+}
+export interface NotifyAdminView {
+  contacts: NotifyContact[];
+  candidates: NotifyCandidate[];
+  recent: NotifyMessage[];
+}
+
 export const LETTER_STICKERS = [
   "⭐",
   "🌟",

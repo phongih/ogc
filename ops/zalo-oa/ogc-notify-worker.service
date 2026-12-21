@@ -1,0 +1,17 @@
+# OGC-ADR-067 — sends Zalo reminders (ZBS template messages from OGC's Official Account).
+# Owner installs:
+#   sudo cp ogc-notify-worker.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ogc-notify-worker.timer
+[Unit]
+Description=OGC notify worker (Zalo reminders)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/ogc-platform/current/services/api
+# the Zalo app id + secret and the relay live in the IIOS env only; the owner DB role in migrate.env
+EnvironmentFile=/etc/ogc/iios-mock.env
+EnvironmentFile=/etc/ogc/migrate.env
+Environment=OGC_ZALO_OA_FILE=/etc/ogc/zalo-oa.json
+ExecStart=/usr/bin/node dist/notifyWorker.mjs
