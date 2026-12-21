@@ -275,7 +275,7 @@ export function NonProductionBanner() {
   );
 }
 
-export type ChipTone = "plain" | "success" | "info" | "warn" | "muted" | "accent";
+export type ChipTone = "plain" | "success" | "info" | "warn" | "muted" | "accent" | "danger";
 const CHIP: Record<ChipTone, string> = {
   plain: "border border-border bg-surface text-fg/80",
   success: "bg-success-weak text-success-ink",
@@ -283,6 +283,7 @@ const CHIP: Record<ChipTone, string> = {
   warn: "bg-amber-weak text-amber-ink",
   muted: "bg-surface-2 text-muted line-through",
   accent: "ogc-tone-soft",
+  danger: "bg-danger-weak text-danger",
 };
 
 /** A small rounded label, optionally with a stat icon; tones from the design tokens. */

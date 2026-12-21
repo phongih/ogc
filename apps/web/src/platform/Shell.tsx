@@ -146,6 +146,7 @@ function schoolNav(s: NavSession): NavGroup[] {
     g.push({
       title: "My child",
       items: [
+        { to: "/child-courses", label: "Courses" },
         { to: "/consent", label: "Consent" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },

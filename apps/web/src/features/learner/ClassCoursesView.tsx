@@ -8,7 +8,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CourseBlock } from "@ogc/contracts";
-import { Button, Card, EmptyState, ErrorState, PageHeader, ProgressBar, Spinner } from "../../ui";
+import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, ProgressBar, Spinner } from "../../ui";
+import { DueChip, DueReminder } from "./due";
 import { LessonView, type Interaction } from "../studio/BlockView";
 import { Refused } from "../studio/CourseEditorView";
 import { useClassCoursePlayerApi } from "./classCoursePlayerApi";
@@ -21,14 +22,21 @@ export function MyClassCoursesView() {
   if (!q.data || q.data.length === 0) return null;
   return (
     <section aria-label={t("Class courses")} className="space-y-2">
-      <h2 className="text-lg font-medium">{t("Your class course")}</h2>
+      <DueReminder courses={q.data} />
+      <h2 className="text-lg font-medium">{t(q.data.length > 1 ? "Your courses" : "Your class course")}</h2>
       {q.data.map((c) => {
         const next = c.lessons.find((l) => !l.completedAt) ?? null;
         return (
           <Card key={c.ref}>
             <p className="font-medium">{c.title}</p>
+            {c.assigned || c.dueOn ? (
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {c.assigned && !c.className ? <Chip tone="info">{t("Given to you")}</Chip> : null}
+                <DueChip c={c} />
+              </div>
+            ) : null}
             <p className="text-sm text-muted">
-              {c.className} · {t("version {v}", { v: c.version })}
+              {c.className ? `${c.className} · ` : ""}{t("version {v}", { v: c.version })}
               {c.latestVersion > c.version
                 ? ` · ${t("a newer version (v{latest}) exists — you continue on v{v}", { latest: c.latestVersion, v: c.version })}`
                 : ""}

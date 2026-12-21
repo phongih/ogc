@@ -864,6 +864,48 @@ export interface CourseAuthoringPort {
   returnForChanges(viewer: IiosGrantedContext, ref: string, note: string): Promise<AuthoringResult>;
 }
 
+// ── C-4 (owner 21/12): a published course given to single learners, with a due date ────────
+export interface CourseAssignment {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  dueOn: string | null; // YYYY-MM-DD, center date
+  assignedBy: string;
+  assignedAt: string;
+  mine: boolean; // the viewer may change or revoke it
+}
+export interface AssignCandidate {
+  learnerId: string;
+  name: string;
+  classes: string[];
+}
+export type CourseProgressStatus = "not_started" | "started" | "completed";
+export interface CourseProgressRow {
+  learnerId: string;
+  name: string;
+  via: string; // "Class: B1" or "Assigned"
+  status: CourseProgressStatus;
+  completedLessons: number;
+  totalLessons: number;
+  version: number | null;
+  dueOn: string | null;
+  overdue: boolean;
+  lastActivityAt: string | null;
+}
+export interface CourseAssignView {
+  canAssign: boolean;
+  assignments: CourseAssignment[];
+  candidates: AssignCandidate[];
+  progress: CourseProgressRow[];
+  today: string; // center date the API counted "overdue" from
+}
+/** A guardian's view: each linked child's courses. */
+export interface ChildCourses {
+  learnerId: string;
+  name: string;
+  courses: MyClassCourse[];
+}
+
 // ── Learner side (My Learning) ─────────────────────────────────────────────────────────────
 export interface LearnerLessonState {
   lessonId: string;
@@ -874,7 +916,11 @@ export interface LearnerLessonState {
 
 export interface MyClassCourse {
   ref: string;
+  /** The class that follows it; "" when it was given to the learner directly (C-4). */
   className: string;
+  /** C-4: a course given to the learner directly — its due date (YYYY-MM-DD) or null. */
+  dueOn?: string | null;
+  assigned?: boolean;
   title: string;
   summary: string;
   version: number; // the pinned version

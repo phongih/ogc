@@ -10,6 +10,7 @@ import type {
   AuthoredCourseSummary,
   AuthoringResult,
   CourseContent,
+  CourseAssignView,
   CourseCoverInput,
   LibraryImage,
   UnsplashHit,
@@ -41,6 +42,16 @@ export interface CourseStudioApi {
   returnForChanges(ref: string, note: string): Promise<AuthoringResult>;
   onChanged(qc: QueryClient): Promise<unknown> | void;
   covers?: CoverApi;
+  assignments?: AssignApi;
+}
+
+type Step = { ok: boolean; added?: number; reason?: string; detail?: string };
+/** C-4: give a published course to single learners, with a due date (the Platform only). */
+export interface AssignApi {
+  view(ref: string): Promise<CourseAssignView>;
+  assign(ref: string, learnerIds: string[], dueOn: string | null): Promise<Step>;
+  setDue(ref: string, id: string, dueOn: string | null): Promise<Step>;
+  revoke(ref: string, id: string): Promise<Step>;
 }
 
 export const CourseStudioApiContext = createContext<CourseStudioApi | null>(null);

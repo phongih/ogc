@@ -9,6 +9,7 @@
  * their compute is ported server-side; this page has no placeholders for them.
  */
 import { Link } from "react-router-dom";
+import { DueReminder } from "../../features/learner/due";
 import { useQuery } from "@tanstack/react-query";
 import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
 import { confidenceWord, masteryWord } from "../../features/learning/intelligence/friendly";
@@ -55,6 +56,8 @@ export function LearnerHomePage() {
         subtitle={skills.data ? `CEFR ${skills.data.cefrBand}` : undefined}
       />
 
+      <DueReminder courses={list} />
+
       {/* Hero — continue learning (today's mission arrives in L2-3). */}
       <div className="grid gap-4 md:grid-cols-[1.7fr_1fr]">
         {next ? (
@@ -62,7 +65,7 @@ export function LearnerHomePage() {
             <p className="text-sm/none opacity-90">{t("Continue learning")}</p>
             <h2 className="mt-3 text-2xl font-bold">{next.title}</h2>
             <p className="mt-1 text-sm opacity-90">
-              {next.className} · {t("{n}/{total} lessons", { n: next.completedLessons, total: next.lessons.length })} · {next.pct}%
+              {next.className ? `${next.className} · ` : ""}{t("{n}/{total} lessons", { n: next.completedLessons, total: next.lessons.length })} · {next.pct}%
             </p>
             <div className="mt-4 h-2 w-full max-w-sm overflow-hidden rounded-full bg-white/25">
               <div className="h-full rounded-full bg-white" style={{ width: `${next.pct}%` }} />
