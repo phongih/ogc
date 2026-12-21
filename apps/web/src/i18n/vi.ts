@@ -1754,4 +1754,11 @@ export const VI: Record<string, string> = {
   "Link": "Liên kết",
   "Link a course": "Liên kết khoá học",
   "Propose a course": "Đề xuất khoá học",
+  // Course editor
+  "No blocks yet — add the first one below.": "Chưa có khối nào — thêm khối đầu tiên ở dưới.",
+  "Delete this lesson and its {n} blocks?": "Xoá bài này cùng {n} khối của nó?",
+  "Add a block": "Thêm khối",
+  "Fewer": "Thu gọn",
+  "All block types": "Tất cả loại khối",
+  "Add {label}": "Thêm {label}",
 };

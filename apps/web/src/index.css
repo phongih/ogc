@@ -102,3 +102,12 @@ body {
 .ogc-linked { background: color-mix(in srgb, var(--ogc-success-weak) 55%, var(--ogc-surface)); border-color: color-mix(in srgb, var(--ogc-success) 30%, transparent); }
 .ogc-proposed { background: color-mix(in srgb, var(--ogc-amber-weak) 55%, var(--ogc-surface)); border-color: color-mix(in srgb, var(--ogc-amber) 35%, transparent); }
 .ogc-focus:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ogc-brand) 22%, transparent); }
+.ogc-tone[data-tone="4"] { --stat-c: var(--cat-assess); --stat-w: var(--cat-assess-weak); }
+/* Course editor: the active lesson, block cards and the sticky save bar. */
+.ogc-lesson-active { background: var(--stat-w); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--stat-c) 45%, transparent); }
+.ogc-block { border-color: color-mix(in srgb, var(--stat-c) 22%, var(--ogc-border)); }
+.ogc-block-head { background: linear-gradient(90deg, var(--stat-w), color-mix(in srgb, var(--stat-w) 30%, var(--ogc-surface))); }
+.ogc-palette[aria-pressed="true"] { background: var(--stat-w); box-shadow: inset 0 0 0 1.5px var(--stat-c); }
+.ogc-savebar { background: color-mix(in srgb, var(--ogc-surface) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ogc-iconbtn { display: inline-flex; height: 1.9rem; width: 1.9rem; align-items: center; justify-content: center; border-radius: 9999px; color: var(--ogc-muted); }
+.ogc-iconbtn:hover { background: var(--ogc-surface); color: var(--ogc-fg); }

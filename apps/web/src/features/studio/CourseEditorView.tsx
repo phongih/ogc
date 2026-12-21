@@ -24,7 +24,8 @@ import {
 } from "@ogc/contracts";
 import { useCourseStudioApi } from "./courseStudioApi";
 import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
-import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
+import { Button, Card, Chip, EmptyState, ErrorState, Spinner, StatGlyph } from "../../ui";
+import { BlockIcon, blockTone } from "./blockStyle";
 import { LessonView } from "./BlockView";
 import { ImportLessons, importSummary } from "./ImportLessons";
 import type { ImportResult } from "./importKit";
@@ -87,15 +88,35 @@ function CourseScreen({ c, base }: { c: AuthoredCourseDetail; base: string }) {
   const editable = c.canEdit && !c.pending;
   return (
     <section className="space-y-4">
-      <PageHeader
-        title={c.title}
-        subtitle={[c.ref, c.level || "—", c.ownerName, api.note].filter(Boolean).join(" · ")}
-      />
-      <p className="text-sm" data-testid="course-status">
-        <span className="font-medium">{t(AUTHORED_STATUS[c.status])}</span>
-        {c.publishedVersion ? ` · ${t("learners get v{v}", { v: c.publishedVersion })}` : ""}
-        {c.linkedClasses.length ? ` · ${t("followed by {list}", { list: c.linkedClasses.join(", ") })}` : ""}
-      </p>
+      <header data-tone={0} className="ogc-tone relative isolate overflow-hidden rounded-ogc-lg border border-border shadow-sm">
+        <div className="ogc-tone-head flex flex-wrap items-center gap-4 p-5">
+          <svg className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10" width={170} height={170} viewBox="0 0 170 170"
+            fill="none" stroke="currentColor" strokeWidth={1.2} aria-hidden="true">
+            {[24, 42, 60, 78].map((r) => <circle key={r} cx={85} cy={85} r={r} />)}
+          </svg>
+          <span className="ogc-tone-solid inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold" aria-hidden="true">
+            {c.level ? (c.level.length > 3 ? c.level.slice(0, 2) : c.level) : <StatGlyph name="book" />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="font-brand text-2xl font-bold tracking-tight">{c.title}</h1>
+            <p className="mt-0.5 text-sm text-muted">{[c.ref, c.level || "—", c.ownerName, api.note].filter(Boolean).join(" · ")}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span data-testid="course-status" className="contents">
+                <Chip tone={c.status === "published" ? "success" : c.status === "in_review" ? "warn" : c.status === "unpublished_changes" ? "info" : "plain"} icon={c.status === "in_review" ? "clock" : c.status === "draft" ? undefined : "check"}>
+                  <span>
+                    <span>{t(AUTHORED_STATUS[c.status])}</span>
+                    {c.publishedVersion ? ` · ${t("learners get v{v}", { v: c.publishedVersion })}` : ""}
+                  </span>
+                </Chip>
+              </span>
+              {c.linkedClasses.length ? (
+                <Chip icon="users">{t("followed by {list}", { list: c.linkedClasses.join(", ") })}</Chip>
+              ) : null}
+              {!c.canEdit ? <Chip>{t("read only")}</Chip> : null}
+            </div>
+          </div>
+        </div>
+      </header>
       {c.status === "unpublished_changes" ? (
         <p className="text-xs text-muted">
           {t("The draft differs from v{v}. Learners keep the published version until a new one is approved.", {
@@ -141,10 +162,13 @@ function ReviewPanel({ c }: { c: AuthoredCourseDetail }) {
   const act = useAct();
   const [note, setNote] = useState("");
   const last = c.reviews.find((r) => r.action === "returned" || r.action === "approved");
+  const returned = last?.action === "returned" && c.status !== "published";
+  // nothing to say or do: no card (the status chip in the header says it)
+  if (c.status !== "in_review" && !returned && !c.canReview && !(c.canEdit && c.pending)) return null;
   return (
-    <Card>
-      <section aria-label="Review" className="space-y-2 text-sm">
-        <h2 className="font-semibold">{t("Review")}</h2>
+    <div className={`rounded-ogc-lg border p-5 shadow-sm ${returned ? "ogc-proposed" : c.status === "in_review" ? "ogc-proposed" : "border-border bg-surface"}`}>
+      <section aria-label="Review" className="space-y-3 text-sm">
+        <h2 className="flex items-center gap-2 font-semibold [&_svg]:h-[18px] [&_svg]:w-[18px]"><StatGlyph name="clock" />{t("Review")}</h2>
         {c.status === "in_review" ? (
           <p>
             {c.pending
@@ -182,7 +206,7 @@ function ReviewPanel({ c }: { c: AuthoredCourseDetail }) {
               <input
                 aria-label="Review note"
                 placeholder={t("Note (required to return)")}
-                className="min-w-0 flex-1 rounded-ogc border border-border bg-surface px-3 py-2 sm:min-w-64"
+                className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2 sm:min-w-64"
                 value={note}
                 maxLength={AUTHORING_LIMITS.note}
                 onChange={(e) => setNote(e.target.value)}
@@ -201,7 +225,7 @@ function ReviewPanel({ c }: { c: AuthoredCourseDetail }) {
         </div>
         <Refused r={act.data} />
       </section>
-    </Card>
+    </div>
   );
 }
 
@@ -221,10 +245,10 @@ function History({ c }: { c: AuthoredCourseDetail }) {
       <section aria-label="History" className="space-y-2 text-sm">
         <h2 className="font-semibold">{t("Publication history")}</h2>
         {c.versions.length === 0 ? <p className="text-muted">{t("Never published.")}</p> : null}
-        <ul className="space-y-1">
+        <ul className="space-y-2">
           {c.versions.map((v) => (
-            <li key={v.version} className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">v{v.version}</span>
+            <li key={v.version} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2">
+              <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-success-weak px-2 text-xs font-bold text-success-ink">v{v.version}</span>
               <span className="text-muted">
                 {formatCenterDate(v.publishedAt, locale)} · {t("{n} lessons", { n: v.content.lessons.length })} ·{" "}
                 {t("by {who}", { who: v.submittedBy })} · {t("approved by {who}", { who: v.approvedBy })}
@@ -232,7 +256,7 @@ function History({ c }: { c: AuthoredCourseDetail }) {
               </span>
               <button
                 type="button"
-                className="text-xs text-brand underline"
+                className="ml-auto text-xs font-medium text-brand hover:underline"
                 onClick={() => setOpen(open === v.version ? null : v.version)}
               >
                 {t(open === v.version ? "Hide v{v}" : "View v{v}", { v: v.version })}
@@ -291,6 +315,14 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
   const [lessonIx, setLessonIx] = useState(0);
   const [preview, setPreview] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const toggleFold = (id: string) =>
+    setFolded((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   const dirty = JSON.stringify(draft) !== JSON.stringify(base);
   useEffect(() => {
     if (lessonIx >= draft.lessons.length) setLessonIx(Math.max(0, draft.lessons.length - 1));
@@ -349,22 +381,30 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
         </label>
 
         <div className="grid gap-3 md:grid-cols-[14rem_1fr]">
-          <nav aria-label="Lessons" className="space-y-1">
-            <ol className="space-y-1">
+          <nav aria-label="Lessons" className="ogc-tone min-w-0 space-y-2 md:space-y-1" data-tone={0}>
+            <p className="hidden px-1 text-xs font-semibold uppercase tracking-wide text-muted md:block">{t("Lessons")}</p>
+            <ol className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:mx-0 md:block md:space-y-1.5 md:overflow-visible md:px-0 md:pb-0">
               {draft.lessons.map((l, i) => (
-                <li key={l.id} className="flex items-center gap-1">
+                <li key={l.id} className="flex shrink-0 items-center gap-1 md:shrink">
                   <button
                     type="button"
                     aria-current={i === lessonIx ? "true" : undefined}
-                    className={`flex-1 truncate rounded-ogc px-2 py-1 text-left ${i === lessonIx ? "bg-surface font-medium" : ""}`}
+                    aria-label={`${i + 1}. ${l.title || t("Untitled lesson")}`}
+                    className={`flex min-w-0 max-w-[14rem] flex-1 items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left transition md:max-w-none ${i === lessonIx ? "ogc-lesson-active font-semibold" : "bg-surface-2 hover:bg-surface md:bg-transparent"}`}
                     onClick={() => setLessonIx(i)}
                   >
-                    {i + 1}. {l.title || t("Untitled lesson")}
+                    <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i === lessonIx ? "ogc-tone-solid" : "bg-surface text-muted ring-1 ring-border"}`}>
+                      {i + 1}
+                    </span>{" "}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{l.title || t("Untitled lesson")}</span>
+                      <span className="block text-[11px] font-normal text-muted">{t("{n} blocks", { n: l.blocks.length })}</span>
+                    </span>
                   </button>
                   <button
                     type="button"
                     aria-label={`Move lesson ${i + 1} up`}
-                    className="text-xs text-muted"
+                    className="ogc-iconbtn hidden text-xs md:inline-flex"
                     onClick={() => {
                       setDraft((d) => ({ ...d, lessons: move(d.lessons, i, i - 1) }));
                       if (i === lessonIx) setLessonIx(Math.max(0, i - 1));
@@ -377,6 +417,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
             </ol>
             <Button
               variant="ghost"
+              className="w-full !py-2"
               disabled={draft.lessons.length >= AUTHORING_LIMITS.lessons}
               onClick={() => {
                 setDraft((d) => ({
@@ -389,14 +430,14 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                 setLessonIx(draft.lessons.length);
               }}
             >
-              {t("Add lesson")}
+              + {t("Add lesson")}
             </Button>
           </nav>
 
           {lesson ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-end gap-2">
-                <label className="flex-1">
+                <label className="min-w-[12rem] flex-1">
                   <span className="text-xs text-muted">{t("Lesson title")}</span>
                   <input
                     aria-label="Lesson title"
@@ -406,16 +447,8 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                     onChange={(e) => setLesson(lessonIx, (l) => ({ ...l, title: e.target.value }))}
                   />
                 </label>
-                <Button variant="ghost" onClick={() => setPreview((p) => !p)}>
+                <Button variant={preview ? "primary" : "ghost"} className="!py-2" onClick={() => setPreview((p) => !p)}>
                   {t(preview ? "Edit" : "Preview")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() =>
-                    setDraft((d) => ({ ...d, lessons: d.lessons.filter((_, i) => i !== lessonIx) }))
-                  }
-                >
-                  {t("Delete lesson")}
                 </Button>
               </div>
               {preview ? (
@@ -423,16 +456,31 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                   <LessonView blocks={lesson.blocks} />
                 </div>
               ) : (
-                <ol className="space-y-2" aria-label="Blocks">
+                <ol className="space-y-3" aria-label="Blocks">
+                  {lesson.blocks.length === 0 ? (
+                    <li className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-muted">{t("No blocks yet — add the first one below.")}</li>
+                  ) : null}
                   {lesson.blocks.map((b, bix) => (
-                    <li key={b.id} className="rounded-ogc border border-border p-2">
-                      <div className="mb-1 flex items-center gap-2 text-xs text-muted">
-                        <span className="font-medium uppercase">
-                          {bix + 1}. {t(BLOCK_REGISTRY[b.kind].label)}
+                    <li key={b.id} data-tone={blockTone(b.kind)} className="ogc-tone ogc-block overflow-hidden rounded-2xl border bg-surface">
+                      <div className="ogc-block-head flex items-center gap-2.5 px-3 py-2 text-xs">
+                        <span className="ogc-tone-solid inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
+                          <BlockIcon kind={b.kind} />
                         </span>
-                        <span className="flex-1" />
                         <button
                           type="button"
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                          aria-expanded={!folded.has(b.id)}
+                          onClick={() => toggleFold(b.id)}
+                        >
+                          <span className="text-sm font-semibold text-fg">
+                            {bix + 1}. {t(BLOCK_REGISTRY[b.kind].label)}
+                          </span>
+                          <span className="truncate text-muted">{folded.has(b.id) ? blockSummary(b) : ""}</span>
+                          <span aria-hidden="true" className={`ml-auto text-muted transition ${folded.has(b.id) ? "-rotate-90" : ""}`}>▾</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="ogc-iconbtn"
                           aria-label={`Move block ${bix + 1} up`}
                           onClick={() =>
                             setLesson(lessonIx, (l) => ({
@@ -445,6 +493,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                         </button>
                         <button
                           type="button"
+                          className="ogc-iconbtn"
                           aria-label={`Move block ${bix + 1} down`}
                           onClick={() =>
                             setLesson(lessonIx, (l) => ({
@@ -458,7 +507,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                         <button
                           type="button"
                           aria-label={`Delete block ${bix + 1}`}
-                          className="text-danger"
+                          className="ogc-iconbtn hover:!text-danger"
                           onClick={() =>
                             setLesson(lessonIx, (l) => ({
                               ...l,
@@ -469,7 +518,11 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                           ✕
                         </button>
                       </div>
-                      <BlockFields b={b} n={bix + 1} onChange={(nb) => setBlock(bix, nb)} />
+                      {folded.has(b.id) ? null : (
+                        <div className="p-3">
+                          <BlockFields b={b} n={bix + 1} onChange={(nb) => setBlock(bix, nb)} />
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>
@@ -483,7 +536,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                   }))
                 }
               />
-              <details className="rounded-ogc border border-dashed border-border px-3 py-2">
+              <details className="rounded-2xl border border-dashed border-border px-4 py-2.5">
                 <summary className="cursor-pointer text-sm font-medium">{t("Import into this lesson from a file")}</summary>
                 <div className="mt-2">
                   <ImportLessons
@@ -507,13 +560,28 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                   ) : null}
                 </div>
               </details>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger-weak"
+                  onClick={() => {
+                    if (lesson.blocks.length === 0 || window.confirm(t("Delete this lesson and its {n} blocks?", { n: lesson.blocks.length })))
+                      setDraft((d) => ({ ...d, lessons: d.lessons.filter((_, i) => i !== lessonIx) }));
+                  }}
+                >
+                  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" />
+                  </svg>
+                  {t("Delete lesson")}
+                </button>
+              </div>
             </div>
           ) : (
             <p className="text-muted">{t("No lessons yet — add one.")}</p>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+        <div className="ogc-savebar sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
           <Button
             disabled={!dirty || !!draftIssue || act.isPending}
             onClick={() => act.mutate(() => api.saveDraft(c.ref, draft, c.draftRevision))}
@@ -528,7 +596,11 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
           >
             {t("Submit for review")}
           </Button>
-          <span className="text-xs text-muted" data-testid="draft-state">
+          <span className="order-first flex w-full min-w-0 items-center gap-2 text-xs text-muted sm:mr-auto sm:w-auto sm:flex-1" data-testid="draft-state">
+            <span
+              aria-hidden="true"
+              className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${draftIssue ? "bg-danger" : dirty ? "animate-pulse bg-amber" : "bg-success"}`}
+            />
             {t(dirty ? "Unsaved changes · revision {n}" : "Saved · revision {n}", { n: c.draftRevision })}
             {draftIssue
               ? ` · ${draftIssue}`
@@ -543,30 +615,79 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
   );
 }
 
+/** One line about a folded block: its first words. */
+function blockSummary(b: CourseBlock): string {
+  const o = b as unknown as Record<string, unknown>;
+  for (const k of ["text", "title", "question", "prompt", "url", "caption"]) {
+    const v = o[k];
+    if (typeof v === "string" && v.trim()) return v.trim().slice(0, 80);
+  }
+  for (const k of ["cards", "pages", "questions", "pairs", "events", "items"]) {
+    const v = o[k];
+    if (Array.isArray(v)) return `${v.length} ×`;
+  }
+  return "";
+}
+
 function AddBlock({ onAdd, disabled }: { onAdd: (k: BlockKind) => void; disabled: boolean }) {
   const t = useT();
   const [kind, setKind] = useState<BlockKind>("text");
+  const [open, setOpen] = useState(false);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label="Block type"
-        className="rounded-ogc border border-border bg-surface px-3 py-2"
-        value={kind}
-        onChange={(e) => setKind(e.target.value as BlockKind)}
-      >
-        {BLOCK_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {t(BLOCK_REGISTRY[k].label)}
-          </option>
+    <div className="space-y-3 rounded-2xl bg-surface-2 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold">{t("Add a block")}</span>
+        <span className="flex-1" />
+        <button type="button" className="text-xs font-medium text-brand hover:underline" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+          {t(open ? "Fewer" : "All block types")}
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+        {(open ? BLOCK_KINDS : BLOCK_KINDS.filter((k) => QUICK.includes(k))).map((k) => (
+          <button
+            key={k}
+            type="button"
+            data-tone={blockTone(k)}
+            disabled={disabled}
+            title={t(BLOCK_REGISTRY[k].hint)}
+            aria-label={t("Add {label}", { label: t(BLOCK_REGISTRY[k].label) })}
+            onClick={() => {
+              setKind(k);
+              onAdd(k);
+            }}
+            className="ogc-tone flex flex-col items-center gap-1.5 rounded-xl border border-border bg-surface px-2 py-3 text-center text-xs font-medium transition hover:-translate-y-0.5 hover:shadow-sm disabled:opacity-50"
+          >
+            <span className="ogc-tone-soft inline-flex h-9 w-9 items-center justify-center rounded-xl">
+              <BlockIcon kind={k} />
+            </span>
+            <span className="line-clamp-2 leading-tight">{t(BLOCK_REGISTRY[k].label)}</span>
+          </button>
         ))}
-      </select>
-      <Button variant="ghost" disabled={disabled} onClick={() => onAdd(kind)}>
-        {t("Add block")}
-      </Button>
-      <span className="text-xs text-muted">{t(BLOCK_REGISTRY[kind].hint)}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <select
+          aria-label="Block type"
+          className="rounded-full border border-border bg-surface px-3 py-1.5"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as BlockKind)}
+        >
+          {BLOCK_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t(BLOCK_REGISTRY[k].label)}
+            </option>
+          ))}
+        </select>
+        <Button variant="ghost" className="!px-4 !py-1.5" disabled={disabled} onClick={() => onAdd(kind)}>
+          {t("Add block")}
+        </Button>
+        <span className="min-w-0 flex-1 text-xs text-muted">{t(BLOCK_REGISTRY[kind].hint)}</span>
+      </div>
     </div>
   );
 }
+
+/** The block types shown before "All block types". */
+const QUICK: BlockKind[] = ["heading", "text", "vocab", "quiz", "video", "image", "speaking", "practice", "reflection", "callout"];
 
 function Field({
   label,
