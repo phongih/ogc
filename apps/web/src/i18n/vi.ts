@@ -88,7 +88,8 @@ export const VI: Record<string, string> = {
   "Loading consent": "Đang tải nội dung đồng ý",
   "Could not load the consent page.": "Không tải được trang đồng ý.",
   "The center has not published its consent text yet.": "Trung tâm chưa đăng nội dung cần đồng ý.",
-  "Version {v}. Please read it in full before agreeing.": "Phiên bản {v}. Vui lòng đọc hết trước khi đồng ý.",
+  "Version {v}. Please read it in full before agreeing.":
+    "Phiên bản {v}. Vui lòng đọc hết trước khi đồng ý.",
   "No child is linked to your account yet. Please contact the center.":
     "Tài khoản của bạn chưa được liên kết với học viên nào. Vui lòng liên hệ trung tâm.",
   "Consent given": "Đã đồng ý",
@@ -103,7 +104,8 @@ export const VI: Record<string, string> = {
   "Could not load the members.": "Không tải được danh sách thành viên.",
   "Loading classes": "Đang tải danh sách lớp",
   "Could not load the classes.": "Không tải được danh sách lớp.",
-  "Changes are applied by the server within about a minute.": "Thay đổi được máy chủ áp dụng trong khoảng một phút.",
+  "Changes are applied by the server within about a minute.":
+    "Thay đổi được máy chủ áp dụng trong khoảng một phút.",
   "Parent / guardian": "Phụ huynh",
   Admins: "Quản trị viên",
   Teachers: "Giáo viên",
@@ -125,7 +127,8 @@ export const VI: Record<string, string> = {
   "Use another Google account if this person already has a role here (for example an owner who is also a parent): one Google account signs in as one member.":
     "Nếu người này đã có vai trò khác ở đây (ví dụ chủ trung tâm đồng thời là phụ huynh), hãy dùng một tài khoản Google khác: mỗi tài khoản Google đăng nhập như một thành viên.",
   Add: "Thêm",
-  "How was this checked? (no personal data)": "Đã kiểm tra bằng cách nào? (không ghi dữ liệu cá nhân)",
+  "How was this checked? (no personal data)":
+    "Đã kiểm tra bằng cách nào? (không ghi dữ liệu cá nhân)",
   "Verification evidence": "Căn cứ xác minh",
   Confirm: "Xác nhận",
   Verify: "Xác minh",
@@ -157,8 +160,10 @@ export const VI: Record<string, string> = {
   "+ Add a learner…": "+ Thêm học viên…",
   "Request failed ({status}).": "Yêu cầu không thành công ({status}).",
   "Request failed.": "Yêu cầu không thành công.",
-  "This e-mail is already used by another member.": "E-mail này đã được một thành viên khác sử dụng.",
-  "An e-mail (Google account) is required for this role.": "Vai trò này cần có e-mail (tài khoản Google).",
+  "This e-mail is already used by another member.":
+    "E-mail này đã được một thành viên khác sử dụng.",
+  "An e-mail (Google account) is required for this role.":
+    "Vai trò này cần có e-mail (tài khoản Google).",
   "That is not a valid e-mail address.": "Địa chỉ e-mail không hợp lệ.",
   "The pilot allows at most 15 learners.": "Đợt thí điểm cho phép tối đa 15 học viên.",
   "Choose a center for a staff member.": "Hãy chọn cơ sở cho nhân viên.",
@@ -177,7 +182,8 @@ export const VI: Record<string, string> = {
   "Only staff members can verify parents.": "Chỉ nhân viên mới xác minh được phụ huynh.",
 
   // ── teacher (UI-2) ───────────────────────────────────────────────────────────────────────
-  "Times are center time (Asia/Ho_Chi_Minh).": "Giờ hiển thị theo giờ trung tâm (Asia/Ho_Chi_Minh).",
+  "Times are center time (Asia/Ho_Chi_Minh).":
+    "Giờ hiển thị theo giờ trung tâm (Asia/Ho_Chi_Minh).",
   "Could not load your classes.": "Không tải được danh sách lớp của bạn.",
   "To mark": "Cần điểm danh",
   "Nothing to mark.": "Không có buổi nào cần điểm danh.",
@@ -186,7 +192,8 @@ export const VI: Record<string, string> = {
   "Loading class": "Đang tải lớp",
   "This class is not available to you.": "Bạn không có quyền xem lớp này.",
   Class: "Lớp",
-  "Attendance summary counts marked sessions only.": "Tổng hợp chuyên cần chỉ tính các buổi đã điểm danh.",
+  "Attendance summary counts marked sessions only.":
+    "Tổng hợp chuyên cần chỉ tính các buổi đã điểm danh.",
   Sessions: "Các buổi học",
   upcoming: "sắp tới",
   "to mark": "cần điểm danh",
@@ -217,7 +224,8 @@ export const VI: Record<string, string> = {
   "No rehearsal waiting.": "Không có bài luyện nói nào đang chờ.",
   "Approve a rehearsal to count it for Speaking, or return it with a note for another try.":
     "Duyệt bài luyện để tính vào kỹ năng Nói, hoặc trả lại kèm nhận xét để học viên làm lại.",
-  "The class teacher reviews these; you see the queue.": "Giáo viên của lớp sẽ duyệt; bạn chỉ xem danh sách chờ.",
+  "The class teacher reviews these; you see the queue.":
+    "Giáo viên của lớp sẽ duyệt; bạn chỉ xem danh sách chờ.",
   Missions: "Nhiệm vụ",
   "Loading missions": "Đang tải nhiệm vụ",
   "Could not load missions.": "Không tải được nhiệm vụ.",
@@ -344,7 +352,8 @@ export const VI: Record<string, string> = {
   "Resume learning": "Học tiếp",
   "Start learning": "Bắt đầu học",
   "You’re all caught up — nice work.": "Bạn đã học hết bài — làm tốt lắm!",
-  "New class-courses will appear here when your teacher opens them.": "Bài mới sẽ xuất hiện ở đây khi giáo viên mở.",
+  "New class-courses will appear here when your teacher opens them.":
+    "Bài mới sẽ xuất hiện ở đây khi giáo viên mở.",
   "Overall learning progress": "Tiến độ học tập chung",
   "Overall progress": "Tiến độ chung",
   "{n} course": "{n} khoá học",
@@ -358,7 +367,8 @@ export const VI: Record<string, string> = {
   Level: "Cấp độ",
   "How you’re doing": "Bạn đang học thế nào",
   "Skill mastery": "Mức thành thạo kỹ năng",
-  "In plain language — the raw score stays small.": "Nói đơn giản — điểm số chi tiết để nhỏ bên cạnh.",
+  "In plain language — the raw score stays small.":
+    "Nói đơn giản — điểm số chi tiết để nhỏ bên cạnh.",
   "{skill} mastery {pct} percent": "Mức thành thạo {skill} {pct} phần trăm",
   "Your courses": "Khoá học của bạn",
   "No class-courses yet": "Chưa có khoá học nào",
@@ -390,7 +400,8 @@ export const VI: Record<string, string> = {
   "Class courses": "Khoá học của lớp",
   "Your class course": "Khoá học của lớp bạn",
   "version {v}": "phiên bản {v}",
-  "a newer version (v{latest}) exists — you continue on v{v}": "đã có phiên bản mới (v{latest}) — bạn tiếp tục học v{v}",
+  "a newer version (v{latest}) exists — you continue on v{v}":
+    "đã có phiên bản mới (v{latest}) — bạn tiếp tục học v{v}",
   "{title} progress": "Tiến độ {title}",
   "{n} of {total} lessons done": "Đã xong {n}/{total} bài",
   done: "xong",
@@ -404,7 +415,8 @@ export const VI: Record<string, string> = {
   "Send the rehearsal again": "Gửi lại bài luyện nói",
   "Send the mission again": "Gửi lại nhiệm vụ",
   "Lesson completed": "Đã hoàn thành bài học",
-  "practice {pct}% (XP only, not your skill profile)": "luyện tập {pct}% (chỉ cộng XP, không tính vào kỹ năng)",
+  "practice {pct}% (XP only, not your skill profile)":
+    "luyện tập {pct}% (chỉ cộng XP, không tính vào kỹ năng)",
   "Complete lesson": "Hoàn thành bài học",
   "Next lesson": "Bài tiếp theo",
 
@@ -413,7 +425,8 @@ export const VI: Record<string, string> = {
   "My make-ups": "Buổi học bù của tôi",
   "Every missed lesson stays here until it is made up. Times are center time.":
     "Mỗi buổi vắng sẽ nằm ở đây cho đến khi được học bù. Giờ theo giờ trung tâm.",
-  "Nothing listed means nothing missed.": "Không có gì trong danh sách nghĩa là không vắng buổi nào.",
+  "Nothing listed means nothing missed.":
+    "Không có gì trong danh sách nghĩa là không vắng buổi nào.",
   "Make-up lessons": "Buổi học bù",
   "{n} to do": "{n} buổi cần học",
   "missed {date}": "vắng ngày {date}",
@@ -423,8 +436,10 @@ export const VI: Record<string, string> = {
   Booked: "Đã xếp lịch",
   "Waiting for teacher": "Chờ giáo viên",
   "Made up": "Đã học bù",
-  "The center will arrange your make-up and let you know.": "Trung tâm sẽ sắp xếp buổi học bù và báo cho bạn.",
-  "You missed the make-up too — the center will arrange another.": "Bạn cũng vắng buổi học bù — trung tâm sẽ sắp xếp buổi khác.",
+  "The center will arrange your make-up and let you know.":
+    "Trung tâm sẽ sắp xếp buổi học bù và báo cho bạn.",
+  "You missed the make-up too — the center will arrange another.":
+    "Bạn cũng vắng buổi học bù — trung tâm sẽ sắp xếp buổi khác.",
   "Study {unit} on your own, then tell your teacher what you covered":
     "Tự học {unit}, sau đó cho giáo viên biết bạn đã học những gì",
   "Send to my teacher": "Gửi cho giáo viên",
@@ -440,7 +455,8 @@ export const VI: Record<string, string> = {
   "Loading tuition": "Đang tải học phí",
   "Could not load tuition.": "Không tải được học phí.",
   "Tuition is handled by your guardian": "Học phí do phụ huynh của bạn quản lý",
-  "Invoices go to the guardian of a learner under 18.": "Hoá đơn của học viên dưới 18 tuổi được gửi cho phụ huynh.",
+  "Invoices go to the guardian of a learner under 18.":
+    "Hoá đơn của học viên dưới 18 tuổi được gửi cho phụ huynh.",
   "Invoices and payments": "Hoá đơn và thanh toán",
   "Pay at your center; staff record the payment. Nothing is charged online.":
     "Thanh toán tại trung tâm; nhân viên sẽ ghi nhận khoản thanh toán. Không thu tiền trực tuyến.",
@@ -470,14 +486,16 @@ export const VI: Record<string, string> = {
   "Level {n}": "Cấp {n}",
   "{n}-day learning streak": "Chuỗi {n} ngày học",
   "learn today to keep it": "học hôm nay để giữ chuỗi",
-  "No streak yet — complete an activity today to start one": "Chưa có chuỗi ngày — hoàn thành một hoạt động hôm nay để bắt đầu",
+  "No streak yet — complete an activity today to start one":
+    "Chưa có chuỗi ngày — hoàn thành một hoạt động hôm nay để bắt đầu",
   "{n} XP this week": "{n} XP tuần này",
   "Level {n} progress": "Tiến độ cấp {n}",
   "{a} / {b} XP to level {n}": "{a} / {b} XP để lên cấp {n}",
   Badges: "Huy hiệu",
   "Recent rewards": "Phần thưởng gần đây",
   "This week in {name}": "Tuần này ở lớp {name}",
-  "{name} is #{rank} of {size} this week ({xp} XP).": "{name} đứng thứ {rank}/{size} tuần này ({xp} XP).",
+  "{name} is #{rank} of {size} this week ({xp} XP).":
+    "{name} đứng thứ {rank}/{size} tuần này ({xp} XP).",
   "Class leaderboard": "Bảng xếp hạng lớp",
   you: "bạn",
   "You are #{rank} of {size} ({xp} XP).": "Bạn đứng thứ {rank}/{size} ({xp} XP).",
@@ -486,10 +504,12 @@ export const VI: Record<string, string> = {
   "Referral program": "Chương trình giới thiệu",
   "Loading referrals": "Đang tải thông tin giới thiệu",
   "Could not load referrals.": "Không tải được thông tin giới thiệu.",
-  "Referrals are for guardians and adult learners": "Chương trình giới thiệu dành cho phụ huynh và học viên trưởng thành",
+  "Referrals are for guardians and adult learners":
+    "Chương trình giới thiệu dành cho phụ huynh và học viên trưởng thành",
   "Learners under 18 do not have a referral link — their guardian can refer friends instead.":
     "Học viên dưới 18 tuổi không có đường dẫn giới thiệu — phụ huynh có thể giới thiệu thay.",
-  "The referral program is paused by your center.": "Trung tâm đang tạm dừng chương trình giới thiệu.",
+  "The referral program is paused by your center.":
+    "Trung tâm đang tạm dừng chương trình giới thiệu.",
   Referrals: "Giới thiệu",
   "Share & Earn": "Chia sẻ & nhận thưởng",
   "My referrals": "Người tôi giới thiệu",
@@ -501,7 +521,8 @@ export const VI: Record<string, string> = {
   Copy: "Sao chép",
   Copied: "Đã sao chép",
   "Your referral link": "Đường dẫn giới thiệu của bạn",
-  "Share it with friends looking for an English course.": "Chia sẻ cho bạn bè đang tìm khoá học tiếng Anh.",
+  "Share it with friends looking for an English course.":
+    "Chia sẻ cho bạn bè đang tìm khoá học tiếng Anh.",
   "Share via {channel}": "Chia sẻ qua {channel}",
   "Demo: nothing was sent to {channel}. The message would read: “{text}”":
     "Chưa gửi gì qua {channel}. Nội dung tin nhắn sẽ là: “{text}”",
@@ -514,17 +535,21 @@ export const VI: Record<string, string> = {
     "Nhận {pct}% khoản học phí đầu tiên dưới dạng tín dụng học phí khi gia đình bạn giới thiệu đăng ký, thanh toán và được trung tâm xác nhận.",
   "Maximum {cap} per referral. Credit is applied to your next tuition invoice.":
     "Tối đa {cap} cho mỗi lượt giới thiệu. Tín dụng được trừ vào hoá đơn học phí tiếp theo.",
-  "Campaign {name}: +{pct}% for referrals through its link.": "Chiến dịch {name}: +{pct}% cho lượt giới thiệu qua đường dẫn của chiến dịch.",
-  "Referring yourself or your own household does not count.": "Tự giới thiệu bản thân hoặc người trong gia đình không được tính.",
+  "Campaign {name}: +{pct}% for referrals through its link.":
+    "Chiến dịch {name}: +{pct}% cho lượt giới thiệu qua đường dẫn của chiến dịch.",
+  "Referring yourself or your own household does not count.":
+    "Tự giới thiệu bản thân hoặc người trong gia đình không được tính.",
   "No referrals yet": "Chưa có người được giới thiệu",
-  "When a friend uses your link, they appear here.": "Khi bạn bè dùng đường dẫn của bạn, họ sẽ xuất hiện ở đây.",
+  "When a friend uses your link, they appear here.":
+    "Khi bạn bè dùng đường dẫn của bạn, họ sẽ xuất hiện ở đây.",
   "New lead": "Khách hàng mới",
   "Placement done": "Đã kiểm tra đầu vào",
   "Enrolled and paid · waiting for staff": "Đã đăng ký và thanh toán · chờ nhân viên xác nhận",
   "Confirmed · reward issued": "Đã xác nhận · đã nhận thưởng",
   "Not counted": "Không được tính",
   "Tuition credit balance": "Số dư tín dụng học phí",
-  "Applied to your next tuition invoice. Nothing is paid out.": "Được trừ vào hoá đơn học phí tiếp theo. Không chi trả bằng tiền mặt.",
+  "Applied to your next tuition invoice. Nothing is paid out.":
+    "Được trừ vào hoá đơn học phí tiếp theo. Không chi trả bằng tiền mặt.",
   "No credit yet": "Chưa có tín dụng",
   "Wallet entries": "Lịch sử ví",
   "Confirmed referrals in your organization. Other referrers stay anonymous.":
@@ -562,7 +587,8 @@ export const VI: Record<string, string> = {
   "Loading schedule": "Đang tải lịch học",
   "Could not load the schedule.": "Không tải được lịch học.",
   "No classes in your scope.": "Không có lớp nào trong phạm vi của bạn.",
-  "Your access policy may narrow what you see.": "Chính sách truy cập có thể giới hạn những gì bạn thấy.",
+  "Your access policy may narrow what you see.":
+    "Chính sách truy cập có thể giới hạn những gì bạn thấy.",
   started: "đã bắt đầu",
   "make-up": "học bù",
   "substitute: {name}": "dạy thay: {name}",
@@ -585,21 +611,25 @@ export const VI: Record<string, string> = {
   "This session has started or been marked; it can no longer be moved or cancelled.":
     "Buổi học đã bắt đầu hoặc đã điểm danh; không thể dời hay huỷ nữa.",
   "This session is already cancelled.": "Buổi học này đã bị huỷ.",
-  "The substitute must be someone other than the class teacher.": "Giáo viên dạy thay phải khác giáo viên của lớp.",
+  "The substitute must be someone other than the class teacher.":
+    "Giáo viên dạy thay phải khác giáo viên của lớp.",
   "The teacher is already busy at that time.": "Giáo viên đã có lịch dạy vào giờ đó.",
-  "Your access policy does not allow this here.": "Chính sách truy cập không cho phép thao tác này ở đây.",
+  "Your access policy does not allow this here.":
+    "Chính sách truy cập không cho phép thao tác này ở đây.",
 
   "Loading make-up lessons": "Đang tải các buổi học bù",
   "Could not load make-up lessons.": "Không tải được các buổi học bù.",
   "Could not load make-ups.": "Không tải được học bù.",
-  "No learner loses a lesson. Times are center time.": "Không học viên nào bị mất buổi. Giờ theo giờ trung tâm.",
+  "No learner loses a lesson. Times are center time.":
+    "Không học viên nào bị mất buổi. Giờ theo giờ trung tâm.",
   "Every absence stays here until the learner attends a make-up · deadline 14 days.":
     "Mỗi buổi vắng nằm ở đây cho đến khi học viên học bù · hạn 14 ngày.",
   "{overdue} overdue · {open} to arrange · {booked} booked · {toConfirm} waiting for teacher · {done} made up":
     "{overdue} quá hạn · {open} cần xếp · {booked} đã xếp · {toConfirm} chờ giáo viên · {done} đã học bù",
   "No missed lessons.": "Không có buổi vắng nào.",
   "Missed {unit} · {date} · due {due}": "Vắng {unit} · {date} · hạn {due}",
-  "Absent from the booked make-up too — arrange another.": "Vắng cả buổi học bù đã xếp — hãy xếp buổi khác.",
+  "Absent from the booked make-up too — arrange another.":
+    "Vắng cả buổi học bù đã xếp — hãy xếp buổi khác.",
   "Made up:": "Đã học bù:",
   "Arranged:": "Đã xếp:",
   "Find a session · {label}": "Tìm buổi học · {label}",
@@ -611,15 +641,18 @@ export const VI: Record<string, string> = {
   "Choose…": "Chọn…",
   "Join {name}": "Học cùng lớp {name}",
   "Make-up session": "Buổi học bù",
-  "No other session teaches {unit} — open a make-up session.": "Không có buổi nào khác dạy {unit} — hãy mở buổi học bù.",
+  "No other session teaches {unit} — open a make-up session.":
+    "Không có buổi nào khác dạy {unit} — hãy mở buổi học bù.",
   Book: "Xếp lịch",
   Back: "Quay lại",
   "Open and book everyone missing {unit}": "Mở buổi và xếp tất cả học viên vắng {unit}",
   "Could not arrange the make-up.": "Không xếp được buổi học bù.",
   "Only center staff can arrange make-ups.": "Chỉ nhân viên trung tâm mới xếp được học bù.",
-  "That make-up item no longer exists (the absence may have been corrected).": "Mục học bù này không còn (có thể buổi vắng đã được sửa).",
+  "That make-up item no longer exists (the absence may have been corrected).":
+    "Mục học bù này không còn (có thể buổi vắng đã được sửa).",
   "Already made up.": "Đã học bù rồi.",
-  "That session is not a make-up option for this unit.": "Buổi đó không phải lựa chọn học bù cho bài này.",
+  "That session is not a make-up option for this unit.":
+    "Buổi đó không phải lựa chọn học bù cho bài này.",
   "Pick a time in the future (center time).": "Hãy chọn thời gian ở tương lai (giờ trung tâm).",
   "Nobody is still missing this unit.": "Không còn ai vắng bài này.",
   "That make-up is not self-study.": "Buổi học bù này không phải tự học.",
@@ -686,7 +719,8 @@ export const VI: Record<string, string> = {
   "{n} lead": "{n} khách hàng",
   "{n} leads": "{n} khách hàng",
   "First response": "Phản hồi đầu tiên",
-  "average of {n} of {total} leads with a first contact": "trung bình của {n}/{total} khách hàng đã được liên hệ",
+  "average of {n} of {total} leads with a first contact":
+    "trung bình của {n}/{total} khách hàng đã được liên hệ",
   "Stale leads": "Khách hàng bị bỏ quên",
   "open, no activity for more than {n} days": "đang theo, không có hoạt động quá {n} ngày",
   Funnel: "Phễu tuyển sinh",
@@ -742,7 +776,8 @@ export const VI: Record<string, string> = {
   "All scores": "Tất cả các mức",
   "No activity for a while": "Lâu rồi chưa có hoạt động",
   "Loading options": "Đang tải lựa chọn",
-  "A display name only — no phone number or e-mail.": "Chỉ ghi tên — không số điện thoại hay e-mail.",
+  "A display name only — no phone number or e-mail.":
+    "Chỉ ghi tên — không số điện thoại hay e-mail.",
   "Learner's name": "Tên học viên",
   Course: "Khoá học",
   "Preferred channel": "Kênh liên hệ ưa thích",
@@ -804,7 +839,8 @@ export const VI: Record<string, string> = {
   Materials: "Học liệu",
   "due {date}": "hạn {date}",
   "Proposed by {who}": "Đề xuất bởi {who}",
-  "You proposed this line — another Org Admin must approve it.": "Bạn đã đề xuất khoản này — cần một quản trị viên khác duyệt.",
+  "You proposed this line — another Org Admin must approve it.":
+    "Bạn đã đề xuất khoản này — cần một quản trị viên khác duyệt.",
   "Approve · {label}": "Duyệt · {label}",
   Reason: "Lý do",
   "Reject · {label}": "Từ chối · {label}",
@@ -835,7 +871,8 @@ export const VI: Record<string, string> = {
   "Period (approved tuition lines)": "Kỳ (các khoản học phí đã duyệt)",
   current: "hiện tại",
   "Generate invoices": "Xuất hoá đơn",
-  "{created} created · {existing} already invoiced": "{created} hoá đơn mới · {existing} đã có hoá đơn",
+  "{created} created · {existing} already invoiced":
+    "{created} hoá đơn mới · {existing} đã có hoá đơn",
   "no approved line: {list}": "chưa có khoản phí được duyệt: {list}",
   "payer {name}": "người đóng {name}",
   "pays at the desk": "đóng tại quầy",
@@ -868,10 +905,12 @@ export const VI: Record<string, string> = {
   "{n} days": "{n} ngày",
   "Learning and attendance continue as normal.": "Việc học và điểm danh vẫn diễn ra bình thường.",
 
-  "Leads handed to partner centers · tiered commissions": "Khách hàng chuyển cho trung tâm đối tác · hoa hồng theo bậc",
+  "Leads handed to partner centers · tiered commissions":
+    "Khách hàng chuyển cho trung tâm đối tác · hoa hồng theo bậc",
   "Loading partner commissions": "Đang tải hoa hồng đối tác",
   "Could not load partner commissions.": "Không tải được hoa hồng đối tác.",
-  "Partner commissions are for center staff with access": "Hoa hồng đối tác dành cho nhân viên có quyền",
+  "Partner commissions are for center staff with access":
+    "Hoa hồng đối tác dành cho nhân viên có quyền",
   "Partner commissions": "Hoa hồng đối tác",
   "A lead goes to a partner from Admissions (“Refer to partner”); the partner only gets a reference code, a short name and the course. Partners are suggested by fit for the learner, never by commission. Staff record what partners report; an Org Admin approves. Signals only suggest. Nothing is invoiced or paid here.":
     "Khách hàng được chuyển cho đối tác từ trang Tuyển sinh (“Chuyển cho đối tác”); đối tác chỉ nhận mã tham chiếu, tên ngắn và khoá học. Đối tác được gợi ý theo mức phù hợp với học viên, không theo hoa hồng. Nhân viên ghi nhận những gì đối tác báo; quản trị viên duyệt. Các tín hiệu chỉ để gợi ý. Không xuất hoá đơn hay thanh toán ở đây.",
@@ -908,7 +947,8 @@ export const VI: Record<string, string> = {
   "Courses OGC writes · class links": "Khoá học tự soạn · gắn vào lớp",
   "Write a course as lessons of blocks; someone else reviews it before it is published. Learners take the course linked to their class in My Learning and stay on the version they started.":
     "Soạn khoá học thành các bài, mỗi bài gồm nhiều khối nội dung; một người khác duyệt trước khi xuất bản. Học viên học khoá được gắn vào lớp mình và giữ nguyên phiên bản đã bắt đầu.",
-  "Propose a published course for your class; center staff link it.": "Đề xuất một khoá đã xuất bản cho lớp của bạn; nhân viên trung tâm sẽ gắn vào lớp.",
+  "Propose a published course for your class; center staff link it.":
+    "Đề xuất một khoá đã xuất bản cho lớp của bạn; nhân viên trung tâm sẽ gắn vào lớp.",
   "Class teachers propose; you link, reject or unlink, and set weekly prep hours (they count in Workforce).":
     "Giáo viên đề xuất; bạn gắn, từ chối hoặc gỡ khoá học, và đặt số giờ soạn bài mỗi tuần (được tính vào Nhân sự).",
   "No classes in your view": "Không có lớp nào trong phạm vi của bạn",
@@ -934,7 +974,8 @@ export const VI: Record<string, string> = {
   Proposed: "Đã đề xuất",
   "by {who}": "bởi {who}",
   "waiting for center staff": "chờ nhân viên trung tâm",
-  "the class already follows a course — unlink it first to link this one": "lớp đã có khoá học — hãy gỡ khoá đó trước khi gắn khoá này",
+  "the class already follows a course — unlink it first to link this one":
+    "lớp đã có khoá học — hãy gỡ khoá đó trước khi gắn khoá này",
   "Link · {ref}": "Gắn · {ref}",
   "Why not?": "Vì sao không?",
   "Link a course · {name}": "Gắn khoá học · {name}",
@@ -980,7 +1021,8 @@ export const VI: Record<string, string> = {
   "Waiting for a reviewer.": "Chờ người duyệt.",
   "Returned by {who}: “{note}”": "{who} trả lại: “{note}”",
   "Not in review.": "Chưa gửi duyệt.",
-  "Edited since the last publication by {list} — they cannot approve it.": "{list} đã sửa từ lần xuất bản trước — những người này không được duyệt.",
+  "Edited since the last publication by {list} — they cannot approve it.":
+    "{list} đã sửa từ lần xuất bản trước — những người này không được duyệt.",
   "Withdraw from review": "Rút khỏi duyệt",
   "Note (required to return)": "Nhận xét (bắt buộc khi trả lại)",
   "Approve and publish v{v}": "Duyệt và xuất bản v{v}",
@@ -1024,32 +1066,40 @@ export const VI: Record<string, string> = {
   "A deck of up to 12 flip cards: word, meaning, example, translation, image link":
     "Bộ tối đa 12 thẻ lật: từ, nghĩa, ví dụ, bản dịch, đường dẫn ảnh",
   "Quiz (multiple choice)": "Câu hỏi trắc nghiệm",
-  "One question, one correct option — scored into the skill profile": "Một câu hỏi, một đáp án đúng — tính vào hồ sơ kỹ năng",
+  "One question, one correct option — scored into the skill profile":
+    "Một câu hỏi, một đáp án đúng — tính vào hồ sơ kỹ năng",
   "Video (link)": "Video (đường dẫn)",
   "A YouTube or Vimeo link, opened in a new tab": "Đường dẫn YouTube hoặc Vimeo, mở trong tab mới",
   Reflection: "Suy ngẫm",
-  "A question the learner answers in their own words (not scored)": "Câu hỏi học viên tự trả lời bằng lời của mình (không chấm điểm)",
+  "A question the learner answers in their own words (not scored)":
+    "Câu hỏi học viên tự trả lời bằng lời của mình (không chấm điểm)",
   "Speaking rehearsal": "Luyện nói",
   "A role-play: the learner picks and says the natural reply; counts for Speaking only after the class teacher approves it":
     "Nhập vai: học viên chọn và nói câu trả lời tự nhiên; chỉ tính vào kỹ năng Nói sau khi giáo viên duyệt",
   Image: "Hình ảnh",
-  "A picture by https link, with a caption and its credit": "Ảnh qua đường dẫn https, kèm chú thích và nguồn",
+  "A picture by https link, with a caption and its credit":
+    "Ảnh qua đường dẫn https, kèm chú thích và nguồn",
   "Book pages": "Trang sách",
-  "A short reading in pages (heading + text) instead of one long block": "Bài đọc ngắn chia thành trang (tiêu đề + đoạn văn) thay vì một khối dài",
+  "A short reading in pages (heading + text) instead of one long block":
+    "Bài đọc ngắn chia thành trang (tiêu đề + đoạn văn) thay vì một khối dài",
   Practice: "Luyện tập",
-  "Practice questions — scored for XP only, never for the skill profile": "Câu hỏi luyện tập — chỉ cộng XP, không tính vào hồ sơ kỹ năng",
+  "Practice questions — scored for XP only, never for the skill profile":
+    "Câu hỏi luyện tập — chỉ cộng XP, không tính vào hồ sơ kỹ năng",
   "Eagle Flight Match": "Ghép cặp Đại bàng",
-  "Match each item on the left with one on the right — scored for XP only": "Ghép mỗi mục bên trái với một mục bên phải — chỉ cộng XP",
+  "Match each item on the left with one on the right — scored for XP only":
+    "Ghép mỗi mục bên trái với một mục bên phải — chỉ cộng XP",
   "Mission Box": "Hộp nhiệm vụ",
   "A real-world task; the learner confirms it and the class teacher approves — XP only":
     "Nhiệm vụ ngoài đời thực; học viên xác nhận và giáo viên duyệt — chỉ cộng XP",
   "Time Detective": "Thám tử thời gian",
-  "Put events in order (write them in the right order) — scored for XP only": "Sắp xếp sự kiện theo thứ tự (viết theo đúng thứ tự) — chỉ cộng XP",
+  "Put events in order (write them in the right order) — scored for XP only":
+    "Sắp xếp sự kiện theo thứ tự (viết theo đúng thứ tự) — chỉ cộng XP",
 
   // ── admin & public pages (UI-4e) ─────────────────────────────────────────────────────────
   "IIOS Console": "Bảng điều khiển IIOS",
   "Operator view · read-only": "Chế độ vận hành · chỉ xem",
-  "Operator view · read-only — IIOS decides every request": "Chế độ vận hành · chỉ xem — IIOS quyết định mọi yêu cầu",
+  "Operator view · read-only — IIOS decides every request":
+    "Chế độ vận hành · chỉ xem — IIOS quyết định mọi yêu cầu",
   "Access policies stored by IIOS": "Chính sách truy cập do IIOS lưu",
   "Decision Engine": "Engine ra quyết định",
   "Observe → Detect → Decide → Act": "Quan sát → Phát hiện → Quyết định → Hành động",
@@ -1067,8 +1117,10 @@ export const VI: Record<string, string> = {
   Apps: "Ứng dụng",
   "Your favourites": "Ứng dụng yêu thích",
   "Edit favourites": "Sửa ứng dụng yêu thích",
-  "Tap an app below to add or remove it (up to {n}).": "Bấm vào một ứng dụng bên dưới để thêm hoặc bỏ (tối đa {n}).",
-  "No favourites yet — tap the pencil to choose some.": "Chưa có ứng dụng yêu thích — bấm cây bút để chọn.",
+  "Tap an app below to add or remove it (up to {n}).":
+    "Bấm vào một ứng dụng bên dưới để thêm hoặc bỏ (tối đa {n}).",
+  "No favourites yet — tap the pencil to choose some.":
+    "Chưa có ứng dụng yêu thích — bấm cây bút để chọn.",
   "Add {name} to favourites": "Thêm {name} vào yêu thích",
   "Remove {name} from favourites": "Bỏ {name} khỏi yêu thích",
   "Collapse menu": "Thu gọn menu",
@@ -1087,7 +1139,8 @@ export const VI: Record<string, string> = {
   "Everyone at the center (default)": "Cả trung tâm (mặc định)",
   "The default for every member; anyone who picked their own background keeps it.":
     "Nền mặc định cho mọi thành viên; ai đã tự chọn nền riêng vẫn giữ nền của mình.",
-  "Only you see this; it follows your account to any device.": "Chỉ bạn thấy; nền đi theo tài khoản của bạn trên mọi thiết bị.",
+  "Only you see this; it follows your account to any device.":
+    "Chỉ bạn thấy; nền đi theo tài khoản của bạn trên mọi thiết bị.",
   Background: "Hình nền",
   "OGC default": "Mặc định OGC",
   "Center default": "Theo trung tâm",
@@ -1119,16 +1172,20 @@ export const VI: Record<string, string> = {
   "Upload a photo": "Tải ảnh lên",
   "Uploading…": "Đang tải lên…",
   "Delete {name}": "Xoá {name}",
-  "JPEG, PNG or WebP; large photos are reduced before upload.": "Ảnh JPEG, PNG hoặc WebP; ảnh lớn được thu nhỏ trước khi tải lên.",
-  "You have reached the limit of uploaded images. Delete one first.": "Bạn đã tải lên đủ số ảnh cho phép. Hãy xoá bớt một ảnh trước.",
+  "JPEG, PNG or WebP; large photos are reduced before upload.":
+    "Ảnh JPEG, PNG hoặc WebP; ảnh lớn được thu nhỏ trước khi tải lên.",
+  "You have reached the limit of uploaded images. Delete one first.":
+    "Bạn đã tải lên đủ số ảnh cho phép. Hãy xoá bớt một ảnh trước.",
   "This image is too large.": "Ảnh quá lớn.",
   "Use a JPEG, PNG or WebP photo.": "Hãy dùng ảnh JPEG, PNG hoặc WebP.",
   "Could not save. Please try again.": "Chưa lưu được. Vui lòng thử lại.",
 
   // ── install as an app (PWA) ──────────────────────────────────────────────────────────────
   "Install OGC": "Cài OGC",
-  "Open it like an app from your home screen or desktop.": "Mở như một ứng dụng từ màn hình chính hoặc màn hình nền.",
-  "In Safari, tap Share, then “Add to Home Screen”.": "Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.",
+  "Open it like an app from your home screen or desktop.":
+    "Mở như một ứng dụng từ màn hình chính hoặc màn hình nền.",
+  "In Safari, tap Share, then “Add to Home Screen”.":
+    "Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.",
   Install: "Cài đặt",
   Later: "Để sau",
   "Install the app": "Cài ứng dụng",
@@ -1154,7 +1211,8 @@ export const VI: Record<string, string> = {
   "Upload a photo or video": "Tải ảnh hoặc video lên",
   "Photos: JPEG, PNG or WebP (large photos are reduced). Videos: MP4 or WebM, at most 15 MB; a short silent loop works best.":
     "Ảnh: JPEG, PNG hoặc WebP (ảnh lớn được thu nhỏ). Video: MP4 hoặc WebM, tối đa 15 MB; video ngắn, không tiếng, lặp lại là đẹp nhất.",
-  "You have reached the limit of uploads. Delete one first.": "Bạn đã tải lên đủ số lượng cho phép. Hãy xoá bớt một mục trước.",
+  "You have reached the limit of uploads. Delete one first.":
+    "Bạn đã tải lên đủ số lượng cho phép. Hãy xoá bớt một mục trước.",
   "This video is too large (at most 15 MB).": "Video quá lớn (tối đa 15 MB).",
   "Use an MP4 or WebM video.": "Hãy dùng video MP4 hoặc WebM.",
   "The center's uploads": "Ảnh & video của trung tâm",
@@ -1162,17 +1220,18 @@ export const VI: Record<string, string> = {
 
   // ── setup wizards (ADR-051) ─────────────────────────────────────────────────────────────
   "Saving…": "Đang lưu…",
-  "Staffing": "Nhân sự",
+  Staffing: "Nhân sự",
   "Draft saved": "Đã lưu nháp",
   "Not saved — will retry": "Chưa lưu được — sẽ thử lại",
-  "Steps": "Các bước",
+  Steps: "Các bước",
   "Step {n} of {total}": "Bước {n}/{total}",
   "step {n} of {total}": "bước {n}/{total}",
   "updated {when}": "cập nhật {when}",
-  "Next": "Tiếp",
-  "No rooms yet. You can add them now or later.": "Chưa có phòng nào. Bạn có thể thêm bây giờ hoặc để sau.",
+  Next: "Tiếp",
+  "No rooms yet. You can add them now or later.":
+    "Chưa có phòng nào. Bạn có thể thêm bây giờ hoặc để sau.",
   "Room name": "Tên phòng",
-  "Seats": "Số chỗ",
+  Seats: "Số chỗ",
   "Remove room {name}": "Xoá phòng {name}",
   "Room {n}": "Phòng {n}",
   "Add a room": "Thêm phòng",
@@ -1181,30 +1240,37 @@ export const VI: Record<string, string> = {
   "Two rooms have the same name.": "Có hai phòng trùng tên.",
   "Enter the center's name.": "Nhập tên cơ sở.",
   "A center with this name already exists.": "Đã có cơ sở mang tên này.",
-  "The phone number may only contain digits, spaces and + ( ) - .": "Số điện thoại chỉ gồm chữ số, dấu cách và + ( ) - .",
+  "The phone number may only contain digits, spaces and + ( ) - .":
+    "Số điện thoại chỉ gồm chữ số, dấu cách và + ( ) - .",
   "Center name": "Tên cơ sở",
-  "As learners and parents know it, e.g. Anh Ngữ London — Thủ Đức.": "Tên học viên và phụ huynh quen gọi, ví dụ Anh Ngữ London — Thủ Đức.",
-  "Address": "Địa chỉ",
-  "Phone": "Số điện thoại",
+  "As learners and parents know it, e.g. Anh Ngữ London — Thủ Đức.":
+    "Tên học viên và phụ huynh quen gọi, ví dụ Anh Ngữ London — Thủ Đức.",
+  Address: "Địa chỉ",
+  Phone: "Số điện thoại",
   "Opening hours": "Giờ mở cửa",
   "e.g. Mon–Sat 8:00–21:00": "ví dụ T2–T7 8:00–21:00",
   "Center manager": "Quản lý cơ sở",
   "A chosen course no longer exists.": "Một khoá học đã chọn không còn tồn tại.",
   "This wizard has already been completed.": "Wizard này đã hoàn tất.",
   "This draft no longer exists.": "Bản nháp này không còn nữa.",
-  "The directory is not reachable right now. Try again in a moment.": "Hiện chưa kết nối được danh bạ. Hãy thử lại sau ít phút.",
+  "The directory is not reachable right now. Try again in a moment.":
+    "Hiện chưa kết nối được danh bạ. Hãy thử lại sau ít phút.",
   "Opening centers is not available on this server yet.": "Máy chủ này chưa hỗ trợ mở cơ sở.",
-  "Some answers are incomplete. Check each step.": "Còn câu trả lời chưa đủ. Hãy xem lại từng bước.",
+  "Some answers are incomplete. Check each step.":
+    "Còn câu trả lời chưa đủ. Hãy xem lại từng bước.",
   "This public link is already taken.": "Đường dẫn công khai này đã có người dùng.",
   "Only a platform admin can do this.": "Chỉ quản trị nền tảng mới làm được việc này.",
   "Only an org admin can do this.": "Chỉ quản trị viên tổ chức mới làm được việc này.",
   "Center info": "Thông tin cơ sở",
   "The name, address and contact of the new center.": "Tên, địa chỉ và liên hệ của cơ sở mới.",
-  "Rooms": "Phòng học",
-  "Classrooms and how many learners each one seats. Optional.": "Các phòng học và sức chứa của từng phòng. Không bắt buộc.",
-  "Who works at this center. New people are added on the Members page first.": "Những ai làm việc ở cơ sở này. Người mới cần được thêm ở trang Thành viên trước.",
+  Rooms: "Phòng học",
+  "Classrooms and how many learners each one seats. Optional.":
+    "Các phòng học và sức chứa của từng phòng. Không bắt buộc.",
+  "Who works at this center. New people are added on the Members page first.":
+    "Những ai làm việc ở cơ sở này. Người mới cần được thêm ở trang Thành viên trước.",
   "Courses & first classes": "Khoá học & lớp đầu tiên",
-  "The courses this center offers, and classes to create when it opens. Optional.": "Các khoá học cơ sở mở và những lớp sẽ tạo khi mở cơ sở. Không bắt buộc.",
+  "The courses this center offers, and classes to create when it opens. Optional.":
+    "Các khoá học cơ sở mở và những lớp sẽ tạo khi mở cơ sở. Không bắt buộc.",
   "Every class needs a name.": "Lớp nào cũng cần có tên.",
   "Review & open": "Xem lại & mở",
   "Nobody yet.": "Chưa có ai.",
@@ -1216,105 +1282,128 @@ export const VI: Record<string, string> = {
   "Courses offered here": "Khoá học mở tại đây",
   "The organization has no courses yet.": "Tổ chức chưa có khoá học nào.",
   "First classes": "Lớp đầu tiên",
-  "No classes planned. You can create classes later.": "Chưa dự kiến lớp nào. Bạn có thể tạo lớp sau.",
+  "No classes planned. You can create classes later.":
+    "Chưa dự kiến lớp nào. Bạn có thể tạo lớp sau.",
   "— none —": "— không —",
   "— later —": "— để sau —",
   "Remove class {name}": "Xoá lớp {name}",
   "Class {n}": "Lớp {n}",
   "Add a class": "Thêm lớp",
   "{name} ({n} seats)": "{name} ({n} chỗ)",
-  "Opening creates the center, gives the chosen staff access to it and creates the classes. It takes about a minute; you can leave this page.": "Khi mở, hệ thống tạo cơ sở, cấp quyền cho nhân sự đã chọn và tạo các lớp. Việc này mất khoảng một phút; bạn có thể rời trang.",
+  "Opening creates the center, gives the chosen staff access to it and creates the classes. It takes about a minute; you can leave this page.":
+    "Khi mở, hệ thống tạo cơ sở, cấp quyền cho nhân sự đã chọn và tạo các lớp. Việc này mất khoảng một phút; bạn có thể rời trang.",
   "Could not load this wizard.": "Không tải được wizard này.",
   "Open a new center": "Mở cơ sở mới",
-  "Your answers are saved as a draft as you go.": "Câu trả lời được tự lưu nháp trong lúc bạn điền.",
+  "Your answers are saved as a draft as you go.":
+    "Câu trả lời được tự lưu nháp trong lúc bạn điền.",
   "Opening…": "Đang mở…",
   "Open the center": "Mở cơ sở",
   "{name} is open": "{name} đã mở",
   "Opening {name}…": "Đang mở {name}…",
-  "The center exists and the chosen staff can work there.": "Cơ sở đã được tạo và nhân sự đã chọn có thể làm việc tại đây.",
-  "The server is creating the center. This usually takes about a minute; this page updates by itself.": "Máy chủ đang tạo cơ sở. Thường mất khoảng một phút; trang này tự cập nhật.",
-  "Some classes could not be queued. Create them on the Classes page.": "Một số lớp chưa xếp hàng được. Hãy tạo ở trang Lớp học.",
+  "The center exists and the chosen staff can work there.":
+    "Cơ sở đã được tạo và nhân sự đã chọn có thể làm việc tại đây.",
+  "The server is creating the center. This usually takes about a minute; this page updates by itself.":
+    "Máy chủ đang tạo cơ sở. Thường mất khoảng một phút; trang này tự cập nhật.",
+  "Some classes could not be queued. Create them on the Classes page.":
+    "Một số lớp chưa xếp hàng được. Hãy tạo ở trang Lớp học.",
   "Back to setup": "Về trang Thiết lập",
   "See classes": "Xem lớp học",
-  "Draft": "Nháp",
+  Draft: "Nháp",
   "In progress": "Đang xử lý",
   "New center (no name yet)": "Cơ sở mới (chưa đặt tên)",
   "New organization (no name yet)": "Tổ chức mới (chưa đặt tên)",
-  "Organization": "Tổ chức",
-  "Continue": "Tiếp tục",
-  "View": "Xem",
-  "Discard": "Huỷ nháp",
+  Organization: "Tổ chức",
+  Continue: "Tiếp tục",
+  View: "Xem",
+  Discard: "Huỷ nháp",
   "Discard this draft? Its answers are deleted.": "Huỷ bản nháp này? Các câu trả lời sẽ bị xoá.",
-  "Setup": "Thiết lập",
-  "Open new centers step by step. Drafts are kept on the server.": "Mở cơ sở mới theo từng bước. Bản nháp được lưu trên máy chủ.",
-  "Centers": "Cơ sở",
-  "Each center has its own rooms, staff and classes.": "Mỗi cơ sở có phòng học, nhân sự và lớp riêng.",
+  Setup: "Thiết lập",
+  "Open new centers step by step. Drafts are kept on the server.":
+    "Mở cơ sở mới theo từng bước. Bản nháp được lưu trên máy chủ.",
+  Centers: "Cơ sở",
+  "Each center has its own rooms, staff and classes.":
+    "Mỗi cơ sở có phòng học, nhân sự và lớp riêng.",
   "No address yet": "Chưa có địa chỉ",
   "{n} rooms": "{n} phòng",
   "Center wizards": "Wizard mở cơ sở",
-  "Organizations": "Tổ chức",
-  "Prepare a new organization (another center brand) with its public link, brand, first admin and first center. After you submit it, it is provisioned on the server by the operator.": "Chuẩn bị một tổ chức mới (một thương hiệu trung tâm khác) với đường dẫn công khai, thương hiệu, quản trị viên đầu tiên và cơ sở đầu tiên. Sau khi gửi, người vận hành sẽ cấp phát tổ chức trên máy chủ.",
+  Organizations: "Tổ chức",
+  "Prepare a new organization (another center brand) with its public link, brand, first admin and first center. After you submit it, it is provisioned on the server by the operator.":
+    "Chuẩn bị một tổ chức mới (một thương hiệu trung tâm khác) với đường dẫn công khai, thương hiệu, quản trị viên đầu tiên và cơ sở đầu tiên. Sau khi gửi, người vận hành sẽ cấp phát tổ chức trên máy chủ.",
   "Open a new organization": "Mở tổ chức mới",
-  "The public link uses 3–30 lower-case letters, digits and dashes.": "Đường dẫn công khai gồm 3–30 ký tự: chữ thường, chữ số và dấu gạch ngang.",
-  "This word is reserved. Choose another public link.": "Từ này đã được hệ thống giữ. Hãy chọn đường dẫn khác.",
+  "The public link uses 3–30 lower-case letters, digits and dashes.":
+    "Đường dẫn công khai gồm 3–30 ký tự: chữ thường, chữ số và dấu gạch ngang.",
+  "This word is reserved. Choose another public link.":
+    "Từ này đã được hệ thống giữ. Hãy chọn đường dẫn khác.",
   "Organization & public link": "Tổ chức & đường dẫn",
-  "The organization's name, its public page address and how to reach it.": "Tên tổ chức, địa chỉ trang công khai và thông tin liên hệ.",
+  "The organization's name, its public page address and how to reach it.":
+    "Tên tổ chức, địa chỉ trang công khai và thông tin liên hệ.",
   "Enter the organization's name.": "Nhập tên tổ chức.",
   "Checking the public link…": "Đang kiểm tra đường dẫn…",
   "Could not check the public link. Try again.": "Không kiểm tra được đường dẫn. Hãy thử lại.",
   "Enter a phone number.": "Nhập số điện thoại.",
-  "The tax code has 10 digits (or 10 digits, a dash and 3 more for a branch).": "Mã số thuế gồm 10 chữ số (chi nhánh: 10 chữ số, dấu gạch ngang và 3 chữ số).",
-  "Colours, a short tagline and the default background everyone sees.": "Màu sắc, khẩu hiệu ngắn và hình nền mặc định mọi người thấy.",
+  "The tax code has 10 digits (or 10 digits, a dash and 3 more for a branch).":
+    "Mã số thuế gồm 10 chữ số (chi nhánh: 10 chữ số, dấu gạch ngang và 3 chữ số).",
+  "Colours, a short tagline and the default background everyone sees.":
+    "Màu sắc, khẩu hiệu ngắn và hình nền mặc định mọi người thấy.",
   "Choose the two brand colours.": "Chọn hai màu thương hiệu.",
   "First admin": "Quản trị viên đầu tiên",
-  "The person who will run the organization. They sign in with this Google account.": "Người sẽ điều hành tổ chức. Họ đăng nhập bằng tài khoản Google này.",
+  "The person who will run the organization. They sign in with this Google account.":
+    "Người sẽ điều hành tổ chức. Họ đăng nhập bằng tài khoản Google này.",
   "Enter the admin's name.": "Nhập tên quản trị viên.",
   "Enter the admin's Google e-mail.": "Nhập email Google của quản trị viên.",
-  "An invitation to sign in is prepared for this address.": "Lời mời đăng nhập sẽ được chuẩn bị cho địa chỉ này.",
+  "An invitation to sign in is prepared for this address.":
+    "Lời mời đăng nhập sẽ được chuẩn bị cho địa chỉ này.",
   "First center": "Cơ sở đầu tiên",
-  "Where the organization starts. Staff, courses and classes are added after it opens.": "Nơi tổ chức bắt đầu. Nhân sự, khoá học và lớp được thêm sau khi mở.",
+  "Where the organization starts. Staff, courses and classes are added after it opens.":
+    "Nơi tổ chức bắt đầu. Nhân sự, khoá học và lớp được thêm sau khi mở.",
   "Review & submit": "Xem lại & gửi",
   "Checking…": "Đang kiểm tra…",
-  "Available": "Có thể dùng",
+  Available: "Có thể dùng",
   "Already taken": "Đã có người dùng",
   "Could not check": "Không kiểm tra được",
   "Organization name": "Tên tổ chức",
   "e.g. Anh Ngữ London": "ví dụ Anh Ngữ London",
   "Public link": "Đường dẫn công khai",
-  "Used for the organization's public course page. Only lower-case letters, digits and dashes.": "Dùng cho trang khoá học công khai của tổ chức. Chỉ gồm chữ thường, chữ số và dấu gạch ngang.",
+  "Used for the organization's public course page. Only lower-case letters, digits and dashes.":
+    "Dùng cho trang khoá học công khai của tổ chức. Chỉ gồm chữ thường, chữ số và dấu gạch ngang.",
   "Tax code (business registration number)": "Mã số thuế (số đăng ký kinh doanh)",
   "Typed in only; no papers are uploaded.": "Chỉ nhập số, không cần tải giấy tờ lên.",
   "Suggested pairs": "Cặp màu gợi ý",
   "Use colours {p} and {a}": "Dùng màu {p} và {a}",
   "Main colour": "Màu chính",
   "Accent colour": "Màu phụ",
-  "Tagline": "Khẩu hiệu",
+  Tagline: "Khẩu hiệu",
   "Optional, at most 120 characters.": "Không bắt buộc, tối đa 120 ký tự.",
   "Default background": "Hình nền mặc định",
   "Plain (default)": "Trơn (mặc định)",
-  "Enquire": "Đăng ký tư vấn",
+  Enquire: "Đăng ký tư vấn",
   "Tax code": "Mã số thuế",
-  "After you submit, the answers are locked and the organization waits for provisioning on the server. The first admin is invited when it is provisioned.": "Sau khi gửi, câu trả lời sẽ bị khoá và tổ chức chờ được cấp phát trên máy chủ. Quản trị viên đầu tiên được mời khi cấp phát xong.",
+  "After you submit, the answers are locked and the organization waits for provisioning on the server. The first admin is invited when it is provisioned.":
+    "Sau khi gửi, câu trả lời sẽ bị khoá và tổ chức chờ được cấp phát trên máy chủ. Quản trị viên đầu tiên được mời khi cấp phát xong.",
   "{name} is ready for provisioning": "{name} đang chờ cấp phát",
-  "The answers are locked. The operator provisions the organization on the server; then its first admin is invited to sign in.": "Câu trả lời đã được khoá. Người vận hành sẽ cấp phát tổ chức trên máy chủ, sau đó quản trị viên đầu tiên được mời đăng nhập.",
+  "The answers are locked. The operator provisions the organization on the server; then its first admin is invited to sign in.":
+    "Câu trả lời đã được khoá. Người vận hành sẽ cấp phát tổ chức trên máy chủ, sau đó quản trị viên đầu tiên được mời đăng nhập.",
   "Draft id: {id}": "Mã bản nháp: {id}",
   "Submitting…": "Đang gửi…",
   "Submit the organization": "Gửi tổ chức",
 
   // ── multi-organization sign-in (ADR-052) ──
-  "Sign in with the Google account your center invited.": "Đăng nhập bằng tài khoản Google mà trung tâm đã mời.",
+  "Sign in with the Google account your center invited.":
+    "Đăng nhập bằng tài khoản Google mà trung tâm đã mời.",
   "Choose an organization": "Chọn tổ chức",
-  "Your Google account belongs to several organizations.": "Tài khoản Google của bạn thuộc nhiều tổ chức.",
+  "Your Google account belongs to several organizations.":
+    "Tài khoản Google của bạn thuộc nhiều tổ chức.",
   "Organization {id}": "Tổ chức {id}",
   "Use another Google account": "Dùng tài khoản Google khác",
 
   // ── OGC business (ADR-053) ──
-  "Overview": "Tổng quan",
-  "Customers": "Khách hàng",
-  "Plans": "Gói dịch vụ",
+  Overview: "Tổng quan",
+  Customers: "Khách hàng",
+  Plans: "Gói dịch vụ",
   "Payment settings": "Cài đặt thanh toán",
   "OGC business": "Kinh doanh OGC",
-  "Centers that use OGC: plans, invoices and revenue.": "Các trung tâm dùng OGC: gói dịch vụ, hoá đơn và doanh thu.",
+  "Centers that use OGC: plans, invoices and revenue.":
+    "Các trung tâm dùng OGC: gói dịch vụ, hoá đơn và doanh thu.",
   "{name} is over its plan's limits.": "{name} đang vượt giới hạn của gói.",
   "{name}: the trial has ended.": "{name}: đã hết thời gian dùng thử.",
   "{name} has an overdue invoice.": "{name} có hoá đơn quá hạn.",
@@ -1323,79 +1412,88 @@ export const VI: Record<string, string> = {
   "Issued, not paid yet": "Đã phát hành, chưa thu",
   "Past the due date": "Đã quá hạn thanh toán",
   "Last 12 months": "12 tháng gần nhất",
-  "Invoiced": "Đã phát hành",
+  Invoiced: "Đã phát hành",
   "Invoiced and collected per month": "Số tiền phát hành và đã thu theo tháng",
-  "Month": "Tháng",
-  "Churned": "Rời đi",
+  Month: "Tháng",
+  Churned: "Rời đi",
   "Needs attention": "Cần chú ý",
   "Nothing needs attention.": "Không có gì cần chú ý.",
   "Getting started": "Bắt đầu",
   "Create your plans": "Tạo các gói dịch vụ",
   "Add your customers": "Thêm khách hàng",
   "Enter the bank account for VietQR": "Nhập tài khoản ngân hàng cho VietQR",
-  "Name": "Tên",
-  "Plan": "Gói",
+  Name: "Tên",
+  Plan: "Gói",
   "Trial ends on": "Hết dùng thử ngày",
   "Contact person": "Người liên hệ",
   "E-mail for invoices": "Email nhận hoá đơn",
-  "Notes": "Ghi chú",
+  Notes: "Ghi chú",
   "{n} customers": "{n} khách hàng",
   "Add a customer": "Thêm khách hàng",
-  "Every known organization is already a customer. New ones come from Setup → Open a new organization.": "Mọi tổ chức đã biết đều là khách hàng. Tổ chức mới được tạo ở Thiết lập → Mở tổ chức mới.",
+  "Every known organization is already a customer. New ones come from Setup → Open a new organization.":
+    "Mọi tổ chức đã biết đều là khách hàng. Tổ chức mới được tạo ở Thiết lập → Mở tổ chức mới.",
   "Customer since": "Khách hàng từ ngày",
   "No plan": "Chưa có gói",
-  "Contact": "Liên hệ",
+  Contact: "Liên hệ",
   "Over the plan's limits": "Vượt giới hạn gói",
   "Trial ended": "Hết dùng thử",
-  "Save": "Lưu",
-  "Code": "Mã",
-  "Lower-case letters, digits and dashes; cannot change later.": "Chữ thường, chữ số và dấu gạch ngang; không đổi được về sau.",
+  Save: "Lưu",
+  Code: "Mã",
+  "Lower-case letters, digits and dashes; cannot change later.":
+    "Chữ thường, chữ số và dấu gạch ngang; không đổi được về sau.",
   "Price per month (VND)": "Giá mỗi tháng (VND)",
   "Order on the list": "Thứ tự hiển thị",
   "Learners at most": "Số học viên tối đa",
   "Centers at most": "Số cơ sở tối đa",
-  "Description": "Mô tả",
+  Description: "Mô tả",
   "Offered to new customers": "Mở bán cho khách mới",
-  "Each plan has a monthly price and limits. Changing a price applies to the next invoices.": "Mỗi gói có giá tháng và giới hạn. Đổi giá sẽ áp dụng cho các hoá đơn sau.",
+  "Each plan has a monthly price and limits. Changing a price applies to the next invoices.":
+    "Mỗi gói có giá tháng và giới hạn. Đổi giá sẽ áp dụng cho các hoá đơn sau.",
   "Use three suggested plans": "Dùng 3 gói gợi ý",
   "Add a plan": "Thêm gói",
   "Not offered": "Ngừng bán",
   "Up to {n} learners · {c} centers": "Tối đa {n} học viên · {c} cơ sở",
   "{n} customers on this plan": "{n} khách hàng dùng gói này",
   "Where customers pay": "Nơi khách hàng thanh toán",
-  "Invoices show a VietQR code for this account; any banking app can scan it with the amount and invoice number filled in.": "Hoá đơn hiện mã VietQR của tài khoản này; mọi ứng dụng ngân hàng quét được, số tiền và số hoá đơn tự điền.",
-  "Bank": "Ngân hàng",
+  "Invoices show a VietQR code for this account; any banking app can scan it with the amount and invoice number filled in.":
+    "Hoá đơn hiện mã VietQR của tài khoản này; mọi ứng dụng ngân hàng quét được, số tiền và số hoá đơn tự điền.",
+  Bank: "Ngân hàng",
   "— choose —": "— chọn —",
   "Bank code (BIN)": "Mã ngân hàng (BIN)",
-  "Filled in from the bank; another bank: its 6-digit NAPAS code.": "Tự điền theo ngân hàng; ngân hàng khác: nhập mã NAPAS 6 chữ số.",
+  "Filled in from the bank; another bank: its 6-digit NAPAS code.":
+    "Tự điền theo ngân hàng; ngân hàng khác: nhập mã NAPAS 6 chữ số.",
   "Account number": "Số tài khoản",
   "Account holder": "Chủ tài khoản",
   "Invoice number prefix": "Tiền tố số hoá đơn",
-  "2–8 capital letters or digits, e.g. OGC → OGC-202612-001.": "2–8 chữ in hoa hoặc chữ số, ví dụ OGC → OGC-202612-001.",
+  "2–8 capital letters or digits, e.g. OGC → OGC-202612-001.":
+    "2–8 chữ in hoa hoặc chữ số, ví dụ OGC → OGC-202612-001.",
   "Days to pay": "Số ngày được thanh toán",
-  "Unpaid": "Chưa thu",
+  Unpaid: "Chưa thu",
   "{n} invoices issued.": "Đã phát hành {n} hoá đơn.",
-  "No new invoices: every active customer already has one for this month.": "Không có hoá đơn mới: mọi khách đang dùng đã có hoá đơn tháng này.",
+  "No new invoices: every active customer already has one for this month.":
+    "Không có hoá đơn mới: mọi khách đang dùng đã có hoá đơn tháng này.",
   "Invoices of {name}": "Hoá đơn của {name}",
   "All customers": "Tất cả khách hàng",
-  "All": "Tất cả",
+  All: "Tất cả",
   "Issue invoices for {month}": "Phát hành hoá đơn tháng {month}",
   "{n} active customers with a plan": "{n} khách đang dùng có gói",
   "next month": "tháng sau",
   "No invoices here yet.": "Chưa có hoá đơn nào.",
-  "Number": "Số",
-  "Customer": "Khách hàng",
+  Number: "Số",
+  Customer: "Khách hàng",
   "Total (without void)": "Tổng (không tính hoá đơn huỷ)",
-  "Print": "In",
+  Print: "In",
   "OGC service for {month}": "Dịch vụ OGC tháng {month}",
   "Bill to": "Gửi tới",
   "Tax code: {code}": "MST: {code}",
   "OGC plan {plan}, {month}": "Gói OGC {plan}, tháng {month}",
-  "Total": "Tổng cộng",
+  Total: "Tổng cộng",
   "VietQR code to pay {number}": "Mã VietQR thanh toán {number}",
-  "Add the bank account in Payment settings to show a VietQR code.": "Nhập tài khoản ngân hàng ở Cài đặt thanh toán để hiện mã VietQR.",
+  "Add the bank account in Payment settings to show a VietQR code.":
+    "Nhập tài khoản ngân hàng ở Cài đặt thanh toán để hiện mã VietQR.",
   "Pay by bank transfer": "Thanh toán bằng chuyển khoản",
-  "Scan with any banking app; the amount and the invoice number are filled in.": "Quét bằng ứng dụng ngân hàng bất kỳ; số tiền và số hoá đơn được điền sẵn.",
+  "Scan with any banking app; the amount and the invoice number are filled in.":
+    "Quét bằng ứng dụng ngân hàng bất kỳ; số tiền và số hoá đơn được điền sẵn.",
   "Transfer note": "Nội dung chuyển khoản",
   "Paid on {when} ({method}){ref}": "Đã thu ngày {when} ({method}){ref}",
   "Voided: {reason}": "Đã huỷ: {reason}",
@@ -1406,23 +1504,25 @@ export const VI: Record<string, string> = {
   "Void the invoice": "Huỷ hoá đơn",
   "Void…": "Huỷ…",
   "Record a payment": "Ghi nhận thanh toán",
-  "Only a platform admin can open OGC business.": "Chỉ quản trị nền tảng mới mở được trang Kinh doanh OGC.",
+  "Only a platform admin can open OGC business.":
+    "Chỉ quản trị nền tảng mới mở được trang Kinh doanh OGC.",
   "This organization is not known to OGC.": "OGC chưa biết tổ chức này.",
   "This organization is already a customer.": "Tổ chức này đã là khách hàng.",
   "Choose an existing plan.": "Hãy chọn một gói có sẵn.",
   "This customer no longer exists.": "Khách hàng này không còn nữa.",
   "This invoice is already paid or void.": "Hoá đơn này đã thu hoặc đã huỷ.",
   "Only an unpaid invoice can be voided.": "Chỉ huỷ được hoá đơn chưa thu.",
-  "Choose the bank and enter the account number together.": "Hãy chọn ngân hàng và nhập số tài khoản cùng lúc.",
+  "Choose the bank and enter the account number together.":
+    "Hãy chọn ngân hàng và nhập số tài khoản cùng lúc.",
   "Some fields are not valid.": "Một số ô chưa hợp lệ.",
-  "Trial": "Dùng thử",
-  "Active": "Đang dùng",
-  "Suspended": "Tạm khoá",
-  "month": "tháng",
+  Trial: "Dùng thử",
+  Active: "Đang dùng",
+  Suspended: "Tạm khoá",
+  month: "tháng",
   "active · on trial": "đang dùng · dùng thử",
   "since {when}": "từ {when}",
   "this organization": "tổ chức này",
-  "Monthly": "Hằng tháng",
+  Monthly: "Hằng tháng",
 
   // ── SePay (ADR-054) ──
   "No invoice number in the transfer note": "Nội dung chuyển khoản không có số hoá đơn",
@@ -1434,44 +1534,60 @@ export const VI: Record<string, string> = {
   "Mark paid by this transfer": "Ghi nhận đã thu bằng giao dịch này",
   "Not an OGC payment": "Không phải tiền OGC",
   "Transfers to check ({n})": "Giao dịch cần kiểm tra ({n})",
-  "SePay reported these transfers, but OGC could not tell which invoice they pay.": "SePay đã báo các giao dịch này nhưng OGC chưa xác định được chúng thanh toán hoá đơn nào.",
-  "{n} bank transfers need checking (Invoices tab).": "Có {n} giao dịch ngân hàng cần kiểm tra (tab Hoá đơn).",
+  "SePay reported these transfers, but OGC could not tell which invoice they pay.":
+    "SePay đã báo các giao dịch này nhưng OGC chưa xác định được chúng thanh toán hoá đơn nào.",
+  "{n} bank transfers need checking (Invoices tab).":
+    "Có {n} giao dịch ngân hàng cần kiểm tra (tab Hoá đơn).",
   "Automatic payment matching (SePay)": "Tự động ghi nhận thanh toán (SePay)",
-  "On": "Đang bật",
-  "Off": "Chưa bật",
-  "When a transfer with an invoice number arrives in the account, the invoice is marked paid by itself. Other transfers wait in the Invoices tab.": "Khi tài khoản nhận được chuyển khoản có số hoá đơn, hoá đơn tự chuyển sang Đã thu. Các giao dịch khác chờ trong tab Hoá đơn.",
-  "In my.sepay.vn, link the bank account above.": "Trên my.sepay.vn, liên kết tài khoản ngân hàng nhận tiền (ở thẻ bên dưới).",
-  "Webhooks → add: event “Money in”, this URL, authentication HMAC-SHA256; copy its secret key.": "Tích hợp Webhooks → thêm: sự kiện “Có tiền vào”, đường dẫn này, xác thực HMAC-SHA256; chép khoá bí mật.",
-  "On the server, put the secret key in the API settings (OGC_SEPAY_SECRET) and restart the API.": "Trên máy chủ, đặt khoá bí mật vào cấu hình API (OGC_SEPAY_SECRET) rồi khởi động lại API.",
+  On: "Đang bật",
+  Off: "Chưa bật",
+  "When a transfer with an invoice number arrives in the account, the invoice is marked paid by itself. Other transfers wait in the Invoices tab.":
+    "Khi tài khoản nhận được chuyển khoản có số hoá đơn, hoá đơn tự chuyển sang Đã thu. Các giao dịch khác chờ trong tab Hoá đơn.",
+  "In my.sepay.vn, link the bank account above.":
+    "Trên my.sepay.vn, liên kết tài khoản ngân hàng nhận tiền (ở thẻ bên dưới).",
+  "Webhooks → add: event “Money in”, this URL, authentication HMAC-SHA256; copy its secret key.":
+    "Tích hợp Webhooks → thêm: sự kiện “Có tiền vào”, đường dẫn này, xác thực HMAC-SHA256; chép khoá bí mật.",
+  "On the server, put the secret key in the API settings (OGC_SEPAY_SECRET) and restart the API.":
+    "Trên máy chủ, đặt khoá bí mật vào cấu hình API (OGC_SEPAY_SECRET) rồi khởi động lại API.",
 
   // ── tuition by transfer (ADR-055) ──
-  "Payments at the desk are recorded here; bank transfers are recorded by themselves once SePay is connected. An overdue invoice never blocks learning or attendance; it shows in Receivables.": "Thanh toán tại quầy được ghi ở đây; chuyển khoản tự được ghi khi đã kết nối SePay. Hoá đơn quá hạn không bao giờ chặn việc học hay điểm danh; nó hiện ở mục Công nợ.",
-  "Pay at your center, or by bank transfer with the QR code when your center shows one.": "Đóng học phí tại trung tâm, hoặc chuyển khoản bằng mã QR khi trung tâm có hiển thị.",
-  "This page shows the payment as soon as the center receives it.": "Trang này hiện khoản đã đóng ngay khi trung tâm nhận được tiền.",
+  "Payments at the desk are recorded here; bank transfers are recorded by themselves once SePay is connected. An overdue invoice never blocks learning or attendance; it shows in Receivables.":
+    "Thanh toán tại quầy được ghi ở đây; chuyển khoản tự được ghi khi đã kết nối SePay. Hoá đơn quá hạn không bao giờ chặn việc học hay điểm danh; nó hiện ở mục Công nợ.",
+  "Pay at your center, or by bank transfer with the QR code when your center shows one.":
+    "Đóng học phí tại trung tâm, hoặc chuyển khoản bằng mã QR khi trung tâm có hiển thị.",
+  "This page shows the payment as soon as the center receives it.":
+    "Trang này hiện khoản đã đóng ngay khi trung tâm nhận được tiền.",
   "Payment received — thank you.": "Đã nhận thanh toán — cảm ơn bạn.",
   "More than the invoice: the rest is left": "Chuyển nhiều hơn hoá đơn: còn dư phần bên dưới",
-  "The server cannot store keys yet (OGC_SECRETS_KEY is not set).": "Máy chủ chưa lưu được khoá (chưa đặt OGC_SECRETS_KEY).",
-  "The key looks too short — copy it again from SePay.": "Khoá có vẻ quá ngắn — hãy chép lại từ SePay.",
+  "The server cannot store keys yet (OGC_SECRETS_KEY is not set).":
+    "Máy chủ chưa lưu được khoá (chưa đặt OGC_SECRETS_KEY).",
+  "The key looks too short — copy it again from SePay.":
+    "Khoá có vẻ quá ngắn — hãy chép lại từ SePay.",
   "That is more than is left of the transfer.": "Số tiền vượt phần còn lại của giao dịch.",
   "That invoice is already paid or void.": "Hoá đơn đó đã thu đủ hoặc đã huỷ.",
   "This transfer was already handled.": "Giao dịch này đã được xử lý.",
   "Save the account": "Lưu tài khoản",
   "Automatic recording with SePay": "Tự động ghi nhận với SePay",
-  "Connected: transfers with an invoice number become receipts by themselves.": "Đã kết nối: chuyển khoản có số hoá đơn tự thành phiếu thu.",
-  "Not connected: invoices show the QR code, staff record payments by hand.": "Chưa kết nối: hoá đơn vẫn có mã QR, nhân viên ghi nhận thanh toán bằng tay.",
+  "Connected: transfers with an invoice number become receipts by themselves.":
+    "Đã kết nối: chuyển khoản có số hoá đơn tự thành phiếu thu.",
+  "Not connected: invoices show the QR code, staff record payments by hand.":
+    "Chưa kết nối: hoá đơn vẫn có mã QR, nhân viên ghi nhận thanh toán bằng tay.",
   "In my.sepay.vn, link this bank account.": "Trên my.sepay.vn, liên kết tài khoản ngân hàng này.",
-  "Webhooks → add: event “Money in”, authentication HMAC-SHA256, this URL:": "Tích hợp Webhooks → thêm: sự kiện “Có tiền vào”, xác thực HMAC-SHA256, đường dẫn:",
+  "Webhooks → add: event “Money in”, authentication HMAC-SHA256, this URL:":
+    "Tích hợp Webhooks → thêm: sự kiện “Có tiền vào”, xác thực HMAC-SHA256, đường dẫn:",
   "Paste the webhook's secret key here.": "Dán khoá bí mật của webhook vào ô dưới.",
   "SePay secret key": "Khoá bí mật SePay",
   "Replace the key": "Thay khoá",
   "Connect SePay": "Kết nối SePay",
-  "Disconnect": "Ngắt kết nối",
-  "Save the account first to get the webhook address.": "Lưu tài khoản trước để có đường dẫn webhook.",
+  Disconnect: "Ngắt kết nối",
+  "Save the account first to get the webhook address.":
+    "Lưu tài khoản trước để có đường dẫn webhook.",
   "of {total}": "trên {total}",
   "Record {amount}": "Ghi thu {amount}",
-  "Record": "Ghi thu",
+  Record: "Ghi thu",
   "Not tuition / refunded": "Không phải học phí / đã hoàn tiền",
-  "SePay reported these transfers, but OGC could not record them by itself.": "SePay đã báo các giao dịch này nhưng OGC chưa tự ghi nhận được.",
+  "SePay reported these transfers, but OGC could not record them by itself.":
+    "SePay đã báo các giao dịch này nhưng OGC chưa tự ghi nhận được.",
   "Bank transfers": "Chuyển khoản ngân hàng",
   "recorded automatically": "tự động ghi nhận",
   "recorded by hand": "ghi nhận bằng tay",
@@ -1482,12 +1598,14 @@ export const VI: Record<string, string> = {
   "Schools & organizations": "Trường & tổ chức",
   "Open an organization": "Mở tổ chức",
   "System monitoring": "Giám sát hệ thống",
-  "Prepare a new school organization step by step; the operator then provisions it.": "Chuẩn bị tổ chức trường mới theo từng bước; sau đó người vận hành cấp phát trên máy chủ.",
+  "Prepare a new school organization step by step; the operator then provisions it.":
+    "Chuẩn bị tổ chức trường mới theo từng bước; sau đó người vận hành cấp phát trên máy chủ.",
   "Could not load this organization.": "Không tải được tổ chức này.",
   "No centers yet.": "Chưa có cơ sở nào.",
   "{n} classes · {r} rooms": "{n} lớp · {r} phòng",
   "opened {when}": "mở ngày {when}",
-  "Read-only: OGC staff see counts and centers, never learners, parents or payments.": "Chỉ xem: nhân viên OGC thấy số liệu và danh sách cơ sở, không bao giờ thấy học viên, phụ huynh hay khoản thanh toán.",
+  "Read-only: OGC staff see counts and centers, never learners, parents or payments.":
+    "Chỉ xem: nhân viên OGC thấy số liệu và danh sách cơ sở, không bao giờ thấy học viên, phụ huynh hay khoản thanh toán.",
   "Last activity: {when}": "Hoạt động gần nhất: {when}",
   "Not a customer yet": "Chưa là khách hàng",
   "Could not read this organization.": "Không đọc được số liệu của tổ chức này.",
@@ -1498,42 +1616,55 @@ export const VI: Record<string, string> = {
   "Support view": "Xem để hỗ trợ",
   "Customer record": "Hồ sơ khách hàng",
   "Only a super admin can open this page.": "Chỉ Super Admin mới mở được trang này.",
-  "Every school on OGC, for support — counts only.": "Mọi trường dùng OGC, để hỗ trợ — chỉ số liệu tổng quan.",
-  "No schools yet. Open one in Open an organization.": "Chưa có trường nào. Mở trường mới ở mục Mở tổ chức.",
+  "Every school on OGC, for support — counts only.":
+    "Mọi trường dùng OGC, để hỗ trợ — chỉ số liệu tổng quan.",
+  "No schools yet. Open one in Open an organization.":
+    "Chưa có trường nào. Mở trường mới ở mục Mở tổ chức.",
   "{n} hours": "{n} giờ",
-  "System": "Hệ thống",
-  "Environment": "Môi trường",
+  System: "Hệ thống",
+  Environment: "Môi trường",
   "Identity (IIOS)": "Định danh (IIOS)",
   "Organizations the kernel serves": "Số tổ chức kernel phục vụ",
   "Database answered in": "Cơ sở dữ liệu phản hồi trong",
   "API running for": "API đã chạy",
   "Secrets key for SePay keys": "Khoá mã hoá cho khoá SePay",
-  "set": "đã đặt",
+  set: "đã đặt",
   "not set": "chưa đặt",
-  "on": "bật",
-  "off": "tắt",
+  on: "bật",
+  off: "tắt",
   "SePay for OGC invoices": "SePay cho hoá đơn OGC",
   "Last transfer SePay reported": "Giao dịch SePay báo gần nhất",
   "OGC transfers to check": "Giao dịch OGC cần kiểm tra",
   // Trial sign-up (OGC-ADR-057)
   "New to OGC?": "Mới biết đến OGC?",
   "Try it free for 14 days": "Dùng thử miễn phí 14 ngày",
-  "Google did not confirm this account. Please sign in again.": "Google chưa xác nhận tài khoản này. Vui lòng đăng nhập lại.",
-  "This Google account already has a request waiting. We will be in touch soon.": "Tài khoản Google này đã có một yêu cầu đang chờ duyệt. OGC sẽ liên hệ với bạn sớm.",
-  "This Google account already has a trial. Sign in to use it.": "Tài khoản Google này đã có bản dùng thử. Hãy đăng nhập để sử dụng.",
-  "This e-mail already belongs to an OGC customer. Sign in instead.": "E-mail này đã thuộc một khách hàng của OGC. Vui lòng đăng nhập.",
-  "Too many requests from this network. Please try again in an hour.": "Có quá nhiều yêu cầu từ mạng này. Vui lòng thử lại sau một giờ.",
-  "Please check the form: names only (no links or e-mail addresses) and a valid phone number.": "Vui lòng kiểm tra lại: chỉ ghi tên (không kèm đường link hay e-mail) và số điện thoại hợp lệ.",
-  "Sign-up is temporarily unavailable. Please try again in a minute.": "Tạm thời chưa đăng ký được. Vui lòng thử lại sau một phút.",
+  "Google did not confirm this account. Please sign in again.":
+    "Google chưa xác nhận tài khoản này. Vui lòng đăng nhập lại.",
+  "This Google account already has a request waiting. We will be in touch soon.":
+    "Tài khoản Google này đã có một yêu cầu đang chờ duyệt. OGC sẽ liên hệ với bạn sớm.",
+  "This Google account already has a trial. Sign in to use it.":
+    "Tài khoản Google này đã có bản dùng thử. Hãy đăng nhập để sử dụng.",
+  "This e-mail already belongs to an OGC customer. Sign in instead.":
+    "E-mail này đã thuộc một khách hàng của OGC. Vui lòng đăng nhập.",
+  "Too many requests from this network. Please try again in an hour.":
+    "Có quá nhiều yêu cầu từ mạng này. Vui lòng thử lại sau một giờ.",
+  "Please check the form: names only (no links or e-mail addresses) and a valid phone number.":
+    "Vui lòng kiểm tra lại: chỉ ghi tên (không kèm đường link hay e-mail) và số điện thoại hợp lệ.",
+  "Sign-up is temporarily unavailable. Please try again in a minute.":
+    "Tạm thời chưa đăng ký được. Vui lòng thử lại sau một phút.",
   "Self sign-up is not open yet. Please contact OGC.": "Chưa mở tự đăng ký. Vui lòng liên hệ OGC.",
   "Thank you! Your request was sent.": "Cảm ơn bạn! Yêu cầu đã được gửi.",
-  "OGC's team will review it, usually within one working day. Then sign in with {email} — the same Google account.": "Đội ngũ OGC sẽ xem xét, thường trong một ngày làm việc. Sau đó hãy đăng nhập bằng {email}, chính tài khoản Google này.",
+  "OGC's team will review it, usually within one working day. Then sign in with {email} — the same Google account.":
+    "Đội ngũ OGC sẽ xem xét, thường trong một ngày làm việc. Sau đó hãy đăng nhập bằng {email}, chính tài khoản Google này.",
   "Go to sign-in": "Đến trang đăng nhập",
   "Try OGC free for 14 days": "Dùng thử OGC miễn phí 14 ngày",
-  "Up to 15 learners and 1 center. No payment needed.": "Tối đa 15 học viên và 1 cơ sở. Không cần thanh toán.",
+  "Up to 15 learners and 1 center. No payment needed.":
+    "Tối đa 15 học viên và 1 cơ sở. Không cần thanh toán.",
   "1. Sign in with Google": "1. Đăng nhập bằng Google",
-  "Google account confirmed. This account will be your school's admin.": "Đã xác nhận tài khoản Google. Tài khoản này sẽ là quản trị viên của trường.",
-  "The Google account you use here becomes your school's admin account.": "Tài khoản Google bạn dùng ở đây sẽ trở thành tài khoản quản trị của trường.",
+  "Google account confirmed. This account will be your school's admin.":
+    "Đã xác nhận tài khoản Google. Tài khoản này sẽ là quản trị viên của trường.",
+  "The Google account you use here becomes your school's admin account.":
+    "Tài khoản Google bạn dùng ở đây sẽ trở thành tài khoản quản trị của trường.",
   "2. About your school": "2. Thông tin về trường",
   "School or organization name": "Tên trường hoặc tổ chức",
   "First center's name": "Tên cơ sở đầu tiên",
@@ -1541,7 +1672,8 @@ export const VI: Record<string, string> = {
   "Center address": "Địa chỉ cơ sở",
   "Your name": "Họ tên của bạn",
   "Anything we should know? (optional)": "Bạn muốn OGC biết thêm điều gì? (không bắt buộc)",
-  "I agree that OGC may contact me about this trial. During the trial, only enter learners whose parents have agreed, using the consent form OGC provides.": "Tôi đồng ý để OGC liên hệ về bản dùng thử này. Trong thời gian dùng thử, tôi chỉ nhập học viên đã được phụ huynh đồng ý theo mẫu đồng ý do OGC cung cấp.",
+  "I agree that OGC may contact me about this trial. During the trial, only enter learners whose parents have agreed, using the consent form OGC provides.":
+    "Tôi đồng ý để OGC liên hệ về bản dùng thử này. Trong thời gian dùng thử, tôi chỉ nhập học viên đã được phụ huynh đồng ý theo mẫu đồng ý do OGC cung cấp.",
   "Sending…": "Đang gửi…",
   "Send request": "Gửi yêu cầu",
   "Sign in with Google first.": "Hãy đăng nhập bằng Google trước.",
@@ -1553,27 +1685,38 @@ export const VI: Record<string, string> = {
   "Reason: {r}": "Lý do: {r}",
   "Approve & open the school": "Duyệt và mở trường",
   "Reason (optional)": "Lý do (không bắt buộc)",
-  "Reject": "Từ chối",
+  Reject: "Từ chối",
   "Reject…": "Từ chối…",
-  "IIOS does not recognise this organization as OGC Platform.": "IIOS chưa nhận tổ chức này là OGC Platform.",
+  "IIOS does not recognise this organization as OGC Platform.":
+    "IIOS chưa nhận tổ chức này là OGC Platform.",
   "Someone already decided this request.": "Yêu cầu này đã được người khác xử lý.",
   "Could not do that. Please try again.": "Chưa thực hiện được. Vui lòng thử lại.",
   "Trial sign-ups": "Đăng ký dùng thử",
-  "Trial: {d} days, up to {l} learners, {c} center": "Dùng thử: {d} ngày, tối đa {l} học viên, {c} cơ sở",
+  "Trial: {d} days, up to {l} learners, {c} center":
+    "Dùng thử: {d} ngày, tối đa {l} học viên, {c} cơ sở",
   "No requests waiting.": "Không có yêu cầu nào đang chờ.",
   "Decided ({n})": "Đã xử lý ({n})",
-  "Your free trial ended {n} days ago. Everything still works — please contact OGC to choose a plan.": "Bản dùng thử miễn phí đã hết {n} ngày trước. Mọi thứ vẫn hoạt động, vui lòng liên hệ OGC để chọn gói.",
-  "Your free trial ends today. Please contact OGC to choose a plan.": "Bản dùng thử miễn phí kết thúc hôm nay. Vui lòng liên hệ OGC để chọn gói.",
-  "Free trial: {n} days left (up to {l} learners, {c} center).": "Dùng thử miễn phí: còn {n} ngày (tối đa {l} học viên, {c} cơ sở).",
+  "Your free trial ended {n} days ago. Everything still works — please contact OGC to choose a plan.":
+    "Bản dùng thử miễn phí đã hết {n} ngày trước. Mọi thứ vẫn hoạt động, vui lòng liên hệ OGC để chọn gói.",
+  "Your free trial ends today. Please contact OGC to choose a plan.":
+    "Bản dùng thử miễn phí kết thúc hôm nay. Vui lòng liên hệ OGC để chọn gói.",
+  "Free trial: {n} days left (up to {l} learners, {c} center).":
+    "Dùng thử miễn phí: còn {n} ngày (tối đa {l} học viên, {c} cơ sở).",
   // Plan & payment (OGC-ADR-058)
   "Plan & payment": "Gói & thanh toán",
-  "Choose a 12-month plan and pay by bank transfer.": "Chọn gói 12 tháng và thanh toán bằng chuyển khoản.",
-  "This plan is smaller than what your school already uses.": "Gói này nhỏ hơn quy mô trường bạn đang dùng.",
-  "Online payment is not set up yet. Please contact OGC.": "Chưa mở thanh toán trực tuyến. Vui lòng liên hệ OGC.",
-  "Your school is not on OGC's customer list yet. Please contact OGC.": "Trường của bạn chưa có trong danh sách khách hàng của OGC. Vui lòng liên hệ OGC.",
+  "Choose a 12-month plan and pay by bank transfer.":
+    "Chọn gói 12 tháng và thanh toán bằng chuyển khoản.",
+  "This plan is smaller than what your school already uses.":
+    "Gói này nhỏ hơn quy mô trường bạn đang dùng.",
+  "Online payment is not set up yet. Please contact OGC.":
+    "Chưa mở thanh toán trực tuyến. Vui lòng liên hệ OGC.",
+  "Your school is not on OGC's customer list yet. Please contact OGC.":
+    "Trường của bạn chưa có trong danh sách khách hàng của OGC. Vui lòng liên hệ OGC.",
   "Your account is paused. Please contact OGC.": "Tài khoản đang tạm dừng. Vui lòng liên hệ OGC.",
-  "Your school already has an OGC invoice this month. Please contact OGC to change plans.": "Tháng này trường đã có hoá đơn OGC. Vui lòng liên hệ OGC để đổi gói.",
-  "This plan is no longer offered. Please reload the page.": "Gói này không còn được cung cấp. Vui lòng tải lại trang.",
+  "Your school already has an OGC invoice this month. Please contact OGC to change plans.":
+    "Tháng này trường đã có hoá đơn OGC. Vui lòng liên hệ OGC để đổi gói.",
+  "This plan is no longer offered. Please reload the page.":
+    "Gói này không còn được cung cấp. Vui lòng tải lại trang.",
   "Free trial: {n} days left (until {d}).": "Dùng thử miễn phí: còn {n} ngày (đến {d}).",
   "Your free trial ended on {d}.": "Bản dùng thử đã kết thúc ngày {d}.",
   "Plan: {p}.": "Gói: {p}.",
@@ -1582,8 +1725,10 @@ export const VI: Record<string, string> = {
   "Pay to activate {p} for 12 months": "Thanh toán để kích hoạt {p} trong 12 tháng",
   "Bank account": "Tài khoản nhận",
   "Transfer note (required)": "Nội dung chuyển khoản (bắt buộc)",
-  "Scan the code with your banking app. This page updates by itself as soon as the payment arrives.": "Quét mã bằng ứng dụng ngân hàng. Trang này tự cập nhật ngay khi nhận được tiền.",
-  "Only your school's admin can open this page.": "Chỉ quản trị viên của trường mới mở được trang này.",
+  "Scan the code with your banking app. This page updates by itself as soon as the payment arrives.":
+    "Quét mã bằng ứng dụng ngân hàng. Trang này tự cập nhật ngay khi nhận được tiền.",
+  "Only your school's admin can open this page.":
+    "Chỉ quản trị viên của trường mới mở được trang này.",
   "Could not load your plan.": "Không tải được thông tin gói.",
   "Your school now: {l} learners, {c} centers.": "Trường hiện có: {l} học viên, {c} cơ sở.",
   "Payment received on {d}. Thank you!": "Đã nhận thanh toán ngày {d}. Cảm ơn bạn!",
@@ -1599,19 +1744,23 @@ export const VI: Record<string, string> = {
   "Renew for 12 months": "Gia hạn 12 tháng",
   "Choose this plan": "Chọn gói này",
   "No plans are offered yet. Please contact OGC.": "Chưa có gói nào. Vui lòng liên hệ OGC.",
-  "Nothing is locked when a plan or trial ends; OGC will contact you.": "Khi gói hoặc bản dùng thử hết hạn, không có gì bị khoá; OGC sẽ liên hệ với bạn.",
+  "Nothing is locked when a plan or trial ends; OGC will contact you.":
+    "Khi gói hoặc bản dùng thử hết hạn, không có gì bị khoá; OGC sẽ liên hệ với bạn.",
   "Discount for 12 months (%)": "Giảm giá khi trả 12 tháng (%)",
-  "Schools upgrade themselves: 12 × the monthly price, less this discount (0–50).": "Trường tự nâng gói: 12 × giá tháng, trừ phần giảm này (0–50).",
-  "Your OGC plan ended {n} days ago. Everything still works — please renew.": "Gói OGC đã hết hạn {n} ngày trước. Mọi thứ vẫn hoạt động, vui lòng gia hạn.",
+  "Schools upgrade themselves: 12 × the monthly price, less this discount (0–50).":
+    "Trường tự nâng gói: 12 × giá tháng, trừ phần giảm này (0–50).",
+  "Your OGC plan ended {n} days ago. Everything still works — please renew.":
+    "Gói OGC đã hết hạn {n} ngày trước. Mọi thứ vẫn hoạt động, vui lòng gia hạn.",
   "Your OGC plan ends in {n} days.": "Gói OGC còn {n} ngày là hết hạn.",
-  "Upgrade": "Nâng gói",
-  "Renew": "Gia hạn",
+  Upgrade: "Nâng gói",
+  Renew: "Gia hạn",
   "12 months paid until {d}": "Đã trả 12 tháng, đến {d}",
   // Course wizard (owner 20/12)
   "About the course": "Thông tin khoá học",
   "Quick content": "Nội dung nhanh",
   "Review & create": "Xem lại & tạo",
-  "Someone saved a newer draft — reload the page.": "Có người vừa lưu bản nháp mới hơn — hãy tải lại trang.",
+  "Someone saved a newer draft — reload the page.":
+    "Có người vừa lưu bản nháp mới hơn — hãy tải lại trang.",
   "Could not save": "Không lưu được",
   "Could not read that course.": "Không đọc được khoá học đó.",
   "Course name": "Tên khoá học",
@@ -1625,107 +1774,146 @@ export const VI: Record<string, string> = {
   "Course to copy": "Khoá học cần sao",
   "Lesson template (for new lessons)": "Mẫu bài học (cho các bài mới)",
   "Standard lesson": "Bài học chuẩn",
-  "Warm-up → vocabulary → practice → speaking → reflection": "Khởi động → từ vựng → luyện tập → nói → tự đánh giá",
+  "Warm-up → vocabulary → practice → speaking → reflection":
+    "Khởi động → từ vựng → luyện tập → nói → tự đánh giá",
   "Vocabulary & practice": "Từ vựng & luyện tập",
-  "Vocabulary deck → matching game → practice questions": "Bộ thẻ từ vựng → trò chơi ghép cặp → câu hỏi luyện tập",
+  "Vocabulary deck → matching game → practice questions":
+    "Bộ thẻ từ vựng → trò chơi ghép cặp → câu hỏi luyện tập",
   "Reading pages → practice questions → reflection": "Trang đọc → câu hỏi luyện tập → tự đánh giá",
-  "Blank": "Trống",
-  "One text block; add the rest in the editor": "Một khối văn bản; thêm phần còn lại trong trình soạn",
+  Blank: "Trống",
+  "One text block; add the rest in the editor":
+    "Một khối văn bản; thêm phần còn lại trong trình soạn",
   "Number of lessons": "Số bài học",
   "New lessons use the template: {name}": "Bài mới dùng mẫu: {name}",
   "Lesson {n} title": "Tên bài {n}",
   "{n} lessons with content will be removed.": "{n} bài đã có nội dung sẽ bị xoá.",
-  "Added to “{lesson}”: {v} words, {q} questions, {p} text blocks.": "Đã thêm vào “{lesson}”: {v} từ, {q} câu hỏi, {p} khối văn bản.",
-  "Paste what you already have; each box becomes blocks in this lesson. Anything can be edited later in the editor.": "Dán nội dung bạn đã có; mỗi ô sẽ thành các khối trong bài này. Sau đó vẫn chỉnh được trong trình soạn.",
-  "Vocabulary": "Từ vựng",
-  "One word per line: word - meaning - example (example optional).": "Mỗi dòng một từ: từ - nghĩa - câu ví dụ (ví dụ có thể bỏ trống).",
+  "Added to “{lesson}”: {v} words, {q} questions, {p} text blocks.":
+    "Đã thêm vào “{lesson}”: {v} từ, {q} câu hỏi, {p} khối văn bản.",
+  "Paste what you already have; each box becomes blocks in this lesson. Anything can be edited later in the editor.":
+    "Dán nội dung bạn đã có; mỗi ô sẽ thành các khối trong bài này. Sau đó vẫn chỉnh được trong trình soạn.",
+  Vocabulary: "Từ vựng",
+  "One word per line: word - meaning - example (example optional).":
+    "Mỗi dòng một từ: từ - nghĩa - câu ví dụ (ví dụ có thể bỏ trống).",
   "Multiple-choice questions": "Câu hỏi trắc nghiệm",
-  "A blank line between questions; the first line is the question; mark the right answer with *.": "Các câu cách nhau một dòng trống; dòng đầu là câu hỏi; đánh dấu đáp án đúng bằng *.",
+  "A blank line between questions; the first line is the question; mark the right answer with *.":
+    "Các câu cách nhau một dòng trống; dòng đầu là câu hỏi; đánh dấu đáp án đúng bằng *.",
   "Text or reading": "Văn bản hoặc bài đọc",
   "Paragraphs separated by a blank line.": "Các đoạn cách nhau một dòng trống.",
-  "Ready to add: {v} words, {q} questions, {p} text blocks.": "Sẵn sàng thêm: {v} từ, {q} câu hỏi, {p} khối văn bản.",
+  "Ready to add: {v} words, {q} questions, {p} text blocks.":
+    "Sẵn sàng thêm: {v} từ, {q} câu hỏi, {p} khối văn bản.",
   "{n} vocabulary lines without a meaning were skipped.": "Bỏ qua {n} dòng từ vựng không có nghĩa.",
-  "Questions {list}: need 2–6 answers with one marked *.": "Câu {list}: cần 2–6 đáp án và một đáp án đánh dấu *.",
+  "Questions {list}: need 2–6 answers with one marked *.":
+    "Câu {list}: cần 2–6 đáp án và một đáp án đánh dấu *.",
   "Add to this lesson": "Thêm vào bài này",
   "{n} blocks": "{n} khối",
-  "Still to fill before review: {issue}. Open the editor to finish it.": "Còn thiếu trước khi gửi duyệt: {issue}. Mở trình soạn để hoàn thiện.",
+  "Still to fill before review: {issue}. Open the editor to finish it.":
+    "Còn thiếu trước khi gửi duyệt: {issue}. Mở trình soạn để hoàn thiện.",
   "Everything is filled in: it can go to review.": "Đã điền đủ: có thể gửi duyệt.",
   "Open the editor": "Mở trình soạn",
   "Send for review": "Gửi duyệt",
-  "Four short steps; the course is saved as a draft at every step.": "Bốn bước ngắn; khoá học được lưu nháp sau mỗi bước.",
+  "Four short steps; the course is saved as a draft at every step.":
+    "Bốn bước ngắn; khoá học được lưu nháp sau mỗi bước.",
   "You cannot edit this course.": "Bạn không sửa được khoá học này.",
-  "Build a course in four short steps: lessons from a template, paste your vocabulary and questions.": "Tạo khoá học trong bốn bước: bài học theo mẫu, dán sẵn từ vựng và câu hỏi.",
+  "Build a course in four short steps: lessons from a template, paste your vocabulary and questions.":
+    "Tạo khoá học trong bốn bước: bài học theo mẫu, dán sẵn từ vựng và câu hỏi.",
   "Course wizard": "Tạo khoá học nhanh",
   // Import lesson files (owner 20/12)
   "The file is larger than 15 MB.": "File lớn hơn 15 MB.",
-  "Old Office format: open it and save as .docx, .xlsx or .pptx first.": "Định dạng Office cũ: hãy mở file và lưu lại dạng .docx, .xlsx hoặc .pptx trước.",
-  "Use a Word (.docx), Excel (.xlsx), CSV or PowerPoint (.pptx) file.": "Hãy dùng file Word (.docx), Excel (.xlsx), CSV hoặc PowerPoint (.pptx).",
+  "Old Office format: open it and save as .docx, .xlsx or .pptx first.":
+    "Định dạng Office cũ: hãy mở file và lưu lại dạng .docx, .xlsx hoặc .pptx trước.",
+  "Use a Word (.docx), Excel (.xlsx), CSV or PowerPoint (.pptx) file.":
+    "Hãy dùng file Word (.docx), Excel (.xlsx), CSV hoặc PowerPoint (.pptx).",
   "This file could not be opened. Is it damaged?": "Không mở được file này. File có bị hỏng không?",
   "This Word file could not be read.": "Không đọc được file Word này.",
   "This Excel file could not be read.": "Không đọc được file Excel này.",
   "This PowerPoint file has no slides.": "File PowerPoint này không có slide nào.",
   "{l} lessons, {b} blocks ({w} words, {q} questions).": "{l} bài, {b} khối ({w} từ, {q} câu hỏi).",
-  "{n} pictures were not imported — add them in the editor.": "{n} hình ảnh chưa được nhập — hãy thêm trong trình soạn.",
+  "{n} pictures were not imported — add them in the editor.":
+    "{n} hình ảnh chưa được nhập — hãy thêm trong trình soạn.",
   "{n} lines or rows could not be read and were skipped.": "{n} dòng không đọc được nên đã bỏ qua.",
-  "The file was longer than a course allows (20 lessons, 40 blocks each); the rest was left out.": "File dài hơn giới hạn của một khoá học (20 bài, mỗi bài 40 khối); phần còn lại đã bỏ qua.",
+  "The file was longer than a course allows (20 lessons, 40 blocks each); the rest was left out.":
+    "File dài hơn giới hạn của một khoá học (20 bài, mỗi bài 40 khối); phần còn lại đã bỏ qua.",
   "Choose a file": "Chọn file",
-  "Nothing could be read from this file. Check it follows the template.": "Không đọc được nội dung nào từ file này. Hãy kiểm tra file theo đúng mẫu.",
+  "Nothing could be read from this file. Check it follows the template.":
+    "Không đọc được nội dung nào từ file này. Hãy kiểm tra file theo đúng mẫu.",
   "Reading the file…": "Đang đọc file…",
-  "Word, Excel, CSV or PowerPoint · read on this device": "Word, Excel, CSV hoặc PowerPoint · đọc ngay trên máy này",
+  "Word, Excel, CSV or PowerPoint · read on this device":
+    "Word, Excel, CSV hoặc PowerPoint · đọc ngay trên máy này",
   "How to prepare the file · templates": "Cách chuẩn bị file · file mẫu",
-  "Word: Heading 1 (or a line “Bài 1…”) starts a lesson; Heading 2 is a heading. Vocabulary: “word - meaning - example” lines. A question: the question, then its answers, the right one starting with *. Leave an empty line between groups. A table is read as vocabulary.": "Word: Heading 1 (hoặc dòng “Bài 1…”) bắt đầu một bài; Heading 2 là tiêu đề nhỏ. Từ vựng: mỗi dòng “từ - nghĩa - ví dụ”. Câu hỏi: dòng câu hỏi, rồi các đáp án, đáp án đúng bắt đầu bằng *. Để một dòng trống giữa các nhóm. Bảng được đọc là từ vựng.",
-  "Excel / CSV: columns Bài | Từ | Nghĩa | Ví dụ for vocabulary; Bài | Câu hỏi | A | B | C | D | Đáp án for questions.": "Excel / CSV: cột Bài | Từ | Nghĩa | Ví dụ cho từ vựng; Bài | Câu hỏi | A | B | C | D | Đáp án cho câu hỏi.",
-  "PowerPoint: each slide becomes a reading page; a slide titled “Bài 1…” starts a lesson.": "PowerPoint: mỗi slide thành một trang đọc; slide có tiêu đề “Bài 1…” bắt đầu một bài.",
+  "Word: Heading 1 (or a line “Bài 1…”) starts a lesson; Heading 2 is a heading. Vocabulary: “word - meaning - example” lines. A question: the question, then its answers, the right one starting with *. Leave an empty line between groups. A table is read as vocabulary.":
+    "Word: Heading 1 (hoặc dòng “Bài 1…”) bắt đầu một bài; Heading 2 là tiêu đề nhỏ. Từ vựng: mỗi dòng “từ - nghĩa - ví dụ”. Câu hỏi: dòng câu hỏi, rồi các đáp án, đáp án đúng bắt đầu bằng *. Để một dòng trống giữa các nhóm. Bảng được đọc là từ vựng.",
+  "Excel / CSV: columns Bài | Từ | Nghĩa | Ví dụ for vocabulary; Bài | Câu hỏi | A | B | C | D | Đáp án for questions.":
+    "Excel / CSV: cột Bài | Từ | Nghĩa | Ví dụ cho từ vựng; Bài | Câu hỏi | A | B | C | D | Đáp án cho câu hỏi.",
+  "PowerPoint: each slide becomes a reading page; a slide titled “Bài 1…” starts a lesson.":
+    "PowerPoint: mỗi slide thành một trang đọc; slide có tiêu đề “Bài 1…” bắt đầu một bài.",
   "Pictures are not imported yet.": "Chưa nhập hình ảnh.",
   "Word template": "File mẫu Word",
   "Excel template": "File mẫu Excel",
   "Import into this lesson from a file": "Nhập nội dung từ file vào bài này",
   "Only {n} blocks fit in this lesson.": "Bài này chỉ còn chỗ cho {n} khối.",
   "Save the draft to keep it.": "Hãy lưu bản nháp để giữ lại.",
-  "My lesson file (Word, Excel, CSV, PowerPoint)": "File bài dạy của tôi (Word, Excel, CSV, PowerPoint)",
+  "My lesson file (Word, Excel, CSV, PowerPoint)":
+    "File bài dạy của tôi (Word, Excel, CSV, PowerPoint)",
   // Sign in with Zalo (OGC-ADR-059)
-  "This Zalo account is not linked to your center yet. Ask your center for a Zalo sign-in link.": "Tài khoản Zalo này chưa được liên kết với trung tâm. Hãy nhờ trung tâm gửi link đăng nhập Zalo.",
-  "This sign-in link is not valid. Ask your center for a new one.": "Link đăng nhập này không hợp lệ. Hãy nhờ trung tâm gửi link mới.",
-  "This sign-in link has expired. Ask your center for a new one.": "Link đăng nhập này đã hết hạn. Hãy nhờ trung tâm gửi link mới.",
-  "This sign-in link has already been used. Sign in with Zalo, or ask your center for a new link.": "Link đăng nhập này đã được dùng. Hãy bấm Đăng nhập bằng Zalo, hoặc nhờ trung tâm gửi link mới.",
-  "This Zalo account is already linked to someone else at this center.": "Tài khoản Zalo này đã được liên kết với một người khác ở trung tâm.",
-  "The Zalo sign-in did not complete in this tab. Please try again.": "Đăng nhập Zalo chưa hoàn tất trong tab này. Vui lòng thử lại.",
+  "This Zalo account is not linked to your center yet. Ask your center for a Zalo sign-in link.":
+    "Tài khoản Zalo này chưa được liên kết với trung tâm. Hãy nhờ trung tâm gửi link đăng nhập Zalo.",
+  "This sign-in link is not valid. Ask your center for a new one.":
+    "Link đăng nhập này không hợp lệ. Hãy nhờ trung tâm gửi link mới.",
+  "This sign-in link has expired. Ask your center for a new one.":
+    "Link đăng nhập này đã hết hạn. Hãy nhờ trung tâm gửi link mới.",
+  "This sign-in link has already been used. Sign in with Zalo, or ask your center for a new link.":
+    "Link đăng nhập này đã được dùng. Hãy bấm Đăng nhập bằng Zalo, hoặc nhờ trung tâm gửi link mới.",
+  "This Zalo account is already linked to someone else at this center.":
+    "Tài khoản Zalo này đã được liên kết với một người khác ở trung tâm.",
+  "The Zalo sign-in did not complete in this tab. Please try again.":
+    "Đăng nhập Zalo chưa hoàn tất trong tab này. Vui lòng thử lại.",
   "Opening Zalo…": "Đang mở Zalo…",
   "Sign in with Zalo": "Đăng nhập bằng Zalo",
   "Your center invited you": "Trung tâm mời bạn",
-  "Sign in with Zalo once to link your account. Next time, just tap “Sign in with Zalo”.": "Đăng nhập bằng Zalo một lần để liên kết tài khoản. Lần sau chỉ cần bấm “Đăng nhập bằng Zalo”.",
-  "Only accounts your center has invited or linked can sign in.": "Chỉ tài khoản đã được trung tâm mời hoặc liên kết mới đăng nhập được.",
-  "Zalo": "Zalo",
+  "Sign in with Zalo once to link your account. Next time, just tap “Sign in with Zalo”.":
+    "Đăng nhập bằng Zalo một lần để liên kết tài khoản. Lần sau chỉ cần bấm “Đăng nhập bằng Zalo”.",
+  "Only accounts your center has invited or linked can sign in.":
+    "Chỉ tài khoản đã được trung tâm mời hoặc liên kết mới đăng nhập được.",
+  Zalo: "Zalo",
   "Zalo link sent": "Đã gửi link Zalo",
-  "Send this link to {name} (by Zalo). It works once, until {d}:": "Gửi link này cho {name} (qua Zalo). Link dùng được một lần, đến {d}:",
+  "Send this link to {name} (by Zalo). It works once, until {d}:":
+    "Gửi link này cho {name} (qua Zalo). Link dùng được một lần, đến {d}:",
   "Zalo sign-in link": "Link đăng nhập Zalo",
   "New Zalo sign-in link": "Tạo link Zalo mới",
-  "Zalo did not confirm this sign-in. Please try again.": "Zalo chưa xác nhận lần đăng nhập này. Vui lòng thử lại.",
-  "Sign in with the Google or Zalo account your center invited.": "Đăng nhập bằng tài khoản Google hoặc Zalo mà trung tâm đã mời.",
+  "Zalo did not confirm this sign-in. Please try again.":
+    "Zalo chưa xác nhận lần đăng nhập này. Vui lòng thử lại.",
+  "Sign in with the Google or Zalo account your center invited.":
+    "Đăng nhập bằng tài khoản Google hoặc Zalo mà trung tâm đã mời.",
   "Sign in to OGC with Zalo": "Đăng nhập OGC bằng Zalo",
-  "{name}, tap this link inside Zalo to sign in to OGC:": "{name} bấm vào link này ngay trong Zalo để đăng nhập OGC:",
-  "Share": "Chia sẻ",
-  "Ask them to open the link right inside Zalo (not in another browser): Zalo then recognises their account.": "Nhắc người nhận bấm mở link ngay trong Zalo (không chép sang trình duyệt khác): khi đó Zalo tự nhận ra tài khoản.",
-  "Zalo did not give OGC your sign-in. Please try again.": "Zalo chưa chuyển thông tin đăng nhập cho OGC. Vui lòng thử lại.",
+  "{name}, tap this link inside Zalo to sign in to OGC:":
+    "{name} bấm vào link này ngay trong Zalo để đăng nhập OGC:",
+  Share: "Chia sẻ",
+  "Ask them to open the link right inside Zalo (not in another browser): Zalo then recognises their account.":
+    "Nhắc người nhận bấm mở link ngay trong Zalo (không chép sang trình duyệt khác): khi đó Zalo tự nhận ra tài khoản.",
+  "Zalo did not give OGC your sign-in. Please try again.":
+    "Zalo chưa chuyển thông tin đăng nhập cho OGC. Vui lòng thử lại.",
   "Signing in with Zalo…": "Đang đăng nhập bằng Zalo…",
   // Growth dashboard
   "Confirmed referrals": "Giới thiệu đã xác nhận",
   "{n} this month": "{n} trong tháng này",
   "Waiting for confirmation": "Đang chờ xác nhận",
   "enrolled + paid": "đã nhập học + đã đóng phí",
-  "{leads} leads per referrer × {pct}% conversion": "{leads} khách mỗi người giới thiệu × {pct}% chuyển đổi",
+  "{leads} leads per referrer × {pct}% conversion":
+    "{leads} khách mỗi người giới thiệu × {pct}% chuyển đổi",
   "Credit issued": "Tín dụng đã cấp",
-  "Referrers": "Người giới thiệu",
+  Referrers: "Người giới thiệu",
   "{n} active": "{n} đang hoạt động",
   "Link clicks": "Lượt bấm link",
   "LTV uplift (proxy)": "Tăng giá trị vòng đời (ước tính)",
-  "needs confirmed referrals and a list price for the course": "cần có giới thiệu đã xác nhận và giá niêm yết của khoá học",
-  "first payment of referred learners vs list price": "khoản đóng đầu tiên của học viên được giới thiệu so với giá niêm yết",
+  "needs confirmed referrals and a list price for the course":
+    "cần có giới thiệu đã xác nhận và giá niêm yết của khoá học",
+  "first payment of referred learners vs list price":
+    "khoản đóng đầu tiên của học viên được giới thiệu so với giá niêm yết",
   "Cohorts (by month of the lead)": "Nhóm theo tháng có khách",
   "No leads yet.": "Chưa có khách tiềm năng.",
-  "Confirmed": "Đã xác nhận",
-  "Conversion": "Chuyển đổi",
-  "Campaigns": "Chiến dịch",
+  Confirmed: "Đã xác nhận",
+  Conversion: "Chuyển đổi",
+  Campaigns: "Chiến dịch",
   "(paused)": "(tạm dừng)",
   "{leads} leads · {confirmed} confirmed": "{leads} khách · {confirmed} đã xác nhận",
   "Top referrers": "Người giới thiệu nhiều nhất",
@@ -1733,7 +1921,7 @@ export const VI: Record<string, string> = {
   // Plan & payment cards
   "{used} of {max}": "{used}/{max}",
   "Your plan": "Gói của bạn",
-  "Recommended": "Đề xuất",
+  Recommended: "Đề xuất",
   "Up to {n} learners": "Tối đa {n} học viên",
   "1 center": "1 cơ sở",
   "Up to {n} centers": "Tối đa {n} cơ sở",
@@ -1743,48 +1931,55 @@ export const VI: Record<string, string> = {
   "Upcoming sessions": "Buổi sắp tới",
   "Marked sessions": "Buổi đã điểm danh",
   // Course Studio cards
-  "Drafts": "Bản nháp",
+  Drafts: "Bản nháp",
   "No courses yet.": "Chưa có khoá học nào.",
   "Your review": "Chờ bạn duyệt",
   "Or start an empty course:": "Hoặc tạo khoá học trống:",
   "Hide completion": "Ẩn tiến độ",
   "Show completion": "Xem tiến độ",
   "Prep hours / week": "Giờ soạn bài / tuần",
-  "Unlink": "Gỡ liên kết",
-  "Link": "Liên kết",
+  Unlink: "Gỡ liên kết",
+  Link: "Liên kết",
   "Link a course": "Liên kết khoá học",
   "Propose a course": "Đề xuất khoá học",
   // Course editor
   "No blocks yet — add the first one below.": "Chưa có khối nào — thêm khối đầu tiên ở dưới.",
   "Delete this lesson and its {n} blocks?": "Xoá bài này cùng {n} khối của nó?",
   "Add a block": "Thêm khối",
-  "Fewer": "Thu gọn",
+  Fewer: "Thu gọn",
   "All block types": "Tất cả loại khối",
   "Add {label}": "Thêm {label}",
   // Course covers (C-1)
   "Photo by {name} on Unsplash": "Ảnh của {name} trên Unsplash",
   "Use this image": "Dùng ảnh này",
   "Delete this image": "Xoá ảnh này",
-  "Upload": "Tải lên",
+  Upload: "Tải lên",
   "School library": "Thư viện của trường",
   "Choose a cover": "Chọn ảnh bìa",
-  "Delete this image from the school's library? Courses using it lose their cover.": "Xoá ảnh này khỏi thư viện của trường? Các khoá học đang dùng sẽ mất ảnh bìa.",
-  "The school's library is empty. Upload an image — it is kept here for every course.": "Thư viện của trường còn trống. Hãy tải ảnh lên — ảnh được giữ ở đây để dùng cho mọi khoá học.",
+  "Delete this image from the school's library? Courses using it lose their cover.":
+    "Xoá ảnh này khỏi thư viện của trường? Các khoá học đang dùng sẽ mất ảnh bìa.",
+  "The school's library is empty. Upload an image — it is kept here for every course.":
+    "Thư viện của trường còn trống. Hãy tải ảnh lên — ảnh được giữ ở đây để dùng cho mọi khoá học.",
   "Could not set the cover.": "Không đặt được ảnh bìa.",
   "Drop an image here or choose one": "Thả ảnh vào đây hoặc bấm để chọn",
-  "JPEG, PNG or WebP. Large photos are shrunk first. It is added to the school's library.": "JPEG, PNG hoặc WebP. Ảnh lớn được thu nhỏ trước. Ảnh sẽ được thêm vào thư viện của trường.",
+  "JPEG, PNG or WebP. Large photos are shrunk first. It is added to the school's library.":
+    "JPEG, PNG hoặc WebP. Ảnh lớn được thu nhỏ trước. Ảnh sẽ được thêm vào thư viện của trường.",
   "Choose an image": "Chọn ảnh",
   "That image could not be added.": "Không thêm được ảnh này.",
   "Search Unsplash": "Tìm trên Unsplash",
-  "Search photos in English, e.g. plants, history, space": "Tìm ảnh bằng tiếng Anh, ví dụ: plants, history, space",
-  "Search": "Tìm",
-  "Unsplash is not answering right now. Try again in a while.": "Unsplash đang không phản hồi. Thử lại sau ít phút.",
+  "Search photos in English, e.g. plants, history, space":
+    "Tìm ảnh bằng tiếng Anh, ví dụ: plants, history, space",
+  Search: "Tìm",
+  "Unsplash is not answering right now. Try again in a while.":
+    "Unsplash đang không phản hồi. Thử lại sau ít phút.",
   "Searching…": "Đang tìm…",
   "Use this photo: {alt}": "Dùng ảnh này: {alt}",
   "Use this photo": "Dùng ảnh này",
   "More photos": "Thêm ảnh",
-  "No photos found. Try another word (in English).": "Không tìm thấy ảnh. Thử từ khác (bằng tiếng Anh).",
-  "Photos from Unsplash are free to use; the photographer's name is always shown with the cover.": "Ảnh trên Unsplash được dùng miễn phí; tên tác giả luôn hiện kèm ảnh bìa.",
+  "No photos found. Try another word (in English).":
+    "Không tìm thấy ảnh. Thử từ khác (bằng tiếng Anh).",
+  "Photos from Unsplash are free to use; the photographer's name is always shown with the cover.":
+    "Ảnh trên Unsplash được dùng miễn phí; tên tác giả luôn hiện kèm ảnh bìa.",
   "Change cover": "Đổi ảnh bìa",
   "Add a cover": "Thêm ảnh bìa",
   "Lesson list": "Danh sách bài",
@@ -1809,8 +2004,8 @@ export const VI: Record<string, string> = {
   "due in {n} days": "còn {n} ngày",
   "Given to you": "Giao riêng cho bạn",
   "Not started": "Chưa bắt đầu",
-  "Started": "Đã bắt đầu",
-  "Completed": "Hoàn thành",
+  Started: "Đã bắt đầu",
+  Completed: "Hoàn thành",
   "Given to {n} learners.": "Đã giao cho {n} học viên.",
   "Learners and progress": "Học viên và tiến độ",
   "Give to learners": "Giao cho học viên",
@@ -1821,16 +2016,18 @@ export const VI: Record<string, string> = {
   "Learners to choose": "Danh sách học viên",
   "Nobody else to choose.": "Không còn ai để chọn.",
   "Choose all shown ({n})": "Chọn tất cả ({n})",
-  "Progress": "Tiến độ",
-  "Through": "Theo",
+  Progress: "Tiến độ",
+  Through: "Theo",
   "Given directly": "Giao riêng",
   "Due date for {name}": "Hạn của {name}",
-  "overdue": "quá hạn",
+  overdue: "quá hạn",
   "Take this course back from {name}?": "Thu hồi khoá học này khỏi {name}?",
   "Take back": "Thu hồi",
-  "No learner has this course yet. Give it to learners, or link it to a class in Course Studio.": "Chưa học viên nào có khoá học này. Hãy giao cho học viên, hoặc gắn vào một lớp trong Course Studio.",
+  "No learner has this course yet. Give it to learners, or link it to a class in Course Studio.":
+    "Chưa học viên nào có khoá học này. Hãy giao cho học viên, hoặc gắn vào một lớp trong Course Studio.",
   "My child's courses": "Khoá học của con",
-  "Progress and due dates, as your child sees them.": "Tiến độ và hạn hoàn thành, như con bạn đang thấy.",
+  "Progress and due dates, as your child sees them.":
+    "Tiến độ và hạn hoàn thành, như con bạn đang thấy.",
   "No child is linked to your account yet.": "Chưa có học viên nào liên kết với tài khoản của bạn.",
   "{name} has no course yet.": "{name} chưa có khoá học nào.",
   "Could not load the courses.": "Không tải được danh sách khoá học.",
@@ -1840,7 +2037,8 @@ export const VI: Record<string, string> = {
   "Hide {name}": "Ẩn {name}",
   "Wonderful! You finished this lesson.": "Tuyệt vời! Bạn đã hoàn thành bài học.",
   "Hi, explorer! Ready for a new discovery?": "Chào nhà thám hiểm! Sẵn sàng khám phá chưa?",
-  "Almost there! Press Complete lesson when you are ready.": "Sắp xong rồi! Bấm Hoàn thành bài khi bạn sẵn sàng.",
+  "Almost there! Press Complete lesson when you are ready.":
+    "Sắp xong rồi! Bấm Hoàn thành bài khi bạn sẵn sàng.",
   "Nice thinking! Keep exploring!": "Ý hay đấy! Khám phá tiếp nào!",
   "Take your time. What do you think?": "Cứ từ từ. Bạn nghĩ sao?",
   "Read it carefully, then go on.": "Đọc kỹ rồi đi tiếp nhé.",
@@ -1849,8 +2047,9 @@ export const VI: Record<string, string> = {
   "One step at a time": "Từng bước một",
   "See the whole page": "Xem cả trang",
   "Let's go": "Bắt đầu nào",
-  "Mascot": "Linh vật",
-  "Your mascot cheers learners on in every lesson. Without one, they meet Ogi, OGC's owl.": "Linh vật của trường cổ vũ học viên trong mỗi bài học. Nếu chưa có, học viên sẽ gặp Ogi — chú cú của OGC.",
+  Mascot: "Linh vật",
+  "Your mascot cheers learners on in every lesson. Without one, they meet Ogi, OGC's owl.":
+    "Linh vật của trường cổ vũ học viên trong mỗi bài học. Nếu chưa có, học viên sẽ gặp Ogi — chú cú của OGC.",
   "Upload a picture": "Tải ảnh lên",
   "Remove the picture": "Gỡ ảnh",
   "A PNG with a transparent background looks best.": "Ảnh PNG nền trong suốt sẽ đẹp nhất.",
@@ -1858,57 +2057,64 @@ export const VI: Record<string, string> = {
   "Review again": "Ôn lại",
   // R-1 shop and garden
   "My garden": "Vườn của tôi",
-  "Every course you take grows a plant. Finish it and it flowers.": "Mỗi khoá học bạn tham gia trồng một cây. Học xong thì cây nở hoa.",
+  "Every course you take grows a plant. Finish it and it flowers.":
+    "Mỗi khoá học bạn tham gia trồng một cây. Học xong thì cây nở hoa.",
   "Your first course will plant the first seed.": "Khoá học đầu tiên sẽ gieo hạt đầu tiên.",
   "My garden plots": "Ô đất của tôi",
-  "Tap something in your shed, then tap an empty plot. Tap a plot to take it back.": "Chọn một món trong kho, rồi bấm vào ô đất trống. Bấm vào ô đã có để cất lại.",
+  "Tap something in your shed, then tap an empty plot. Tap a plot to take it back.":
+    "Chọn một món trong kho, rồi bấm vào ô đất trống. Bấm vào ô đã có để cất lại.",
   "What your child planted.": "Những gì con bạn đã trồng.",
   "Plot {n}: {name}": "Ô {n}: {name}",
   "Plot {n}: empty": "Ô {n}: trống",
   "My shed": "Kho của tôi",
-  "Empty — buy something for your garden in the shop.": "Còn trống — mua đồ cho vườn ở cửa hàng nhé.",
+  "Empty — buy something for your garden in the shop.":
+    "Còn trống — mua đồ cho vườn ở cửa hàng nhé.",
   "Asked for {name}. Pick it up at your center.": "Đã đặt {name}. Nhận quà ở trung tâm nhé.",
   "{name} is in your shed!": "{name} đã vào kho của bạn!",
-  "Shop": "Cửa hàng",
+  Shop: "Cửa hàng",
   "For my garden": "Cho khu vườn",
-  "Gifts": "Quà tặng",
+  Gifts: "Quà tặng",
   "Buy {name}": "Mua {name}",
   "Sold out": "Hết hàng",
   "Not enough points": "Chưa đủ điểm",
-  "Buy": "Mua",
-  "Nothing here yet — your center is stocking the shop.": "Chưa có gì — trung tâm đang chuẩn bị cửa hàng.",
+  Buy: "Mua",
+  "Nothing here yet — your center is stocking the shop.":
+    "Chưa có gì — trung tâm đang chuẩn bị cửa hàng.",
   "Waiting at the center": "Chờ nhận ở trung tâm",
-  "Received": "Đã nhận",
+  Received: "Đã nhận",
   "Cancelled — points back": "Đã huỷ — hoàn điểm",
   "My gifts": "Quà của tôi",
   "Garden and shop": "Vườn và cửa hàng",
   "{n} points": "{n} điểm",
-  "{earned} earned from learning · {spent} spent": "{earned} điểm nhận từ việc học · đã dùng {spent}",
+  "{earned} earned from learning · {spent} spent":
+    "{earned} điểm nhận từ việc học · đã dùng {spent}",
   "Reward shop": "Cửa hàng phần thưởng",
   "Add the starter items": "Thêm vật phẩm mẫu",
-  "Learners spend the points they earned from learning. Garden things are theirs at once; gifts are handed over at the center.": "Học viên dùng điểm nhận được từ việc học. Đồ cho vườn thuộc về học viên ngay; quà tặng được trao tại trung tâm.",
+  "Learners spend the points they earned from learning. Garden things are theirs at once; gifts are handed over at the center.":
+    "Học viên dùng điểm nhận được từ việc học. Đồ cho vườn thuộc về học viên ngay; quà tặng được trao tại trung tâm.",
   "Gifts to hand over ({n})": "Quà cần trao ({n})",
   "Handed over": "Đã trao",
   "Cancel and refund": "Huỷ và hoàn điểm",
-  "gift": "quà",
-  "garden": "vườn",
+  gift: "quà",
+  garden: "vườn",
   "{n} left": "còn {n}",
-  "Hide": "Ẩn",
-  "Show": "Hiện",
-  "Kind": "Loại",
+  Hide: "Ẩn",
+  Show: "Hiện",
+  Kind: "Loại",
   "For the garden": "Cho khu vườn",
-  "Gift": "Quà tặng",
-  "Emoji": "Biểu tượng",
+  Gift: "Quà tặng",
+  Emoji: "Biểu tượng",
   "Price (points)": "Giá (điểm)",
   // W-1 words I know
   "Box {n} of 5": "Hộp {n}/5",
   "You reviewed {n} words. Well done!": "Bạn đã ôn {n} từ. Giỏi lắm!",
-  "Did you remember it? Be honest — it helps you learn.": "Bạn có nhớ không? Thật thà nhé — như vậy mới nhớ lâu.",
+  "Did you remember it? Be honest — it helps you learn.":
+    "Bạn có nhớ không? Thật thà nhé — như vậy mới nhớ lâu.",
   "Let's see which words you remember!": "Xem bạn nhớ được những từ nào nào!",
   "Next word — what does it mean?": "Từ tiếp theo — nghĩa là gì nhỉ?",
   "Word {n} of {total}": "Từ {n}/{total}",
   "Done!": "Xong rồi!",
-  "Stop": "Dừng",
+  Stop: "Dừng",
   "Show the word": "Hiện từ",
   "Show the meaning": "Xem nghĩa",
   "Tap to see the meaning": "Chạm để xem nghĩa",
@@ -1926,13 +2132,16 @@ export const VI: Record<string, string> = {
   "Time to review!": "Đến giờ ôn bài!",
   "{n} words are waiting for you.": "{n} từ đang chờ bạn.",
   "Review now": "Ôn ngay",
-  "Known": "Đã thuộc",
+  Known: "Đã thuộc",
   "No words yet": "Chưa có từ nào",
-  "Words from the vocabulary cards of the lessons you complete appear here.": "Các từ trong thẻ từ vựng của những bài bạn hoàn thành sẽ hiện ở đây.",
-  "A word you remember comes back later each time (1, 2, 4, 8, 16 days); one you forget comes back tomorrow.": "Từ bạn nhớ sẽ quay lại sau mỗi lúc một lâu hơn (1, 2, 4, 8, 16 ngày); từ chưa nhớ sẽ quay lại ngày mai.",
+  "Words from the vocabulary cards of the lessons you complete appear here.":
+    "Các từ trong thẻ từ vựng của những bài bạn hoàn thành sẽ hiện ở đây.",
+  "A word you remember comes back later each time (1, 2, 4, 8, 16 days); one you forget comes back tomorrow.":
+    "Từ bạn nhớ sẽ quay lại sau mỗi lúc một lâu hơn (1, 2, 4, 8, 16 ngày); từ chưa nhớ sẽ quay lại ngày mai.",
   "Could not load your words.": "Không tải được danh sách từ.",
   "Words I know": "Từ đã học",
-  "The words from your lessons — review them so they stay.": "Các từ trong bài học của bạn — ôn lại để nhớ lâu.",
+  "The words from your lessons — review them so they stay.":
+    "Các từ trong bài học của bạn — ôn lại để nhớ lâu.",
   "Words reviewed": "Ôn từ vựng",
   // rewards in Vietnamese
   "First step": "Bước đầu tiên",
@@ -1947,11 +2156,42 @@ export const VI: Record<string, string> = {
   "Learn on this many days in a row.": "Học liên tục từng ấy ngày.",
   "Level up": "Lên cấp",
   "Reach this level.": "Đạt đến cấp này.",
-  "Explorer": "Nhà thám hiểm",
-  "Have a real-world mission approved by your teacher.": "Được giáo viên duyệt một nhiệm vụ thực tế.",
-  "completed": "đã hoàn thành",
+  Explorer: "Nhà thám hiểm",
+  "Have a real-world mission approved by your teacher.":
+    "Được giáo viên duyệt một nhiệm vụ thực tế.",
+  completed: "đã hoàn thành",
   "practice {pct}%": "luyện tập {pct}%",
   "approved by your teacher": "giáo viên đã duyệt",
   "Reviewed {n} words": "Ôn {n} từ vựng",
   "Made up {unit} ({cls})": "Học bù {unit} ({cls})",
+  // L-1: letters
+  Letters: "Thư từ",
+  "My letters": "Thư của tôi",
+  "Your teacher": "Thầy cô",
+  "From home": "Từ gia đình",
+  "Your center": "Trung tâm",
+  "Letter from {name}": "Thư từ {name}",
+  "{n} new": "{n} thư mới",
+  "No letters yet.": "Chưa có thư nào.",
+  "Write a letter": "Viết thư",
+  "To {name}": "Gửi {name}",
+  "Your letter": "Lời nhắn của bạn",
+  "A few warm words…": "Vài lời động viên…",
+  Sticker: "Nhãn dán",
+  "Send to {n} learners": "Gửi cho {n} học viên",
+  Send: "Gửi",
+  "{n}/500": "{n}/500",
+  "Sent! 💌": "Đã gửi! 💌",
+  "Could not send.": "Chưa gửi được.",
+  "Learners read letters; they cannot reply. Parents also see the letters sent to their child.":
+    "Học viên chỉ đọc thư, không trả lời được. Phụ huynh cũng xem được thư gửi cho con.",
+  Read: "Đã đọc",
+  "Not read yet": "Chưa đọc",
+  Hidden: "Đã ẩn",
+  "Words of encouragement from your teachers and your family.":
+    "Lời động viên từ thầy cô và gia đình.",
+  "Could not load the letters.": "Chưa tải được thư.",
+  "Send a few warm words to a learner — they see it on their home.":
+    "Gửi vài lời động viên cho học viên — các em sẽ thấy ngay ở trang chủ.",
+  "No learner to write to.": "Chưa có học viên để gửi thư.",
 };

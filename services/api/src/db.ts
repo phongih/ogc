@@ -675,6 +675,20 @@ export interface WordReviewEventTable {
   remembered: boolean;
   at: Date;
 }
+export interface LearnerLetterTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  from_pid: string;
+  from_name: string;
+  from_role: "teacher" | "guardian" | "staff";
+  body: string;
+  sticker: string | null;
+  at: Date;
+  read_at: Date | null;
+  hidden_by: string | null;
+  hidden_at: Date | null;
+}
 export interface SchoolMascotTable {
   org_id: string;
   name: string;
@@ -932,6 +946,7 @@ export interface DB {
   appearance_image: AppearanceImageTable;
   media_image: MediaImageTable;
   school_mascot: SchoolMascotTable;
+  learner_letter: LearnerLetterTable;
   word_review: WordReviewTable;
   word_review_event: WordReviewEventTable;
   reward_item: RewardItemTable;

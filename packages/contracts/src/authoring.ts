@@ -788,7 +788,8 @@ export type CourseCover =
     };
 
 /** What a cover is set from: the server looks the Unsplash photo up itself. */
-export type CourseCoverInput = { kind: "image"; imageId: string } | { kind: "unsplash"; photoId: string } | null;
+export type CourseCoverInput =
+  { kind: "image"; imageId: string } | { kind: "unsplash"; photoId: string } | null;
 
 /** One Unsplash search result (as the API relays it). */
 export interface UnsplashHit {
@@ -920,6 +921,44 @@ export interface MyWords {
   reviewedToday: number;
   today: string;
   canReview: boolean;
+}
+
+/** L-1 (owner 21/12): a letter of encouragement to a learner (one way: learners do not reply). */
+export interface Letter {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  fromName: string;
+  fromRole: "teacher" | "guardian" | "staff";
+  body: string;
+  sticker: string | null;
+  at: string;
+  read: boolean;
+  hidden: boolean; // staff hid it, or the sender withdrew it (only staff and the sender see it)
+  mine: boolean; // the viewer sent it
+}
+export const LETTER_STICKERS = [
+  "⭐",
+  "🌟",
+  "👏",
+  "💪",
+  "🎉",
+  "❤️",
+  "🌈",
+  "🏆",
+  "📚",
+  "🦉",
+] as const;
+export interface LetterRecipient {
+  learnerId: string;
+  name: string;
+  classes: string[];
+}
+export interface LettersView {
+  canSend: boolean;
+  canHide: boolean; // staff
+  recipients: LetterRecipient[];
+  letters: Letter[]; // newest first: sent by the viewer, to the viewer's children, or (staff) all
 }
 
 /** C-5: the school's mascot on lessons (null image → OGC's own). */
