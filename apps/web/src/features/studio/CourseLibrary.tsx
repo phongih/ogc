@@ -28,6 +28,10 @@ export function CourseLibrary({ base }: { base: string }) {
     queryKey: [...api.key, "list"],
     queryFn: () => api.list(),
   });
+  // C-3: search and filters (in the browser — a school has tens of courses, not thousands)
+  const [search, setSearch] = useState("");
+  const [owner, setOwner] = useState("");
+  const [status, setStatus] = useState<"" | "published" | "in_review" | "draft">("");
   const [title, setTitle] = useState("");
   const [level, setLevel] = useState("");
   const create = useMutation({
@@ -42,6 +46,14 @@ export function CourseLibrary({ base }: { base: string }) {
   const review = courses.filter((c) => c.canReview);
   const published = courses.filter((c) => c.status === "published" || c.status === "unpublished_changes").length;
   const inReview = courses.filter((c) => c.status === "in_review").length;
+  const words = search.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+  const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const shown = courses.filter(
+    (c) =>
+      (!owner || c.ownerName === owner) &&
+      (!status || (status === "published" ? c.status === "published" || c.status === "unpublished_changes" : c.status === status)) &&
+      words.every((w) => plain(`${c.title} ${c.ref} ${c.level} ${c.ownerName}`).includes(w)),
+  );
   return (
     <section aria-label="Courses" className="space-y-4 text-sm">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -77,11 +89,42 @@ export function CourseLibrary({ base }: { base: string }) {
       <div className="flex items-baseline justify-between gap-2 pt-1">
         <h2 className="text-lg font-semibold">{t("Courses")}</h2>
       </div>
+      {courses.length > 3 ? (
+        <div className="flex flex-wrap gap-2">
+          <label className="relative min-w-[12rem] flex-1">
+            <span className="sr-only">{t("Search courses")}</span>
+            <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+              <path d="M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20.5 20.5l-5-5" />
+            </svg>
+            <input
+              type="search"
+              placeholder={t("Search courses")}
+              className="w-full rounded-full border border-border bg-surface py-2 pl-10 pr-4"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <select aria-label={t("Owner")} className="rounded-full border border-border bg-surface px-4 py-2" value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">{t("Owned by anyone")}</option>
+            {[...new Set(courses.map((c) => c.ownerName))].sort().map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+          <select aria-label={t("Status")} className="rounded-full border border-border bg-surface px-4 py-2" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+            <option value="">{t("Any status")}</option>
+            <option value="published">{t("Published")}</option>
+            <option value="in_review">{t("In review")}</option>
+            <option value="draft">{t("Drafts")}</option>
+          </select>
+        </div>
+      ) : null}
       {courses.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-muted">{t("No courses yet.")}</p>
+      ) : shown.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-muted">{t("No course matches.")}</p>
       ) : (
         <ul aria-label="Course list" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {courses.map((c, i) => (
+          {shown.map((c, i) => (
             <li key={c.ref} data-tone={i % 4} className="ogc-tone group overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
               <Link to={`${base}/${c.ref}`} className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                 {c.cover && api.covers ? <CoverArt cover={c.cover} credit="text" className="h-36" /> : null}

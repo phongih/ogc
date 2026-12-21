@@ -3,7 +3,7 @@
  * Draft → submit for review → a different person approves → immutable published version.
  * Teachers edit their own courses, staff every course of the org (courses:author). SYNTHETIC.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -344,6 +344,48 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
   const [lessonIx, setLessonIx] = useState(0);
   const [preview, setPreview] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
+  // C-3: drag to reorder lessons and blocks (↑ ↓ stay for keyboards and phones)
+  const [drag, setDrag] = useState<{ list: "lesson" | "block"; from: number } | null>(null);
+  const [over, setOver] = useState<{ list: "lesson" | "block"; at: number } | null>(null);
+  const moveLesson = (from: number, to: number) => {
+    if (from === to) return;
+    const current = draft.lessons[lessonIx]?.id;
+    const lessons = move(draft.lessons, from, to);
+    setDraft((d) => ({ ...d, lessons }));
+    setLessonIx(Math.max(0, lessons.findIndex((l) => l.id === current)));
+  };
+  const moveBlock = (from: number, to: number) =>
+    from !== to && setLesson(lessonIx, (l) => ({ ...l, blocks: move(l.blocks, from, to) }));
+  const dnd = (list: "lesson" | "block", at: number, onMove: (from: number, to: number) => void) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", `${list}:${at}`);
+      const li = (e.currentTarget as HTMLElement).closest("li");
+      if (li) e.dataTransfer.setDragImage(li, 24, 24);
+      setDrag({ list, from: at });
+    },
+    onDragOver: (e: DragEvent) => {
+      if (drag?.list !== list) return;
+      e.preventDefault();
+      if (over?.at !== at || over.list !== list) setOver({ list, at });
+    },
+    onDrop: (e: DragEvent) => {
+      if (drag?.list !== list) return;
+      e.preventDefault();
+      onMove(drag.from, at);
+      setDrag(null);
+      setOver(null);
+    },
+    onDragEnd: () => {
+      setDrag(null);
+      setOver(null);
+    },
+  });
+  const dropMark = (list: "lesson" | "block", at: number) =>
+    over?.list === list && over.at === at && drag && drag.from !== at ? "ring-2 ring-brand ring-offset-2 ring-offset-surface" : "";
+  const dragging = (list: "lesson" | "block", at: number) => (drag?.list === list && drag.from === at ? "opacity-40" : "");
+
   // C-2: a block shows as the learner sees it; ✎ opens its fields. New blocks open at once.
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const toggleOpen = (id: string, on?: boolean) =>
@@ -453,7 +495,8 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
             <p className="hidden px-1 text-xs font-semibold uppercase tracking-wide text-muted md:block">{t("Lesson list")}</p>
             <ol className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:mx-0 md:block md:space-y-1.5 md:overflow-visible md:px-0 md:pb-0">
               {draft.lessons.map((l, i) => (
-                <li key={l.id} className="flex shrink-0 items-center gap-1 md:shrink">
+                <li key={l.id} {...dnd("lesson", i, moveLesson)} className={`group/l flex shrink-0 items-center gap-1 rounded-xl transition md:shrink ${dropMark("lesson", i)} ${dragging("lesson", i)}`}>
+                  <span aria-hidden="true" title={t("Drag to reorder")} className="hidden cursor-grab select-none px-0.5 text-muted opacity-40 group-hover/l:opacity-100 md:inline">⠿</span>
                   <button
                     type="button"
                     aria-current={i === lessonIx ? "true" : undefined}
@@ -474,8 +517,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                     aria-label={`Move lesson ${i + 1} up`}
                     className="ogc-iconbtn hidden text-xs md:inline-flex"
                     onClick={() => {
-                      setDraft((d) => ({ ...d, lessons: move(d.lessons, i, i - 1) }));
-                      if (i === lessonIx) setLessonIx(Math.max(0, i - 1));
+                      moveLesson(i, Math.max(0, i - 1));
                     }}
                   >
                     ↑
@@ -526,8 +568,17 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                     <li className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-muted">{t("No blocks yet — add the first one below.")}</li>
                   ) : null}
                   {lesson.blocks.map((b, bix) => (
-                    <li key={b.id} data-tone={blockTone(b.kind)} className="ogc-tone ogc-block overflow-hidden rounded-2xl border bg-surface">
+                    <li key={b.id} data-tone={blockTone(b.kind)} onDragOver={dnd("block", bix, moveBlock).onDragOver} onDrop={dnd("block", bix, moveBlock).onDrop}
+                      className={`ogc-tone ogc-block overflow-hidden rounded-2xl border bg-surface transition ${dropMark("block", bix)} ${dragging("block", bix)}`}>
                       <div className="ogc-block-head flex items-center gap-2.5 px-3 py-2 text-xs">
+                        <span
+                          {...(({ onDragOver: _o, onDrop: _d, ...rest }) => rest)(dnd("block", bix, moveBlock))}
+                          aria-hidden="true"
+                          title={t("Drag to reorder")}
+                          className="hidden cursor-grab select-none text-base text-muted sm:inline"
+                        >
+                          ⠿
+                        </span>
                         <span className="ogc-tone-solid inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
                           <BlockIcon kind={b.kind} />
                         </span>

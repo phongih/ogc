@@ -2,7 +2,7 @@
 // approves (v2); Linh takes a lesson of her class course and her quiz score is recorded.
 // SYNTHETIC.
 import { beforeEach, describe, expect, it } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/harness";
 import { as } from "../../test/grants";
@@ -28,7 +28,18 @@ describe("Course Studio editor", () => {
       "Published · unpublished changes",
     );
     const editor = screen.getByRole("region", { name: "Editor" });
-    await user.click(within(editor).getByRole("button", { name: /3\. Short debates/ }));
+    // C-3: drag lesson 3 onto lesson 1 — it becomes the first, and stays open where it went
+    const nav = within(editor).getByRole("navigation", { name: "Lessons" });
+    const items = within(nav).getAllByRole("listitem");
+    fireEvent.dragStart(items[2]!, { dataTransfer: { setData() {}, setDragImage() {}, effectAllowed: "" } });
+    fireEvent.dragOver(items[0]!);
+    fireEvent.drop(items[0]!);
+    expect(within(nav).getAllByRole("button", { name: /^\d\. / }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "1. Short debates",
+      "2. Giving opinions",
+      "3. Agreeing politely",
+    ]);
+    await user.click(within(editor).getByRole("button", { name: /1\. Short debates/ }));
     await user.selectOptions(within(editor).getByLabelText("Block type"), "vocab");
     await user.click(within(editor).getByRole("button", { name: "Add block" }));
     await user.type(within(editor).getByLabelText("Word 1 · block 2"), "to rebut");
