@@ -2,7 +2,7 @@ node_modules/
 dist/
 dist-http/
 dist-platform/
-dist-miniapp/
+apps/web/www/
 coverage/
 *.log
 .DS_Store
