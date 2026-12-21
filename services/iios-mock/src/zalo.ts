@@ -34,15 +34,22 @@ export function httpZaloVerifier(appId: string, secret: string, fetchImpl: typeo
         console.warn(`iios: Zalo refused the code (HTTP ${t.status}, error ${String(tb?.error ?? "?")} ${String(tb?.error_name ?? "")})`.trim());
         return null;
       }
-      const me = await fetchImpl("https://graph.zalo.me/v2.0/me?fields=id,name", {
-        headers: { access_token: token, appsecret_proof: createHmac("sha256", secret).update(token).digest("hex") },
-        signal: AbortSignal.timeout(8000),
-      });
-      const mb = (await me.json().catch(() => null)) as { id?: unknown; name?: unknown; error?: unknown } | null;
+      const proof = createHmac("sha256", secret).update(token).digest("hex");
+      const ask = async (fields: string) => {
+        const r = await fetchImpl(`https://graph.zalo.me/v2.0/me?fields=${fields}`, {
+          headers: { access_token: token, appsecret_proof: proof },
+          signal: AbortSignal.timeout(8000),
+        });
+        return { status: r.status, body: (await r.json().catch(() => null)) as { id?: unknown; name?: unknown; error?: unknown; message?: unknown } | null };
+      };
+      // Zalo withholds personal details (the name) from servers outside Viet Nam (error -501): then
+      // ask for the id alone — enough to sign in; the name comes from the center's directory.
+      let me = await ask("id,name");
+      if (me.body?.error === -501) me = await ask("id");
+      const mb = me.body;
       const id = typeof mb?.id === "string" || typeof mb?.id === "number" ? String(mb.id) : "";
       if (!/^[0-9]{1,40}$/.test(id) || (mb?.error !== undefined && mb.error !== 0)) {
-        const m = mb as { error?: unknown; message?: unknown } | null;
-        console.warn(`iios: Zalo /me refused (HTTP ${me.status}, error ${String(m?.error ?? "?")} ${String(m?.message ?? "")})`.trim());
+        console.warn(`iios: Zalo /me refused (HTTP ${me.status}, error ${String(mb?.error ?? "?")} ${String(mb?.message ?? "")})`.trim());
         return null;
       }
       return { sub: id, name: typeof mb?.name === "string" ? mb.name.slice(0, 120) : null };

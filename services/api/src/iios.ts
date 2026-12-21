@@ -251,7 +251,7 @@ export function httpIiosClient(opts: {
           expiresAt: b.expiresAt,
           ...(typeof b.orgId === "string" ? { orgId: b.orgId } : {}),
           principalId: b.principalId,
-          displayName: typeof b.displayName === "string" ? b.displayName : b.principalId,
+          displayName: typeof b.displayName === "string" ? b.displayName : "",
         };
       const e = typeof b?.error === "string" ? b.error : "";
       if ((res.status === 401 || res.status === 403) && ZALO_REFUSALS.has(e)) return { kind: "refused", status: res.status, reason: e };

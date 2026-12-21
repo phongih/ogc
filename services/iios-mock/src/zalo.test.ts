@@ -127,6 +127,18 @@ describe("Zalo's API", () => {
     expect(calls[1]!.init.headers).toEqual({ access_token: "AT", appsecret_proof: createHmac("sha256", "app-secret").update("AT").digest("hex") });
   });
 
+  it("outside Viet Nam Zalo withholds the name (-501): the id alone signs in", async () => {
+    const urls: string[] = [];
+    const fake = (async (url: string) => {
+      urls.push(url);
+      if (url.startsWith("https://oauth.zaloapp.com")) return new Response(JSON.stringify({ access_token: "AT" }));
+      if (url.endsWith("fields=id,name")) return new Response(JSON.stringify({ error: -501, message: "Personal information is limited due to IP address not inside Vietnam" }));
+      return new Response(JSON.stringify({ id: "8123456789", error: 0 }));
+    }) as unknown as typeof fetch;
+    expect(await httpZaloVerifier("1", "s", fake).exchange("c", VERIFIER)).toEqual({ sub: "8123456789", name: null });
+    expect(urls.slice(1)).toEqual(["https://graph.zalo.me/v2.0/me?fields=id,name", "https://graph.zalo.me/v2.0/me?fields=id"]);
+  });
+
   it("no token, or an error from /me → not signed in", async () => {
     const noToken = (async () => new Response(JSON.stringify({ error: -14014, error_description: "invalid code" }))) as unknown as typeof fetch;
     expect(await httpZaloVerifier("1", "s", noToken).exchange("c", VERIFIER)).toBeNull();
