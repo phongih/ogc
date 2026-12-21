@@ -1730,4 +1730,12 @@ export const VI: Record<string, string> = {
   "{leads} leads · {confirmed} confirmed": "{leads} khách · {confirmed} đã xác nhận",
   "Top referrers": "Người giới thiệu nhiều nhất",
   "No referrals yet.": "Chưa có lượt giới thiệu nào.",
+  // Plan & payment cards
+  "{used} of {max}": "{used}/{max}",
+  "Your plan": "Gói của bạn",
+  "Recommended": "Đề xuất",
+  "Up to {n} learners": "Tối đa {n} học viên",
+  "1 center": "1 cơ sở",
+  "Up to {n} centers": "Tối đa {n} cơ sở",
+  "12 months of use": "Dùng trọn 12 tháng",
 };
