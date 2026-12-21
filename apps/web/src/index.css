@@ -41,3 +41,45 @@ body {
   .ogc-stat { transition: transform 0.15s ease, box-shadow 0.15s ease; }
   .ogc-stat:hover { transform: translateY(-1px); }
 }
+
+/* Plan & payment (PlanPage): dreamy tier cards — soft colour clouds over the surface, a glowing
+   emblem, gradient price and button. Tiers cycle sky → lavender → sunset (data-tier 0/1/2). */
+.ogc-plan, .ogc-plan-hero { --pa: #2f5bff; --pb: #7c8bff; }
+.ogc-plan[data-tier="1"] { --pa: #7c4dff; --pb: #d946ef; }
+.ogc-plan[data-tier="2"] { --pa: #f97316; --pb: #e11d74; }
+.ogc-plan-hero { --pa: #5b6cff; --pb: #c058f0; }
+.ogc-plan, .ogc-plan-hero {
+  background:
+    radial-gradient(70% 55% at 100% 0%, color-mix(in srgb, var(--pb) 22%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 0% 100%, color-mix(in srgb, var(--pa) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--pa) 5%, var(--ogc-surface)), var(--ogc-surface));
+  border: 1px solid color-mix(in srgb, var(--pb) 28%, transparent);
+  box-shadow: 0 18px 40px -22px color-mix(in srgb, var(--pa) 55%, transparent);
+}
+.ogc-plan-cloud { position: absolute; z-index: -1; border-radius: 9999px; filter: blur(28px); opacity: 0.55; pointer-events: none; }
+.ogc-plan-cloud.a { background: color-mix(in srgb, var(--pb) 45%, transparent); }
+.ogc-plan-cloud.b { background: color-mix(in srgb, var(--pa) 35%, transparent); }
+.ogc-plan-emblem {
+  background: linear-gradient(135deg, var(--pa), var(--pb)); color: #fff;
+  box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--pb) 70%, transparent);
+}
+.ogc-plan-price {
+  background: linear-gradient(90deg, var(--pa), var(--pb));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ogc-plan-check { color: var(--pa); background: color-mix(in srgb, var(--pa) 14%, transparent); }
+.ogc-plan-btn {
+  background: linear-gradient(90deg, var(--pa), var(--pb)); color: #fff;
+  box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--pb) 80%, transparent);
+}
+.ogc-plan-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.ogc-plan-badge { color: var(--pa); background: color-mix(in srgb, var(--pa) 12%, var(--ogc-surface)); border: 1px solid color-mix(in srgb, var(--pa) 30%, transparent); }
+.ogc-plan[data-pick="1"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--pb) 55%, transparent), 0 24px 50px -20px color-mix(in srgb, var(--pb) 65%, transparent); }
+.ogc-plan-meter { background: color-mix(in srgb, var(--pa) 14%, transparent); }
+.ogc-plan-meter > span { background: linear-gradient(90deg, var(--pa), var(--pb)); }
+@media (prefers-reduced-motion: no-preference) {
+  .ogc-plan { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+  .ogc-plan:hover { transform: translateY(-3px); }
+  .ogc-plan-twinkle { animation: ogc-twinkle 3.2s ease-in-out infinite; }
+}
+@keyframes ogc-twinkle { 0%, 100% { opacity: 0.35; transform: scale(0.9); } 50% { opacity: 0.9; transform: scale(1.05); } }
