@@ -64,7 +64,7 @@ export interface IiosClient {
    * Sign-in with Zalo (OGC-ADR-059): IIOS exchanges Zalo's PKCE code (or opens its own ticket
    * when the person picks an organization), links with a center's one-time code, and issues.
    */
-  signInZalo?(b: { code?: string; codeVerifier?: string; invite?: string; orgId?: string; ticket?: string }): Promise<ZaloSignInOutcome>;
+  signInZalo?(b: { code?: string; codeVerifier?: string; accessToken?: string; invite?: string; orgId?: string; ticket?: string }): Promise<ZaloSignInOutcome>;
   /** A one-time code linking a Zalo account to a person (staff/admin; anyone for themselves). */
   zaloCode?(grant: string, orgId: string, principalId: string): Promise<{ status: number; body: unknown } | null>;
   /** User management (OGC-ADR-049), with the caller's grant; IIOS checks who the caller is. */
