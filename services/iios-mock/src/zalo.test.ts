@@ -102,9 +102,9 @@ describe("Zalo sign-in (ADR-059)", () => {
 
   it("the Mini App signs in with its Zalo access token: linked by a code first, then the token alone (ADR-060)", async () => {
     const code = (await codeFor("iios-principal-admin-1", "iios-principal-guardian-1")).body.code as string;
-    expect(await post("/v1/signin/zalo", { accessToken: "mat-777" })).toEqual({ status: 403, body: { error: "not_linked" } });
-    expect((await post("/v1/signin/zalo", { accessToken: "mat-777", invite: code })).body).toMatchObject({ principalId: "iios-principal-guardian-1", displayName: null });
-    expect((await post("/v1/signin/zalo", { accessToken: "mat-777" })).body).toMatchObject({ principalId: "iios-principal-guardian-1" });
+    expect(await post("/v1/signin/zalo", { accessToken: "mat-777000000" })).toEqual({ status: 403, body: { error: "not_linked" } });
+    expect((await post("/v1/signin/zalo", { accessToken: "mat-777000000", invite: code })).body).toMatchObject({ principalId: "iios-principal-guardian-1", displayName: null });
+    expect((await post("/v1/signin/zalo", { accessToken: "mat-777000000" })).body).toMatchObject({ principalId: "iios-principal-guardian-1" });
     expect((await post("/v1/signin/zalo", { accessToken: "not-a-zalo-token" })).status).toBe(401);
     expect((await post("/v1/signin/zalo", { accessToken: "bad token!" })).status).toBe(400);
   });
