@@ -1788,4 +1788,8 @@ export const VI: Record<string, string> = {
   "Change cover": "Đổi ảnh bìa",
   "Add a cover": "Thêm ảnh bìa",
   "Lesson list": "Danh sách bài",
+  "Done editing block {n}": "Xong khối {n}",
+  "Edit block {n}": "Sửa khối {n}",
+  "Click to edit": "Bấm để sửa",
+  "Empty — press Edit to write it.": "Còn trống — bấm Sửa để viết.",
 };

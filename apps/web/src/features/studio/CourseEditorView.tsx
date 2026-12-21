@@ -27,7 +27,7 @@ import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { Button, Card, Chip, EmptyState, ErrorState, Spinner, StatGlyph } from "../../ui";
 import { BlockIcon, blockTone } from "./blockStyle";
 import { CoverArt, CoverPicker } from "./CourseCover";
-import { LessonView } from "./BlockView";
+import { BlockView, LessonView } from "./BlockView";
 import { ImportLessons, importSummary } from "./ImportLessons";
 import type { ImportResult } from "./importKit";
 import { useI18n, useT } from "../../i18n";
@@ -344,12 +344,13 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
   const [lessonIx, setLessonIx] = useState(0);
   const [preview, setPreview] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
-  const [folded, setFolded] = useState<Set<string>>(() => new Set());
-  const toggleFold = (id: string) =>
-    setFolded((s) => {
+  // C-2: a block shows as the learner sees it; ✎ opens its fields. New blocks open at once.
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggleOpen = (id: string, on?: boolean) =>
+    setOpen((s) => {
       const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
+      if (on ?? !n.has(id)) n.add(id);
+      else n.delete(id);
       return n;
     });
   const dirty = JSON.stringify(draft) !== JSON.stringify(base);
@@ -375,6 +376,44 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
   return (
     <Card>
       <section aria-label="Editor" className="space-y-3 text-sm">
+        <div className="ogc-savebar sticky top-0 z-20 -mx-5 -mt-5 flex flex-wrap items-center gap-2 rounded-t-ogc border-b border-border px-5 py-3">
+          <Button
+            variant={preview ? "primary" : "ghost"}
+            className="!px-4 !py-2"
+            disabled={!lesson}
+            onClick={() => setPreview((p) => !p)}
+          >
+            {t(preview ? "Edit" : "Preview")}
+          </Button>
+          <Button
+            className="!px-4 !py-2"
+            disabled={!dirty || !!draftIssue || act.isPending}
+            onClick={() => act.mutate(() => api.saveDraft(c.ref, draft, c.draftRevision))}
+          >
+            {t("Save draft")}
+          </Button>
+          <Button
+            variant="ghost"
+            className="!px-4 !py-2"
+            disabled={dirty || !!submitIssue || c.status === "published" || act.isPending}
+            title={dirty ? t("Save the draft first") : (submitIssue ?? undefined)}
+            onClick={() => act.mutate(() => api.submit(c.ref))}
+          >
+            {t("Submit for review")}
+          </Button>
+          <span className="order-first flex w-full min-w-0 items-center gap-2 text-xs text-muted sm:mr-auto sm:w-auto sm:flex-1" data-testid="draft-state">
+            <span
+              aria-hidden="true"
+              className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${draftIssue ? "bg-danger" : dirty ? "animate-pulse bg-amber" : "bg-success"}`}
+            />
+            {t(dirty ? "Unsaved changes · revision {n}" : "Saved · revision {n}", { n: c.draftRevision })}
+            {draftIssue
+              ? ` · ${draftIssue}`
+              : submitIssue
+                ? ` · ${t("before review: {issue}", { issue: submitIssue })}`
+                : ""}
+          </span>
+        </div>
         <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
           <label>
             <span className="text-xs text-muted">{t("Course title")}</span>
@@ -476,9 +515,6 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                     onChange={(e) => setLesson(lessonIx, (l) => ({ ...l, title: e.target.value }))}
                   />
                 </label>
-                <Button variant={preview ? "primary" : "ghost"} className="!py-2" onClick={() => setPreview((p) => !p)}>
-                  {t(preview ? "Edit" : "Preview")}
-                </Button>
               </div>
               {preview ? (
                 <div aria-label="Preview" className="rounded-ogc border border-border p-3">
@@ -495,17 +531,26 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                         <span className="ogc-tone-solid inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
                           <BlockIcon kind={b.kind} />
                         </span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">
+                          {bix + 1}. {t(BLOCK_REGISTRY[b.kind].label)}
+                        </span>
                         <button
                           type="button"
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                          aria-expanded={!folded.has(b.id)}
-                          onClick={() => toggleFold(b.id)}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${open.has(b.id) ? "ogc-tone-solid" : "ogc-tone-soft hover:brightness-95"}`}
+                          aria-expanded={open.has(b.id)}
+                          aria-label={open.has(b.id) ? t("Done editing block {n}", { n: bix + 1 }) : t("Edit block {n}", { n: bix + 1 })}
+                          onClick={() => toggleOpen(b.id)}
                         >
-                          <span className="text-sm font-semibold text-fg">
-                            {bix + 1}. {t(BLOCK_REGISTRY[b.kind].label)}
-                          </span>
-                          <span className="truncate text-muted">{folded.has(b.id) ? blockSummary(b) : ""}</span>
-                          <span aria-hidden="true" className={`ml-auto text-muted transition ${folded.has(b.id) ? "-rotate-90" : ""}`}>▾</span>
+                          {open.has(b.id) ? (
+                            t("Done")
+                          ) : (
+                            <>
+                              <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M14.5 5.5l4 4L9 19H5v-4zM12.5 7.5l4 4" />
+                              </svg>
+                              {t("Edit")}
+                            </>
+                          )}
                         </button>
                         <button
                           type="button"
@@ -547,9 +592,24 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
                           ✕
                         </button>
                       </div>
-                      {folded.has(b.id) ? null : (
+                      {open.has(b.id) ? (
                         <div className="p-3">
                           <BlockFields b={b} n={bix + 1} onChange={(nb) => setBlock(bix, nb)} />
+                        </div>
+                      ) : (
+                        <div
+                          className="cursor-text p-4 text-sm"
+                          title={t("Click to edit")}
+                          onClick={(e) => {
+                            // a click on the shown block opens its fields (links and controls work as usual)
+                            if (!(e.target as HTMLElement).closest("a,button,input,select,textarea,label")) toggleOpen(b.id, true);
+                          }}
+                        >
+                          {blockIsEmpty(b) ? (
+                            <p className="italic text-muted">{t("Empty — press Edit to write it.")}</p>
+                          ) : (
+                            <BlockView b={b} />
+                          )}
                         </div>
                       )}
                     </li>
@@ -558,12 +618,14 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
               )}
               <AddBlock
                 disabled={lesson.blocks.length >= AUTHORING_LIMITS.blocksPerLesson}
-                onAdd={(kind) =>
+                onAdd={(kind) => {
+                  const id = newId(kind);
                   setLesson(lessonIx, (l) => ({
                     ...l,
-                    blocks: [...l.blocks, BLOCK_REGISTRY[kind].make(newId(kind)) as CourseBlock],
-                  }))
-                }
+                    blocks: [...l.blocks, BLOCK_REGISTRY[kind].make(id) as CourseBlock],
+                  }));
+                  toggleOpen(id, true);
+                }}
               />
               <details className="rounded-2xl border border-dashed border-border px-4 py-2.5">
                 <summary className="cursor-pointer text-sm font-medium">{t("Import into this lesson from a file")}</summary>
@@ -610,41 +672,19 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
           )}
         </div>
 
-        <div className="ogc-savebar sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
-          <Button
-            disabled={!dirty || !!draftIssue || act.isPending}
-            onClick={() => act.mutate(() => api.saveDraft(c.ref, draft, c.draftRevision))}
-          >
-            {t("Save draft")}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={dirty || !!submitIssue || c.status === "published" || act.isPending}
-            title={dirty ? t("Save the draft first") : (submitIssue ?? undefined)}
-            onClick={() => act.mutate(() => api.submit(c.ref))}
-          >
-            {t("Submit for review")}
-          </Button>
-          <span className="order-first flex w-full min-w-0 items-center gap-2 text-xs text-muted sm:mr-auto sm:w-auto sm:flex-1" data-testid="draft-state">
-            <span
-              aria-hidden="true"
-              className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${draftIssue ? "bg-danger" : dirty ? "animate-pulse bg-amber" : "bg-success"}`}
-            />
-            {t(dirty ? "Unsaved changes · revision {n}" : "Saved · revision {n}", { n: c.draftRevision })}
-            {draftIssue
-              ? ` · ${draftIssue}`
-              : submitIssue
-                ? ` · ${t("before review: {issue}", { issue: submitIssue })}`
-                : ""}
-          </span>
-        </div>
         <Refused r={act.data} />
       </section>
     </Card>
   );
 }
 
-/** One line about a folded block: its first words. */
+/** Nothing written yet (a new block): the shown block would be blank. */
+function blockIsEmpty(b: CourseBlock): boolean {
+  if (b.kind === "divider") return false;
+  return blockSummary(b) === "" || /^0 ×$/.test(blockSummary(b));
+}
+
+/** One line about a block: its first words. */
 function blockSummary(b: CourseBlock): string {
   const o = b as unknown as Record<string, unknown>;
   for (const k of ["text", "title", "question", "prompt", "url", "caption"]) {
