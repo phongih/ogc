@@ -107,16 +107,16 @@ describe.skipIf(!hasPg)("api — letters (L-1)", () => {
     const mv = (await mai("GET", "/v1/letters")).json() as LettersView;
     expect(mv.recipients.map((r) => r.name)).toEqual(["Linh N."]);
     expect(mv.letters.map((l) => l.fromName)).toEqual(["Tara"]); // the teacher's letter to her child
-    expect(
-      (
-        await mai("POST", "/v1/letters", { learnerIds: [linhId], body: "Mẹ tự hào về con." })
-      ).json(),
-    ).toMatchObject({ ok: true });
+    expect(mv.myName).toBe("Mai (Guardian)");
+    const long = { learnerIds: [linhId], body: "x", fromName: "M".repeat(41) };
+    expect((await mai("POST", "/v1/letters", long)).statusCode).toBe(422);
+    const signed = { learnerIds: [linhId], body: "Mẹ tự hào về con.", fromName: " Mẹ " };
+    expect((await mai("POST", "/v1/letters", signed)).json()).toMatchObject({ ok: true });
 
     let mine = (await linh("GET", "/v1/me/letters")).json() as Letter[];
-    expect(mine.map((l) => [l.fromRole, l.read])).toEqual([
-      ["guardian", false],
-      ["teacher", false],
+    expect(mine.map((l) => [l.fromName, l.fromRole, l.read])).toEqual([
+      ["Mẹ", "guardian", false],
+      ["Tara", "teacher", false],
     ]);
     expect((await linh("POST", `/v1/me/letters/${mine[1]!.id}/read`, {})).statusCode).toBe(200);
     expect(

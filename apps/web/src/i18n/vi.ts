@@ -2194,4 +2194,5 @@ export const VI: Record<string, string> = {
   "Send a few warm words to a learner — they see it on their home.":
     "Gửi vài lời động viên cho học viên — các em sẽ thấy ngay ở trang chủ.",
   "No learner to write to.": "Chưa có học viên để gửi thư.",
+  Signed: "Ký tên",
 };

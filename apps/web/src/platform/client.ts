@@ -1341,8 +1341,8 @@ export const platformApi = {
   myLetters: (s: PlatformSession) => read<Letter[]>(s, "/v1/me/letters"),
   readLetter: (s: PlatformSession, id: string) => result<{ ok: boolean }>(s, "POST", `/v1/me/letters/${encodeURIComponent(id)}/read`, {}),
   letters: (s: PlatformSession) => read<LettersView>(s, "/v1/letters"),
-  sendLetter: (s: PlatformSession, learnerIds: string[], body: string, sticker: string | null) =>
-    result<{ ok: boolean; sent?: number; detail?: string }>(s, "POST", "/v1/letters", { learnerIds, body, sticker }),
+  sendLetter: (s: PlatformSession, learnerIds: string[], body: string, sticker: string | null, fromName: string) =>
+    result<{ ok: boolean; sent?: number; detail?: string }>(s, "POST", "/v1/letters", { learnerIds, body, sticker, fromName }),
   hideLetter: (s: PlatformSession, id: string) => result<{ ok: boolean }>(s, "POST", `/v1/letters/${encodeURIComponent(id)}/hide`, {}),
   // W-1: words I know
   myWords: (s: PlatformSession) => read<MyWords[]>(s, "/v1/me/words"),

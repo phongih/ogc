@@ -185,6 +185,7 @@ export function registerLetters(app: Api): void {
       }
       const rows = await q.execute();
       const out: LettersView = {
+        myName: me.name,
         canSend: recipients.length > 0,
         canHide: me.role === "staff",
         recipients,
@@ -253,6 +254,10 @@ export function registerLetters(app: Api): void {
       b.sticker === null || b.sticker === undefined || b.sticker === "" ? null : String(b.sticker);
     if (sticker !== null && !(STICKERS as readonly string[]).includes(sticker))
       return { ok: false, reason: "invalid", detail: "unknown sticker" };
+    // the sender may sign as they like ("Mẹ", "Cô Linh"); otherwise the name on record
+    const sign = typeof b.fromName === "string" ? b.fromName.trim() : "";
+    if (sign.length > 40)
+      return { ok: false, reason: "invalid", detail: "a signature of at most 40 characters" };
     const ids = b.learnerIds;
     if (
       !Array.isArray(ids) ||
@@ -289,7 +294,7 @@ export function registerLetters(app: Api): void {
           id: `LT-${++n}`,
           learner_id: learnerId,
           from_pid: me.pid,
-          from_name: me.name,
+          from_name: sign || me.name,
           from_role: me.role,
           body: text,
           sticker,
