@@ -416,6 +416,8 @@ function ZaloLink({ m }: { m: Member }) {
   const qc = useQueryClient();
   const health = useQuery({ queryKey: ["health"], queryFn: platformApi.health, staleTime: 5 * 60_000 });
   const [copied, setCopied] = useState(false);
+  // the share sheet exists on phones (and some desktops); without it, Copy is enough
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const make = useMutation({
     mutationFn: () => platformApi.zaloCode(session!, m.id),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["members"] }),
@@ -436,6 +438,19 @@ function ZaloLink({ m }: { m: Member }) {
           >
             {copied ? t("Copied") : t("Copy")}
           </Button>
+          {canShare ? (
+            <Button
+              onClick={() => {
+                // the phone's share sheet: pick Zalo and the chat; the message carries the link
+                void navigator
+                  .share({ title: t("Sign in to OGC with Zalo"), text: t("{name}, tap this link inside Zalo to sign in to OGC:", { name: m.name }), url })
+                  .catch(() => undefined);
+              }}
+            >
+              {t("Share")}
+            </Button>
+          ) : null}
+          <span className="w-full text-xs text-muted">{t("Ask them to open the link right inside Zalo (not in another browser): Zalo then recognises their account.")}</span>
         </div>
       ) : (
         <button type="button" disabled={make.isPending} onClick={() => make.mutate()} className="text-xs font-medium text-brand underline disabled:opacity-50">

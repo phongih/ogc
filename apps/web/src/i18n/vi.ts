@@ -1702,4 +1702,8 @@ export const VI: Record<string, string> = {
   "New Zalo sign-in link": "Tạo link Zalo mới",
   "Zalo did not confirm this sign-in. Please try again.": "Zalo chưa xác nhận lần đăng nhập này. Vui lòng thử lại.",
   "Sign in with the Google or Zalo account your center invited.": "Đăng nhập bằng tài khoản Google hoặc Zalo mà trung tâm đã mời.",
+  "Sign in to OGC with Zalo": "Đăng nhập OGC bằng Zalo",
+  "{name}, tap this link inside Zalo to sign in to OGC:": "{name} bấm vào link này ngay trong Zalo để đăng nhập OGC:",
+  "Share": "Chia sẻ",
+  "Ask them to open the link right inside Zalo (not in another browser): Zalo then recognises their account.": "Nhắc người nhận bấm mở link ngay trong Zalo (không chép sang trình duyệt khác): khi đó Zalo tự nhận ra tài khoản.",
 };
