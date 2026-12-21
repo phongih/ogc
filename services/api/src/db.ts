@@ -611,6 +611,16 @@ export interface AuthoredCourseTable {
   pending_by_name: string | null;
   pending_at: Date | null;
   updated_at: Date;
+  cover: unknown | null; // jsonb: CourseCover (0027)
+}
+export interface MediaImageTable {
+  org_id: string;
+  id: string;
+  content_type: "image/jpeg" | "image/png" | "image/webp";
+  bytes: Buffer;
+  sha256: string;
+  uploaded_by: string;
+  created_at: Generated<Date>;
 }
 export interface CourseVersionTable {
   org_id: string;
@@ -851,6 +861,7 @@ export interface DB {
   appearance_setting: AppearanceSettingTable;
   appearance_video: AppearanceVideoTable;
   appearance_image: AppearanceImageTable;
+  media_image: MediaImageTable;
   center: CenterTable;
   room: RoomTable;
   center_staff: CenterStaffTable;

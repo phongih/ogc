@@ -20,12 +20,14 @@ import type {
   AuthoredStatus,
   AuthoringRefusal,
   CourseBlock,
+  CourseCover,
   CourseContent,
   CourseReviewEvent,
   CourseVersion,
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
+import { UnsplashError, type Unsplash } from "../unsplash.js";
 
 /** Largest course the API stores (canonical JSON characters); the database checks bytes too. */
 export const MAX_COURSE_CHARS = 200_000;
@@ -64,8 +66,9 @@ export interface Stored {
   versions: CourseVersion[]; // oldest first
   reviews: CourseReviewEvent[]; // oldest first
   updatedAt: string;
+  cover: CourseCover | null;
 }
-interface Me {
+export interface Me {
   person: Person;
   staff: boolean;
   teacherId: string | null;
@@ -147,10 +150,11 @@ export async function load(tx: TenantTx, ref?: string): Promise<Stored[]> {
         note: r.note,
       })),
     updatedAt: c.updated_at.toISOString(),
+    cover: (c.cover as CourseCover | null) ?? null,
   }));
 }
 
-async function whoAmI(tx: TenantTx, caller: Caller): Promise<Me> {
+export async function whoAmI(tx: TenantTx, caller: Caller): Promise<Me> {
   const { ctx } = caller;
   const staff = ctx.role === "staff";
   let teacherId: string | null = null;
@@ -189,7 +193,7 @@ export function statusOf(c: Stored): AuthoredStatus {
 }
 export const latest = (c: Stored) => c.versions[c.versions.length - 1] ?? null;
 
-function canEdit(me: Me, c: Stored): boolean {
+export function canEdit(me: Me, c: Stored): boolean {
   if (!me.authors) return false;
   if (me.staff) return true;
   return !!me.teacherId && c.ownerTeacherId === me.teacherId;
@@ -218,6 +222,7 @@ function summaryOf(me: Me, c: Stored): AuthoredCourseSummary {
   const last = latest(c);
   return {
     ref: c.ref,
+    cover: c.cover,
     title: c.draft.title,
     level: c.draft.level,
     ownerName: c.owner.name,
@@ -271,7 +276,7 @@ async function addReview(
 }
 
 // ── routes ──────────────────────────────────────────────────────────────────────────────────
-export function registerCourses(app: Api): void {
+export function registerCourses(app: Api, unsplash?: Unsplash): void {
   app.secured("GET", "/v1/courses", async (caller, _req, reply) =>
     caller.tenant(async (tx) => {
       const me = await whoAmI(tx, caller);
@@ -390,6 +395,37 @@ export function registerCourses(app: Api): void {
       } as never)
       .execute();
     return { ok: true, ref, revision: 1 };
+  });
+
+  // C-1 (owner 21/12): the cover — presentation only, so no review and no new revision. Anyone who
+  // may edit the course sets it, even while it is in review.
+  write("/v1/courses/:ref/cover", async (tx, me, c, body) => {
+    if (!canEdit(me, c!)) return me.authors ? no("not_allowed", "a teacher edits their own courses") : no("access_policy");
+    const input = body.cover;
+    let cover: CourseCover | null;
+    if (input === null) cover = null;
+    else if (input && typeof input === "object" && (input as { kind?: unknown }).kind === "image") {
+      const id = (input as { imageId?: unknown }).imageId;
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) return no("invalid", "unknown image");
+      const img = await tx.selectFrom("media_image").select("id").where("id", "=", id).executeTakeFirst();
+      if (!img) return no("invalid", "unknown image");
+      cover = { kind: "image", imageId: id };
+    } else if (input && typeof input === "object" && (input as { kind?: unknown }).kind === "unsplash") {
+      if (!unsplash) return no("invalid", "Unsplash is not set up");
+      const photoId = (input as { photoId?: unknown }).photoId;
+      if (typeof photoId !== "string") return no("invalid", "unknown photo");
+      try {
+        cover = await unsplash.choose(photoId);
+      } catch (e) {
+        return no("invalid", e instanceof UnsplashError && e.code === "rate_limited" ? "Unsplash is busy — try again in a while" : "this photo cannot be used");
+      }
+    } else return no("invalid", "cover: an image, an Unsplash photo or null");
+    await tx
+      .updateTable("authored_course")
+      .set({ cover: cover === null ? null : JSON.stringify(cover) })
+      .where("ref", "=", c!.ref)
+      .execute();
+    return { ok: true, ref: c!.ref };
   });
 
   write(

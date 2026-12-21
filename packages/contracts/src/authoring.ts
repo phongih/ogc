@@ -769,8 +769,48 @@ export interface CourseReviewEvent {
   note: string | null;
 }
 
+/**
+ * A course's cover picture (owner 21/12, C-1). Not part of the versioned content: changing it needs
+ * no review. An image of the school's library (served by the API), or an Unsplash photo — shown
+ * from Unsplash's own address, always with its photographer's credit (Unsplash API guidelines).
+ */
+export type CourseCover =
+  | { kind: "image"; imageId: string }
+  | {
+      kind: "unsplash";
+      photoId: string;
+      url: string; // https://images.unsplash.com/… (hotlinked)
+      thumb: string;
+      color: string | null; // the photo's average colour, shown while it loads
+      alt: string | null;
+      author: { name: string; profileUrl: string };
+      photoUrl: string; // the photo's page on unsplash.com
+    };
+
+/** What a cover is set from: the server looks the Unsplash photo up itself. */
+export type CourseCoverInput = { kind: "image"; imageId: string } | { kind: "unsplash"; photoId: string } | null;
+
+/** One Unsplash search result (as the API relays it). */
+export interface UnsplashHit {
+  id: string;
+  thumb: string;
+  color: string | null;
+  alt: string | null;
+  author: { name: string; profileUrl: string };
+}
+
+/** An image of the school's library. */
+export interface LibraryImage {
+  id: string;
+  createdAt: string;
+  mine: boolean;
+  canDelete: boolean;
+}
+
 export interface AuthoredCourseSummary {
   ref: string;
+  /** Unset in the demo, which has no covers. */
+  cover?: CourseCover | null;
   title: string;
   level: string;
   ownerName: string;

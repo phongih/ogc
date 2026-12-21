@@ -39,6 +39,8 @@ import { registerAdmissions } from "./domains/admissions.js";
 import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
 import { registerCourses } from "./domains/courses.js";
+import { registerMedia } from "./domains/media.js";
+import type { Unsplash } from "./unsplash.js";
 import { registerClassCourses } from "./domains/classCourses.js";
 import { registerStudents } from "./domains/students.js";
 import { registerEngine } from "./domains/engine.js";
@@ -109,6 +111,8 @@ export interface ApiDeps {
    * on https://h5.zdn.vn. Credentials go in headers (Authorization), never cookies.
    */
   corsOrigins?: string[];
+  /** C-1 (owner 21/12): Unsplash as a source of course covers. Unset → library images only. */
+  unsplash?: Unsplash;
   /**
    * Automatic payment matching (OGC-ADR-054): SePay's webhook secret and the organization that
    * holds OGC's business data. Unset → POST /v1/public/sepay/webhook answers 404.
@@ -544,7 +548,8 @@ export function buildApi(deps: ApiDeps): Api {
   registerAdmissions(app);
   registerBilling(app);
   registerPartners(app);
-  registerCourses(app);
+  registerCourses(app, deps.unsplash);
+  registerMedia(app, deps.unsplash);
   registerClassCourses(app);
   registerStudents(app);
   registerEngine(app);

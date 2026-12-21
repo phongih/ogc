@@ -9,6 +9,7 @@ import { useCourseStudioApi } from "./courseStudioApi";
 import { formatCenterDate } from "../../lib/centerTime";
 import { Button, Chip, StatGlyph, StatTile, type ChipTone } from "../../ui";
 import { AUTHORED_STATUS, Refused } from "./CourseEditorView";
+import { CoverArt } from "./CourseCover";
 import { useI18n } from "../../i18n";
 
 const STATUS_TONE: Record<keyof typeof AUTHORED_STATUS, ChipTone> = {
@@ -83,6 +84,7 @@ export function CourseLibrary({ base }: { base: string }) {
           {courses.map((c, i) => (
             <li key={c.ref} data-tone={i % 4} className="ogc-tone group overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
               <Link to={`${base}/${c.ref}`} className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                {c.cover && api.covers ? <CoverArt cover={c.cover} credit="text" className="h-36" /> : null}
                 <div className="ogc-tone-head relative isolate flex items-start gap-3 p-4">
                   <svg className="ogc-tone-deco pointer-events-none absolute -right-6 -top-8 -z-10" width={120} height={120} viewBox="0 0 120 120"
                     fill="none" stroke="currentColor" strokeWidth={1.2} aria-hidden="true">

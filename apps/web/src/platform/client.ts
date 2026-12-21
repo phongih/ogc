@@ -49,6 +49,9 @@ import type {
   AuthoredCourseDetail,
   AuthoredCourseSummary,
   AuthoringResult,
+  CourseCoverInput,
+  LibraryImage,
+  UnsplashHit,
   CourseContent,
   AccessAdminView,
   ActivityEntry,
@@ -1317,6 +1320,22 @@ export const platformApi = {
       content,
       baseRevision,
     }),
+  // C-1: course covers — the school's image library and Unsplash (through the API)
+  mediaImages: (s: PlatformSession) => read<{ images: LibraryImage[]; unsplash: boolean }>(s, "/v1/media/images"),
+  uploadMediaImage: async (s: PlatformSession, dataUrl: string) => {
+    const r = await send(s, "POST", "/v1/media/images", { dataUrl });
+    if (r.status !== 201) throw new ApiError(r.status, r.body);
+    return r.body as { id: string };
+  },
+  deleteMediaImage: async (s: PlatformSession, id: string) => {
+    const r = await send(s, "DELETE", `/v1/media/images/${encodeURIComponent(id)}`);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  mediaImageUrl: (s: PlatformSession, id: string) => blobUrl(s, `/v1/media/images/${encodeURIComponent(id)}`),
+  searchUnsplash: (s: PlatformSession, q: string, page: number) =>
+    read<{ results: UnsplashHit[]; totalPages: number }>(s, `/v1/media/unsplash?q=${encodeURIComponent(q)}&page=${page}`),
+  setCourseCover: (s: PlatformSession, ref: string, cover: CourseCoverInput) =>
+    result<AuthoringResult>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/cover`, { cover }),
   courseStep: (
     s: PlatformSession,
     ref: string,
