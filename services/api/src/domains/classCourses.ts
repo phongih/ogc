@@ -27,6 +27,11 @@ import {
   speakingScore,
 } from "@ogc/contracts";
 import type {
+  AssignCandidate,
+  ChildCourses,
+  CourseAssignView,
+  CourseAssignment,
+  CourseProgressRow,
   AssessmentType,
   BlockOf,
   ClassCourseLink,
@@ -97,13 +102,26 @@ interface Book {
   links: Link[];
   courses: Map<string, Stored>;
   pins: Map<string, number>; // `${learnerId}|${ref}` → pinned version
+  /** C-4: active assignments (a course given to one learner). */
+  assigned: Assigned[];
   done: Map<string, Map<string, Done>>; // `${learnerId}|${ref}` → lessonId → done
 }
+interface Assigned {
+  id: string;
+  learnerId: string;
+  courseRef: string;
+  dueOn: string | null;
+  assignedBy: string;
+  assignedByPid: string;
+  assignedAt: string;
+}
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
+/** The center's date (Asia/Ho_Chi_Minh, UTC+7) as YYYY-MM-DD. */
+export const centerToday = (now: number) => new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
 const k = (learnerId: string, ref: string) => `${learnerId}|${ref}`;
 
 async function loadBook(tx: TenantTx): Promise<Book> {
-  const [classes, centers, teachers, roster, links, courses, pins, done] = await Promise.all([
+  const [classes, centers, teachers, roster, links, courses, pins, done, assigned] = await Promise.all([
     tx.selectFrom("class").select(["id", "name", "center_id", "teacher_id"]).execute(),
     tx.selectFrom("center").select(["id", "name"]).execute(),
     tx.selectFrom("teacher").select(["id", "name"]).execute(),
@@ -117,6 +135,20 @@ async function loadBook(tx: TenantTx): Promise<Book> {
     loadCourses(tx),
     tx.selectFrom("course_progress").select(["learner_id", "course_ref", "version"]).execute(),
     tx.selectFrom("course_lesson_done").selectAll().execute(),
+    tx
+      .selectFrom("course_assignment")
+      .select([
+        "id",
+        "learner_id",
+        "course_ref",
+        sql<string | null>`to_char(due_on, 'YYYY-MM-DD')`.as("due"),
+        "assigned_by",
+        "assigned_by_pid",
+        "assigned_at",
+      ])
+      .where("revoked_at", "is", null)
+      .orderBy("assigned_at")
+      .execute(),
   ]);
   const rosterMap = new Map<string, { learnerId: string; name: string }[]>();
   for (const r of roster)
@@ -164,6 +196,15 @@ async function loadBook(tx: TenantTx): Promise<Book> {
     courses: new Map(courses.map((c) => [c.ref, c])),
     pins: new Map(pins.map((p) => [k(p.learner_id, p.course_ref), p.version])),
     done: doneMap,
+    assigned: assigned.map((a) => ({
+      id: a.id,
+      learnerId: a.learner_id,
+      courseRef: a.course_ref,
+      dueOn: a.due,
+      assignedBy: a.assigned_by,
+      assignedByPid: a.assigned_by_pid,
+      assignedAt: a.assigned_at.toISOString(),
+    })),
   };
 }
 
@@ -840,9 +881,10 @@ export function registerClassCourses(app: Api): void {
             .executeTakeFirst()
         )?.id ?? null)
       : null;
-  /** The class courses open to a learner: the linked course of each of their classes. */
+  /** The courses open to a learner: the linked course of each of their classes, and (C-4) the
+   *  published courses given to them directly. */
   const openTo = (b: Book, learnerId: string) => {
-    const open: { ref: string; className: string }[] = [];
+    const open: { ref: string; className: string; dueOn?: string | null; assigned?: boolean }[] = [];
     for (const [id, cls] of [...b.classes.entries()].sort((a, z) =>
       a[1].name.localeCompare(z[1].name),
     )) {
@@ -851,39 +893,50 @@ export function registerClassCourses(app: Api): void {
       if (l && !open.some((o) => o.ref === l.courseRef))
         open.push({ ref: l.courseRef, className: cls.name });
     }
+    for (const a of b.assigned) {
+      if (a.learnerId !== learnerId) continue;
+      const o = open.find((x) => x.ref === a.courseRef);
+      // the class follows it too: the due date still applies
+      if (o) Object.assign(o, { dueOn: a.dueOn, assigned: true });
+      else if (b.courses.get(a.courseRef) && latest(b.courses.get(a.courseRef)!))
+        open.push({ ref: a.courseRef, className: "", dueOn: a.dueOn, assigned: true });
+    }
     return open;
+  };
+  /** My Learning's view of one open course for a learner. */
+  const myCourse = (b: Book, learnerId: string, o: ReturnType<typeof openTo>[number]): MyClassCourse | null => {
+    const c = b.courses.get(o.ref);
+    const v = versionFor(b, o.ref, learnerId);
+    if (!c || !v) return null;
+    const d = b.done.get(k(learnerId, o.ref));
+    const lessons = v.content.lessons.map((l) => ({
+      lessonId: l.id,
+      title: l.title,
+      completedAt: d?.get(l.id)?.at ?? null,
+      score: d?.get(l.id)?.score ?? null,
+    }));
+    const done = lessons.filter((l) => l.completedAt).length;
+    return {
+      ref: o.ref,
+      className: o.className,
+      ...(o.assigned ? { assigned: true, dueOn: o.dueOn ?? null } : {}),
+      title: v.content.title,
+      summary: v.content.summary,
+      version: v.version,
+      latestVersion: latest(c)?.version ?? v.version,
+      lessons,
+      completedLessons: done,
+      pct: lessons.length ? Math.round((done / lessons.length) * 100) : 0,
+    };
   };
   app.secured("GET", "/v1/me/class-courses", async (caller, _req, reply) =>
     caller.tenant(async (tx) => {
       const learnerId = await learnerOf(tx, caller);
       if (!learnerId) return reply.code(403).send({ error: "not_a_learner" });
       const b = await loadBook(tx);
-      const out: MyClassCourse[] = [];
-      for (const o of openTo(b, learnerId)) {
-        const c = b.courses.get(o.ref);
-        const v = versionFor(b, o.ref, learnerId);
-        if (!c || !v) continue;
-        const d = b.done.get(k(learnerId, o.ref));
-        const lessons = v.content.lessons.map((l) => ({
-          lessonId: l.id,
-          title: l.title,
-          completedAt: d?.get(l.id)?.at ?? null,
-          score: d?.get(l.id)?.score ?? null,
-        }));
-        const done = lessons.filter((l) => l.completedAt).length;
-        out.push({
-          ref: o.ref,
-          className: o.className,
-          title: v.content.title,
-          summary: v.content.summary,
-          version: v.version,
-          latestVersion: latest(c)?.version ?? v.version,
-          lessons,
-          completedLessons: done,
-          pct: lessons.length ? Math.round((done / lessons.length) * 100) : 0,
-        });
-      }
-      return out;
+      return openTo(b, learnerId)
+        .map((o) => myCourse(b, learnerId, o))
+        .filter((x): x is MyClassCourse => x !== null);
     }),
   );
 
@@ -949,6 +1002,180 @@ export function registerClassCourses(app: Api): void {
       },
     );
   });
+
+  // ── C-4 (owner 21/12): give a published course to single learners, with a due date ──────────
+  /** Learners the caller may give courses to: staff — of their courses:link centers (and, with
+   *  courses:link for the organization, learners in no class); a teacher — of their own classes. */
+  const scopeOf = (b: Book, c: Caller, who: Who) => {
+    const out = new Map<string, { name: string; classes: string[] }>();
+    const add = (id: string, name: string, cls?: string) => {
+      const x = out.get(id) ?? { name, classes: [] };
+      if (cls && !x.classes.includes(cls)) x.classes.push(cls);
+      out.set(id, x);
+    };
+    for (const [id, cls] of b.classes) {
+      const mine = who.staff ? mayLink(c, cls.centerId) : !!who.teacherId && cls.teacherId === who.teacherId;
+      if (mine) for (const r of b.roster.get(id) ?? []) add(r.learnerId, r.name, cls.name);
+    }
+    return out;
+  };
+  const DATE = /^\d{4}-\d{2}-\d{2}$/;
+  const dueIssue = (v: unknown, today: string): string | null => {
+    if (v === null || v === undefined || v === "") return null;
+    if (typeof v !== "string" || !DATE.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) return "the due date must be a date";
+    return v < today ? "the due date is in the past" : null;
+  };
+
+  app.secured("GET", "/v1/courses/:ref/assignments", async (caller, req, reply) =>
+    caller.tenant(async (tx) => {
+      const [b, who] = await Promise.all([loadBook(tx), whoAmI(tx, caller)]);
+      if (!who.staff && !who.teacherId) return reply.code(403).send({ error: "not_allowed" });
+      const ref = (req.params as { ref: string }).ref;
+      const c = b.courses.get(ref);
+      if (!c || !(latest(c) || who.staff || c.ownerTeacherId === who.teacherId)) return reply.code(404).send({ error: "not_found" });
+      const today = centerToday(caller.now());
+      const scope = scopeOf(b, caller, who);
+      const active = b.assigned.filter((a) => a.courseRef === ref && scope.has(a.learnerId));
+      const assignments: CourseAssignment[] = active.map((a) => ({
+        id: a.id,
+        learnerId: a.learnerId,
+        learnerName: scope.get(a.learnerId)!.name,
+        dueOn: a.dueOn,
+        assignedBy: a.assignedBy,
+        assignedAt: a.assignedAt,
+        mine: who.staff || a.assignedByPid === caller.ctx.principalId,
+      }));
+      const candidates: AssignCandidate[] = [...scope.entries()]
+        .filter(([id]) => !active.some((a) => a.learnerId === id))
+        .map(([learnerId, x]) => ({ learnerId, name: x.name, classes: x.classes }))
+        .sort((a, z) => a.name.localeCompare(z.name));
+      // everyone in scope who has the course: through a class that follows it, or given directly
+      const rows = new Map<string, CourseProgressRow>();
+      const row = (learnerId: string, via: string, dueOn: string | null) => {
+        const p = completionOf(b, ref, learnerId);
+        const done = p?.completedLessons ?? 0;
+        const total = p?.totalLessons ?? 0;
+        const status = total > 0 && done >= total ? "completed" : done > 0 ? "started" : "not_started";
+        const prev = rows.get(learnerId);
+        rows.set(learnerId, {
+          learnerId,
+          name: scope.get(learnerId)!.name,
+          via: prev ? `${prev.via} · ${via}` : via,
+          status,
+          completedLessons: done,
+          totalLessons: total,
+          version: p && done > 0 ? p.version : null,
+          dueOn: dueOn ?? prev?.dueOn ?? null,
+          overdue: false,
+          lastActivityAt: p?.lastActivityAt ?? null,
+        });
+      };
+      for (const [id, cls] of b.classes)
+        if (activeLinkOf(b, id)?.courseRef === ref)
+          for (const r of b.roster.get(id) ?? []) if (scope.has(r.learnerId)) row(r.learnerId, `Class: ${cls.name}`, null);
+      for (const a of active) row(a.learnerId, "Assigned", a.dueOn);
+      const progress = [...rows.values()]
+        .map((r) => ({ ...r, overdue: !!r.dueOn && r.dueOn < today && r.status !== "completed" }))
+        .sort((a, z) => a.name.localeCompare(z.name));
+      const out: CourseAssignView = { canAssign: !!latest(c) && scope.size > 0, assignments, candidates, progress, today };
+      return out;
+    }),
+  );
+
+  const nextAssignment = async (tx: TenantTx) => {
+    const r = await tx
+      .selectFrom("course_assignment")
+      .select(sql<number>`coalesce(max((substring(id from 4))::int), 0)`.as("n"))
+      .executeTakeFirstOrThrow();
+    return Number(r.n) + 1;
+  };
+
+  write("/v1/courses/:ref/assignments", "courses:assign", async (tx, b, who, caller, body, params, now) => {
+    if (!who.staff && !who.teacherId) return no("not_allowed", "teachers and center staff give courses");
+    const c = b.courses.get(params.ref ?? "");
+    if (!c) return no("not_found");
+    if (!latest(c)) return no("invalid_step", `${c.draft.title} has no published version`);
+    const today = centerToday(now.getTime());
+    const dueIssueText = dueIssue(body.dueOn, today);
+    if (dueIssueText) return no("invalid", dueIssueText);
+    const ids = body.learnerIds;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100 || ids.some((x) => typeof x !== "string"))
+      return no("invalid", "choose 1–100 learners");
+    const scope = scopeOf(b, caller, who);
+    const outside = (ids as string[]).filter((id) => !scope.has(id));
+    if (outside.length) return no("not_allowed", who.staff ? "a learner outside your centers" : "only learners of your own classes");
+    let n = await nextAssignment(tx);
+    const added: string[] = [];
+    for (const learnerId of new Set(ids as string[])) {
+      if (b.assigned.some((a) => a.learnerId === learnerId && a.courseRef === c.ref)) continue;
+      await tx
+        .insertInto("course_assignment")
+        .values({
+          org_id: sql`ogc_current_org()`,
+          id: `CA-${n++}`,
+          learner_id: learnerId,
+          course_ref: c.ref,
+          due_on: (typeof body.dueOn === "string" && body.dueOn) || null,
+          assigned_by: who.name,
+          assigned_by_pid: caller.ctx.principalId,
+          assigned_at: now,
+        } as never)
+        .execute();
+      added.push(learnerId);
+    }
+    return { ok: true as const, added: added.length };
+  });
+
+  const ownAssignment = (b: Book, caller: Caller, who: Who, ref: string, id: string) => {
+    const a = b.assigned.find((x) => x.id === id && x.courseRef === ref);
+    if (!a || !scopeOf(b, caller, who).has(a.learnerId)) return null;
+    return who.staff || a.assignedByPid === caller.ctx.principalId ? a : "not_mine";
+  };
+  write("/v1/courses/:ref/assignments/:id/due", "courses:assign", async (tx, b, who, caller, body, params, now) => {
+    const a = ownAssignment(b, caller, who, params.ref ?? "", params.id ?? "");
+    if (!a) return no("not_found");
+    if (a === "not_mine") return no("not_allowed", "only the person who gave it, or staff, change it");
+    const issue = dueIssue(body.dueOn, centerToday(now.getTime()));
+    if (issue) return no("invalid", issue);
+    await tx
+      .updateTable("course_assignment")
+      .set({ due_on: (typeof body.dueOn === "string" && body.dueOn) || null } as never)
+      .where("id", "=", a.id)
+      .execute();
+    return { ok: true as const };
+  });
+  write("/v1/courses/:ref/assignments/:id/revoke", "courses:assign", async (tx, b, who, caller, _body, params, now) => {
+    const a = ownAssignment(b, caller, who, params.ref ?? "", params.id ?? "");
+    if (!a) return no("not_found");
+    if (a === "not_mine") return no("not_allowed", "only the person who gave it, or staff, revoke it");
+    await tx.updateTable("course_assignment").set({ revoked_at: now, revoked_by: who.name }).where("id", "=", a.id).execute();
+    return { ok: true as const };
+  });
+
+  // A guardian: each linked child's courses (class courses and courses given to them), read-only.
+  app.secured("GET", "/v1/me/child-courses", async (caller, _req, reply) =>
+    caller.tenant(async (tx) => {
+      if (caller.ctx.role !== "guardian") return reply.code(403).send({ error: "not_a_guardian" });
+      const kids = await tx
+        .selectFrom("guardian_link as g")
+        .innerJoin("learner as l", "l.id", "g.learner_id")
+        .select(["l.id", "l.display_name"])
+        .where("g.guardian_principal_id", "=", caller.ctx.principalId)
+        .orderBy("l.display_name")
+        .execute();
+      if (!kids.length) return [];
+      const b = await loadBook(tx);
+      return kids.map(
+        (kid): ChildCourses => ({
+          learnerId: kid.id,
+          name: kid.display_name,
+          courses: openTo(b, kid.id)
+            .map((o) => myCourse(b, kid.id, o))
+            .filter((x): x is MyClassCourse => x !== null),
+        }),
+      );
+    }),
+  );
 
   // ── speaking rehearsals: try again, and the class teacher's review ─────────────────────────
   const lock = (tx: TenantTx, c: Caller) =>

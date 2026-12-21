@@ -27,6 +27,12 @@ export function PlatformCourseStudioApi({ children }: { children: ReactNode }) {
       approve: (ref, note) => platformApi.courseStep(s, ref, "approve", note),
       returnForChanges: (ref, note) => platformApi.courseStep(s, ref, "return", note),
       onChanged: (qc) => qc.invalidateQueries(),
+      assignments: {
+        view: (ref) => platformApi.courseAssignments(s, ref),
+        assign: (ref, ids, due) => platformApi.assignCourse(s, ref, ids, due),
+        setDue: (ref, id, due) => platformApi.setAssignmentDue(s, ref, id, due),
+        revoke: (ref, id) => platformApi.revokeAssignment(s, ref, id),
+      },
       covers: {
         library: () => platformApi.mediaImages(s),
         upload: async (file) => platformApi.uploadMediaImage(s, await shrinkImage(file)),

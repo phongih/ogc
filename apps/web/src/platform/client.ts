@@ -50,6 +50,8 @@ import type {
   AuthoredCourseSummary,
   AuthoringResult,
   CourseCoverInput,
+  CourseAssignView,
+  ChildCourses,
   LibraryImage,
   UnsplashHit,
   CourseContent,
@@ -1320,6 +1322,16 @@ export const platformApi = {
       content,
       baseRevision,
     }),
+  // C-4: a course given to single learners, with a due date; a guardian's view of their children
+  courseAssignments: (s: PlatformSession, ref: string) =>
+    read<CourseAssignView>(s, `/v1/courses/${encodeURIComponent(ref)}/assignments`),
+  assignCourse: (s: PlatformSession, ref: string, learnerIds: string[], dueOn: string | null) =>
+    result<{ ok: boolean; added?: number; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments`, { learnerIds, dueOn }),
+  setAssignmentDue: (s: PlatformSession, ref: string, id: string, dueOn: string | null) =>
+    result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/due`, { dueOn }),
+  revokeAssignment: (s: PlatformSession, ref: string, id: string) =>
+    result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`, {}),
+  childCourses: (s: PlatformSession) => read<ChildCourses[]>(s, "/v1/me/child-courses"),
   // C-1: course covers — the school's image library and Unsplash (through the API)
   mediaImages: (s: PlatformSession) => read<{ images: LibraryImage[]; unsplash: boolean }>(s, "/v1/media/images"),
   uploadMediaImage: async (s: PlatformSession, dataUrl: string) => {

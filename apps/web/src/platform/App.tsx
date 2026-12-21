@@ -31,6 +31,7 @@ import { AccessPage } from "./pages/AccessPage";
 import { IiosConsolePage } from "./pages/IiosConsolePage";
 import { MakeupsPage } from "./pages/MakeupsPage";
 import { MyMakeupsPage } from "./pages/MyMakeupsPage";
+import { ChildCoursesPage } from "./pages/ChildCoursesPage";
 import { PlatformWorkforcePage } from "./pages/WorkforcePage";
 import { PlatformAdmissionsPage } from "./pages/AdmissionsPage";
 import { PlatformBillingPage, PlatformTuitionPage } from "./pages/BillingPage";
@@ -229,6 +230,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <ConsentPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/child-courses"
+                element={
+                  <Protected>
+                    <ChildCoursesPage />
                   </Protected>
                 }
               />

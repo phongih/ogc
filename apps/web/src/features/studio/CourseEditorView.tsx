@@ -27,6 +27,7 @@ import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { Button, Card, Chip, EmptyState, ErrorState, Spinner, StatGlyph } from "../../ui";
 import { BlockIcon, blockTone } from "./blockStyle";
 import { CoverArt, CoverPicker } from "./CourseCover";
+import { CourseAssign } from "./CourseAssign";
 import { BlockView, LessonView } from "./BlockView";
 import { ImportLessons, importSummary } from "./ImportLessons";
 import type { ImportResult } from "./importKit";
@@ -164,6 +165,7 @@ function CourseScreen({ c, base }: { c: AuthoredCourseDetail; base: string }) {
       ) : null}
       {picking ? <CoverPicker courseRef={c.ref} onClose={() => setPicking(false)} /> : null}
       <ReviewPanel c={c} />
+      {api.assignments && c.publishedVersion ? <CourseAssign courseRef={c.ref} /> : null}
       {editable ? <Editor c={c} /> : <ReadOnly content={c.pending?.content ?? c.draft} />}
       <History c={c} />
       <Link to={base} className="inline-block text-sm text-brand">

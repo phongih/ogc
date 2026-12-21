@@ -613,6 +613,18 @@ export interface AuthoredCourseTable {
   updated_at: Date;
   cover: unknown | null; // jsonb: CourseCover (0027)
 }
+export interface CourseAssignmentTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  course_ref: string;
+  due_on: string | null; // date (pg returns string via type parser? see db.ts)
+  assigned_by: string;
+  assigned_by_pid: string;
+  assigned_at: Date;
+  revoked_by: string | null;
+  revoked_at: Date | null;
+}
 export interface MediaImageTable {
   org_id: string;
   id: string;
@@ -862,6 +874,7 @@ export interface DB {
   appearance_video: AppearanceVideoTable;
   appearance_image: AppearanceImageTable;
   media_image: MediaImageTable;
+  course_assignment: CourseAssignmentTable;
   center: CenterTable;
   room: RoomTable;
   center_staff: CenterStaffTable;
