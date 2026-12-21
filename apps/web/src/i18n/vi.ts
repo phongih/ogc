@@ -1742,4 +1742,16 @@ export const VI: Record<string, string> = {
   "No sessions yet.": "Chưa có buổi học nào.",
   "Upcoming sessions": "Buổi sắp tới",
   "Marked sessions": "Buổi đã điểm danh",
+  // Course Studio cards
+  "Drafts": "Bản nháp",
+  "No courses yet.": "Chưa có khoá học nào.",
+  "Your review": "Chờ bạn duyệt",
+  "Or start an empty course:": "Hoặc tạo khoá học trống:",
+  "Hide completion": "Ẩn tiến độ",
+  "Show completion": "Xem tiến độ",
+  "Prep hours / week": "Giờ soạn bài / tuần",
+  "Unlink": "Gỡ liên kết",
+  "Link": "Liên kết",
+  "Link a course": "Liên kết khoá học",
+  "Propose a course": "Đề xuất khoá học",
 };

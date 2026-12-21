@@ -22,8 +22,8 @@ describe("Course Studio page", () => {
   it("staff: see the course list and what waits for review; link Tara's proposal; completion with versions", async () => {
     const user = userEvent.setup();
     renderApp("/app/operations/courses", "staff");
-    const list = await screen.findByRole("table", { name: "Course list" });
-    expect(within(list).getAllByRole("row")).toHaveLength(5); // header + 4 courses of the org
+    const list = await screen.findByRole("list", { name: "Course list" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4); // the 4 courses of the org
     expect(await screen.findByTestId("to-review")).toHaveTextContent("A2 Pronunciation Lab");
     const b1 = await screen.findByRole("region", { name: "Class B1 Evening — Tue/Thu" });
     await user.click(within(b1).getByRole("button", { name: "Link · CS-B1-SPEAK" }));

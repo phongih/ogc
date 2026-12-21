@@ -99,3 +99,6 @@ body {
 .ogc-tone-soft { background: var(--stat-w); color: var(--stat-c); }
 .ogc-tone-deco { color: var(--stat-c); opacity: 0.14; }
 .ogc-tone-chip { background: color-mix(in srgb, var(--ogc-surface) 75%, transparent); border: 1px solid color-mix(in srgb, var(--stat-c) 18%, transparent); }
+.ogc-linked { background: color-mix(in srgb, var(--ogc-success-weak) 55%, var(--ogc-surface)); border-color: color-mix(in srgb, var(--ogc-success) 30%, transparent); }
+.ogc-proposed { background: color-mix(in srgb, var(--ogc-amber-weak) 55%, var(--ogc-surface)); border-color: color-mix(in srgb, var(--ogc-amber) 35%, transparent); }
+.ogc-focus:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ogc-brand) 22%, transparent); }
