@@ -437,13 +437,25 @@ export function buildApi(deps: ApiDeps): Api {
       const org = r.orgId ?? orgId ?? signIn.orgId;
       const d = await deps.iios.resolve(r.grant, org);
       if (d.kind !== "valid") return reply.code(503).send({ error: "iios_unavailable" });
+      // Zalo withholds the name from servers outside Viet Nam: the center's directory has it
+      const dirName = async () =>
+        withTenant(deps.db, { orgId: org, principalId: r.principalId, requestId: req.id }, async (tx) => {
+          const pid = r.principalId;
+          return (
+            (await tx.selectFrom("staff_member").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
+            (await tx.selectFrom("teacher").select("name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
+            (await tx.selectFrom("learner").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
+            (await tx.selectFrom("guardian_link").select("guardian_name as n").where("guardian_principal_id", "=", pid).where("guardian_name", "is not", null).executeTakeFirst())?.n ??
+            null
+          );
+        });
       return {
         grant: r.grant,
         expiresAt: r.expiresAt,
         orgId: org,
         orgName: (await names([org])).get(org) ?? null,
         principalId: r.principalId,
-        displayName: r.displayName,
+        displayName: r.displayName || (await dirName()) || "Zalo",
         role: d.context.role,
         orgAdmin: d.context.orgAdmin ?? false,
       };

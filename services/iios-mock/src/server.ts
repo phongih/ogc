@@ -314,7 +314,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
         expiresAt: new Date(payload.exp * 1000).toISOString(),
         orgId: pick.orgId,
         principalId: pick.principalId,
-        displayName: who.name ?? "Zalo",
+        displayName: who.name, // null when Zalo withholds it; OGC takes the directory's name
       };
     });
   }
