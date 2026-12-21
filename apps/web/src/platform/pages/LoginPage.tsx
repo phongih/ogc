@@ -53,6 +53,7 @@ const REFUSAL: Record<string, string> = {
   invite_used: "This sign-in link has already been used. Sign in with Zalo, or ask your center for a new link.",
   zalo_taken: "This Zalo account is already linked to someone else at this center.",
   zalo_mismatch: "The Zalo sign-in did not complete in this tab. Please try again.",
+  zalo_not_signed_in: "Zalo did not confirm this sign-in. Please try again.",
 };
 
 function ZaloButton({ appId, invite, label }: { appId: string; invite?: string; label: string }) {
@@ -263,7 +264,11 @@ export function LoginPage() {
   const signIn = health.data?.signIn;
   const why = (e: unknown, isError: boolean) =>
     e instanceof ApiError ? REFUSAL[String((e.body as { error?: unknown } | null)?.error)] ?? REFUSAL.iios_unavailable : isError ? REFUSAL.iios_unavailable : null;
-  const googleError = why(google.error, google.isError) ?? why(zalo.error, zalo.isError) ?? (zaloMismatch ? REFUSAL.zalo_mismatch! : null);
+  const zaloCode = zalo.error instanceof ApiError ? String((zalo.error.body as { error?: unknown } | null)?.error) : "";
+  const googleError =
+    why(google.error, google.isError) ??
+    (zaloCode === "not_signed_in" ? REFUSAL.zalo_not_signed_in! : why(zalo.error, zalo.isError)) ??
+    (zaloMismatch ? REFUSAL.zalo_mismatch! : null);
   const byOrg = new Map<string, Persona[]>();
   for (const p of personas.data ?? []) byOrg.set(p.orgName, [...(byOrg.get(p.orgName) ?? []), p]);
 
@@ -274,7 +279,9 @@ export function LoginPage() {
         <h1 className="text-2xl font-bold tracking-tight">{production ? t("Sign in") : t("Sign in (staging)")}</h1>
         <p className="mt-1 text-sm text-muted">
           {signIn
-            ? t("Sign in with the Google account your center invited.")
+            ? signIn.zalo
+              ? t("Sign in with the Google or Zalo account your center invited.")
+              : t("Sign in with the Google account your center invited.")
             : t("Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page.")}
         </p>
       </div>

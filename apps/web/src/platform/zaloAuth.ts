@@ -11,7 +11,9 @@ const b64url = (b: ArrayBuffer | Uint8Array) =>
 export const zaloRedirectUri = () => `${window.location.origin}/login/zalo`;
 
 export async function startZalo(appId: string, invite?: string): Promise<void> {
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32))); // 43 chars
+  // 43 letters and digits: the plainest verifier every PKCE server accepts
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const verifier = Array.from(crypto.getRandomValues(new Uint8Array(43)), (x) => A[x % 62]).join("");
   const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   sessionStorage.setItem(KEY, JSON.stringify({ verifier, state, invite: invite ?? null }));
