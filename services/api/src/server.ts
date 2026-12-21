@@ -40,6 +40,7 @@ import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
 import { registerCourses } from "./domains/courses.js";
 import { registerMedia } from "./domains/media.js";
+import { registerShop } from "./domains/shop.js";
 import type { Unsplash } from "./unsplash.js";
 import { registerClassCourses } from "./domains/classCourses.js";
 import { registerStudents } from "./domains/students.js";
@@ -559,6 +560,7 @@ export function buildApi(deps: ApiDeps): Api {
     shownCount(tx, (deps.now ?? Date.now)()),
   );
   registerRewards(app);
+  registerShop(app);
   registerAccess(app, deps.iios);
   registerConsent(app, deps.iios);
   registerMembers(app, deps.iios);

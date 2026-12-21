@@ -51,6 +51,8 @@ import type {
   AuthoringResult,
   CourseCoverInput,
   CourseAssignView,
+  LearnerShop,
+  ShopAdmin,
   SchoolMascot,
   ChildCourses,
   LibraryImage,
@@ -1332,6 +1334,20 @@ export const platformApi = {
     result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/due`, { dueOn }),
   revokeAssignment: (s: PlatformSession, ref: string, id: string) =>
     result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`, {}),
+  // R-1: the reward shop and the garden
+  myShop: (s: PlatformSession) => read<LearnerShop[]>(s, "/v1/me/shop"),
+  buyShopItem: (s: PlatformSession, itemId: string) =>
+    result<{ ok: boolean; id?: string; balance?: number; reason?: string; detail?: string }>(s, "POST", "/v1/me/shop/buy", { itemId }),
+  placeInGarden: (s: PlatformSession, slot: number, redemptionId: string | null) =>
+    result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", "/v1/me/garden/place", { slot, redemptionId }),
+  shopAdmin: (s: PlatformSession) => read<ShopAdmin>(s, "/v1/rewards/shop"),
+  shopDefaults: (s: PlatformSession) => result<{ ok: boolean; added?: number; detail?: string }>(s, "POST", "/v1/rewards/shop/defaults", {}),
+  createShopItem: (s: PlatformSession, item: { kind: string; name: string; emoji: string; price: number; stock?: number | null }) =>
+    result<{ ok: boolean; id?: string; detail?: string }>(s, "POST", "/v1/rewards/shop/items", item),
+  updateShopItem: (s: PlatformSession, id: string, patch: Partial<{ name: string; emoji: string; price: number; stock: number | null; active: boolean }>) =>
+    result<{ ok: boolean; detail?: string }>(s, "POST", `/v1/rewards/shop/items/${encodeURIComponent(id)}`, patch),
+  shopRequestStep: (s: PlatformSession, id: string, step: "hand" | "cancel") =>
+    result<{ ok: boolean; detail?: string }>(s, "POST", `/v1/rewards/shop/requests/${encodeURIComponent(id)}/${step}`, {}),
   mascot: (s: PlatformSession) => read<SchoolMascot>(s, "/v1/mascot"),
   setMascot: async (s: PlatformSession, m: { name: string; imageId: string | null } | null) => {
     const r = await send(s, "PUT", "/v1/mascot", m);

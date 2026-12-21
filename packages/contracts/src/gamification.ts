@@ -105,6 +105,55 @@ export interface LearnerGamification {
   } | null;
 }
 
+// ── R-1 (owner 21/12): the shop and the garden ─────────────────────────────────────────────
+export type ShopItemKind = "gift" | "garden";
+export interface ShopItem {
+  id: string;
+  kind: ShopItemKind;
+  name: string;
+  emoji: string;
+  price: number;
+  stock: number | null; // gifts only; null = no limit
+  active: boolean;
+}
+export type RedemptionStatus = "owned" | "requested" | "handed" | "cancelled";
+export interface Redemption {
+  id: string;
+  itemId: string;
+  name: string;
+  emoji: string;
+  kind: ShopItemKind;
+  price: number;
+  status: RedemptionStatus;
+  at: string;
+  decidedAt: string | null;
+}
+export type PlantStage = "seed" | "sprout" | "bud" | "flower";
+export interface GardenPlant {
+  ref: string;
+  title: string;
+  pct: number;
+  stage: PlantStage;
+}
+export interface LearnerShop {
+  learnerId: string;
+  name: string;
+  points: { earned: number; spent: number; balance: number };
+  items: ShopItem[]; // active items
+  mine: Redemption[]; // newest first
+  garden: { plants: GardenPlant[]; plots: (string | null)[] }; // plots: 9 redemption ids
+  canBuy: boolean; // the learner themself (a guardian only looks)
+}
+export interface ShopRequest extends Redemption {
+  learnerId: string;
+  learnerName: string;
+}
+export interface ShopAdmin {
+  canManage: boolean;
+  items: ShopItem[];
+  requests: ShopRequest[]; // gifts asked for, newest first
+}
+
 export type GamificationUpdate = Partial<{
   rules: { kind: RewardKind; enabled?: boolean; xp?: number }[];
   badges: { kind: BadgeKind; enabled?: boolean; threshold?: number | null }[];
