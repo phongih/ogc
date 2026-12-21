@@ -101,6 +101,7 @@ function schoolNav(s: NavSession): NavGroup[] {
           { to: "/makeups", label: "Make-ups" },
           { to: "/courses", label: "Courses" },
           { to: "/students", label: "Students" },
+          { to: "/letters", label: "Letters" },
         ],
       },
       {
@@ -129,6 +130,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/teaching", label: "Teaching" },
         { to: "/courses", label: "Courses" },
         { to: "/students", label: "Students" },
+        { to: "/letters", label: "Letters" },
         { to: "/public-profile", label: "Public profile" },
       ],
     });
@@ -139,6 +141,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/home", label: "Home" },
         { to: "/my-courses", label: "My courses" },
         { to: "/my-words", label: "Words I know" },
+        { to: "/letters", label: "Letters" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },
       ],
@@ -149,6 +152,7 @@ function schoolNav(s: NavSession): NavGroup[] {
       items: [
         { to: "/child-courses", label: "Courses" },
         { to: "/my-words", label: "Words I know" },
+        { to: "/letters", label: "Letters" },
         { to: "/consent", label: "Consent" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },

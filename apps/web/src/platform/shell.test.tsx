@@ -38,7 +38,7 @@ describe("navFor", () => {
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/business");
   });
   it("a teacher sees teaching only", () => {
-    expect(labels({ role: "teacher" })).toEqual(["/teaching", "/courses", "/students", "/public-profile"]);
+    expect(labels({ role: "teacher" })).toEqual(["/teaching", "/courses", "/students", "/letters", "/public-profile"]);
   });
   it("a parent sees consent; a learner does not", () => {
     expect(labels({ role: "guardian" })).toContain("/consent");
@@ -63,7 +63,7 @@ describe("navFor", () => {
     for (const to of [
       "/schedule", "/makeups", "/workforce", "/admissions", "/billing", "/partners", "/courses", "/students",
       "/engine", "/growth", "/brand", "/home", "/my-makeups", "/tuition", "/my-courses", "/my-rewards",
-      "/referrals", "/teaching", "/public-profile", "/consent", "/members", "/classes", "/setup", "/iios", "/access",
+      "/referrals", "/teaching", "/public-profile", "/letters", "/consent", "/members", "/classes", "/setup", "/iios", "/access",
     ])
       expect(all.has(to), to).toBe(true);
   });
