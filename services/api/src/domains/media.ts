@@ -10,6 +10,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
+import { authorize } from "@ogc/contracts";
 import type { Api } from "../server.js";
 import type { Unsplash } from "../unsplash.js";
 import { UnsplashError } from "../unsplash.js";
@@ -83,6 +84,7 @@ export function registerMedia(app: Api, unsplash?: Unsplash): void {
       if (!me.authors || !(me.staff || img.uploaded_by === caller.ctx.principalId))
         return { status: 403, body: { error: "not_allowed" }, audit: { action: "media:image-delete", resource: { id }, outcome: "denied", reason: "not_allowed" } };
       await tx.updateTable("authored_course").set({ cover: null }).where(sql<string>`cover->>'imageId'`, "=", id).execute();
+      await tx.updateTable("school_mascot").set({ image_id: null }).where("image_id", "=", id).execute();
       await tx.deleteFrom("media_image").where("id", "=", id).execute();
       return { status: 200, body: { ok: true }, audit: { action: "media:image-delete", resource: { id }, outcome: "allowed" } };
     });
@@ -102,6 +104,37 @@ export function registerMedia(app: Api, unsplash?: Unsplash): void {
       .header("content-disposition", "inline")
       .header("cache-control", "private, max-age=86400");
     return reply.send(img.bytes);
+  });
+
+  // C-5: the school's mascot (any member reads it; staff with brand:manage set it)
+  const mayManage = (c: Parameters<Parameters<typeof app.secured>[2]>[0]) =>
+    c.ctx.role === "staff" && authorize(c.ctx, "brand:manage", { orgId: c.ctx.orgId }).allow;
+  app.secured("GET", "/v1/mascot", async (caller) =>
+    caller.tenant(async (tx) => {
+      const m = await tx.selectFrom("school_mascot").select(["name", "image_id"]).executeTakeFirst();
+      return { name: m?.name ?? "", imageId: m?.image_id ?? null, canManage: mayManage(caller) };
+    }),
+  );
+  const PutMascot = z.object({ name: z.string().trim().min(1).max(40), imageId: z.string().uuid().nullable() }).nullable();
+  app.secured("PUT", "/v1/mascot", async (caller, req, reply) => {
+    if (!mayManage(caller)) return reply.code(403).send({ error: "not_allowed" });
+    const b = PutMascot.safeParse(req.body ?? null);
+    if (!b.success) return reply.code(400).send({ error: "bad_request" });
+    await caller.write<unknown>("PUT /v1/mascot", b.data, async (tx) => {
+      if (b.data === null) {
+        await tx.deleteFrom("school_mascot").execute();
+        return { status: 200, body: { ok: true }, audit: { action: "brand:mascot", resource: {}, outcome: "allowed", after: null } };
+      }
+      if (b.data.imageId && !(await tx.selectFrom("media_image").select("id").where("id", "=", b.data.imageId).executeTakeFirst()))
+        return { status: 404, body: { error: "unknown_image" }, audit: { action: "brand:mascot", resource: {}, outcome: "denied", reason: "unknown_image" } };
+      const row = { name: b.data.name, image_id: b.data.imageId, updated_by: caller.ctx.principalId, updated_at: new Date(caller.now()) };
+      await tx
+        .insertInto("school_mascot")
+        .values({ org_id: caller.ctx.orgId, ...row })
+        .onConflict((oc) => oc.column("org_id").doUpdateSet(row))
+        .execute();
+      return { status: 200, body: { ok: true }, audit: { action: "brand:mascot", resource: {}, outcome: "allowed", after: b.data } };
+    });
   });
 
   app.secured("GET", "/v1/media/unsplash", async (caller, req, reply) => {

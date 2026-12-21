@@ -30,7 +30,7 @@ const views: Array<{ name: string; path: string; role: Parameters<typeof renderA
   { name: "course studio", path: "/app/operations/courses", role: "staff", ready: /A2 Everyday English/i },
   { name: "course editor", path: "/app/teaching/courses/CS-B1-SPEAK", role: "teacher", ready: /Publication history/i },
   { name: "course review", path: "/app/operations/courses/CS-A2-PHONICS", role: "staff", ready: /Return for changes/i },
-  { name: "class course lesson", path: "/app/learning/class-courses/CS-A2-EVERYDAY/a2-l2", role: "learner", ready: /Complete lesson/i },
+  { name: "class course lesson", path: "/app/learning/class-courses/CS-A2-EVERYDAY/a2-l2", role: "learner", ready: /See the whole page|Complete lesson/i },
   { name: "current students", path: "/app/operations/students", role: "staff", ready: /Needs support/i },
   { name: "admissions", path: "/app/operations/admissions", role: "staff", ready: /Lead → enrolled/i },
   { name: "billing", path: "/app/operations/billing", role: "staff", ready: /Billing & payments/i },

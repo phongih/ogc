@@ -6,7 +6,7 @@
  */
 import { createContext, useContext } from "react";
 import type { QueryClient } from "@tanstack/react-query";
-import type { AuthoringResult, MyClassCourse, MyLessonView } from "@ogc/contracts";
+import type { AuthoringResult, MyClassCourse, MyLessonView, SchoolMascot } from "@ogc/contracts";
 
 export interface ClassCoursePlayerApi {
   key: readonly unknown[];
@@ -41,6 +41,9 @@ export interface ClassCoursePlayerApi {
     note: string,
   ): Promise<AuthoringResult>;
   onChanged(qc: QueryClient): Promise<unknown> | void;
+  /** C-5: the school's mascot, and a library image (cover, mascot) as an <img> address. */
+  mascot?(): Promise<SchoolMascot>;
+  imageUrl?(id: string): Promise<string>;
 }
 
 export const ClassCoursePlayerApiContext = createContext<ClassCoursePlayerApi | null>(null);

@@ -133,6 +133,8 @@ describe("My Learning — class course", () => {
     const sec = await screen.findByRole("region", { name: "Class courses" });
     expect(sec).toHaveTextContent(/A2 Everyday English.*version 2/);
     await user.click(within(sec).getByRole("link", { name: "1. At the market" }));
+    // C-5: lessons open one step at a time; the whole page is one click away
+    await user.click(await screen.findByRole("button", { name: "See the whole page" }));
     await user.click(await screen.findByRole("radio", { name: "Can I have some rice, please?" }));
     await user.click(screen.getByRole("button", { name: "Complete lesson" }));
     expect(await screen.findByTestId("lesson-done")).toHaveTextContent("quiz 100%");
@@ -142,6 +144,7 @@ describe("My Learning — class course", () => {
   it("a lesson with an unanswered quiz is refused with a reason", async () => {
     const user = userEvent.setup();
     renderApp("/app/learning/class-courses/CS-A2-EVERYDAY/a2-l1", "learner");
+    await user.click(await screen.findByRole("button", { name: "See the whole page" }));
     await user.click(await screen.findByRole("button", { name: "Complete lesson" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("answer every question");
   });

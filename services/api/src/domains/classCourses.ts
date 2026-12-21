@@ -920,6 +920,7 @@ export function registerClassCourses(app: Api): void {
       ref: o.ref,
       className: o.className,
       ...(o.assigned ? { assigned: true, dueOn: o.dueOn ?? null } : {}),
+      cover: c.cover,
       title: v.content.title,
       summary: v.content.summary,
       version: v.version,

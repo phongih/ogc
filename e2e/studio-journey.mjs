@@ -64,6 +64,7 @@ async function main() {
     shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.addInitScript(() => localStorage.setItem("ogc.lesson.view", "page")); // C-5: whole lesson
     const persona = async (name) => {
       await page.getByText("Choose a demo persona").waitFor();
       await page.getByRole("button", { name }).click();

@@ -85,6 +85,8 @@ export function PlatformClassCoursePlayerApi({ children }: { children: ReactNode
         platformApi.retrySpeaking(s, ref, id, block, choices),
       retryMission: (ref, id, block, note) => platformApi.retryMission(s, ref, id, block, note),
       onChanged: (qc) => qc.invalidateQueries(),
+      mascot: () => platformApi.mascot(s),
+      imageUrl: (id) => platformApi.mediaImageUrl(s, id),
     }),
     [s],
   );

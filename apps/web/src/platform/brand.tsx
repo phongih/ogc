@@ -24,6 +24,7 @@ import {
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../ui";
 import { platformApi } from "./client";
 import { useSignedIn } from "./App";
+import { MascotCard } from "./MascotCard";
 import { useT } from "../i18n";
 
 const field = "mt-1 block w-full rounded-ogc border border-border bg-surface p-2";
@@ -323,6 +324,7 @@ export function BrandPage() {
         </p>
       ) : null}
       <ProfileForm a={a} />
+      <MascotCard />
       <Card className="space-y-3">
         <h2 className="text-base font-medium">Badges</h2>
         <ul aria-label="Badges" className="space-y-3">

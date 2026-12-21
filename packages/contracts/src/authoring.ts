@@ -899,6 +899,13 @@ export interface CourseAssignView {
   progress: CourseProgressRow[];
   today: string; // center date the API counted "overdue" from
 }
+/** C-5: the school's mascot on lessons (null image → OGC's own). */
+export interface SchoolMascot {
+  name: string;
+  imageId: string | null;
+  canManage: boolean;
+}
+
 /** A guardian's view: each linked child's courses. */
 export interface ChildCourses {
   learnerId: string;
@@ -921,6 +928,8 @@ export interface MyClassCourse {
   /** C-4: a course given to the learner directly — its due date (YYYY-MM-DD) or null. */
   dueOn?: string | null;
   assigned?: boolean;
+  /** C-5: the course's cover, shown on the learner's course cards and lessons. */
+  cover?: CourseCover | null;
   title: string;
   summary: string;
   version: number; // the pinned version
