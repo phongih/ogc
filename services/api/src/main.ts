@@ -3,6 +3,7 @@ import { parseSecretsKey } from "./secretBox.js";
 import { connect } from "./db.js";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
+import { unsplashClient } from "./unsplash.js";
 
 function need(name: string): string {
   const v = process.env[name];
@@ -24,6 +25,14 @@ for (const o of corsOrigins) if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(o)) thro
 const app = buildApi({
   db,
   ...(corsOrigins.length ? { corsOrigins } : {}),
+  // C-1: course covers from Unsplash (the access key stays here; OGC_UNSPLASH_APP_NAME for credits)
+  ...(process.env.OGC_UNSPLASH_ACCESS_KEY
+    ? (() => {
+        const accessKey = process.env.OGC_UNSPLASH_ACCESS_KEY;
+        if (!/^[A-Za-z0-9_-]{20,100}$/.test(accessKey)) throw new Error("OGC_UNSPLASH_ACCESS_KEY does not look like an Unsplash access key");
+        return { unsplash: unsplashClient({ accessKey, appName: process.env.OGC_UNSPLASH_APP_NAME || "ogc_learning" }) };
+      })()
+    : {}),
   iios: httpIiosClient({
     baseUrl: need("IIOS_URL"),
     clientSecret: need("IIOS_CLIENT_SECRET"),

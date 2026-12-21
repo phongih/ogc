@@ -8,6 +8,7 @@ import {
   type ClassCoursePlayerApi,
 } from "../features/learner/classCoursePlayerApi";
 import { platformApi } from "./client";
+import { shrinkImage } from "./appearance/AppearanceDialog";
 import { useSignedIn } from "./App";
 import { PolicyBanner } from "./workforce";
 
@@ -26,6 +27,14 @@ export function PlatformCourseStudioApi({ children }: { children: ReactNode }) {
       approve: (ref, note) => platformApi.courseStep(s, ref, "approve", note),
       returnForChanges: (ref, note) => platformApi.courseStep(s, ref, "return", note),
       onChanged: (qc) => qc.invalidateQueries(),
+      covers: {
+        library: () => platformApi.mediaImages(s),
+        upload: async (file) => platformApi.uploadMediaImage(s, await shrinkImage(file)),
+        remove: (id) => platformApi.deleteMediaImage(s, id),
+        imageUrl: (id) => platformApi.mediaImageUrl(s, id),
+        searchUnsplash: (q, page) => platformApi.searchUnsplash(s, q, page),
+        setCover: (ref, cover) => platformApi.setCourseCover(s, ref, cover),
+      },
     }),
     [s],
   );

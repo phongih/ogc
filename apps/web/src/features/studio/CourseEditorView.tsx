@@ -26,6 +26,7 @@ import { useCourseStudioApi } from "./courseStudioApi";
 import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { Button, Card, Chip, EmptyState, ErrorState, Spinner, StatGlyph } from "../../ui";
 import { BlockIcon, blockTone } from "./blockStyle";
+import { CoverArt, CoverPicker } from "./CourseCover";
 import { LessonView } from "./BlockView";
 import { ImportLessons, importSummary } from "./ImportLessons";
 import type { ImportResult } from "./importKit";
@@ -86,9 +87,30 @@ function CourseScreen({ c, base }: { c: AuthoredCourseDetail; base: string }) {
   const t = useT();
   const api = useCourseStudioApi();
   const editable = c.canEdit && !c.pending;
+  const [picking, setPicking] = useState(false);
+  const qc = useQueryClient();
+  const clear = useMutation({
+    mutationFn: () => api.covers!.setCover(c.ref, null),
+    onSuccess: (r) => (r.ok ? api.onChanged(qc) : undefined),
+  });
+  const coverTools = c.canEdit && !!api.covers;
   return (
     <section className="space-y-4">
       <header data-tone={0} className="ogc-tone relative isolate overflow-hidden rounded-ogc-lg border border-border shadow-sm">
+        {c.cover && api.covers ? (
+          <CoverArt cover={c.cover} credit className="h-44 sm:h-56">
+            {coverTools ? (
+              <div className="absolute bottom-2 right-2 flex gap-1.5">
+                <button type="button" onClick={() => setPicking(true)} className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-[#0b1f4b] shadow hover:bg-white">
+                  {t("Change cover")}
+                </button>
+                <button type="button" disabled={clear.isPending} onClick={() => clear.mutate()} className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-[#0b1f4b] shadow hover:bg-white">
+                  {t("Remove")}
+                </button>
+              </div>
+            ) : null}
+          </CoverArt>
+        ) : null}
         <div className="ogc-tone-head flex flex-wrap items-center gap-4 p-5">
           <svg className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10" width={170} height={170} viewBox="0 0 170 170"
             fill="none" stroke="currentColor" strokeWidth={1.2} aria-hidden="true">
@@ -113,6 +135,12 @@ function CourseScreen({ c, base }: { c: AuthoredCourseDetail; base: string }) {
                 <Chip icon="users">{t("followed by {list}", { list: c.linkedClasses.join(", ") })}</Chip>
               ) : null}
               {!c.canEdit ? <Chip>{t("read only")}</Chip> : null}
+              {coverTools && !c.cover ? (
+                <button type="button" onClick={() => setPicking(true)} className="ogc-tone-soft inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-semibold hover:brightness-95">
+                  <span aria-hidden="true">＋</span>
+                  {t("Add a cover")}
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -134,6 +162,7 @@ function CourseScreen({ c, base }: { c: AuthoredCourseDetail; base: string }) {
             : t("Read only — the draft.")}
         </p>
       ) : null}
+      {picking ? <CoverPicker courseRef={c.ref} onClose={() => setPicking(false)} /> : null}
       <ReviewPanel c={c} />
       {editable ? <Editor c={c} /> : <ReadOnly content={c.pending?.content ?? c.draft} />}
       <History c={c} />
@@ -382,7 +411,7 @@ function Editor({ c }: { c: AuthoredCourseDetail }) {
 
         <div className="grid gap-3 md:grid-cols-[14rem_1fr]">
           <nav aria-label="Lessons" className="ogc-tone min-w-0 space-y-2 md:space-y-1" data-tone={0}>
-            <p className="hidden px-1 text-xs font-semibold uppercase tracking-wide text-muted md:block">{t("Lessons")}</p>
+            <p className="hidden px-1 text-xs font-semibold uppercase tracking-wide text-muted md:block">{t("Lesson list")}</p>
             <ol className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:mx-0 md:block md:space-y-1.5 md:overflow-visible md:px-0 md:pb-0">
               {draft.lessons.map((l, i) => (
                 <li key={l.id} className="flex shrink-0 items-center gap-1 md:shrink">

@@ -1,0 +1,202 @@
+// C-1 (owner 21/12): course covers — the school's image library and Unsplash (guidelines: hotlink,
+// credit with utm, report the download, key on the server, safety filter).
+import { randomBytes } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { AuthoredCourseDetail, AuthoredCourseSummary } from "@ogc/contracts";
+import { buildIiosMock } from "@ogc/iios-mock";
+import { httpIiosClient } from "./iios.js";
+import { buildApi } from "./server.js";
+import { NOVA, seedDev } from "./seed.js";
+import { freshDb, hasPg, type TestDb } from "./test/pg.js";
+import { unsplashClient } from "./unsplash.js";
+
+const SECRET = "media-test-secret-0123456789abcd";
+const NOW = Date.parse("2026-12-21T05:00:00Z");
+const SAM = "iios-principal-staff-1";
+const TARA = "iios-principal-teacher-1";
+const BEN = "iios-principal-teacher-2";
+const LINH = "iios-principal-learner-1";
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const png = `data:image/png;base64,${PNG.toString("base64")}`;
+
+const photo = (id: string, host = "images.unsplash.com") => ({
+  id,
+  color: "#a0b0c0",
+  alt_description: "a desert ruin",
+  urls: { raw: `https://${host}/photo-${id}?ixid=x`, regular: `https://${host}/photo-${id}?w=1080`, small: `https://${host}/photo-${id}?w=400` },
+  links: { html: `https://unsplash.com/photos/${id}`, download_location: `https://api.unsplash.com/photos/${id}/download?ixid=x` },
+  user: { name: "Efe Kekikciler", links: { html: "https://unsplash.com/@efe" } },
+});
+
+/** A fake api.unsplash.com: records every call. */
+function fakeUnsplash() {
+  const calls: { url: string; auth: string | null }[] = [];
+  const impl = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, auth: new Headers(init?.headers).get("authorization") });
+    const u = new URL(url);
+    if (u.pathname === "/search/photos")
+      return Response.json({ total_pages: 3, results: [photo("abcDEF123"), photo("evil99999", "evil.example")] });
+    if (u.pathname === "/photos/abcDEF123") return Response.json(photo("abcDEF123"));
+    if (u.pathname === "/photos/abcDEF123/download") return Response.json({ url: "x" });
+    if (u.pathname === "/photos/busyBUSY1") return new Response("", { status: 403 });
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+  return { calls, impl };
+}
+
+describe("unsplash client", () => {
+  it("searches with the key on the server, the safety filter on, and caches for an hour", async () => {
+    const f = fakeUnsplash();
+    let now = 0;
+    const u = unsplashClient({ accessKey: "k".repeat(43), appName: "ogc_learning" }, f.impl, () => now);
+    const r = await u.search("  history ", 1);
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.auth).toBe(`Client-ID ${"k".repeat(43)}`);
+    expect(f.calls[0]!.url).toContain("content_filter=high");
+    expect(f.calls[0]!.url).toContain("query=history");
+    // a result that is not on Unsplash's hosts is dropped
+    expect(r.results.map((x) => x.id)).toEqual(["abcDEF123"]);
+    expect(r.results[0]!.author.profileUrl).toBe("https://unsplash.com/@efe?utm_source=ogc_learning&utm_medium=referral");
+    await u.search("History", 1);
+    expect(f.calls).toHaveLength(1); // cached
+    now = 3_600_001;
+    await u.search("history", 1);
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it("choosing a photo reports the download and gives a hotlinked cover with the credit", async () => {
+    const f = fakeUnsplash();
+    const u = unsplashClient({ accessKey: "k".repeat(43), appName: "ogc_learning" }, f.impl);
+    const c = await u.choose("abcDEF123");
+    expect(f.calls.map((x) => new URL(x.url).pathname)).toEqual(["/photos/abcDEF123", "/photos/abcDEF123/download"]);
+    expect(c).toMatchObject({
+      kind: "unsplash",
+      photoId: "abcDEF123",
+      url: "https://images.unsplash.com/photo-abcDEF123?w=1080",
+      author: { name: "Efe Kekikciler", profileUrl: "https://unsplash.com/@efe?utm_source=ogc_learning&utm_medium=referral" },
+      photoUrl: "https://unsplash.com/photos/abcDEF123?utm_source=ogc_learning&utm_medium=referral",
+    });
+    await expect(u.choose("../../me")).rejects.toThrow();
+    await expect(u.choose("busyBUSY1")).rejects.toMatchObject({ code: "rate_limited" });
+  });
+});
+
+describe.skipIf(!hasPg)("api — course covers and the school's image library", () => {
+  let t: TestDb;
+  let iios: ReturnType<typeof buildIiosMock>["app"];
+  let iiosUrl = "";
+  let api: ReturnType<typeof buildApi>;
+  let fake: ReturnType<typeof fakeUnsplash>;
+  let seq = 0;
+
+  beforeAll(async () => {
+    ({ app: iios } = buildIiosMock({ key: randomBytes(32), clientId: "ogc", clientSecret: SECRET }));
+    await iios.listen({ host: "127.0.0.1", port: 0 });
+    iiosUrl = `http://127.0.0.1:${(iios.server.address() as AddressInfo).port}`;
+  });
+  beforeEach(async () => {
+    await api?.close();
+    await t?.drop();
+    t = await freshDb();
+    await seedDev(t.ownerUrl, NOW);
+    fake = fakeUnsplash();
+    api = buildApi({
+      db: t.app,
+      iios: httpIiosClient({ baseUrl: iiosUrl, clientSecret: SECRET }),
+      now: () => NOW,
+      unsplash: unsplashClient({ accessKey: "k".repeat(43), appName: "ogc_learning" }, fake.impl),
+    });
+    await api.ready();
+  });
+  afterAll(async () => {
+    await api?.close();
+    await iios?.close();
+    await t?.drop();
+  });
+
+  const as = async (principalId: string) => {
+    const r = await fetch(`${iiosUrl}/v1/dev/grants`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+      body: JSON.stringify({ principalId, orgId: NOVA }),
+    });
+    const g = ((await r.json()) as { grant: string }).grant;
+    return (method: "GET" | "POST" | "DELETE", url: string, body?: unknown) =>
+      api.inject({
+        method,
+        url,
+        headers: { authorization: `Bearer ${g}`, "x-ogc-org": NOVA, ...(method !== "GET" ? { "idempotency-key": `media-${++seq}-key` } : {}) },
+        ...(body !== undefined ? { payload: body as object } : {}),
+      });
+  };
+  type Call = Awaited<ReturnType<typeof as>>;
+  const courses = async (c: Call) => ((await c("GET", "/v1/courses")).json() as { courses: AuthoredCourseSummary[] }).courses;
+  const taraOwn = async (tara: Call) => (await courses(tara)).find((x) => x.canEdit)!.ref;
+
+  it("library: authors add images (bytes checked), every member sees them; the uploader or staff delete", async () => {
+    const tara = await as(TARA);
+    const ben = await as(BEN);
+    const sam = await as(SAM);
+    const linh = await as(LINH);
+    expect((await linh("GET", "/v1/media/images")).statusCode).toBe(403);
+    expect((await linh("POST", "/v1/media/images", { dataUrl: png })).statusCode).toBe(403);
+    expect((await tara("POST", "/v1/media/images", { dataUrl: `data:image/png;base64,${Buffer.from("<svg/>").toString("base64")}` })).statusCode).toBe(400);
+    const up = await tara("POST", "/v1/media/images", { dataUrl: png });
+    expect(up.statusCode).toBe(201);
+    const id = up.json().id as string;
+    const l = (await ben("GET", "/v1/media/images")).json();
+    expect(l).toMatchObject({ unsplash: true, images: [{ id, mine: false, canDelete: false }] });
+    const got = await linh("GET", `/v1/media/images/${id}`);
+    expect([got.statusCode, got.headers["content-type"], got.headers["x-content-type-options"]]).toEqual([200, "image/png", "nosniff"]);
+    expect((await ben("DELETE", `/v1/media/images/${id}`)).statusCode).toBe(403);
+    expect((await sam("DELETE", `/v1/media/images/${id}`)).statusCode).toBe(200);
+    expect((await linh("GET", `/v1/media/images/${id}`)).statusCode).toBe(404);
+  });
+
+  it("covers: an editor sets a library image or an Unsplash photo — no new revision; others may not", async () => {
+    const tara = await as(TARA);
+    const ben = await as(BEN);
+    const ref = await taraOwn(tara);
+    const before = (await tara("GET", `/v1/courses/${ref}`)).json() as AuthoredCourseDetail;
+    expect(before.cover ?? null).toBeNull();
+    const id = (await tara("POST", "/v1/media/images", { dataUrl: png })).json().id as string;
+    expect((await ben("POST", `/v1/courses/${ref}/cover`, { cover: { kind: "image", imageId: id } })).statusCode).toBe(403);
+    expect((await tara("POST", `/v1/courses/${ref}/cover`, { cover: { kind: "image", imageId: "00000000-0000-4000-8000-000000000099" } })).statusCode).toBe(422);
+    expect((await tara("POST", `/v1/courses/${ref}/cover`, { cover: { kind: "url", url: "https://evil.example/x.png" } })).statusCode).toBe(422);
+    expect((await tara("POST", `/v1/courses/${ref}/cover`, { cover: { kind: "image", imageId: id } })).statusCode).toBe(200);
+    let d = (await tara("GET", `/v1/courses/${ref}`)).json() as AuthoredCourseDetail;
+    expect(d.cover).toEqual({ kind: "image", imageId: id });
+    expect(d.draftRevision).toBe(before.draftRevision);
+    expect(d.status).toBe(before.status);
+
+    // Unsplash: the server looks the photo up itself (a client cannot pass a URL) and reports it
+    const u = await tara("POST", `/v1/courses/${ref}/cover`, { cover: { kind: "unsplash", photoId: "abcDEF123" } });
+    expect(u.statusCode).toBe(200);
+    expect(fake.calls.some((c) => c.url.includes("/photos/abcDEF123/download"))).toBe(true);
+    d = (await tara("GET", `/v1/courses/${ref}`)).json() as AuthoredCourseDetail;
+    expect(d.cover).toMatchObject({ kind: "unsplash", url: "https://images.unsplash.com/photo-abcDEF123?w=1080", author: { name: "Efe Kekikciler" } });
+    expect((await courses(tara)).find((c) => c.ref === ref)?.cover).toMatchObject({ kind: "unsplash" });
+    expect((await tara("POST", `/v1/courses/${ref}/cover`, { cover: { kind: "unsplash", photoId: "busyBUSY1" } })).statusCode).toBe(422);
+
+    // a deleted library image takes the cover with it
+    await tara("POST", `/v1/courses/${ref}/cover`, { cover: { kind: "image", imageId: id } });
+    expect((await tara("DELETE", `/v1/media/images/${id}`)).statusCode).toBe(200);
+    expect(((await tara("GET", `/v1/courses/${ref}`)).json() as AuthoredCourseDetail).cover).toBeNull();
+    expect((await tara("POST", `/v1/courses/${ref}/cover`, { cover: null })).statusCode).toBe(200);
+  });
+
+  it("Unsplash search goes through the API for authors only", async () => {
+    const tara = await as(TARA);
+    const linh = await as(LINH);
+    expect((await linh("GET", "/v1/media/unsplash?q=history")).statusCode).toBe(403);
+    expect((await tara("GET", "/v1/media/unsplash")).statusCode).toBe(400);
+    const r = await tara("GET", "/v1/media/unsplash?q=history&page=1");
+    expect(r.statusCode).toBe(200);
+    expect(r.json().results.map((x: { id: string }) => x.id)).toEqual(["abcDEF123"]);
+  });
+});

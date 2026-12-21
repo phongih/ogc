@@ -10,7 +10,22 @@ import type {
   AuthoredCourseSummary,
   AuthoringResult,
   CourseContent,
+  CourseCoverInput,
+  LibraryImage,
+  UnsplashHit,
 } from "@ogc/contracts";
+
+/** Course covers (C-1): the Platform has them; the demo does not (it leaves `covers` unset). */
+export interface CoverApi {
+  library(): Promise<{ images: LibraryImage[]; unsplash: boolean }>;
+  /** Shrinks the photo in the browser, then adds it to the school's library. */
+  upload(file: File): Promise<{ id: string }>;
+  remove(id: string): Promise<void>;
+  /** A library image as an address an <img> can show. */
+  imageUrl(id: string): Promise<string>;
+  searchUnsplash(q: string, page: number): Promise<{ results: UnsplashHit[]; totalPages: number }>;
+  setCover(ref: string, cover: CourseCoverInput): Promise<AuthoringResult>;
+}
 
 export interface CourseStudioApi {
   key: readonly unknown[];
@@ -25,6 +40,7 @@ export interface CourseStudioApi {
   approve(ref: string, note: string): Promise<AuthoringResult>;
   returnForChanges(ref: string, note: string): Promise<AuthoringResult>;
   onChanged(qc: QueryClient): Promise<unknown> | void;
+  covers?: CoverApi;
 }
 
 export const CourseStudioApiContext = createContext<CourseStudioApi | null>(null);
