@@ -72,6 +72,7 @@ export function GrowthAdminView() {
 }
 
 function Dashboard() {
+  const t = useT();
   const api = useGrowthAdminApi();
   const q = useQuery({
     queryKey: [...api.key, "metrics"],
@@ -83,50 +84,53 @@ function Dashboard() {
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-4">
         <StatTile
-          label="Confirmed referrals"
+          label={t("Confirmed referrals")}
           value={d.confirmed}
-          hint={`${d.confirmedThisMonth} this month`}
+          hint={t("{n} this month", { n: d.confirmedThisMonth })}
         />
         <StatTile
-          label="Waiting for confirmation"
+          label={t("Waiting for confirmation")}
           value={d.pendingRewards}
-          hint="enrolled + paid"
+          hint={t("enrolled + paid")}
         />
         <StatTile
           label="K-factor"
           value={<span data-testid="k-factor">{d.kFactor.toFixed(2)}</span>}
-          hint={`${d.invitesPerReferrer.toFixed(2)} leads per referrer × ${d.conversionPct ?? 0}% conversion`}
+          hint={t("{leads} leads per referrer × {pct}% conversion", {
+            leads: d.invitesPerReferrer.toFixed(2),
+            pct: d.conversionPct ?? 0,
+          })}
         />
-        <StatTile label="Credit issued (mock)" value={vnd(d.walletIssuedVnd)} />
+        <StatTile label={t("Credit issued")} value={vnd(d.walletIssuedVnd)} />
       </div>
       <div className="grid gap-3 sm:grid-cols-4">
-        <StatTile label="Referrers" value={d.referrers} hint={`${d.activeReferrers} active`} />
-        <StatTile label="Link clicks" value={d.clicks} />
-        <StatTile label="Leads" value={d.leads} />
+        <StatTile label={t("Referrers")} value={d.referrers} hint={t("{n} active", { n: d.activeReferrers })} />
+        <StatTile label={t("Link clicks")} value={d.clicks} />
+        <StatTile label={t("Leads")} value={d.leads} />
         <StatTile
-          label="LTV uplift (proxy)"
+          label={t("LTV uplift (proxy)")}
           value={
             d.ltvUpliftPct === null ? "—" : `${d.ltvUpliftPct > 0 ? "+" : ""}${d.ltvUpliftPct}%`
           }
           hint={
             d.ltvUpliftPct === null
-              ? "needs confirmed referrals and a list price for the course"
-              : "first payment of referred learners vs list price"
+              ? t("needs confirmed referrals and a list price for the course")
+              : t("first payment of referred learners vs list price")
           }
         />
       </div>
       <Card>
-        <h2 className="mb-2 font-medium">Cohorts (by month of the lead)</h2>
+        <h2 className="mb-2 font-medium">{t("Cohorts (by month of the lead)")}</h2>
         {d.cohorts.length === 0 ? (
-          <p className="text-sm text-muted">No leads yet.</p>
+          <p className="text-sm text-muted">{t("No leads yet.")}</p>
         ) : (
           <table className="w-full text-sm" aria-label="Cohorts">
             <thead>
               <tr className="text-left text-xs text-muted">
-                <th className="py-1">Month</th>
-                <th>Leads</th>
-                <th>Confirmed</th>
-                <th>Conversion</th>
+                <th className="py-1">{t("Month")}</th>
+                <th>{t("Leads")}</th>
+                <th>{t("Confirmed")}</th>
+                <th>{t("Conversion")}</th>
               </tr>
             </thead>
             <tbody>
@@ -144,24 +148,24 @@ function Dashboard() {
       </Card>
       <div className="grid gap-3 sm:grid-cols-2">
         <Card>
-          <h2 className="mb-2 font-medium">Campaigns</h2>
+          <h2 className="mb-2 font-medium">{t("Campaigns")}</h2>
           <ul className="space-y-1 text-sm">
             {d.campaigns.map((c) => (
               <li key={c.id} className="flex justify-between">
                 <span>
-                  {c.name} {c.active ? "" : "(paused)"}
+                  {c.name} {c.active ? "" : t("(paused)")}
                 </span>
                 <span>
-                  {c.leads} leads · {c.confirmed} confirmed
+                  {t("{leads} leads · {confirmed} confirmed", { leads: c.leads, confirmed: c.confirmed })}
                 </span>
               </li>
             ))}
           </ul>
         </Card>
         <Card>
-          <h2 className="mb-2 font-medium">Top referrers</h2>
+          <h2 className="mb-2 font-medium">{t("Top referrers")}</h2>
           {d.topReferrers.length === 0 ? (
-            <p className="text-sm text-muted">No referrals yet.</p>
+            <p className="text-sm text-muted">{t("No referrals yet.")}</p>
           ) : (
             <ol className="space-y-1 text-sm" aria-label="Top referrers">
               {d.topReferrers.map((r) => (

@@ -17,3 +17,27 @@ body {
   background: var(--ogc-brand); color: var(--ogc-brand-fg); padding: 0.5rem 0.75rem; border-radius: 0 0 0.5rem 0;
 }
 .ogc-skip-link:focus { left: 0; }
+
+/* Stat tiles (StatTile): soft tinted cards, the tone cycling blue → purple → orange → green
+   along a row unless a tile sets data-tone. Colours come from the tokens, so dark mode follows. */
+.ogc-stat { --stat-c: var(--cat-learn); --stat-w: var(--cat-learn-weak); }
+.ogc-stat:nth-child(4n+2) { --stat-c: var(--cat-practice); --stat-w: var(--cat-practice-weak); }
+.ogc-stat:nth-child(4n+3) { --stat-c: var(--cat-warm); --stat-w: var(--cat-warm-weak); }
+.ogc-stat:nth-child(4n+4) { --stat-c: var(--cat-adapt); --stat-w: var(--cat-adapt-weak); }
+.ogc-stat[data-tone="blue"] { --stat-c: var(--cat-learn); --stat-w: var(--cat-learn-weak); }
+.ogc-stat[data-tone="purple"] { --stat-c: var(--cat-practice); --stat-w: var(--cat-practice-weak); }
+.ogc-stat[data-tone="orange"] { --stat-c: var(--cat-warm); --stat-w: var(--cat-warm-weak); }
+.ogc-stat[data-tone="green"] { --stat-c: var(--cat-adapt); --stat-w: var(--cat-adapt-weak); }
+.ogc-stat[data-tone="pink"] { --stat-c: var(--cat-assess); --stat-w: var(--cat-assess-weak); }
+.ogc-stat {
+  background:
+    radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--stat-c) 10%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--stat-w), color-mix(in srgb, var(--stat-w) 55%, var(--ogc-surface)));
+  border: 1px solid color-mix(in srgb, var(--stat-c) 14%, transparent);
+}
+.ogc-stat-icon { background: var(--stat-c); color: #fff; box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--stat-c) 60%, transparent); }
+.ogc-stat-deco { color: var(--stat-c); opacity: 0.16; }
+@media (prefers-reduced-motion: no-preference) {
+  .ogc-stat { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+  .ogc-stat:hover { transform: translateY(-1px); }
+}
