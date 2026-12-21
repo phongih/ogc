@@ -7,9 +7,16 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCourseStudioApi } from "./courseStudioApi";
 import { formatCenterDate } from "../../lib/centerTime";
-import { Button, Card } from "../../ui";
+import { Button, Chip, StatGlyph, StatTile, type ChipTone } from "../../ui";
 import { AUTHORED_STATUS, Refused } from "./CourseEditorView";
 import { useI18n } from "../../i18n";
+
+const STATUS_TONE: Record<keyof typeof AUTHORED_STATUS, ChipTone> = {
+  draft: "plain",
+  in_review: "warn",
+  published: "success",
+  unpublished_changes: "info",
+};
 
 export function CourseLibrary({ base }: { base: string }) {
   const { t, locale } = useI18n();
@@ -30,86 +37,110 @@ export function CourseLibrary({ base }: { base: string }) {
     },
   });
   if (!q.data) return null;
-  const review = q.data.courses.filter((c) => c.canReview);
+  const courses = q.data.courses;
+  const review = courses.filter((c) => c.canReview);
+  const published = courses.filter((c) => c.status === "published" || c.status === "unpublished_changes").length;
+  const inReview = courses.filter((c) => c.status === "in_review").length;
   return (
-    <Card>
-      <section aria-label="Courses" className="space-y-2 text-sm">
-        <h2 className="text-lg font-medium">{t("Courses")}</h2>
-        {review.length ? (
-          <p className="text-sm" data-testid="to-review">
-            {t("Waiting for your review: {list}", { list: review.map((c) => c.title).join(", ") })}
-          </p>
-        ) : null}
-        <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px]" aria-label="Course list">
-          <thead>
-            <tr className="text-left text-muted">
-              {["Course", "Owner", "Status", "Lessons", "Updated"].map((h) => (
-                <th key={h} scope="col" className="py-1 pr-3 font-normal">
-                  {t(h)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {q.data.courses.map((c) => (
-              <tr key={c.ref} className="border-t border-border">
-                <td className="py-1 pr-3">
-                  <Link to={`${base}/${c.ref}`} className="text-brand underline">
-                    {c.title}
-                  </Link>{" "}
-                  <span className="text-xs text-muted">
-                    {c.ref} · {c.level}
-                  </span>
-                </td>
-                <td className="py-1 pr-3">{c.ownerName}</td>
-                <td className="py-1 pr-3">
-                  {t(AUTHORED_STATUS[c.status])}
-                  {c.publishedVersion ? ` · v${c.publishedVersion}` : ""}
-                  {c.canEdit ? "" : ` · ${t("read only")}`}
-                </td>
-                <td className="py-1 pr-3">{c.lessons}</td>
-                <td className="py-1 pr-3">{formatCenterDate(c.updatedAt, locale)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <section aria-label="Courses" className="space-y-4 text-sm">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatTile label={t("Courses")} value={courses.length} icon="book" />
+        <StatTile label={t("Published")} value={published} icon="check" />
+        <StatTile label={t("In review")} value={inReview} icon="clock" />
+        <StatTile label={t("Drafts")} value={courses.filter((c) => c.status === "draft").length} icon="star" />
+      </div>
+      {q.data.canCreate ? (
+        <div className="ogc-plan-hero relative isolate flex flex-wrap items-center gap-4 overflow-hidden rounded-ogc-lg p-5">
+          <span className="ogc-plan-cloud a -right-10 -top-12 h-40 w-40" />
+          <span className="ogc-plan-cloud b -bottom-14 -left-10 h-36 w-44" />
+          <span className="ogc-plan-emblem inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl" aria-hidden="true">
+            <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 19 15.5 8.5M14 4.5v2M19.5 10h-2M17.4 6.6l-1.4 1.4M11 7l.5 1.5L13 9l-1.5.5L11 11l-.5-1.5L9 9l1.5-.5zM18 14l.4 1.1 1.1.4-1.1.4L18 17l-.4-1.1-1.1-.4 1.1-.4z" />
+            </svg>
+          </span>
+          <div className="min-w-[12rem] flex-1">
+            <p className="font-semibold">{t("Course wizard")}</p>
+            <p className="text-muted">{t("Build a course in four short steps: lessons from a template, paste your vocabulary and questions.")}</p>
+          </div>
+          <Link to={`${base}/new`} className="ogc-plan-btn w-full rounded-full px-5 py-2.5 text-center text-sm font-semibold sm:w-auto">
+            {t("Course wizard")}
+          </Link>
         </div>
-        {q.data.canCreate ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-ogc bg-brand-weak px-3 py-2">
-            <span className="text-sm">{t("Build a course in four short steps: lessons from a template, paste your vocabulary and questions.")}</span>
-            <Link to={`${base}/new`} className="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-brand-fg">
-              {t("Course wizard")}
-            </Link>
-          </div>
-        ) : null}
-        {q.data.canCreate ? (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <input
-              aria-label="New course title"
-              placeholder={t("New course title")}
-              className="min-w-0 flex-1 rounded-ogc border border-border bg-surface px-3 py-2 sm:min-w-64"
-              value={title}
-              maxLength={120}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <input
-              aria-label="New course level"
-              placeholder={t("Level (A2, B1…)")}
-              className="w-32 rounded-ogc border border-border bg-surface px-3 py-2"
-              value={level}
-              maxLength={20}
-              onChange={(e) => setLevel(e.target.value)}
-            />
-            <Button onClick={() => create.mutate()} disabled={create.isPending}>
-              {t("New course")}
-            </Button>
-          </div>
-        ) : (
-          <p className="text-xs text-muted">{t("Your access does not include writing courses.")}</p>
-        )}
-        <Refused r={create.data} />
-      </section>
-    </Card>
+      ) : null}
+      {review.length ? (
+        <p className="flex items-center gap-2 rounded-ogc bg-amber-weak px-3 py-2 text-sm text-amber-ink" data-testid="to-review">
+          <StatGlyph name="clock" />
+          {t("Waiting for your review: {list}", { list: review.map((c) => c.title).join(", ") })}
+        </p>
+      ) : null}
+      <div className="flex items-baseline justify-between gap-2 pt-1">
+        <h2 className="text-lg font-semibold">{t("Courses")}</h2>
+      </div>
+      {courses.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-muted">{t("No courses yet.")}</p>
+      ) : (
+        <ul aria-label="Course list" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {courses.map((c, i) => (
+            <li key={c.ref} data-tone={i % 4} className="ogc-tone group overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+              <Link to={`${base}/${c.ref}`} className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                <div className="ogc-tone-head relative isolate flex items-start gap-3 p-4">
+                  <svg className="ogc-tone-deco pointer-events-none absolute -right-6 -top-8 -z-10" width={120} height={120} viewBox="0 0 120 120"
+                    fill="none" stroke="currentColor" strokeWidth={1.2} aria-hidden="true">
+                    {[18, 30, 42, 54].map((r) => <circle key={r} cx={60} cy={60} r={r} />)}
+                  </svg>
+                  <span className="ogc-tone-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold" aria-hidden="true">
+                    {c.level ? (c.level.length > 3 ? c.level.slice(0, 2) : c.level) : <StatGlyph name="book" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="line-clamp-2 font-semibold leading-snug group-hover:underline">{c.title}</h3>
+                    <p className="mt-0.5 truncate text-xs text-muted">{c.ref}{c.level ? ` · ${c.level}` : ""}</p>
+                  </div>
+                </div>
+                <div className="space-y-2.5 p-4 pt-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    <Chip tone={STATUS_TONE[c.status]}>{t(AUTHORED_STATUS[c.status])}</Chip>
+                    {c.publishedVersion ? <Chip>{`v${c.publishedVersion}`}</Chip> : null}
+                    {c.canReview ? <Chip tone="warn" icon="clock">{t("Your review")}</Chip> : null}
+                    {c.canEdit ? null : <Chip>{t("read only")}</Chip>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted [&_svg]:h-3.5 [&_svg]:w-3.5">
+                    <span className="inline-flex items-center gap-1"><StatGlyph name="book" />{t("{n} lessons", { n: c.lessons })}</span>
+                    <span className="inline-flex items-center gap-1"><StatGlyph name="users" />{c.ownerName}</span>
+                    <span className="inline-flex items-center gap-1"><StatGlyph name="clock" />{formatCenterDate(c.updatedAt, locale)}</span>
+                  </div>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {q.data.canCreate ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-ogc-lg border border-dashed border-border p-3">
+          <span className="w-full text-xs text-muted sm:w-auto">{t("Or start an empty course:")}</span>
+          <input
+            aria-label="New course title"
+            placeholder={t("New course title")}
+            className="w-full rounded-full border border-border bg-surface px-4 py-2 sm:w-auto sm:min-w-64 sm:flex-1"
+            value={title}
+            maxLength={120}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <input
+            aria-label="New course level"
+            placeholder={t("Level (A2, B1…)")}
+            className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2 sm:w-32 sm:flex-none"
+            value={level}
+            maxLength={20}
+            onChange={(e) => setLevel(e.target.value)}
+          />
+          <Button variant="ghost" onClick={() => create.mutate()} disabled={create.isPending}>
+            {t("New course")}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted">{t("Your access does not include writing courses.")}</p>
+      )}
+      <Refused r={create.data} />
+    </section>
   );
 }

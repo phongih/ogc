@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ClassSchedule, ScheduledSession, ScheduleResult, TeacherRef } from "@ogc/contracts";
-import type { ReactNode } from "react";
-import { Button, EmptyState, ErrorState, PageHeader, Spinner, StatGlyph, StatTile, type StatIconName } from "../../ui";
+import { Button, Chip, EmptyState, ErrorState, PageHeader, Spinner, StatGlyph, StatTile } from "../../ui";
 import { CENTER_TZ, centerLocalToIso, isoToCenterLocal } from "../../lib/centerTime";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
@@ -12,7 +11,7 @@ import { LoadHintView } from "../../features/workforce/LoadHintView";
 import { PlatformWorkforceApi, PolicyBanner } from "../workforce";
 import { useI18n, useT } from "../../i18n";
 
-const field = "w-full rounded-xl border border-border bg-surface px-3 py-2 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20";
+const field = "w-full rounded-xl border border-border bg-surface px-3 py-2 focus:border-brand focus:outline-none ogc-focus";
 
 export const REFUSAL_TEXT: Record<string, string> = {
   not_found: "Not found in this organization.",
@@ -69,25 +68,6 @@ function partsOf(iso: string, locale: string) {
     year: get({ year: "numeric" }),
     time: get({ hour: "2-digit", minute: "2-digit", hour12: false }),
   };
-}
-
-type ChipTone = "plain" | "success" | "info" | "warn" | "muted" | "accent";
-const CHIP: Record<ChipTone, string> = {
-  plain: "border border-border bg-surface text-fg/80",
-  success: "bg-success-weak text-success-ink",
-  info: "bg-brand-weak text-brand-ink",
-  warn: "bg-amber-weak text-amber-ink",
-  muted: "bg-surface-2 text-muted line-through",
-  accent: "ogc-tone-soft",
-};
-
-function Chip({ tone = "plain", icon, children }: { tone?: ChipTone; icon?: StatIconName; children: ReactNode }) {
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium [&_svg]:h-3.5 [&_svg]:w-3.5 ${CHIP[tone]}`}>
-      {icon ? <StatGlyph name={icon} /> : null}
-      {children}
-    </span>
-  );
 }
 
 function SessionRow({

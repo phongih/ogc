@@ -17,7 +17,7 @@ import type {
   StudioResult,
 } from "@ogc/contracts";
 import { formatCenterDate } from "../../lib/centerTime";
-import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
+import { Button, Chip, EmptyState, ErrorState, PageHeader, Spinner, StatGlyph } from "../../ui";
 import { AUTHORED_STATUS } from "./CourseEditorView";
 import { CourseLibrary } from "./CourseLibrary";
 import { useStudioLinksApi } from "./studioLinksApi";
@@ -84,12 +84,12 @@ export function StudioCoursesView({
       </p>
       {api.Banner ? <api.Banner /> : null}
       <CourseLibrary base={base} />
-      <h2 className="pt-2 text-lg font-medium">{t("Classes")}</h2>
+      <h2 className="pt-2 text-lg font-semibold">{t("Classes")}</h2>
       {o.classes.length === 0 ? <EmptyState title="No classes in your view" /> : null}
-      <ul className="space-y-3">
-        {o.classes.map((c) => (
+      <ul className="grid gap-4 lg:grid-cols-2">
+        {o.classes.map((c, i) => (
           <li key={c.id}>
-            <ClassCard o={o} classId={c.id} base={base} />
+            <ClassCard o={o} classId={c.id} base={base} tone={i % 4} />
           </li>
         ))}
       </ul>
@@ -102,7 +102,14 @@ export function StudioCoursesView({
   );
 }
 
-function ClassCard({ o, classId, base }: { o: StudioOverview; classId: string; base: string }) {
+const field = "rounded-full border border-border bg-surface px-3 py-1.5 focus:border-brand focus:outline-none ogc-focus";
+
+function initials(name: string) {
+  const w = name.trim().split(/\s+/);
+  return (w.length > 1 ? w[0][0] + w[1][0] : name.slice(0, 2)).toUpperCase();
+}
+
+function ClassCard({ o, classId, base, tone }: { o: StudioOverview; classId: string; base: string; tone: number }) {
   const { t, locale } = useI18n();
   const c = o.classes.find((x) => x.id === classId)!;
   const mine = o.links.filter((l) => l.classId === classId);
@@ -110,19 +117,31 @@ function ClassCard({ o, classId, base }: { o: StudioOverview; classId: string; b
   const proposals = mine.filter((l) => l.status === "proposed");
   const past = mine.filter((l) => l.status === "rejected" || l.status === "unlinked");
   return (
-    <Card>
-      <section aria-label={`Class ${c.name}`} className="space-y-2 text-sm">
-        <h2 className="font-semibold">
-          {c.name}{" "}
-          <span className="font-normal text-muted">
-            · {c.centerName}
-            {c.teacherName ? ` · ${c.teacherName}` : ""}
-          </span>
-        </h2>
+    <section aria-label={`Class ${c.name}`} data-tone={tone}
+      className="ogc-tone h-full overflow-hidden rounded-ogc-lg border border-border bg-surface text-sm shadow-sm">
+      <header className="ogc-tone-head relative isolate flex items-center gap-3 p-4">
+        <svg className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10" width={140} height={140} viewBox="0 0 140 140"
+          fill="none" stroke="currentColor" strokeWidth={1.2} aria-hidden="true">
+          {[20, 34, 48, 62].map((r) => <circle key={r} cx={70} cy={70} r={r} />)}
+        </svg>
+        <span className="ogc-tone-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold" aria-hidden="true">
+          {initials(c.name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-semibold">{c.name}</h2>
+          <div className="mt-1 flex flex-wrap gap-1.5 text-xs [&_svg]:h-3.5 [&_svg]:w-3.5">
+            <span className="ogc-tone-chip inline-flex items-center gap-1 rounded-full px-2.5 py-0.5"><StatGlyph name="building" />{c.centerName}</span>
+            {c.teacherName ? (
+              <span className="ogc-tone-chip inline-flex items-center gap-1 rounded-full px-2.5 py-0.5"><StatGlyph name="users" />{c.teacherName}</span>
+            ) : null}
+          </div>
+        </div>
+      </header>
+      <div className="space-y-3 p-4">
         {active ? (
           <ActiveLink l={active} canLink={o.canLink} base={base} />
         ) : (
-          <p className="text-muted">{t("No course linked.")}</p>
+          <p className="rounded-2xl border border-dashed border-border px-4 py-4 text-center text-muted">{t("No course linked.")}</p>
         )}
         {proposals.map((p) => (
           <Proposal key={p.id} p={p} canLink={o.canLink} hasActive={!!active} base={base} />
@@ -148,25 +167,27 @@ function ClassCard({ o, classId, base }: { o: StudioOverview; classId: string; b
             </ul>
           </details>
         ) : null}
-      </section>
-    </Card>
+      </div>
+    </section>
   );
 }
 
 function CourseLine({ course, base }: { course: StudioCourse; base: string }) {
   const t = useT();
   return (
-    <>
-      <span className="font-medium">{course.title}</span>{" "}
-      <span className="text-muted">
-        · {course.ref}
-        {course.version ? ` · v${course.version}` : ""} · {t("{n} lessons", { n: course.lessons })} ·{" "}
-        {t(STATUS[course.status])} ·{" "}
-        <Link to={`${base}/${course.ref}`} className="text-brand underline">
+    <span className="block min-w-0">
+      <span className="block font-semibold">{course.title}</span>
+      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+        <span>{course.ref}</span>
+        {course.version ? <Chip>{`v${course.version}`}</Chip> : null}
+        <Chip icon="book">{t("{n} lessons", { n: course.lessons })}</Chip>
+        <Chip tone={course.status === "published" ? "success" : course.status === "in_review" ? "warn" : "plain"}>{t(STATUS[course.status])}</Chip>
+        <Link to={`${base}/${course.ref}`} className="font-medium text-brand hover:underline">
           {t("Open {ref}", { ref: course.ref })}
+          <span aria-hidden="true"> →</span>
         </Link>
       </span>
-    </>
+    </span>
   );
 }
 
@@ -183,55 +204,70 @@ function ActiveLink({ l, canLink, base }: { l: ClassCourseLink; canLink: boolean
     enabled: show,
   });
   return (
-    <div className="rounded-ogc border border-brand p-2" data-testid={`linked-${l.className}`}>
-      <p>
-        <span className="text-xs uppercase text-muted">{t("Linked")}</span>{" "}
-        <CourseLine course={l.course} base={base} />
-      </p>
-      <p className="text-xs text-muted">
+    <div className="ogc-linked rounded-2xl border p-3" data-testid={`linked-${l.className}`}>
+      <div className="flex items-start gap-3">
+        <span className="ogc-tone-solid inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&_svg]:h-[18px] [&_svg]:w-[18px]" aria-hidden="true">
+          <StatGlyph name="book" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <Chip tone="success" icon="check">{t("Linked")}</Chip>{" "}
+          <span className="mt-1 block"><CourseLine course={l.course} base={base} /></span>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-muted">
         {t("Linked by {who}", { who: l.decidedBy ?? "" })} {l.decidedAt ? formatCenterDate(l.decidedAt, locale) : ""}
         {l.proposedBy ? ` · ${t("proposed by {who}", { who: l.proposedBy })}` : ""} ·{" "}
         {t("prep {n} h / week", { n: l.prepHoursPerWeek })}
         {` ${t(l.prepHoursPerWeek ? "(counts in Workforce)" : "(not counted)")}`}
       </p>
-      <div className="mt-1 flex flex-wrap items-center gap-2">
-        <Button variant="ghost" onClick={() => setShow((x) => !x)}>
-          {t(show ? "Hide completion · {name}" : "Show completion · {name}", { name: l.className })}
+      <div className="mt-3 space-y-2">
+        <Button variant="ghost" className="!px-3 !py-1.5" onClick={() => setShow((x) => !x)}
+          aria-label={t(show ? "Hide completion · {name}" : "Show completion · {name}", { name: l.className })}>
+          {t(show ? "Hide completion" : "Show completion")}
         </Button>
         {canLink ? (
           <>
-            <input
-              type="number"
-              step="0.5"
-              min={0}
-              max={10}
-              aria-label={`Prep hours per week · ${l.className}`}
-              className="w-20 rounded-ogc border border-border bg-surface p-1"
-              value={hours}
-              onChange={(e) => setHours(e.target.value)}
-            />
-            <Button
-              variant="ghost"
-              onClick={() => act.mutate(() => api.setPrepHours(l.id, Number(hours)))}
-            >
-              {t("Save prep hours · {name}", { name: l.className })}
-            </Button>
-            <input
-              aria-label={`Unlink reason · ${l.className}`}
-              placeholder={t("Why unlink?")}
-              className="rounded-ogc border border-border bg-surface p-1"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <Button variant="ghost" onClick={() => act.mutate(() => api.unlink(l.id, reason))}>
-              {t("Unlink · {name}", { name: l.className })}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted">{t("Prep hours / week")}</span>
+              <input
+                type="number"
+                step="0.5"
+                min={0}
+                max={10}
+                aria-label={`Prep hours per week · ${l.className}`}
+                className={`${field} w-20`}
+                value={hours}
+                onChange={(e) => setHours(e.target.value)}
+              />
+              <Button
+                variant="ghost"
+                className="!px-3 !py-1.5"
+                aria-label={t("Save prep hours · {name}", { name: l.className })}
+                onClick={() => act.mutate(() => api.setPrepHours(l.id, Number(hours)))}
+              >
+                {t("Save")}
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                aria-label={`Unlink reason · ${l.className}`}
+                placeholder={t("Why unlink?")}
+                className={`${field} min-w-[10rem] flex-1`}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <Button variant="ghost" className="!px-3 !py-1.5 text-danger"
+                aria-label={t("Unlink · {name}", { name: l.className })}
+                onClick={() => act.mutate(() => api.unlink(l.id, reason))}>
+                {t("Unlink")}
+              </Button>
+            </div>
           </>
         ) : null}
       </div>
       <Refused r={act.data} />
       {show && p.data ? (
-        <div className="mt-2 overflow-x-auto">
+        <div className="mt-3 overflow-x-auto rounded-xl bg-surface p-2">
         <table className="w-full min-w-[480px] text-sm" aria-label={`Completion · ${l.className}`}>
           <thead>
             <tr className="text-left text-muted">
@@ -280,12 +316,10 @@ function Proposal({
   const [reason, setReason] = useState("");
   const [hours, setHours] = useState("0");
   return (
-    <div className="rounded-ogc border border-border p-2" data-testid={`proposal-${p.course.ref}`}>
-      <p>
-        <span className="text-xs uppercase text-muted">{t("Proposed")}</span>{" "}
-        <CourseLine course={p.course} base={base} />
-      </p>
-      <p className="text-xs text-muted">
+    <div className="ogc-proposed rounded-2xl border p-3" data-testid={`proposal-${p.course.ref}`}>
+      <Chip tone="warn" icon="clock">{t("Proposed")}</Chip>{" "}
+      <span className="mt-1 block"><CourseLine course={p.course} base={base} /></span>
+      <p className="mt-2 text-xs text-muted">
         {t("by {who}", { who: p.proposedBy ?? "" })} {p.proposedAt ? formatCenterDate(p.proposedAt, locale) : ""}
         {canLink ? "" : ` · ${t("waiting for center staff")}`}
         {canLink && hasActive
@@ -293,33 +327,42 @@ function Proposal({
           : ""}
       </p>
       {p.mineToDecide ? (
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <input
-            type="number"
-            step="0.5"
-            min={0}
-            max={10}
-            aria-label={`Prep hours for ${p.course.ref}`}
-            className="w-20 rounded-ogc border border-border bg-surface p-1"
-            value={hours}
-            onChange={(e) => setHours(e.target.value)}
-          />
-          <Button
-            disabled={hasActive}
-            onClick={() => act.mutate(() => api.link(p.classId, p.course.ref, Number(hours)))}
-          >
-            {t("Link · {ref}", { ref: p.course.ref })}
-          </Button>
-          <input
-            aria-label={`Reject reason · ${p.course.ref}`}
-            placeholder={t("Why not?")}
-            className="rounded-ogc border border-border bg-surface p-1"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <Button variant="ghost" onClick={() => act.mutate(() => api.reject(p.id, reason))}>
-            {t("Reject · {label}", { label: p.course.ref })}
-          </Button>
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">{t("Prep hours / week")}</span>
+            <input
+              type="number"
+              step="0.5"
+              min={0}
+              max={10}
+              aria-label={`Prep hours for ${p.course.ref}`}
+              className={`${field} w-20`}
+              value={hours}
+              onChange={(e) => setHours(e.target.value)}
+            />
+            <Button
+              className="!px-4 !py-1.5"
+              disabled={hasActive}
+              aria-label={t("Link · {ref}", { ref: p.course.ref })}
+              onClick={() => act.mutate(() => api.link(p.classId, p.course.ref, Number(hours)))}
+            >
+              {t("Link")}
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              aria-label={`Reject reason · ${p.course.ref}`}
+              placeholder={t("Why not?")}
+              className={`${field} min-w-[10rem] flex-1`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <Button variant="ghost" className="!px-3 !py-1.5"
+              aria-label={t("Reject · {label}", { label: p.course.ref })}
+              onClick={() => act.mutate(() => api.reject(p.id, reason))}>
+              {t("Reject")}
+            </Button>
+          </div>
         </div>
       ) : null}
       <Refused r={act.data} />
@@ -353,26 +396,35 @@ function AddCourse({
   if (role === "staff" && hasActive) return null; // one course per class: unlink first
   if (!open)
     return (
-      <Button variant="ghost" onClick={() => setOpen(true)}>
-        {t(role === "staff" ? "Link a course · {name}" : "Propose a course · {name}", { name: className })}
-      </Button>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={t(role === "staff" ? "Link a course · {name}" : "Propose a course · {name}", { name: className })}
+        className="ogc-tone-soft inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition hover:brightness-95"
+      >
+        <span aria-hidden="true" className="text-base leading-none">+</span>
+        {t(role === "staff" ? "Link a course" : "Propose a course")}
+      </button>
     );
   return (
-    <div className="space-y-1 rounded-ogc border border-border p-2">
+    <div className="space-y-2 rounded-2xl bg-surface-2 p-3">
       <input
         aria-label={`Search courses · ${className}`}
         placeholder={t("Search published courses")}
-        className="w-full rounded-ogc border border-border bg-surface px-3 py-2"
+        className={`${field} w-full !py-2`}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <ul className="space-y-1" aria-label={`Course results · ${className}`}>
+      <ul className="space-y-2" aria-label={`Course results · ${className}`}>
         {(r.data ?? []).map((c) => (
-          <li key={c.ref} className="flex flex-wrap items-center gap-2">
+          <li key={c.ref} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface p-2.5">
+            <span className="min-w-0 flex-1">
             <CourseLine course={c} base={base} />
+            </span>
             {c.linkable ? (
               <Button
                 variant="ghost"
+                className="!px-3 !py-1.5"
                 onClick={() =>
                   act.mutate(() =>
                     role === "staff" ? api.link(classId, c.ref, 0) : api.propose(classId, c.ref),

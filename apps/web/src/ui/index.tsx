@@ -274,3 +274,23 @@ export function NonProductionBanner() {
     </div>
   );
 }
+
+export type ChipTone = "plain" | "success" | "info" | "warn" | "muted" | "accent";
+const CHIP: Record<ChipTone, string> = {
+  plain: "border border-border bg-surface text-fg/80",
+  success: "bg-success-weak text-success-ink",
+  info: "bg-brand-weak text-brand-ink",
+  warn: "bg-amber-weak text-amber-ink",
+  muted: "bg-surface-2 text-muted line-through",
+  accent: "ogc-tone-soft",
+};
+
+/** A small rounded label, optionally with a stat icon; tones from the design tokens. */
+export function Chip({ tone = "plain", icon, children }: { tone?: ChipTone; icon?: StatIconName; children: ReactNode }) {
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium [&_svg]:h-3.5 [&_svg]:w-3.5 ${CHIP[tone]}`}>
+      {icon ? <StatGlyph name={icon} /> : null}
+      {children}
+    </span>
+  );
+}
