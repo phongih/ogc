@@ -33,6 +33,8 @@
   --cat-practice-weak: #eee7ff;
   --cat-assess-weak: #fde2ef;
   --cat-adapt-weak: #d8f5ea;
+  --cat-warm: #ff8a3d;
+  --cat-warm-weak: #ffeadb;
 }
 
 /* Dark values, shared by the system-preference query and the explicit [data-theme="dark"]. */
@@ -67,6 +69,8 @@
     --cat-practice-weak: #271e4a;
     --cat-assess-weak: #3a1e31;
     --cat-adapt-weak: #113a30;
+    --cat-warm: #ff9f5a;
+    --cat-warm-weak: #3d2616;
   }
 }
 :root[data-theme="dark"] {
@@ -99,4 +103,6 @@
   --cat-practice-weak: #271e4a;
   --cat-assess-weak: #3a1e31;
   --cat-adapt-weak: #113a30;
+  --cat-warm: #ff9f5a;
+  --cat-warm-weak: #3d2616;
 }
