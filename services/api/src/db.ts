@@ -346,6 +346,12 @@ export interface LeadTable {
   referrer_principal_id?: string | null;
   referral_code?: string | null;
   origin?: string | null;
+  // PB-1: a contact the person agreed to leave (migration 0034)
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  contact_consent?: string | null;
+  contact_consent_at?: Date | null;
+  contact_purge_at?: Date | null;
 }
 export interface PublicOrgTable {
   slug: string;

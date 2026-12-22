@@ -53,10 +53,25 @@ export interface ShowcaseCard {
   needs: LearningNeed[];
   centers: string[]; // centers where a class of the catalog course runs
   fit: ShowcaseFit;
+  /** PB-1: the course cover — an Unsplash photo (hotlinked, with credit) or a school image served
+   *  at /v1/public/showcase/:slug/courses/:ref/cover */
+  cover?: PublicCover | null;
 }
+export type PublicCover =
+  | { kind: "image" }
+  | {
+      kind: "unsplash";
+      url: string;
+      color: string | null;
+      alt: string | null;
+      author: { name: string; profileUrl: string };
+      photoUrl: string;
+    };
 
 export interface ShowcasePage {
   org: { slug: string; name: string };
+  /** PB-1: the school's tagline and colours for the page */
+  brand?: { tagline: string; primaryColor: string; accentColor: string };
   levels: string[];
   centers: string[];
   needs: LearningNeed[];
@@ -80,4 +95,8 @@ export interface ShowcaseEnquiry {
   centerName: string;
   kind: ShowcaseEnquiryKind;
   needs: LearningNeed[];
+  /** PB-1: a phone (VN mobile) to call back, only with consent; a parent's name optional */
+  contactPhone?: string;
+  contactName?: string;
+  consent?: boolean;
 }

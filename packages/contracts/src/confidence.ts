@@ -115,11 +115,7 @@ export function computeConfidence(
 
     const denom = assessable[skill] ?? 0;
     const coverage =
-      denom > 0
-        ? Math.round(100 * Math.min(1, valid.length / denom))
-        : valid.length > 0
-          ? 100
-          : 0;
+      denom > 0 ? Math.round(100 * Math.min(1, valid.length / denom)) : valid.length > 0 ? 100 : 0;
 
     const typeReliability =
       valid.length > 0

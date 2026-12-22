@@ -60,14 +60,17 @@ runPlatformJourney("platform showcase E2E", async ({ browser, base, check }) => 
     ) && path.join(",") === "At the market,Asking the way,Making plans",
   );
   const form = page.getByRole("region", { name: "Ask about this course" });
-  await form.getByLabel("Learner's name (synthetic)").fill("Hien 0912345678");
+  // PB-1: a phone to call back, with consent
+  await form.getByLabel("Phone or Zalo number").fill("0912 345 678");
+  await form.getByLabel(/I agree that Nova Learning keeps/).check();
+  await form.getByLabel("Learner's name").fill("Hien 0912345678");
   await form.getByRole("button", { name: "Send" }).click();
   await form.getByRole("alert").waitFor();
   check(
     "[public] contact details are refused",
     ((await form.getByRole("alert").textContent()) ?? "").includes("no phone numbers"),
   );
-  await form.getByLabel("Learner's name (synthetic)").fill("Hien D.");
+  await form.getByLabel("Learner's name").fill("Hien D.");
   await form.getByLabel("Travel").check();
   await form.getByRole("button", { name: "Send" }).click();
   await page.getByRole("status").filter({ hasText: "Thank you" }).waitFor();
@@ -82,7 +85,8 @@ runPlatformJourney("platform showcase E2E", async ({ browser, base, check }) => 
       lead?.courseCode === "ENG-A2" &&
       lead?.centerName === "Nova English — District 1" &&
       lead?.needs.join() === "travel" &&
-      lead?.origin === "Showcase · CS-A2-EVERYDAY v2 · Trial · trial lesson",
+      lead?.origin === "Showcase · CS-A2-EVERYDAY v2 · Trial · trial lesson" &&
+      lead?.contact?.phone === "84912345678",
   );
   await page.goto(`${base}/login`);
   await page.getByRole("button", { name: "Sam (Org Staff)" }).click();

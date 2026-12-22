@@ -101,6 +101,8 @@ export interface Lead {
   referredBy: string | null; // referrer's display name (referral leads)
   /** Where a public-showcase enquiry came from, e.g. "Showcase · CS-A2-EVERYDAY v2 · Trial · trial lesson". */
   origin?: string | null;
+  /** PB-1: the contact left on a public form, with consent; gone after its purge date. */
+  contact?: { name: string | null; phone: string; consentAt: string; purgeAt: string } | null;
   campaignId: string | null;
   channel: ContactChannel | null;
   needs: LearningNeed[];

@@ -34,7 +34,7 @@ import type {
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import { audit } from "../audit.js";
 import type { Api, Caller } from "../server.js";
-import { createReferralLead } from "./admissions.js";
+import { contactOf, createReferralLead, purgeContacts } from "./admissions.js";
 
 export const DEFAULT_PROGRAM: ReferralProgram = {
   enabled: true,
@@ -754,8 +754,11 @@ export function registerGrowth(app: Api, db: Db, now: () => number): void {
         tx.selectFrom("center").select("name").orderBy("name").execute(),
         tx.selectFrom("course").select(["code", "name"]).orderBy("code").execute(),
       ]);
+      const org = await tx.selectFrom("public_org").select("name").where("org_id", "=", c.orgId).executeTakeFirst();
       return {
         valid: true,
+        // PB-1: the page names the school
+        orgName: org?.name ?? centers[0]?.name ?? null,
         centerNames: centers.map((x) => x.name),
         courses: courses.map((x) => ({ code: x.code, title: x.name })),
         campaigns: program.campaigns
@@ -779,6 +782,8 @@ export function registerGrowth(app: Api, db: Db, now: () => number): void {
       await sql`select pg_advisory_xact_lock(hashtext('admissions:' || ${c.orgId}))`.execute(tx);
       const program = await programOf(tx);
       const me = (await referrers(tx)).find((x) => x.principalId === c.principalId);
+      const contact = contactOf(d);
+      await purgeContacts(tx, new Date(now()));
       let out: Result;
       const name =
         typeof d.learnerName === "string" ? d.learnerName.trim().replace(/\s+/g, " ") : "";
@@ -799,6 +804,7 @@ export function registerGrowth(app: Api, db: Db, now: () => number): void {
         out = no("invalid", "a name only — no phone numbers, e-mail addresses or links");
       else if (!course) out = no("invalid", "unknown course");
       else if (!center) out = no("invalid", "unknown center");
+      else if (contact && "error" in contact) out = no("invalid", contact.error);
       else {
         const camp =
           typeof d.campaignId === "string"
@@ -815,6 +821,7 @@ export function registerGrowth(app: Api, db: Db, now: () => number): void {
             referrerPrincipalId: me.principalId,
             code: c.code,
             campaignId: camp?.id ?? null,
+            contact,
           },
           new Date(now()),
         );

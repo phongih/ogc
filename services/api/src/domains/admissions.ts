@@ -12,6 +12,7 @@
  *    `attachFirstInvoice` / `markLeadPaid`, for the Billing slice.
  * Stage history and activities are append-only for the application role (insert only).
  */
+import { normalizePhone } from "../notify.js";
 import { sql } from "kysely";
 import {
   authorize,
@@ -60,6 +61,7 @@ interface StoredLead {
   referrerName: string | null;
   campaignId: string | null;
   origin: string | null;
+  contact: { name: string | null; phone: string; consentAt: string; purgeAt: string } | null;
   channel: ContactChannel | null;
   needs: LearningNeed[];
   note: string;
@@ -104,6 +106,15 @@ async function loadBook(tx: TenantTx): Promise<Book> {
       referrerName: l.referrer_name,
       campaignId: l.campaign_id,
       origin: l.origin ?? null,
+      contact:
+        l.contact_phone && l.contact_consent_at && l.contact_purge_at
+          ? {
+              name: l.contact_name ?? null,
+              phone: l.contact_phone,
+              consentAt: new Date(l.contact_consent_at).toISOString(),
+              purgeAt: new Date(l.contact_purge_at).toISOString(),
+            }
+          : null,
       channel: l.channel,
       needs: l.needs as LearningNeed[],
       note: l.note,
@@ -239,6 +250,11 @@ function view(b: Book, l: StoredLead, now: number): Lead {
     source: l.source,
     referredBy: l.referrerName,
     origin: l.origin,
+    // past its purge date a contact is not shown even before the purge has run
+    contact:
+      l.contact && (l.stage === "enrolled" || Date.parse(l.contact.purgeAt) > now)
+        ? { ...l.contact }
+        : null,
     campaignId: l.campaignId,
     channel: l.channel,
     needs: [...l.needs],
@@ -408,6 +424,51 @@ export async function markLeadPaid(
   await addHistory(tx, orgId, leadId, "enrolled", at, by);
 }
 
+/** PB-1: a contact left on a public form — phone (VN mobile) required with consent; name optional. */
+export type LeadContact = { name: string | null; phone: string };
+export const CONTACT_CONSENT = "enquiry-v1";
+const CONTACT_KEEP_MS = 365 * DAY;
+
+/** Read a contact from a public form body: none, a contact, or why it is refused. */
+export function contactOf(d: Record<string, unknown>): LeadContact | null | { error: string } {
+  const raw = typeof d.contactPhone === "string" ? d.contactPhone.trim() : "";
+  if (!raw) return null;
+  const phone = normalizePhone(raw);
+  if (!phone) return { error: "a Vietnamese mobile number, e.g. 0912 345 678" };
+  if (d.consent !== true) return { error: "consent is required to leave a phone number" };
+  const name = typeof d.contactName === "string" ? d.contactName.trim().replace(/\s+/g, " ") : "";
+  if (name && (name.length < 2 || name.length > 60 || /\d{3,}|@|https?:/i.test(name)))
+    return { error: "the parent's name: 2–60 letters" };
+  return { phone, name: name || null };
+}
+
+const contactColumns = (c: LeadContact | null | undefined, at: Date) =>
+  c
+    ? {
+        contact_name: c.name,
+        contact_phone: c.phone,
+        contact_consent: CONTACT_CONSENT,
+        contact_consent_at: at,
+        contact_purge_at: new Date(at.getTime() + CONTACT_KEEP_MS),
+      }
+    : {};
+
+/** Remove contacts past their date (kept when the learner enrolled). In the caller's org. */
+export async function purgeContacts(tx: TenantTx, at: Date): Promise<void> {
+  await tx
+    .updateTable("lead")
+    .set({
+      contact_name: null,
+      contact_phone: null,
+      contact_consent: null,
+      contact_consent_at: null,
+      contact_purge_at: null,
+    })
+    .where("contact_purge_at", "<", at)
+    .where("stage", "<>", "enrolled")
+    .execute();
+}
+
 /** Growth (/join): a referral lead enters the one pipeline at "new". The caller holds the
  *  admissions lock of the organization. */
 export async function createReferralLead(
@@ -421,6 +482,7 @@ export async function createReferralLead(
     referrerPrincipalId: string;
     code: string;
     campaignId: string | null;
+    contact?: LeadContact | null;
   },
   at: Date,
 ): Promise<string> {
@@ -450,6 +512,7 @@ export async function createReferralLead(
       created_at: at,
       referrer_principal_id: input.referrerPrincipalId,
       referral_code: input.code,
+      ...contactColumns(input.contact, at),
     })
     .execute();
   await addHistory(tx, orgId, id, "new", at, `Referral (${input.code})`);
@@ -467,6 +530,7 @@ export async function createWebsiteLead(
     centerId: string;
     needs: LearningNeed[];
     origin: string;
+    contact?: LeadContact | null;
   },
   at: Date,
 ): Promise<string> {
@@ -496,6 +560,7 @@ export async function createWebsiteLead(
       lost_reason: null,
       created_at: at,
       origin: input.origin.slice(0, 200),
+      ...contactColumns(input.contact, at),
     })
     .execute();
   await addHistory(tx, orgId, id, "new", at, "Public showcase");
@@ -547,6 +612,7 @@ export function registerAdmissions(app: Api): void {
           await sql`select pg_advisory_xact_lock(hashtext('admissions:' || ${caller.ctx.orgId}))`.execute(
             tx,
           );
+          await purgeContacts(tx, new Date(caller.now()));
           return run(tx, await loadBook(tx), caller, body, params, new Date(caller.now()));
         };
         const r = await out();

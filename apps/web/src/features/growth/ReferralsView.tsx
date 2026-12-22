@@ -40,7 +40,11 @@ export function ReferralsView() {
           {tr("The referral program is paused by your center.")}
         </p>
       )}
-      <div role="tablist" aria-label={tr("Referrals")} className="flex gap-1 overflow-x-auto border-b border-border">
+      <div
+        role="tablist"
+        aria-label={tr("Referrals")}
+        className="flex gap-1 overflow-x-auto border-b border-border"
+      >
         {TABS.map((t) => (
           <button
             key={t}
@@ -98,7 +102,9 @@ function Share({ d }: { d: MyReferrals }) {
     <div className="space-y-4">
       <Card className="space-y-3">
         <h2 className="font-medium">{t("Your referral link")}</h2>
-        <p className="text-sm text-muted">{t("Share it with friends looking for an English course.")}</p>
+        <p className="text-sm text-muted">
+          {t("Share it with friends looking for an English course.")}
+        </p>
         <CopyRow label="Your link" value={link} />
         <CopyRow label="Referral code" value={d.code} big />
         <div className="flex flex-wrap gap-2">
@@ -125,7 +131,10 @@ function Share({ d }: { d: MyReferrals }) {
         <StatTile label={t("Clicks")} value={String(p.clicks)} />
         <StatTile label={t("Leads")} value={String(p.leads)} />
         <StatTile label={t("Conversions")} value={String(p.conversions)} />
-        <StatTile label={t("Conv. rate")} value={p.convRatePct === null ? "—" : `${p.convRatePct}%`} />
+        <StatTile
+          label={t("Conv. rate")}
+          value={p.convRatePct === null ? "—" : `${p.convRatePct}%`}
+        />
       </div>
       <Card className="space-y-1 text-sm">
         <h2 className="font-medium">{t("How the reward works")}</h2>
@@ -144,7 +153,10 @@ function Share({ d }: { d: MyReferrals }) {
           .filter((c) => c.active)
           .map((c) => (
             <p key={c.id}>
-              {t("Campaign {name}: +{pct}% for referrals through its link.", { name: c.name, pct: c.bonusPct })}
+              {t("Campaign {name}: +{pct}% for referrals through its link.", {
+                name: c.name,
+                pct: c.bonusPct,
+              })}
             </p>
           ))}
         <p className="text-xs text-muted">
