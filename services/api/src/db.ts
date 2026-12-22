@@ -675,6 +675,37 @@ export interface WordReviewEventTable {
   remembered: boolean;
   at: Date;
 }
+export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change";
+export interface NotifyContactTable {
+  org_id: string;
+  principal_id: string;
+  role: "guardian" | "learner";
+  name: string;
+  phone: string;
+  events: NotifyEvent[];
+  consent_at: Date;
+  consent_method: "self" | "paper" | "zalo" | "in_person" | "phone";
+  consent_by: string;
+  age16_by: string | null;
+  opted_out_at: Date | null;
+  updated_at: Date;
+}
+export interface NotifyOutboxTable {
+  org_id: string;
+  id: Generated<string>;
+  principal_id: string;
+  phone: string;
+  event: NotifyEvent;
+  data: Record<string, string>;
+  dedupe: string;
+  status: Generated<"queued" | "sent" | "failed" | "skipped">;
+  attempts: Generated<number>;
+  next_try_at: Date;
+  last_error: string | null;
+  zalo_msg_id: string | null;
+  created_at: Date;
+  sent_at: Date | null;
+}
 export interface LearnerLetterTable {
   org_id: string;
   id: string;
@@ -947,6 +978,8 @@ export interface DB {
   media_image: MediaImageTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
+  notify_contact: NotifyContactTable;
+  notify_outbox: NotifyOutboxTable;
   word_review: WordReviewTable;
   word_review_event: WordReviewEventTable;
   reward_item: RewardItemTable;

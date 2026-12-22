@@ -30,6 +30,7 @@ import type {
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { clashes, snapshot } from "./schedule.js";
+import { sessionNotice } from "../notify.js";
 
 const DAY = 86_400_000;
 
@@ -438,6 +439,7 @@ export function registerMakeup(app: Api): void {
             booked_by: caller.ctx.principalId,
           })
           .execute();
+        await sessionNotice(tx, new Date(caller.now()), [k.learner], target.id, "Học bù");
         return OK;
       },
     );
@@ -517,6 +519,7 @@ export function registerMakeup(app: Api): void {
               booked_by: caller.ctx.principalId,
             })
             .execute();
+          await sessionNotice(tx, new Date(caller.now()), [k.learner], sid, "Học bù");
         }
         return OK;
       },

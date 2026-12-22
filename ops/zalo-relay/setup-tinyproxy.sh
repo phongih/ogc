@@ -30,6 +30,7 @@ PASS="$(cat "$SECRET_FILE")"
 cat > /etc/tinyproxy/ogc-filter <<'F'
 ^graph\.zalo\.me$
 ^oauth\.zaloapp\.com$
+^business\.openapi\.zalo\.me$
 F
 chmod 644 /etc/tinyproxy/ogc-filter # tinyproxy reads it after dropping to its own user
 cat > "$CONF" <<C

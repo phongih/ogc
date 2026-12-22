@@ -119,6 +119,7 @@ function schoolNav(s: NavSession): NavGroup[] {
           { to: "/workforce", label: "Workforce" },
           { to: "/engine", label: "Engine" },
           { to: "/brand", label: "Brand" },
+          { to: "/zalo-notify", label: "Zalo reminders" },
         ],
       },
     );
@@ -142,6 +143,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/my-courses", label: "My courses" },
         { to: "/my-words", label: "Words I know" },
         { to: "/letters", label: "Letters" },
+        { to: "/zalo-notify", label: "Zalo reminders" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },
       ],
@@ -153,6 +155,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/child-courses", label: "Courses" },
         { to: "/my-words", label: "Words I know" },
         { to: "/letters", label: "Letters" },
+        { to: "/zalo-notify", label: "Zalo reminders" },
         { to: "/consent", label: "Consent" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },

@@ -12,6 +12,7 @@ import { LETTER_STICKERS } from "@ogc/contracts";
 import type { Letter, LetterRecipient, LettersView } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
+import { letterNotice } from "../notify.js";
 
 const STICKERS = LETTER_STICKERS;
 const PER_DAY = 30;
@@ -286,7 +287,7 @@ export function registerLetters(app: Api): void {
           .executeTakeFirstOrThrow()
       ).n,
     );
-    for (const learnerId of unique)
+    for (const learnerId of unique) {
       await tx
         .insertInto("learner_letter")
         .values({
@@ -301,6 +302,8 @@ export function registerLetters(app: Api): void {
           at: now,
         } as never)
         .execute();
+      await letterNotice(tx, now, learnerId, me.role, me.pid);
+    }
     return { ok: true, sent: unique.length };
   });
 

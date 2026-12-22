@@ -12,6 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { authorize as authorizeFn } from "@ogc/contracts";
+import { sessionNotice } from "../notify.js";
 import type {
   ClassSchedule,
   OperationsOverview,
@@ -374,6 +375,26 @@ export function registerSchedule(app: Api): void {
           .set({ state: "cancelled", replaced_by: replId, substitute_id: null })
           .where("id", "=", s!.id)
           .execute();
+        // Z-1: the class's learners (and a make-up's booked learners) hear about the new time
+        const who =
+          s!.kind === "makeup"
+            ? await tx
+                .selectFrom("makeup_booking")
+                .select("learner_id")
+                .where("session_id", "=", s!.id)
+                .execute()
+            : await tx
+                .selectFrom("roster")
+                .select("learner_id")
+                .where("class_id", "=", cls.id)
+                .execute();
+        await sessionNotice(
+          tx,
+          new Date(now),
+          [...new Set(who.map((r) => r.learner_id))],
+          replId,
+          "Đổi lịch",
+        );
         return fresh(tx, cls.id, now);
       },
     );

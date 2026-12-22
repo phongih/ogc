@@ -72,6 +72,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0030_reward_shop.sql",
           "0031_word_review.sql",
           "0032_letters.sql",
+      "0033_zalo_notify.sql",
         ],
       });
     });

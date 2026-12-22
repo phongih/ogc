@@ -54,6 +54,9 @@ import type {
   LearnerShop,
   Letter,
   LettersView,
+  MyNotifyView,
+  NotifyAdminView,
+  NotifyEvent,
   MyWords,
   ShopAdmin,
   SchoolMascot,
@@ -218,7 +221,12 @@ async function staffRead<T>(s: PlatformSession, path: string): Promise<T | null>
 export interface PlatformHealth {
   ok: boolean;
   environment?: "staging" | "production";
-  signIn?: { google: string; orgId: string; orgName: string; /** OGC-ADR-059: Zalo app id */ zalo?: string };
+  signIn?: {
+    google: string;
+    orgId: string;
+    orgName: string;
+    /** OGC-ADR-059: Zalo app id */ zalo?: string;
+  };
   /** The public trial sign-up is open (OGC-ADR-057). */
   signup?: boolean;
 }
@@ -236,7 +244,17 @@ export interface MySubscription {
   discountPct: number;
   termMonths: number;
   paymentsReady: boolean;
-  plans: { code: string; name: string; description: string; monthlyVnd: number; annualVnd: number; fullVnd: number; maxLearners: number; maxCenters: number; fits: boolean }[];
+  plans: {
+    code: string;
+    name: string;
+    description: string;
+    monthlyVnd: number;
+    annualVnd: number;
+    fullVnd: number;
+    maxLearners: number;
+    maxCenters: number;
+    fits: boolean;
+  }[];
   invoice: {
     id: string;
     number: string;
@@ -298,7 +316,13 @@ export interface Member {
   /** Learners (ADR-050): the parent's consent, recorded by the center or given from an account. */
   consent?: {
     parent: boolean;
-    center: { guardianName: string; method: ConsentMethod; note: string; recordedBy: string; recordedAt: string } | null;
+    center: {
+      guardianName: string;
+      method: ConsentMethod;
+      note: string;
+      recordedBy: string;
+      recordedAt: string;
+    } | null;
   } | null;
 }
 export type ConsentMethod = "paper" | "zalo" | "in_person" | "phone" | "other";
@@ -314,7 +338,13 @@ export interface DirectoryRequestView {
 export interface MembersView {
   centers: { id: string; name: string }[];
   members: Member[];
-  classes: { id: string; name: string; center: string; teacher: string | null; learners: string[] }[];
+  classes: {
+    id: string;
+    name: string;
+    center: string;
+    teacher: string | null;
+    learners: string[];
+  }[];
   requests: DirectoryRequestView[];
 }
 
@@ -352,7 +382,13 @@ export interface AppearanceView {
   org: { background: Background };
   mine: { background: Background; theme: ThemeChoice; motion?: MotionChoice };
   images: { id: string; scope: "org" | "mine"; contentType: string; createdAt: string }[];
-  videos?: { id: string; scope: "org" | "mine"; contentType: string; hasPoster: boolean; createdAt: string }[];
+  videos?: {
+    id: string;
+    scope: "org" | "mine";
+    contentType: string;
+    hasPoster: boolean;
+    createdAt: string;
+  }[];
   canEditOrg: boolean;
 }
 
@@ -402,7 +438,15 @@ export interface SetupView {
   platformAdmin: boolean;
   platformOrg?: boolean;
   drafts: DraftSummary[];
-  centers: { id: string; name: string; address: string; phone: string; hours: string; openedAt: string | null; rooms: RoomData[] }[];
+  centers: {
+    id: string;
+    name: string;
+    address: string;
+    phone: string;
+    hours: string;
+    openedAt: string | null;
+    rooms: RoomData[];
+  }[];
   people: { id: string; name: string; role: "admin" | "staff" | "teacher" }[];
   courses: { id: string; code: string; name: string }[];
 }
@@ -460,7 +504,13 @@ export interface BizView {
     byStatus: Record<CustomerStatus, number>;
     outstandingVnd: number;
     overdueVnd: number;
-    months: { period: string; invoicedVnd: number; collectedVnd: number; newCustomers: number; churned: number }[];
+    months: {
+      period: string;
+      invoicedVnd: number;
+      collectedVnd: number;
+      newCustomers: number;
+      churned: number;
+    }[];
   };
 }
 export interface BizInvoice {
@@ -517,7 +567,15 @@ export interface PlatformOrg {
   overview: PlatformOrgOverview | null;
 }
 export interface PlatformOrgDetail extends PlatformOrg {
-  centers: { id: string; name: string; address: string; hours: string; openedAt: string | null; classes: number; rooms: number }[];
+  centers: {
+    id: string;
+    name: string;
+    address: string;
+    hours: string;
+    openedAt: string | null;
+    classes: number;
+    rooms: number;
+  }[];
 }
 export interface PlatformSystem {
   environment: string;
@@ -554,7 +612,15 @@ export interface TuitionTxn {
 }
 export type CustomerInput = Pick<
   BizCustomer,
-  "name" | "status" | "planCode" | "contactName" | "contactPhone" | "contactEmail" | "taxCode" | "notes" | "trialEndsOn"
+  | "name"
+  | "status"
+  | "planCode"
+  | "contactName"
+  | "contactPhone"
+  | "contactEmail"
+  | "taxCode"
+  | "notes"
+  | "trialEndsOn"
 >;
 
 async function ok(r: { status: number; body: unknown }, ...expect: number[]) {
@@ -562,7 +628,13 @@ async function ok(r: { status: number; body: unknown }, ...expect: number[]) {
   return r.body;
 }
 
-async function sendRaw(s: PlatformSession, method: "POST" | "PUT", path: string, type: string, body: Blob) {
+async function sendRaw(
+  s: PlatformSession,
+  method: "POST" | "PUT",
+  path: string,
+  type: string,
+  body: Blob,
+) {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
@@ -577,14 +649,19 @@ async function sendRaw(s: PlatformSession, method: "POST" | "PUT", path: string,
   return { status: res.status, body: (await res.json().catch(() => null)) as unknown };
 }
 const blobUrl = async (s: PlatformSession, path: string) => {
-  const res = await fetch(`${BASE}${path}`, { headers: { authorization: `Bearer ${s.grant}`, "x-ogc-org": s.orgId } });
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { authorization: `Bearer ${s.grant}`, "x-ogc-org": s.orgId },
+  });
   if (!res.ok) throw new ApiError(res.status, null);
   return URL.createObjectURL(await res.blob());
 };
 
 export const platformApi = {
   appearance: (s: PlatformSession) => read<AppearanceView>(s, "/v1/appearance"),
-  setMyAppearance: async (s: PlatformSession, v: { background?: Background; theme?: ThemeChoice; motion?: MotionChoice }) => {
+  setMyAppearance: async (
+    s: PlatformSession,
+    v: { background?: Background; theme?: ThemeChoice; motion?: MotionChoice },
+  ) => {
     const r = await send(s, "PUT", "/v1/appearance/mine", v);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
@@ -601,21 +678,34 @@ export const platformApi = {
     const r = await send(s, "DELETE", `/v1/appearance/images/${encodeURIComponent(id)}`);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
-  uploadBackgroundVideo: async (s: PlatformSession, scope: "mine" | "org", file: Blob, type: string) => {
+  uploadBackgroundVideo: async (
+    s: PlatformSession,
+    scope: "mine" | "org",
+    file: Blob,
+    type: string,
+  ) => {
     const r = await sendRaw(s, "POST", `/v1/appearance/videos?scope=${scope}`, type, file);
     if (r.status !== 201) throw new ApiError(r.status, r.body);
     return r.body as { id: string };
   },
   setVideoPoster: async (s: PlatformSession, id: string, jpeg: Blob) => {
-    const r = await sendRaw(s, "PUT", `/v1/appearance/videos/${encodeURIComponent(id)}/poster`, "image/jpeg", jpeg);
+    const r = await sendRaw(
+      s,
+      "PUT",
+      `/v1/appearance/videos/${encodeURIComponent(id)}/poster`,
+      "image/jpeg",
+      jpeg,
+    );
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
   deleteBackgroundVideo: async (s: PlatformSession, id: string) => {
     const r = await send(s, "DELETE", `/v1/appearance/videos/${encodeURIComponent(id)}`);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
-  backgroundVideoUrl: (s: PlatformSession, id: string) => blobUrl(s, `/v1/appearance/videos/${encodeURIComponent(id)}`),
-  backgroundPosterUrl: (s: PlatformSession, id: string) => blobUrl(s, `/v1/appearance/videos/${encodeURIComponent(id)}/poster`),
+  backgroundVideoUrl: (s: PlatformSession, id: string) =>
+    blobUrl(s, `/v1/appearance/videos/${encodeURIComponent(id)}`),
+  backgroundPosterUrl: (s: PlatformSession, id: string) =>
+    blobUrl(s, `/v1/appearance/videos/${encodeURIComponent(id)}/poster`),
   /** An uploaded image as an object URL (the request needs the grant, so no plain <img src>). */
   backgroundImageUrl: async (s: PlatformSession, id: string) => {
     const res = await fetch(`${BASE}/v1/appearance/images/${encodeURIComponent(id)}`, {
@@ -631,19 +721,32 @@ export const platformApi = {
   },
   /** Real sign-in: the Google ID token goes to IIOS through the API; IIOS decides. */
   /** With several organizations the answer is a choice (OGC-ADR-052); call again with the pick. */
-  googleLogin: async (idToken: string, orgId?: string): Promise<SignedIn | { choose: OrgChoice[] }> => {
+  googleLogin: async (
+    idToken: string,
+    orgId?: string,
+  ): Promise<SignedIn | { choose: OrgChoice[] }> => {
     const r = await send(null, "POST", "/v1/auth/google", orgId ? { idToken, orgId } : { idToken });
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as SignedIn | { choose: OrgChoice[] };
   },
   /** Sign-in with Zalo (OGC-ADR-059): Zalo's code + PKCE verifier (and a center's invite), or IIOS's ticket + the organization picked. */
-  zaloLogin: async (b: { code?: string; codeVerifier?: string; accessToken?: string; invite?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
+  zaloLogin: async (b: {
+    code?: string;
+    codeVerifier?: string;
+    accessToken?: string;
+    invite?: string;
+    ticket?: string;
+    orgId?: string;
+  }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
     const r = await send(null, "POST", "/v1/auth/zalo", b);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as SignedIn | { choose: OrgChoice[]; ticket: string };
   },
   /** A one-time link for signing in with Zalo (staff for anyone; anyone for themselves). */
-  zaloCode: async (s: PlatformSession, principalId?: string): Promise<{ code: string; expiresAt: string }> => {
+  zaloCode: async (
+    s: PlatformSession,
+    principalId?: string,
+  ): Promise<{ code: string; expiresAt: string }> => {
     const r = await send(s, "POST", "/v1/identity/zalo-code", principalId ? { principalId } : {});
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as { code: string; expiresAt: string };
@@ -670,7 +773,8 @@ export const platformApi = {
   members: (s: PlatformSession) => read<MembersView>(s, "/v1/admin/members"),
   // The OGC Platform organization (OGC-ADR-056): super admins only.
   platformOrgs: (s: PlatformSession) => read<{ orgs: PlatformOrg[] }>(s, "/v1/platform/orgs"),
-  platformOrg: (s: PlatformSession, id: string) => read<PlatformOrgDetail>(s, `/v1/platform/orgs/${encodeURIComponent(id)}`),
+  platformOrg: (s: PlatformSession, id: string) =>
+    read<PlatformOrgDetail>(s, `/v1/platform/orgs/${encodeURIComponent(id)}`),
   platformSystem: (s: PlatformSession) => read<PlatformSystem>(s, "/v1/platform/system"),
   // Trial sign-up (OGC-ADR-057).
   myTrial: (s: PlatformSession) =>
@@ -680,46 +784,100 @@ export const platformApi = {
     }>(s, "/v1/me/trial"),
   mySubscription: (s: PlatformSession) => read<MySubscription>(s, "/v1/me/subscription"),
   checkout: async (s: PlatformSession, planCode: string) =>
-    ok(await send(s, "POST", "/v1/me/subscription/checkout", { planCode }), 200) as Promise<{ ok: true; number: string; amountVnd: number }>,
-  signup: async (v: SignupForm) => ok(await send(null, "POST", "/v1/public/signup", v), 200) as Promise<{ ok: true; email: string }>,
+    ok(await send(s, "POST", "/v1/me/subscription/checkout", { planCode }), 200) as Promise<{
+      ok: true;
+      number: string;
+      amountVnd: number;
+    }>,
+  signup: async (v: SignupForm) =>
+    ok(await send(null, "POST", "/v1/public/signup", v), 200) as Promise<{
+      ok: true;
+      email: string;
+    }>,
   signups: (s: PlatformSession) =>
-    read<{ signups: SignupRequest[]; trial: { days: number; maxLearners: number; maxCenters: number }; terms: string }>(s, "/v1/platform/signups"),
+    read<{
+      signups: SignupRequest[];
+      trial: { days: number; maxLearners: number; maxCenters: number };
+      terms: string;
+    }>(s, "/v1/platform/signups"),
   approveSignup: async (s: PlatformSession, id: string) =>
-    ok(await send(s, "POST", `/v1/platform/signups/${encodeURIComponent(id)}/approve`, {}), 200) as Promise<{ ok: true; orgId: string }>,
+    ok(
+      await send(s, "POST", `/v1/platform/signups/${encodeURIComponent(id)}/approve`, {}),
+      200,
+    ) as Promise<{ ok: true; orgId: string }>,
   rejectSignup: async (s: PlatformSession, id: string, reason: string) =>
-    ok(await send(s, "POST", `/v1/platform/signups/${encodeURIComponent(id)}/reject`, { reason }), 200),
+    ok(
+      await send(s, "POST", `/v1/platform/signups/${encodeURIComponent(id)}/reject`, { reason }),
+      200,
+    ),
   // Tuition paid by transfer (OGC-ADR-055).
   paymentAccount: (s: PlatformSession) => read<PaymentAccount>(s, "/v1/billing/payment-account"),
-  savePaymentAccount: async (s: PlatformSession, v: { bankBin: string; accountNo: string; accountName: string; sepaySecret?: string }) =>
-    ok(await send(s, "PUT", "/v1/billing/payment-account", v), 200),
-  tuitionTxns: (s: PlatformSession, status = "") => read<{ txns: TuitionTxn[] }>(s, `/v1/billing/bank-txns${status ? `?status=${status}` : ""}`),
+  savePaymentAccount: async (
+    s: PlatformSession,
+    v: { bankBin: string; accountNo: string; accountName: string; sepaySecret?: string },
+  ) => ok(await send(s, "PUT", "/v1/billing/payment-account", v), 200),
+  tuitionTxns: (s: PlatformSession, status = "") =>
+    read<{ txns: TuitionTxn[] }>(s, `/v1/billing/bank-txns${status ? `?status=${status}` : ""}`),
   assignTuitionTxn: async (s: PlatformSession, id: string, invoiceId: string, amountVnd: number) =>
-    ok(await send(s, "POST", `/v1/billing/bank-txns/${encodeURIComponent(id)}/assign`, { invoiceId, amountVnd }), 200),
-  ignoreTuitionTxn: async (s: PlatformSession, id: string) => ok(await send(s, "POST", `/v1/billing/bank-txns/${encodeURIComponent(id)}/ignore`), 200),
+    ok(
+      await send(s, "POST", `/v1/billing/bank-txns/${encodeURIComponent(id)}/assign`, {
+        invoiceId,
+        amountVnd,
+      }),
+      200,
+    ),
+  ignoreTuitionTxn: async (s: PlatformSession, id: string) =>
+    ok(await send(s, "POST", `/v1/billing/bank-txns/${encodeURIComponent(id)}/ignore`), 200),
   // OGC business management (OGC-ADR-053): platform admins only.
   business: (s: PlatformSession) => read<BizView>(s, "/v1/business"),
   savePlan: async (s: PlatformSession, code: string, p: Omit<BizPlan, "code">) =>
     ok(await send(s, "PUT", `/v1/business/plans/${encodeURIComponent(code)}`, p), 200),
-  addCustomer: async (s: PlatformSession, c: CustomerInput & { orgId: string; startedOn: string }) =>
-    ok(await send(s, "POST", "/v1/business/customers", c), 201),
+  addCustomer: async (
+    s: PlatformSession,
+    c: CustomerInput & { orgId: string; startedOn: string },
+  ) => ok(await send(s, "POST", "/v1/business/customers", c), 201),
   saveCustomer: async (s: PlatformSession, orgId: string, c: CustomerInput) =>
     ok(await send(s, "PUT", `/v1/business/customers/${encodeURIComponent(orgId)}`, c), 200),
-  bizInvoices: (s: PlatformSession, q: { period?: string; status?: string; customer?: string } = {}) => {
-    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString();
+  bizInvoices: (
+    s: PlatformSession,
+    q: { period?: string; status?: string; customer?: string } = {},
+  ) => {
+    const p = new URLSearchParams(
+      Object.entries(q).filter(([, v]) => !!v) as [string, string][],
+    ).toString();
     return read<{ invoices: BizInvoice[] }>(s, `/v1/business/invoices${p ? `?${p}` : ""}`);
   },
-  bizInvoice: (s: PlatformSession, id: string) => read<BizInvoiceDetail>(s, `/v1/business/invoices/${encodeURIComponent(id)}`),
+  bizInvoice: (s: PlatformSession, id: string) =>
+    read<BizInvoiceDetail>(s, `/v1/business/invoices/${encodeURIComponent(id)}`),
   issueInvoices: async (s: PlatformSession, period: string) =>
-    (await ok(await send(s, "POST", "/v1/business/invoices/generate", { period }), 200)) as { created: number; skipped: number; numbers: string[] },
-  bizPayInvoice: async (s: PlatformSession, id: string, p: { paidOn: string; method: "transfer" | "cash" | "other"; ref: string }) =>
-    ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/pay`, p), 200),
+    (await ok(await send(s, "POST", "/v1/business/invoices/generate", { period }), 200)) as {
+      created: number;
+      skipped: number;
+      numbers: string[];
+    },
+  bizPayInvoice: async (
+    s: PlatformSession,
+    id: string,
+    p: { paidOn: string; method: "transfer" | "cash" | "other"; ref: string },
+  ) => ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/pay`, p), 200),
   bizVoidInvoice: async (s: PlatformSession, id: string, reason: string) =>
-    ok(await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/void`, { reason }), 200),
-  saveBizSettings: async (s: PlatformSession, v: BizSettings) => ok(await send(s, "PUT", "/v1/business/settings", v), 200),
-  bankTxns: (s: PlatformSession, status = "") => read<{ txns: BankTxn[] }>(s, `/v1/business/bank-txns${status ? `?status=${status}` : ""}`),
+    ok(
+      await send(s, "POST", `/v1/business/invoices/${encodeURIComponent(id)}/void`, { reason }),
+      200,
+    ),
+  saveBizSettings: async (s: PlatformSession, v: BizSettings) =>
+    ok(await send(s, "PUT", "/v1/business/settings", v), 200),
+  bankTxns: (s: PlatformSession, status = "") =>
+    read<{ txns: BankTxn[] }>(s, `/v1/business/bank-txns${status ? `?status=${status}` : ""}`),
   assignBankTxn: async (s: PlatformSession, id: string, invoiceId: string) =>
-    ok(await send(s, "POST", `/v1/business/bank-txns/${encodeURIComponent(id)}/assign`, { invoiceId }), 200),
-  ignoreBankTxn: async (s: PlatformSession, id: string) => ok(await send(s, "POST", `/v1/business/bank-txns/${encodeURIComponent(id)}/ignore`), 200),
+    ok(
+      await send(s, "POST", `/v1/business/bank-txns/${encodeURIComponent(id)}/assign`, {
+        invoiceId,
+      }),
+      200,
+    ),
+  ignoreBankTxn: async (s: PlatformSession, id: string) =>
+    ok(await send(s, "POST", `/v1/business/bank-txns/${encodeURIComponent(id)}/ignore`), 200),
   // Setup wizards (OGC-ADR-051): drafts on the server, then open (center) or submit (organization).
   setup: (s: PlatformSession) => read<SetupView>(s, "/v1/setup"),
   createDraft: async (s: PlatformSession, kind: DraftKind) => {
@@ -727,7 +885,8 @@ export const platformApi = {
     if (r.status !== 201) throw new ApiError(r.status, r.body);
     return r.body as { id: string; kind: DraftKind };
   },
-  draft: <D,>(s: PlatformSession, id: string) => read<Draft<D>>(s, `/v1/setup/drafts/${encodeURIComponent(id)}`),
+  draft: <D>(s: PlatformSession, id: string) =>
+    read<Draft<D>>(s, `/v1/setup/drafts/${encodeURIComponent(id)}`),
   saveDraft: async (s: PlatformSession, id: string, step: number, data: object) => {
     const r = await send(s, "PUT", `/v1/setup/drafts/${encodeURIComponent(id)}`, { step, data });
     if (r.status !== 200) throw new ApiError(r.status, r.body);
@@ -756,7 +915,12 @@ export const platformApi = {
     if (r.status !== 202) throw new ApiError(r.status, r.body);
     return r.body as { ok: true; requestId: string; id?: string };
   },
-  verifyGuardian: async (s: PlatformSession, guardian: string, learner: string, evidence: string) => {
+  verifyGuardian: async (
+    s: PlatformSession,
+    guardian: string,
+    learner: string,
+    evidence: string,
+  ) => {
     const r = await send(s, "POST", "/v1/admin/guardians/verify", { guardian, learner, evidence });
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as { ok: true };
@@ -1332,36 +1496,131 @@ export const platformApi = {
   courseAssignments: (s: PlatformSession, ref: string) =>
     read<CourseAssignView>(s, `/v1/courses/${encodeURIComponent(ref)}/assignments`),
   assignCourse: (s: PlatformSession, ref: string, learnerIds: string[], dueOn: string | null) =>
-    result<{ ok: boolean; added?: number; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments`, { learnerIds, dueOn }),
+    result<{ ok: boolean; added?: number; reason?: string; detail?: string }>(
+      s,
+      "POST",
+      `/v1/courses/${encodeURIComponent(ref)}/assignments`,
+      { learnerIds, dueOn },
+    ),
   setAssignmentDue: (s: PlatformSession, ref: string, id: string, dueOn: string | null) =>
-    result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/due`, { dueOn }),
+    result<{ ok: boolean; reason?: string; detail?: string }>(
+      s,
+      "POST",
+      `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/due`,
+      { dueOn },
+    ),
   revokeAssignment: (s: PlatformSession, ref: string, id: string) =>
-    result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`, {}),
+    result<{ ok: boolean; reason?: string; detail?: string }>(
+      s,
+      "POST",
+      `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`,
+      {},
+    ),
+  // Z-1: reminders by Zalo
+  myNotify: (s: PlatformSession) => read<MyNotifyView>(s, "/v1/me/notify"),
+  saveMyNotify: (
+    s: PlatformSession,
+    body: { phone?: string; events?: NotifyEvent[]; consent?: boolean },
+  ) => result<{ ok: boolean; detail?: string }>(s, "POST", "/v1/me/notify", body),
+  myNotifyOff: (s: PlatformSession) => result<{ ok: boolean }>(s, "POST", "/v1/me/notify/off", {}),
+  notifyAdmin: (s: PlatformSession) => read<NotifyAdminView>(s, "/v1/notify"),
+  addNotifyContact: (
+    s: PlatformSession,
+    body: {
+      principalId: string;
+      phone: string;
+      method: string;
+      events?: NotifyEvent[];
+      age16?: boolean;
+    },
+  ) => result<{ ok: boolean; detail?: string }>(s, "POST", "/v1/notify/contacts", body),
+  notifyContactOff: (s: PlatformSession, pid: string) =>
+    result<{ ok: boolean }>(s, "POST", `/v1/notify/contacts/${encodeURIComponent(pid)}/off`, {}),
   // L-1: letters of encouragement
   myLetters: (s: PlatformSession) => read<Letter[]>(s, "/v1/me/letters"),
-  readLetter: (s: PlatformSession, id: string) => result<{ ok: boolean }>(s, "POST", `/v1/me/letters/${encodeURIComponent(id)}/read`, {}),
+  readLetter: (s: PlatformSession, id: string) =>
+    result<{ ok: boolean }>(s, "POST", `/v1/me/letters/${encodeURIComponent(id)}/read`, {}),
   letters: (s: PlatformSession) => read<LettersView>(s, "/v1/letters"),
-  sendLetter: (s: PlatformSession, learnerIds: string[], body: string, sticker: string | null, fromName: string) =>
-    result<{ ok: boolean; sent?: number; detail?: string }>(s, "POST", "/v1/letters", { learnerIds, body, sticker, fromName }),
-  hideLetter: (s: PlatformSession, id: string) => result<{ ok: boolean }>(s, "POST", `/v1/letters/${encodeURIComponent(id)}/hide`, {}),
+  sendLetter: (
+    s: PlatformSession,
+    learnerIds: string[],
+    body: string,
+    sticker: string | null,
+    fromName: string,
+  ) =>
+    result<{ ok: boolean; sent?: number; detail?: string }>(s, "POST", "/v1/letters", {
+      learnerIds,
+      body,
+      sticker,
+      fromName,
+    }),
+  hideLetter: (s: PlatformSession, id: string) =>
+    result<{ ok: boolean }>(s, "POST", `/v1/letters/${encodeURIComponent(id)}/hide`, {}),
   // W-1: words I know
   myWords: (s: PlatformSession) => read<MyWords[]>(s, "/v1/me/words"),
   reviewWord: (s: PlatformSession, key: string, remembered: boolean) =>
-    result<{ ok: boolean; box?: number; dueOn?: string; reason?: string }>(s, "POST", "/v1/me/words/review", { key, remembered }),
+    result<{ ok: boolean; box?: number; dueOn?: string; reason?: string }>(
+      s,
+      "POST",
+      "/v1/me/words/review",
+      { key, remembered },
+    ),
   // R-1: the reward shop and the garden
   myShop: (s: PlatformSession) => read<LearnerShop[]>(s, "/v1/me/shop"),
   buyShopItem: (s: PlatformSession, itemId: string) =>
-    result<{ ok: boolean; id?: string; balance?: number; reason?: string; detail?: string }>(s, "POST", "/v1/me/shop/buy", { itemId }),
+    result<{ ok: boolean; id?: string; balance?: number; reason?: string; detail?: string }>(
+      s,
+      "POST",
+      "/v1/me/shop/buy",
+      { itemId },
+    ),
   placeInGarden: (s: PlatformSession, slot: number, redemptionId: string | null) =>
-    result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", "/v1/me/garden/place", { slot, redemptionId }),
+    result<{ ok: boolean; reason?: string; detail?: string }>(s, "POST", "/v1/me/garden/place", {
+      slot,
+      redemptionId,
+    }),
   shopAdmin: (s: PlatformSession) => read<ShopAdmin>(s, "/v1/rewards/shop"),
-  shopDefaults: (s: PlatformSession) => result<{ ok: boolean; added?: number; detail?: string }>(s, "POST", "/v1/rewards/shop/defaults", {}),
-  createShopItem: (s: PlatformSession, item: { kind: string; name: string; emoji: string; price: number; stock?: number | null }) =>
-    result<{ ok: boolean; id?: string; detail?: string }>(s, "POST", "/v1/rewards/shop/items", item),
-  updateShopItem: (s: PlatformSession, id: string, patch: Partial<{ name: string; emoji: string; price: number; stock: number | null; active: boolean }>) =>
-    result<{ ok: boolean; detail?: string }>(s, "POST", `/v1/rewards/shop/items/${encodeURIComponent(id)}`, patch),
+  shopDefaults: (s: PlatformSession) =>
+    result<{ ok: boolean; added?: number; detail?: string }>(
+      s,
+      "POST",
+      "/v1/rewards/shop/defaults",
+      {},
+    ),
+  createShopItem: (
+    s: PlatformSession,
+    item: { kind: string; name: string; emoji: string; price: number; stock?: number | null },
+  ) =>
+    result<{ ok: boolean; id?: string; detail?: string }>(
+      s,
+      "POST",
+      "/v1/rewards/shop/items",
+      item,
+    ),
+  updateShopItem: (
+    s: PlatformSession,
+    id: string,
+    patch: Partial<{
+      name: string;
+      emoji: string;
+      price: number;
+      stock: number | null;
+      active: boolean;
+    }>,
+  ) =>
+    result<{ ok: boolean; detail?: string }>(
+      s,
+      "POST",
+      `/v1/rewards/shop/items/${encodeURIComponent(id)}`,
+      patch,
+    ),
   shopRequestStep: (s: PlatformSession, id: string, step: "hand" | "cancel") =>
-    result<{ ok: boolean; detail?: string }>(s, "POST", `/v1/rewards/shop/requests/${encodeURIComponent(id)}/${step}`, {}),
+    result<{ ok: boolean; detail?: string }>(
+      s,
+      "POST",
+      `/v1/rewards/shop/requests/${encodeURIComponent(id)}/${step}`,
+      {},
+    ),
   mascot: (s: PlatformSession) => read<SchoolMascot>(s, "/v1/mascot"),
   setMascot: async (s: PlatformSession, m: { name: string; imageId: string | null } | null) => {
     const r = await send(s, "PUT", "/v1/mascot", m);
@@ -1369,7 +1628,8 @@ export const platformApi = {
   },
   childCourses: (s: PlatformSession) => read<ChildCourses[]>(s, "/v1/me/child-courses"),
   // C-1: course covers — the school's image library and Unsplash (through the API)
-  mediaImages: (s: PlatformSession) => read<{ images: LibraryImage[]; unsplash: boolean }>(s, "/v1/media/images"),
+  mediaImages: (s: PlatformSession) =>
+    read<{ images: LibraryImage[]; unsplash: boolean }>(s, "/v1/media/images"),
   uploadMediaImage: async (s: PlatformSession, dataUrl: string) => {
     const r = await send(s, "POST", "/v1/media/images", { dataUrl });
     if (r.status !== 201) throw new ApiError(r.status, r.body);
@@ -1379,9 +1639,13 @@ export const platformApi = {
     const r = await send(s, "DELETE", `/v1/media/images/${encodeURIComponent(id)}`);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
-  mediaImageUrl: (s: PlatformSession, id: string) => blobUrl(s, `/v1/media/images/${encodeURIComponent(id)}`),
+  mediaImageUrl: (s: PlatformSession, id: string) =>
+    blobUrl(s, `/v1/media/images/${encodeURIComponent(id)}`),
   searchUnsplash: (s: PlatformSession, q: string, page: number) =>
-    read<{ results: UnsplashHit[]; totalPages: number }>(s, `/v1/media/unsplash?q=${encodeURIComponent(q)}&page=${page}`),
+    read<{ results: UnsplashHit[]; totalPages: number }>(
+      s,
+      `/v1/media/unsplash?q=${encodeURIComponent(q)}&page=${page}`,
+    ),
   setCourseCover: (s: PlatformSession, ref: string, cover: CourseCoverInput) =>
     result<AuthoringResult>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/cover`, { cover }),
   courseStep: (

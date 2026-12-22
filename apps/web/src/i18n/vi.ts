@@ -2195,4 +2195,47 @@ export const VI: Record<string, string> = {
     "Gửi vài lời động viên cho học viên — các em sẽ thấy ngay ở trang chủ.",
   "No learner to write to.": "Chưa có học viên để gửi thư.",
   Signed: "Ký tên",
+  // Z-1: Zalo reminders
+  "Zalo reminders": "Nhắc qua Zalo",
+  "A new letter": "Có thư mới",
+  "A course due soon or overdue": "Khoá học sắp đến hạn hoặc quá hạn",
+  "Tuition due soon": "Học phí sắp đến hạn",
+  "Schedule changes and make-ups": "Đổi lịch học và học bù",
+  "Agreed in OGC": "Đồng ý trên OGC",
+  "Paper form": "Phiếu giấy",
+  "Waiting to send": "Chờ gửi",
+  Sent: "Đã gửi",
+  "Not delivered": "Gửi không được",
+  "Not sent": "Không gửi",
+  "Send me a Zalo message when": "Nhắn Zalo cho tôi khi",
+  "No messages yet.": "Chưa có tin nào.",
+  "Could not load your Zalo settings.": "Chưa tải được cài đặt Zalo.",
+  "Zalo reminders for learners start at 16. Ask your center to turn them on for you.":
+    "Học viên từ 16 tuổi mới nhận được tin nhắc qua Zalo. Hãy nhờ trung tâm bật cho bạn.",
+  "Your Zalo phone number": "Số điện thoại dùng Zalo của bạn",
+  "I agree that OGC keeps this phone number to send me these reminders by Zalo, from OGC's Official Account. I can turn them off here at any time.":
+    "Tôi đồng ý để OGC lưu số điện thoại này và gửi các tin nhắc trên qua Zalo, từ Official Account của OGC. Tôi có thể tắt bất cứ lúc nào tại đây.",
+  "Turn on": "Bật",
+  "Turn off": "Tắt",
+  "Could not save.": "Chưa lưu được.",
+  "Messages come between 6:00 and 22:00. They never include the text of a letter.":
+    "Tin chỉ gửi từ 6:00 đến 22:00 và không bao giờ chứa nội dung thư.",
+  "Recent messages": "Tin gần đây",
+  "Could not load Zalo reminders.": "Chưa tải được tin nhắc Zalo.",
+  "Add a phone with consent": "Thêm số điện thoại (đã có đồng ý)",
+  "Parents can also add their own number on their Zalo reminders page. Learners get reminders only from 16.":
+    "Phụ huynh cũng tự thêm số được ở trang Nhắc qua Zalo của mình. Học viên chỉ nhận tin từ 16 tuổi.",
+  Who: "Người nhận",
+  "Zalo phone number": "Số điện thoại Zalo",
+  "Consent obtained by": "Cách lấy đồng ý",
+  "I confirmed this learner is 16 or over": "Tôi đã xác nhận học viên từ 16 tuổi",
+  "Who gets reminders ({n})": "Người nhận tin ({n})",
+  "No one yet.": "Chưa có ai.",
+  "Message log": "Nhật ký tin nhắn",
+  "Reminders from OGC's Zalo Official Account: new letters, due courses, tuition and schedule changes.":
+    "Tin nhắc từ Official Account Zalo của OGC: thư mới, khoá học tới hạn, học phí và đổi lịch.",
+  "Zalo Official Account": "Official Account Zalo",
+  "Paste this code into the command on the server within a few minutes:":
+    "Dán mã này vào lệnh trên server trong vài phút:",
+  "No code from Zalo here.": "Không có mã từ Zalo.",
 };

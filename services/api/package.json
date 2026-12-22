@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "esbuild src/main.ts src/migrate.ts src/seed.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist --out-extension:.js=.mjs --external:fastify --external:kysely --external:pg",
+    "build": "esbuild src/main.ts src/migrate.ts src/seed.ts src/notifyWorker.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist --out-extension:.js=.mjs --external:fastify --external:kysely --external:pg",
     "start": "node dist/main.mjs",
     "migrate": "node dist/migrate.mjs",
     "test": "vitest run"
