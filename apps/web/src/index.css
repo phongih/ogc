@@ -244,6 +244,10 @@ body {
   --stat-c: var(--cat-adapt);
   --stat-w: var(--cat-adapt-weak);
 }
+.ogc-tone[data-tone="4"] {
+  --stat-c: var(--cat-assess);
+  --stat-w: var(--cat-assess-weak);
+}
 .ogc-tone[data-tone="red"] {
   --stat-c: var(--ogc-danger);
   --stat-w: var(--ogc-danger-weak);

@@ -172,8 +172,7 @@ function AddMember({
     setChildren([]);
   };
   return (
-    <Card className="mb-4">
-      <h2 className="mb-3 font-semibold">{t("Add a member")}</h2>
+    <div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Role">
           <select
@@ -261,7 +260,7 @@ function AddMember({
       >
         {t("Add")}
       </Button>
-    </Card>
+    </div>
   );
 }
 
@@ -303,7 +302,7 @@ function ConsentLine({ m }: { m: Member }) {
   const c = m.consent;
   const staff = session?.role === "staff";
   return (
-    <div className="w-full pl-4 text-sm">
+    <div className="w-full text-sm">
       {c?.center ? (
         <span className="flex flex-wrap items-center gap-2">
           <Pill tone="ok">{t("Parent consent recorded")}</Pill>
@@ -437,15 +436,40 @@ function VerifyButton({ guardian, learner }: { guardian: string; learner: string
   );
 }
 
+/* M-1 (owner 22/12): the members page in the dashboard's style — tiles that filter, a "Needs
+   attention" card with the action for each item (consent, parent verification, sign-in link),
+   role chips with counts and a search, one card per member; "Add a member" opens on demand. */
+type Focus = "" | "consent" | "verify" | "invited";
+const ROLE_TONE: Record<MemberRole, 0 | 1 | 2 | 3 | 4> = {
+  admin: 4,
+  staff: 1,
+  teacher: 0,
+  guardian: 3,
+  learner: 2,
+};
+const ROLE_ORDER = ["admin", "staff", "teacher", "guardian", "learner"] as const;
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+const noConsent = (m: Member) => m.role === "learner" && !m.consent?.center && !m.consent?.parent;
+const unverified = (m: Member) => (m.children ?? []).filter((c) => !c.verified);
+
 export function MembersPage() {
   const t = useT();
   const { session, view, change } = useDirectory();
+  const [adding, setAdding] = useState(false);
+  const [find, setFind] = useState("");
+  const [role, setRole] = useState<MemberRole | "">("");
+  const [focus, setFocus] = useState<Focus>("");
   if (view.isLoading) return <Spinner label="Loading members" />;
   if (view.isError)
     return <ErrorState message="Could not load the members." onRetry={() => view.refetch()} />;
   const v = view.data!;
   const className = (id: string) => v.classes.find((c) => c.id === id)?.name ?? id;
-  const byRole = (r: MemberRole) => v.members.filter((m) => m.role === r);
   const removeAccess = (m: Member) => {
     if (
       window.confirm(
@@ -454,83 +478,349 @@ export function MembersPage() {
     )
       change.mutate({ kind: "deactivate_person", payload: { id: m.id } });
   };
+  const learners = v.members.filter((m) => m.role === "learner");
+  const consentTodo = v.members.filter(noConsent);
+  const verifyTodo = v.members.flatMap((g) => unverified(g).map((c) => ({ g, c })));
+  const invited = v.members.filter((m) => m.signIn === "invited");
+  const staffMe = session?.role === "staff";
+  const pick = (f: Focus) => setFocus((x) => (x === f ? "" : f));
+  const q = plainText(find.trim());
+  const shown = v.members.filter(
+    (m) =>
+      (!role || m.role === role) &&
+      (!q || plainText(`${m.name} ${m.email ?? ""}`).includes(q)) &&
+      (focus === "consent"
+        ? noConsent(m)
+        : focus === "verify"
+          ? unverified(m).length > 0
+          : focus === "invited"
+            ? m.signIn === "invited"
+            : true),
+  );
+  shown.sort(
+    (a, b) =>
+      ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.name.localeCompare(b.name),
+  );
+  const todo = consentTodo.length + verifyTodo.length;
   return (
-    <section>
+    <section className="space-y-5">
       <PageHeader
         title="Members"
         subtitle="Changes are applied by the server within about a minute."
       />
-      <AddMember
-        v={v}
-        busy={change.isPending}
-        onAdd={(payload) => change.mutate({ kind: "add_person", payload })}
-      />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <button type="button" className="text-left" onClick={() => setFocus("")}>
+          <StatTile
+            tone="blue"
+            icon="users"
+            label={t("Members")}
+            value={v.members.length}
+            hint={t("{n} learners · {m} parents", {
+              n: learners.length,
+              m: v.members.filter((m) => m.role === "guardian").length,
+            })}
+          />
+        </button>
+        <button
+          type="button"
+          className={`rounded-ogc-lg text-left ${focus === "consent" ? "ring-2 ring-brand" : ""}`}
+          aria-pressed={focus === "consent"}
+          onClick={() => pick("consent")}
+        >
+          <StatTile
+            tone={consentTodo.length ? "red" : "green"}
+            icon="check"
+            label={t("Without parent consent")}
+            value={consentTodo.length}
+            hint={t("cannot sign in yet")}
+          />
+        </button>
+        <button
+          type="button"
+          className={`rounded-ogc-lg text-left ${focus === "verify" ? "ring-2 ring-brand" : ""}`}
+          aria-pressed={focus === "verify"}
+          onClick={() => pick("verify")}
+        >
+          <StatTile
+            tone={verifyTodo.length ? "orange" : "green"}
+            icon="users"
+            label={t("Parent links to verify")}
+            value={verifyTodo.length}
+            hint={t("by another staff member")}
+          />
+        </button>
+        <button
+          type="button"
+          className={`rounded-ogc-lg text-left ${focus === "invited" ? "ring-2 ring-brand" : ""}`}
+          aria-pressed={focus === "invited"}
+          onClick={() => pick("invited")}
+        >
+          <StatTile
+            tone="purple"
+            icon="clock"
+            label={t("Invited, not signed in")}
+            value={invited.length}
+            hint={t("send a Zalo link")}
+          />
+        </button>
+      </div>
+
+      {todo ? (
+        <ToneCard
+          title="Needs attention"
+          sub={t("{n} things to do before everyone can sign in", { n: todo })}
+          glyph="clock"
+          tone="red"
+        >
+          <ul className="divide-y divide-border text-sm">
+            {consentTodo.map((m) => (
+              <li key={`c-${m.id}`} className="flex flex-wrap items-center gap-2 py-2.5">
+                <strong className="w-full sm:w-40 sm:shrink-0">{m.name}</strong>
+                <div className="min-w-0 flex-1">
+                  <ConsentLine m={m} />
+                </div>
+              </li>
+            ))}
+            {verifyTodo.map(({ g, c }) => (
+              <li key={`v-${g.id}-${c.learner}`} className="flex flex-wrap items-center gap-2 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <strong>{g.name}</strong>{" "}
+                  <span className="text-muted">
+                    · {t("parent of {name} — link waiting for verification", { name: c.name })}
+                  </span>
+                </span>
+                {staffMe && g.id !== session?.principalId ? (
+                  <VerifyButton guardian={g.id} learner={c.learner} />
+                ) : (
+                  <span className="text-xs text-muted">{t("Another staff member verifies it")}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </ToneCard>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          aria-label={t("Find a member")}
+          placeholder={t("Find a member")}
+          className="w-full rounded-full border border-border bg-surface px-4 py-2 text-sm shadow-sm sm:w-56"
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+        />
+        <div role="group" aria-label={t("Role")} className="flex flex-wrap gap-1.5">
+          {(["", ...ROLE_ORDER] as const).map((r) => {
+            const n = r ? v.members.filter((m) => m.role === r).length : v.members.length;
+            if (r && !n) return null;
+            return (
+              <button
+                key={r || "all"}
+                type="button"
+                aria-pressed={role === r}
+                onClick={() => setRole(r)}
+                className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                  role === r
+                    ? "border-brand bg-brand-weak font-semibold"
+                    : "border-border bg-surface text-muted hover:bg-surface-2"
+                }`}
+              >
+                {r ? t(ROLE_GROUP[r]) : t("All")} · {n}
+              </button>
+            );
+          })}
+        </div>
+        {!adding ? (
+          <Button className="ml-auto" onClick={() => setAdding(true)}>
+            + {t("Add a member")}
+          </Button>
+        ) : null}
+      </div>
+
+      {adding ? (
+        <ToneCard
+          title="Add a member"
+          glyph="users"
+          tone={0}
+          action={
+            <button
+              type="button"
+              className="text-sm text-muted hover:underline"
+              onClick={() => setAdding(false)}
+            >
+              {t("Close")}
+            </button>
+          }
+        >
+          <AddMember
+            v={v}
+            busy={change.isPending}
+            onAdd={(payload) => change.mutate({ kind: "add_person", payload })}
+          />
+        </ToneCard>
+      ) : null}
       {change.isError ? (
-        <p role="alert" className="mb-3 text-sm text-danger">
+        <p role="alert" className="text-sm text-danger">
           {reasonOf(t, change.error)}
         </p>
       ) : null}
-      {(["admin", "staff", "teacher", "guardian", "learner"] as const).map((r) =>
-        byRole(r).length ? (
-          <Card key={r} className="mb-4">
-            <h2 className="mb-2 font-semibold">
-              {t(ROLE_GROUP[r])}{" "}
-              <span className="text-sm font-normal text-muted">· {byRole(r).length}</span>
-            </h2>
-            <ul className="divide-y divide-border">
-              {byRole(r).map((m) => (
-                <li
-                  key={m.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
-                >
-                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <strong>{m.name}</strong>
-                    {m.email ? <span className="break-all text-muted">{m.email}</span> : null}
-                    <SignInBadge state={m.signIn} />
-                    {m.zalo === "linked" ? (
-                      <Pill tone="ok">{t("Zalo")}</Pill>
-                    ) : m.zalo === "code" ? (
-                      <Pill tone="wait">{t("Zalo link sent")}</Pill>
-                    ) : null}
-                    {m.classes.length ? (
-                      <span className="text-muted">· {m.classes.map(className).join(", ")}</span>
-                    ) : null}
-                  </span>
-                  {m.id !== session?.principalId ? (
-                    <Button
-                      variant="ghost"
-                      disabled={change.isPending}
-                      onClick={() => removeAccess(m)}
-                    >
-                      {t("Remove access")}
-                    </Button>
-                  ) : null}
-                  <ZaloLink m={m} />
-                  {m.role === "learner" ? <ConsentLine m={m} /> : null}
-                  {m.children?.length ? (
-                    <ul className="w-full pl-4">
-                      {m.children.map((c) => (
-                        <li key={c.learner} className="flex flex-wrap items-center gap-2 py-1">
-                          <span>{t("Child: {name}", { name: c.name })}</span>
-                          {c.verified ? (
-                            <Pill tone="ok">{t("Verified")}</Pill>
-                          ) : (
-                            <Pill tone="wait">{t("Waiting for verification")}</Pill>
-                          )}
-                          {!c.verified ? (
-                            <VerifyButton guardian={m.id} learner={c.learner} />
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </Card>
-        ) : null,
-      )}
+
+      {focus ? (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          {t("Showing: {what}", {
+            what: t(
+              focus === "consent"
+                ? "Without parent consent"
+                : focus === "verify"
+                  ? "Parent links to verify"
+                  : "Invited, not signed in",
+            ),
+          })}
+          <button type="button" className="font-medium text-brand hover:underline" onClick={() => setFocus("")}>
+            {t("Show everyone")}
+          </button>
+        </p>
+      ) : null}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {shown.map((m) => (
+          <MemberCard
+            key={m.id}
+            m={m}
+            v={v}
+            me={m.id === session?.principalId}
+            busy={change.isPending}
+            className={className}
+            onRemove={() => removeAccess(m)}
+          />
+        ))}
+      </div>
+      {!shown.length ? <p className="text-sm text-muted">{t("No member matches.")}</p> : null}
       <RequestLog v={v} />
+    </section>
+  );
+}
+
+function MemberCard({
+  m,
+  v,
+  me,
+  busy,
+  className,
+  onRemove,
+}: {
+  m: Member;
+  v: MembersView;
+  me: boolean;
+  busy: boolean;
+  className: (id: string) => string;
+  onRemove: () => void;
+}) {
+  const t = useT();
+  const { session } = useSession();
+  const parents = m.role === "learner" ? v.members.filter((g) => g.children?.some((c) => c.learner === m.id)) : [];
+  return (
+    <section
+      aria-label={m.name}
+      data-tone={ROLE_TONE[m.role]}
+      className="ogc-tone flex flex-col overflow-hidden rounded-ogc-lg border border-border bg-surface text-sm shadow-sm"
+    >
+      <header className="ogc-tone-head relative isolate flex items-center gap-3 p-4">
+        <svg
+          className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10"
+          width={130}
+          height={130}
+          viewBox="0 0 140 140"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.2}
+          aria-hidden="true"
+        >
+          {[20, 34, 48, 62].map((r) => (
+            <circle key={r} cx={70} cy={70} r={r} />
+          ))}
+        </svg>
+        <span
+          className="ogc-tone-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+          aria-hidden="true"
+        >
+          {initials(m.name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-base font-semibold">
+            {m.name}
+            {me ? <span className="ml-1.5 text-xs font-normal text-muted">({t("you")})</span> : null}
+          </h3>
+          <p className="truncate text-xs text-muted">
+            {t(ROLE_LABEL[m.role])}
+            {m.email ? ` · ${m.email}` : ""}
+          </p>
+        </div>
+        {!me ? (
+          <details className="relative">
+            <summary
+              aria-label={t("More actions for {name}", { name: m.name })}
+              className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full text-lg leading-none text-muted hover:bg-surface-2 [&::-webkit-details-marker]:hidden"
+            >
+              ⋯
+            </summary>
+            <div className="absolute right-0 z-10 mt-1 w-44 rounded-ogc border border-border bg-surface p-1 shadow-lg">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onRemove}
+                className="w-full rounded-ogc px-3 py-2 text-left text-sm text-danger hover:bg-danger-weak disabled:opacity-50"
+              >
+                {t("Remove access")}
+              </button>
+            </div>
+          </details>
+        ) : null}
+      </header>
+      <div className="flex flex-1 flex-col gap-2.5 p-4">
+        <p className="flex flex-wrap items-center gap-1.5">
+          <SignInBadge state={m.signIn} />
+          {m.zalo === "linked" ? (
+            <Pill tone="ok">{t("Zalo")}</Pill>
+          ) : m.zalo === "code" ? (
+            <Pill tone="wait">{t("Zalo link sent")}</Pill>
+          ) : null}
+          {m.classes.map((c) => (
+            <Pill key={c} tone="plain">
+              🏫 {className(c)}
+            </Pill>
+          ))}
+        </p>
+        {m.role === "learner" ? (
+          <>
+            {parents.length ? (
+              <p className="text-xs text-muted">
+                {t("Parents: {names}", { names: parents.map((p) => p.name).join(", ") })}
+              </p>
+            ) : null}
+            <ConsentLine m={m} />
+          </>
+        ) : null}
+        {m.children?.length ? (
+          <ul className="space-y-1.5">
+            {m.children.map((c) => (
+              <li key={c.learner} className="flex flex-wrap items-center gap-2">
+                <span>👧 {t("Child: {name}", { name: c.name })}</span>
+                {c.verified ? (
+                  <Pill tone="ok">{t("Verified")}</Pill>
+                ) : (
+                  <Pill tone="wait">{t("Waiting for verification")}</Pill>
+                )}
+                {!c.verified && m.id !== session?.principalId ? (
+                  <VerifyButton guardian={m.id} learner={c.learner} />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="mt-auto pt-1">
+          <ZaloLink m={m} />
+        </div>
+      </div>
     </section>
   );
 }
