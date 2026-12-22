@@ -16,6 +16,7 @@
  */
 import { sql } from "kysely";
 import {
+  DEFAULT_ENGINE_RULES,
   QUEUE_KINDS,
   RULE_PARAMS,
   authorize,
@@ -336,7 +337,7 @@ export async function runEngine(tx: TenantTx, orgId: string, now: number): Promi
           action,
           target,
           at,
-        } as never)
+        })
         .execute();
     const notify = (recipient: string) =>
       tx
@@ -350,7 +351,7 @@ export async function runEngine(tx: TenantTx, orgId: string, now: number): Promi
           text: `${d.rule.name}: ${d.subject.label} — ${d.evidence}`,
           at,
           read: false,
-        } as never)
+        })
         .execute();
     for (const a of d.rule.actions) {
       if (a === "log_only") await act(a, "log");
@@ -433,7 +434,32 @@ export function registerEngine(app: Api): void {
       return caller.tenant((tx) => run(tx, caller));
     });
 
-  staffRead("/v1/engine/rules", (tx) => loadRules(tx));
+  // UI-6: a school without rules (opened after the seed) gets the fixed set, paused — staff turn
+  // each rule on themselves.
+  staffRead("/v1/engine/rules", async (tx, c) => {
+    const rules = await loadRules(tx);
+    if (rules.length) return rules;
+    await lock(tx, c.ctx.orgId);
+    if ((await loadRules(tx)).length) return loadRules(tx);
+    for (const [i, r] of DEFAULT_ENGINE_RULES.entries())
+      await tx
+        .insertInto("engine_rule")
+        .values({
+          org_id: c.ctx.orgId,
+          id: `R-${i + 1}`,
+          kind: r.kind,
+          category: r.category,
+          name: r.name,
+          description: r.description,
+          enabled: false,
+          priority: r.priority,
+          cooldown_min: r.cooldownMin,
+          params: JSON.stringify(r.params),
+          actions: r.actions,
+        })
+        .execute();
+    return loadRules(tx);
+  });
 
   staffRead("/v1/engine/events", async (tx, c): Promise<EngineEvent[]> => {
     await ensureRecent(tx, c.ctx.orgId, c.now());

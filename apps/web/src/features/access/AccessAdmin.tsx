@@ -90,7 +90,16 @@ export function AccessAdmin({ api }: { api: AccessAdminApi }) {
   const [editing, setEditing] = useState<AccessPolicy | "new" | null>(null);
 
   if (q.isLoading) return <Spinner label="Loading access" />;
-  if (q.isError) return <ErrorState message="Could not load access." onRetry={() => q.refetch()} />;
+  // UI-6: production's IIOS does not administer policies yet (pilot limit) — say so plainly
+  if (q.isError)
+    return (q.error as { status?: number })?.status === 503 ? (
+      <EmptyState
+        title="Access policies are not available yet"
+        hint="Every staff member sees the whole organization. Narrowing access by center comes later."
+      />
+    ) : (
+      <ErrorState message="Could not load access." onRetry={() => q.refetch()} />
+    );
   if (!q.data) return <EmptyState title="Access policies are for the Org Admin" />;
   const v = q.data;
 

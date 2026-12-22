@@ -456,6 +456,9 @@ export interface SetupView {
     hours: string;
     openedAt: string | null;
     rooms: RoomData[];
+    /** UI-6 */
+    classes?: number;
+    learners?: number;
   }[];
   people: { id: string; name: string; role: "admin" | "staff" | "teacher" }[];
   courses: { id: string; code: string; name: string }[];

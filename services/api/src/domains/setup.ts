@@ -181,6 +181,16 @@ export function registerSetup(app: Api, iios: IiosClient, platformRule: Platform
         .orderBy("name")
         .execute();
       const courses = await tx.selectFrom("course").select(["id", "code", "name"]).orderBy("code").execute();
+      // UI-6: what each center holds, for its card
+      const classes = await tx.selectFrom("class").select(["id", "center_id"]).execute();
+      const roster = await tx.selectFrom("roster").select(["class_id", "learner_id"]).execute();
+      const countsOf = (centerId: string) => {
+        const ids = new Set(classes.filter((k) => k.center_id === centerId).map((k) => k.id));
+        return {
+          classes: ids.size,
+          learners: new Set(roster.filter((r) => ids.has(r.class_id)).map((r) => r.learner_id)).size,
+        };
+      };
       return {
         platformAdmin: isPlatformAdmin(caller),
         platformOrg: !!platformOrgId && caller.ctx.orgId === platformOrgId,
@@ -196,6 +206,7 @@ export function registerSetup(app: Api, iios: IiosClient, platformRule: Platform
           hours: c.hours,
           openedAt: c.opened_at ? new Date(c.opened_at).toISOString() : null,
           rooms: rooms.filter((r) => r.center_id === c.id).map((r) => ({ name: r.name, capacity: r.capacity })),
+          ...countsOf(c.id),
         })),
         people: [
           ...staff.map((s) => ({ id: s.principal_id, name: s.display_name, role: s.role })),
