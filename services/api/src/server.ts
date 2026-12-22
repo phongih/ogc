@@ -44,6 +44,7 @@ import { registerShop } from "./domains/shop.js";
 import { registerWords } from "./domains/words.js";
 import { registerLetters } from "./domains/letters.js";
 import { registerNotify } from "./domains/notify.js";
+import { registerDashboard } from "./domains/dashboard.js";
 import type { Unsplash } from "./unsplash.js";
 import { registerClassCourses } from "./domains/classCourses.js";
 import { registerStudents } from "./domains/students.js";
@@ -567,6 +568,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerWords(app);
   registerLetters(app);
   registerNotify(app);
+  registerDashboard(app);
   registerAccess(app, deps.iios);
   registerConsent(app, deps.iios);
   registerMembers(app, deps.iios);

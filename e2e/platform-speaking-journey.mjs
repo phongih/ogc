@@ -15,6 +15,14 @@ runPlatformJourney("platform speaking E2E", async ({ browser, base, check }) => 
     if (await page.getByRole("button", { name: "Sign out" }).count())
       await page.getByRole("button", { name: "Sign out" }).click();
     await page.getByRole("button", { name }).click();
+    // D-1: staff land on the dashboard; journeys that start on the Schedule go there
+    if (heading === "Schedule") {
+      await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
+      await page
+        .getByRole("navigation", { name: "Platform" })
+        .getByRole("link", { name: "Schedule" })
+        .click();
+    }
     await page.getByRole("heading", { name: heading }).waitFor();
   };
   const nav = () => page.getByRole("navigation", { name: "Platform" });

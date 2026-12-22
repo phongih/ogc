@@ -11,6 +11,11 @@ runPlatformJourney("platform workforce E2E", async ({ browser, base, check }) =>
   const page = await browser.newPage();
   await page.goto(`${base}/login`);
   await page.getByRole("button", { name: "Sam (Org Staff)" }).click();
+  await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor(); // D-1: staff land on the dashboard
+  await page
+    .getByRole("navigation", { name: "Platform" })
+    .getByRole("link", { name: "Schedule" })
+    .click();
   await page.getByRole("heading", { name: "Schedule" }).waitFor();
   const nav = page.getByRole("navigation", { name: "Platform" });
 
