@@ -4,7 +4,7 @@
  * learner per fee line), recorded payments, receivables. SYNTHETIC: nothing is charged or paid.
  * The adapter decides every action; this page only reflects it.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BillingResult, FeeLine, FeeLineDraft, Invoice, PaymentMethod } from "@ogc/contracts";
@@ -66,11 +66,53 @@ function Refused({ r }: { r: BillingResult<object> | undefined }) {
   );
 }
 
+// UI-7 (owner 23/12): pill tabs, money tiles on top, as the dashboard
 const tabClass = (on: boolean) =>
-  `whitespace-nowrap px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
+  `whitespace-nowrap rounded-full border px-4 py-1.5 text-sm transition ${
+    on ? "border-brand bg-brand-weak font-semibold" : "border-border bg-surface text-muted hover:bg-surface-2"
+  }`;
 const field = "rounded-ogc border border-border bg-surface px-3 py-2";
 
-export function BillingView() {
+/** UI-7: what is owed and collected, always on top; a tile opens Receivables. */
+function MoneyTiles({ open }: { open: () => void }) {
+  const t = useT();
+  const api = useBillingApi();
+  const q = useQuery({
+    queryKey: [...api.key, "billing-receivables"],
+    queryFn: () => api.getReceivables(),
+  });
+  const r = q.data;
+  if (!r) return null;
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <button type="button" className="h-full text-left [&>*]:h-full" onClick={open}>
+        <StatTile
+          tone="orange"
+          icon="money"
+          label={t("Outstanding")}
+          value={<span data-testid="outstanding">{vnd(r.outstandingVnd)}</span>}
+        />
+      </button>
+      <button type="button" className="h-full text-left [&>*]:h-full" onClick={open}>
+        <StatTile
+          tone={r.overdue.length ? "red" : "green"}
+          icon="clock"
+          label={t("Overdue")}
+          value={<span data-testid="overdue">{vnd(r.overdueVnd)}</span>}
+          hint={t("{n} invoices", { n: r.overdue.length })}
+        />
+      </button>
+      <button type="button" className="h-full text-left [&>*]:h-full" onClick={open}>
+        <StatTile tone="green" icon="check" label={t("Collected")} value={vnd(r.collectedVnd)} />
+      </button>
+      <button type="button" className="h-full text-left [&>*]:h-full" onClick={open}>
+        <StatTile tone="purple" icon="star" label={t("Referral credit applied")} value={vnd(r.creditAppliedVnd)} />
+      </button>
+    </div>
+  );
+}
+
+export function BillingView({ settings }: { settings?: ReactNode } = {}) {
   const tr = useT();
   const api = useBillingApi();
   const [tab, setTab] = useState<Tab>("Fee plans");
@@ -83,11 +125,13 @@ export function BillingView() {
     return <ErrorState message="Could not load billing." onRetry={() => years.refetch()} />;
   if (!years.data) return <EmptyState title="Billing is for center staff" />;
   return (
-    <section className="space-y-4">
+    <section className="space-y-5">
       <PageHeader title="Billing & payments" subtitle={api.subtitle} />
       {api.note ? <p className="text-xs text-muted">{tr(api.note)}</p> : null}
       {api.Banner ? <api.Banner /> : null}
-      <div role="tablist" aria-label="Billing" className="flex gap-1 overflow-x-auto border-b border-border">
+      <MoneyTiles open={() => setTab("Receivables")} />
+      {settings}
+      <div role="tablist" aria-label="Billing" className="flex gap-2 overflow-x-auto pb-1">
         {TABS.map((t) => (
           <button
             key={t}
@@ -165,7 +209,15 @@ function FeeLineCard({ line: l }: { line: FeeLine }) {
   const label = `${l.courseCode} ${l.kind} ${l.period}`;
   return (
     <li>
-      <Card className="space-y-2">
+      <Card
+        className={`space-y-2 border-l-4 ${
+          l.status === "approved"
+            ? "border-l-success"
+            : l.status === "pending"
+              ? "border-l-amber"
+              : "border-l-border"
+        }`}
+      >
         <div className="flex flex-wrap items-baseline justify-between gap-2" data-fee-line={label}>
           <p>
             <span className="font-medium">
@@ -179,7 +231,15 @@ function FeeLineCard({ line: l }: { line: FeeLine }) {
           </p>
           <span className="flex items-center gap-3">
             <span className="font-semibold">{vnd(l.amountVnd)}</span>
-            <span className="rounded-full border border-border px-2 py-0.5 text-xs">
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                l.status === "approved"
+                  ? "bg-success-weak text-success-ink"
+                  : l.status === "pending"
+                    ? "bg-amber-weak text-amber-ink"
+                    : "bg-surface-2 text-muted"
+              }`}
+            >
               {t(LINE_STATUS[l.status])}
             </span>
           </span>
@@ -657,19 +717,6 @@ function ReceivablesView() {
   if (!r) return <Spinner label="Loading receivables" />;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile
-          label={t("Outstanding")}
-          value={<span data-testid="outstanding">{vnd(r.outstandingVnd)}</span>}
-        />
-        <StatTile
-          label={t("Overdue")}
-          value={<span data-testid="overdue">{vnd(r.overdueVnd)}</span>}
-          hint={t("{n} invoices", { n: r.overdue.length })}
-        />
-        <StatTile label={t("Collected")} value={vnd(r.collectedVnd)} />
-        <StatTile label={t("Referral credit applied")} value={vnd(r.creditAppliedVnd)} />
-      </div>
       <Card className="overflow-x-auto">
         <h2 className="mb-2 font-medium">{t("Aging by center")}</h2>
         {r.byCenter.length === 0 ? (

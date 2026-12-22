@@ -8,8 +8,8 @@ import { TuitionAutopay } from "../tuitionAutopay";
 export function PlatformBillingPage() {
   return (
     <PlatformBillingApi>
-      <TuitionAutopay />
-      <BillingView />
+      {/* UI-7: the bank-transfer settings sit under the money tiles */}
+      <BillingView settings={<TuitionAutopay />} />
     </PlatformBillingApi>
   );
 }
