@@ -183,8 +183,14 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/plan", label: "Plan & payment" },
         // before the platform organization exists (ADR-053), its pages sit here for platform admins
         ...(s.platformAdmin ? [{ to: "/business", label: "OGC business" }] : []),
-        ...(s.iiosConsole ? [{ to: "/iios", label: "IIOS" }] : []),
-        { to: "/access", label: "Access" },
+        // UI-6 (owner 23/12): access policies leave the school admin's menu — they sit with the
+        // IIOS console for super admins (production's IIOS does not administer them yet)
+        ...(s.iiosConsole
+          ? [
+              { to: "/iios", label: "IIOS" },
+              { to: "/access", label: "Access" },
+            ]
+          : []),
       ],
     });
   return g;

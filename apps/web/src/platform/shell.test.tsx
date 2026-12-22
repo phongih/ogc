@@ -32,8 +32,9 @@ describe("navFor", () => {
     expect(labels({ role: "staff", orgAdmin: false })).toContain("/schedule");
     expect(labels({ role: "staff", orgAdmin: false })).not.toContain("/members");
     expect(labels({ role: "staff", orgAdmin: true, iiosConsole: true })).toEqual(expect.arrayContaining(["/members", "/classes", "/iios", "/access"]));
-    // ADR-056: a school admin keeps Access; the IIOS console belongs to super admins
-    expect(labels({ role: "staff", orgAdmin: true })).toEqual(expect.arrayContaining(["/members", "/classes", "/access"]));
+    // UI-6 (owner 23/12): Access moves to super admins with the IIOS console
+    expect(labels({ role: "staff", orgAdmin: true })).toEqual(expect.arrayContaining(["/members", "/classes"]));
+    expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/access");
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/iios");
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/business");
   });

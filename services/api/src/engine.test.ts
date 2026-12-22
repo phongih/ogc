@@ -10,6 +10,7 @@ import type {
   Rule,
   StudentCard,
 } from "@ogc/contracts";
+import { DEFAULT_ENGINE_RULES } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
@@ -116,6 +117,20 @@ describe.skipIf(!hasPg)("Decision Engine — API", () => {
       ],
     });
   const MIN = 60_000;
+
+  it("UI-6: a school without rules gets the fixed set, paused, the first time staff open the engine", async () => {
+    await ownerQuery(
+      "delete from engine_notification; delete from engine_action; delete from engine_fired; delete from engine_event; delete from engine_job; delete from engine_rule",
+    );
+    const sam = await as(SAM);
+    const got = await rules(sam);
+    expect(got.map((r) => r.id)).toEqual(DEFAULT_ENGINE_RULES.map((_, i) => `R-${i + 1}`));
+    expect(got.every((r) => !r.enabled)).toBe(true);
+    expect((await rules(sam)).length).toBe(DEFAULT_ENGINE_RULES.length); // once
+    // a paused rule fires nothing; turned on, it is a normal rule
+    expect((await update(sam, "R-1", { enabled: true })).statusCode).toBe(200);
+    expect((await ruleOf(sam, "skill_drop")).enabled).toBe(true);
+  });
 
   it("runs when a page asks and the last run is older than 60 s; cooldown keeps an event from repeating", async () => {
     const sam = await as(SAM);
