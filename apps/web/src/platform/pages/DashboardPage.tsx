@@ -7,7 +7,14 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { DashboardDay, DashboardView, LeadStage } from "@ogc/contracts";
-import { ErrorState, Spinner } from "../../ui";
+import {
+  ErrorState,
+  Spinner,
+  StatGlyph,
+  StatTile,
+  type StatIconName,
+  type StatTone,
+} from "../../ui";
 import { useI18n, useT } from "../../i18n";
 import { STAGE_LABEL } from "../../features/admissions/AdmissionsView";
 import { AppIcon } from "../appIcons";
@@ -41,109 +48,80 @@ const pctOf = (d: DashboardDay) => {
   return n ? ((d.present + d.late) / n) * 100 : null;
 };
 
+/** A card in the style of the Courses page: tinted header with a solid icon and rings. */
 function Card({
   title,
   sub,
-  icon,
+  glyph,
+  tone = 0,
   action,
   children,
-  className = "",
 }: {
   title: string;
   sub?: string;
-  icon?: string;
+  glyph: StatIconName;
+  tone?: 0 | 1 | 2 | 3;
   action?: React.ReactNode;
   children: React.ReactNode;
-  className?: string;
 }) {
   const t = useT();
   return (
     <section
-      className={`rounded-[1.5rem] border border-border bg-surface p-5 shadow-sm ${className}`}
+      data-tone={tone}
+      className="ogc-tone overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm"
     >
-      <header className="mb-4 flex items-start gap-3">
-        {icon ? <AppIcon to={icon} size={34} /> : null}
+      <header className="ogc-tone-head relative isolate flex items-center gap-3 p-4">
+        <svg
+          className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10"
+          width={140}
+          height={140}
+          viewBox="0 0 140 140"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.2}
+          aria-hidden="true"
+        >
+          {[20, 34, 48, 62].map((r) => (
+            <circle key={r} cx={70} cy={70} r={r} />
+          ))}
+        </svg>
+        <span
+          className="ogc-tone-solid inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+          aria-hidden="true"
+        >
+          <StatGlyph name={glyph} />
+        </span>
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold">{t(title)}</h2>
           {sub ? <p className="text-xs text-muted">{sub}</p> : null}
         </div>
         {action}
       </header>
-      {children}
+      <div className="p-5">{children}</div>
     </section>
   );
 }
 
-function HeroTile({
+/** A StatTile that opens the page behind the figure. */
+function LinkTile({
+  to,
+  tone,
   label,
   value,
   hint,
-  to,
-  children,
+  icon,
 }: {
+  to: string;
+  tone: StatTone;
   label: string;
   value: React.ReactNode;
   hint?: string;
-  to: string;
-  children?: React.ReactNode;
+  icon?: StatIconName;
 }) {
   const t = useT();
   return (
-    <Link
-      to={to}
-      className="group relative block overflow-hidden rounded-2xl border border-white/15 bg-white/10 p-4 text-white transition hover:bg-white/15"
-    >
-      <p className="text-sm text-white/80">{t(label)}</p>
-      <p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p>
-      {hint ? <p className="mt-1 truncate text-xs text-white/70">{hint}</p> : null}
-      {children}
-    </Link>
-  );
-}
-
-function Spark({ days }: { days: DashboardDay[] }) {
-  const v = days.slice(-14).map(pctOf);
-  return (
-    <span
-      className="absolute bottom-3 right-3 hidden h-8 items-end gap-[3px] sm:flex"
-      aria-hidden="true"
-    >
-      {v.map((p, i) => (
-        <span
-          key={i}
-          className="w-[4px] rounded-full bg-emerald-300/90"
-          style={{ height: p === null ? 3 : Math.max(4, ((p - 50) / 50) * 32) }}
-        />
-      ))}
-    </span>
-  );
-}
-
-function SmallTile({
-  label,
-  value,
-  hint,
-  to,
-  tone,
-}: {
-  label: string;
-  value: React.ReactNode;
-  hint: string;
-  to: string;
-  tone: string;
-}) {
-  const t = useT();
-  return (
-    <Link
-      to={to}
-      className="block rounded-[1.25rem] border border-border bg-surface p-4 shadow-sm transition hover:shadow"
-    >
-      <p className="flex items-center gap-2 text-sm text-fg/80">
-        <span className="h-2.5 w-2.5 rounded-full" style={{ background: tone }} />
-        {t(label)}
-      </p>
-      <p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p>
-      <p className="mt-1 text-xs text-muted">{hint}</p>
+    <Link to={to} className="block rounded-ogc-lg focus-visible:outline focus-visible:outline-2">
+      <StatTile tone={tone} label={t(label)} value={value} hint={hint} icon={icon} />
     </Link>
   );
 }
@@ -180,7 +158,8 @@ function Trend({ days }: { days: DashboardDay[] }) {
     <Card
       title="Attendance trend"
       sub={t("Present + late of the attendance recorded")}
-      icon="/schedule"
+      glyph="chart"
+      tone={3}
       action={
         <div
           className="flex rounded-full bg-surface-2 p-1 text-xs"
@@ -219,8 +198,8 @@ function Trend({ days }: { days: DashboardDay[] }) {
           >
             <defs>
               <linearGradient id="ogc-att" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="#14b8a6" stopOpacity="0.28" />
-                <stop offset="1" stopColor="#14b8a6" stopOpacity="0" />
+                <stop offset="0" style={{ stopColor: "var(--stat-c)" }} stopOpacity="0.22" />
+                <stop offset="1" style={{ stopColor: "var(--stat-c)" }} stopOpacity="0" />
               </linearGradient>
             </defs>
             {ticks.map((p) => (
@@ -249,13 +228,13 @@ function Trend({ days }: { days: DashboardDay[] }) {
             <path
               d={line}
               fill="none"
-              stroke="#14b8a6"
+              style={{ stroke: "var(--stat-c)" }}
               strokeWidth="2.5"
               strokeLinejoin="round"
               strokeLinecap="round"
             />
             {pts.map((q) => (
-              <circle key={q.i} cx={x(q.i)} cy={y(q.p)} r={3} fill="#14b8a6">
+              <circle key={q.i} cx={x(q.i)} cy={y(q.p)} r={3} style={{ fill: "var(--stat-c)" }}>
                 <title>{`${fmt(q.d.day)} · ${Math.round(q.p)}% (${q.d.present + q.d.late}/${q.d.present + q.d.late + q.d.absent})`}</title>
               </circle>
             ))}
@@ -281,17 +260,17 @@ function Trend({ days }: { days: DashboardDay[] }) {
                 v: last
                   ? `${last.d.present + last.d.late} / ${last.d.present + last.d.late + last.d.absent}`
                   : "—",
-                c: "#22c55e",
+                c: "var(--cat-adapt)",
               },
               {
                 l: "Average",
                 v: `${(Math.round((sum.came / sum.all) * 1000) / 10).toLocaleString(locale.startsWith("vi") ? "vi-VN" : "en-US")}%`,
-                c: "#3b82f6",
+                c: "var(--cat-learn)",
               },
               {
                 l: "Lowest day",
                 v: lowest ? `${Math.round(lowest.p)}% · ${fmt(lowest.d.day)}` : "—",
-                c: "#f59e0b",
+                c: "var(--cat-warm)",
               },
             ].map((b) => (
               <div key={b.l} className="rounded-2xl bg-surface-2 px-4 py-3">
@@ -312,14 +291,11 @@ function Trend({ days }: { days: DashboardDay[] }) {
 }
 
 const PALETTE = [
-  "#ef4444",
-  "#f59e0b",
-  "#3b82f6",
-  "#10b981",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-  "#64748b",
+  "var(--cat-learn)",
+  "var(--cat-practice)",
+  "var(--cat-warm)",
+  "var(--cat-adapt)",
+  "var(--cat-assess)",
 ];
 
 function Donut({ v }: { v: DashboardView }) {
@@ -341,7 +317,8 @@ function Donut({ v }: { v: DashboardView }) {
     <Card
       title={v.center || v.centers.length < 2 ? "Learners by class" : "Learners by center"}
       sub={t("{n} places in classes", { n: total })}
-      icon="/students"
+      glyph="users"
+      tone={1}
     >
       <div className="flex justify-center">
         <svg
@@ -368,7 +345,7 @@ function Donut({ v }: { v: DashboardView }) {
                 cy="90"
                 r={R}
                 fill="none"
-                stroke={PALETTE[i % PALETTE.length]}
+                style={{ stroke: PALETTE[i % PALETTE.length] }}
                 strokeWidth="22"
                 strokeDasharray={`${Math.max(0, len - 3)} ${C}`}
                 strokeDashoffset={-acc}
@@ -423,16 +400,16 @@ function Donut({ v }: { v: DashboardView }) {
   );
 }
 
-const QUICK: { title: string; color: string; items: string[] }[] = [
+const QUICK: { title: string; tone: 0 | 1 | 2 | 3; items: string[] }[] = [
   {
     title: "Operations",
-    color: "#3b82f6",
+    tone: 0,
     items: ["/schedule", "/makeups", "/workforce", "/zalo-notify"],
   },
-  { title: "Learning", color: "#10b981", items: ["/courses", "/classes", "/students", "/letters"] },
+  { title: "Learning", tone: 3, items: ["/courses", "/classes", "/students", "/letters"] },
   {
     title: "Admissions & finance",
-    color: "#f59e0b",
+    tone: 2,
     items: ["/admissions", "/billing", "/partners", "/growth"],
   },
 ];
@@ -504,156 +481,154 @@ export function DashboardPage() {
   );
   return (
     <div className="space-y-5">
-      <section
-        className="relative overflow-hidden rounded-[2rem] p-5 text-white sm:p-7"
-        style={{
-          background:
-            "radial-gradient(120% 140% at 100% 100%, #1f7a7a 0%, #17405f 45%, #0f2240 100%)",
-        }}
-      >
-        <svg
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-10"
-          aria-hidden="true"
-        >
-          <defs>
-            <pattern
-              id="ogc-hatch"
-              width="14"
-              height="14"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(35)"
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-muted">
+            {DOW[p.dow]}, {pad(p.date)}/{pad(p.month)}/{p.year}
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{t(hello, { name: first })} 👋</h1>
+          <p className="mt-1 text-sm text-muted">
+            {t("Here is how {where} is doing today", {
+              where: v.center ? (v.centers.find((c) => c.id === v.center)?.name ?? "") : s.orgName,
+            })}
+          </p>
+        </div>
+        {v.centers.length > 1 || !v.wholeOrg ? (
+          <label className="text-sm">
+            <span className="sr-only">{t("Center")}</span>
+            <select
+              value={v.center ?? ""}
+              onChange={(e) => pick(e.target.value)}
+              className="rounded-full border border-border bg-surface px-4 py-2 shadow-sm"
             >
-              <line x1="0" y1="0" x2="0" y2="14" stroke="white" strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#ogc-hatch)" />
-        </svg>
-        <div className="relative flex flex-col-reverse items-start gap-3 sm:flex-row">
-          <div className="min-w-0 flex-1">
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              {DOW[p.dow]}, {pad(p.date)}/{pad(p.month)}/{p.year}
-            </p>
-            <h1 className="mt-4 font-brand text-3xl font-bold sm:text-4xl">
-              {t(hello, { name: first })} 👋
-            </h1>
-            <p className="mt-1 text-sm text-white/80">
-              {t("Here is how {where} is doing today", {
-                where: v.center
-                  ? (v.centers.find((c) => c.id === v.center)?.name ?? "")
-                  : s.orgName,
-              })}
-            </p>
-          </div>
-          {v.centers.length > 1 || !v.wholeOrg ? (
-            <label className="relative text-sm">
-              <span className="sr-only">{t("Center")}</span>
-              <select
-                value={v.center ?? ""}
-                onChange={(e) => pick(e.target.value)}
-                className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-white [&>option]:text-black"
-              >
-                {v.wholeOrg ? <option value="">{t("All centers")}</option> : null}
-                {v.centers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
-        <div className="relative mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <HeroTile
-            label="Classes"
-            value={v.kpis.classes}
-            hint={t("{n} teachers", { n: v.kpis.teachers })}
-            to="/classes"
-          />
-          <HeroTile
-            label="Learners"
-            value={v.kpis.learners}
-            hint={t("in classes now")}
-            to="/students"
-          />
-          <HeroTile
-            label="Sessions this month"
-            value={v.kpis.sessionsMonth}
-            hint={t("scheduled")}
-            to="/schedule"
-          />
-          <HeroTile
-            label="Attendance"
-            value={v.kpis.attendancePct === null ? "—" : `${Math.round(v.kpis.attendancePct)}%`}
-            hint={t("last 30 days")}
-            to="/schedule"
-          >
-            <Spark days={v.attendance.days} />
-          </HeroTile>
-          <HeroTile
-            label="Collected this month"
-            value={money(v.tuition.collectedMonth, locale)}
-            hint={t("VND")}
-            to="/billing"
-          />
-        </div>
-      </section>
+              {v.wholeOrg ? <option value="">{t("All centers")}</option> : null}
+              {v.centers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <SmallTile
-          label="Attendance taken today"
-          value={live.length ? `${marked}/${due.length}` : "—"}
-          hint={live.length ? t("{n} sessions today", { n: live.length }) : t("no sessions today")}
+        <LinkTile
+          to="/classes"
+          tone="blue"
+          icon="building"
+          label="Classes"
+          value={v.kpis.classes}
+          hint={t("{n} teachers", { n: v.kpis.teachers })}
+        />
+        <LinkTile
+          to="/students"
+          tone="purple"
+          icon="users"
+          label="Learners"
+          value={v.kpis.learners}
+          hint={t("in classes now")}
+        />
+        <LinkTile
           to="/schedule"
-          tone="#22c55e"
+          tone="orange"
+          icon="clock"
+          label="Sessions this month"
+          value={v.kpis.sessionsMonth}
+          hint={t("scheduled")}
         />
-        <SmallTile
-          label="Make-ups to arrange"
-          value={v.today.makeupsPending}
-          hint={t("absences in the last 30 days")}
-          to="/makeups"
-          tone="#3b82f6"
+        <LinkTile
+          to="/schedule"
+          tone="green"
+          icon="check"
+          label="Attendance"
+          value={v.kpis.attendancePct === null ? "—" : `${Math.round(v.kpis.attendancePct)}%`}
+          hint={t("last 30 days")}
         />
-        <SmallTile
-          label="Substitutes today"
-          value={v.today.substitutes}
-          hint={t("sessions with another teacher")}
-          to="/workforce"
-          tone="#8b5cf6"
-        />
-        <SmallTile
-          label="Leads this month"
-          value={v.admissions.newMonth}
-          hint={t("{n} open · {e} enrolled this month", {
-            n: openLeads,
-            e: v.admissions.enrolledMonth,
-          })}
-          to="/admissions"
-          tone="#f59e0b"
-        />
-        <SmallTile
-          label="Overdue tuition"
-          value={money(v.tuition.overdue, locale)}
-          hint={t("{n} invoices · {s} due within 7 days", {
-            n: v.tuition.overdueCount,
-            s: money(v.tuition.dueSoon, locale),
-          })}
+        <LinkTile
           to="/billing"
-          tone="#ef4444"
+          tone="pink"
+          icon="money"
+          label="Collected this month"
+          value={money(v.tuition.collectedMonth, locale)}
+          hint={t("VND")}
         />
       </div>
+
+      <section
+        aria-label={t("Needs attention")}
+        className="rounded-ogc-lg border border-border bg-surface p-2 shadow-sm"
+      >
+        <ul className="grid divide-y divide-border sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+          {[
+            {
+              to: "/schedule",
+              l: "Attendance taken today",
+              v: live.length ? `${marked}/${due.length}` : "—",
+              h: live.length ? t("{n} sessions today", { n: live.length }) : t("no sessions today"),
+              warn: due.length > marked,
+            },
+            {
+              to: "/makeups",
+              l: "Make-ups to arrange",
+              v: v.today.makeupsPending,
+              h: t("absences in the last 30 days"),
+              warn: v.today.makeupsPending > 0,
+            },
+            {
+              to: "/workforce",
+              l: "Substitutes today",
+              v: v.today.substitutes,
+              h: t("sessions with another teacher"),
+              warn: false,
+            },
+            {
+              to: "/admissions",
+              l: "Leads this month",
+              v: v.admissions.newMonth,
+              h: t("{n} open · {e} enrolled this month", {
+                n: openLeads,
+                e: v.admissions.enrolledMonth,
+              }),
+              warn: false,
+            },
+            {
+              to: "/billing",
+              l: "Overdue tuition",
+              v: money(v.tuition.overdue, locale),
+              h: t("{n} invoices · {s} due within 7 days", {
+                n: v.tuition.overdueCount,
+                s: money(v.tuition.dueSoon, locale),
+              }),
+              warn: v.tuition.overdueCount > 0,
+            },
+          ].map((x) => (
+            <li key={x.l}>
+              <Link
+                to={x.to}
+                className="block h-full rounded-2xl px-4 py-3 transition hover:bg-surface-2"
+              >
+                <p className="text-xs font-medium text-muted">{t(x.l)}</p>
+                <p className={`mt-1 text-xl font-bold ${x.warn ? "text-danger" : ""}`}>{x.v}</p>
+                <p className="mt-0.5 text-xs text-muted">{x.h}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <div className="grid gap-3 lg:grid-cols-3">
         {QUICK.map((g) => (
           <section
             key={g.title}
-            className="rounded-[1.5rem] border border-border bg-surface p-4 shadow-sm"
+            data-tone={g.tone}
+            className="ogc-tone overflow-hidden rounded-ogc-lg border border-border bg-surface p-4 shadow-sm"
           >
             <h2
               className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider"
-              style={{ color: g.color }}
+              style={{ color: "var(--stat-c)" }}
             >
-              <span className="h-2 w-2 rounded-full" style={{ background: g.color }} />
+              <span className="h-2 w-2 rounded-full" style={{ background: "var(--stat-c)" }} />
               {t(g.title)}
             </h2>
             <div className="grid grid-cols-2 gap-2">
@@ -681,7 +656,8 @@ export function DashboardPage() {
         <Card
           title="Today's sessions"
           sub={t("{n} sessions · tap one to take attendance", { n: live.length })}
-          icon="/schedule"
+          glyph="clock"
+          tone={0}
           action={
             <Link to="/schedule" className="rounded-full border border-border px-3 py-1 text-xs">
               {t("Schedule")} →
@@ -735,7 +711,7 @@ export function DashboardPage() {
             <p className="text-sm text-muted">{t("No sessions today.")}</p>
           )}
         </Card>
-        <Card title="Learning follow-up" icon="/courses">
+        <Card title="Learning follow-up" glyph="book" tone={1}>
           <ul className="space-y-2 text-sm">
             {[
               {
@@ -778,7 +754,8 @@ export function DashboardPage() {
         <Card
           title="Class enrolment"
           sub={t("Learners in each class · room capacity when set")}
-          icon="/classes"
+          glyph="building"
+          tone={0}
           action={
             <Link to="/classes" className="rounded-full border border-border px-3 py-1 text-xs">
               {t("View all")} →
@@ -852,7 +829,8 @@ export function DashboardPage() {
         </Card>
         <Card
           title="Admissions & tuition"
-          icon="/admissions"
+          glyph="funnel"
+          tone={2}
           action={
             <Link to="/admissions" className="rounded-full border border-border px-3 py-1 text-xs">
               {t("Pipeline")} →
@@ -867,8 +845,12 @@ export function DashboardPage() {
                   <span className="w-24 shrink-0 text-muted">{t(STAGE_LABEL[st])}</span>
                   <span className="h-6 flex-1 rounded-lg bg-surface-2">
                     <span
-                      className="block h-6 rounded-lg bg-amber-weak"
-                      style={{ width: `${(n / stageMax) * 100}%`, minWidth: n ? 8 : 0 }}
+                      className="block h-6 rounded-lg opacity-80"
+                      style={{
+                        width: `${(n / stageMax) * 100}%`,
+                        minWidth: n ? 8 : 0,
+                        background: "var(--stat-c)",
+                      }}
                     />
                   </span>
                   <span className="w-6 text-right font-semibold">{n}</span>
