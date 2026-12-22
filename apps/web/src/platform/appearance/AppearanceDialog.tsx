@@ -42,13 +42,36 @@ export async function posterOf(file: Blob): Promise<Blob | null> {
 }
 
 /** Shrink a picked photo in the browser (≤ 1920 px, ≤ 1.5 MB) and return it as a data URL. */
-export async function shrinkImage(file: File): Promise<string> {
+/**
+ * Fit a picture under the upload limits. Photos become JPEG; with `keepAlpha` (logos, mascots)
+ * a transparent background stays transparent: WebP (or PNG where the browser cannot write WebP),
+ * made smaller until it fits — JPEG has no transparency and turns it black (BR-1b).
+ */
+export async function shrinkImage(file: File, opts: { keepAlpha?: boolean } = {}): Promise<string> {
   const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * scale);
-  c.height = Math.round(bmp.height * scale);
-  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+  const draw = (side: number) => {
+    const scale = Math.min(1, side / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    return c;
+  };
+  const fits = (url: string) => (url.length * 3) / 4 < MAX_BYTES;
+  if (opts.keepAlpha) {
+    for (const side of [1024, 768, 512, 384]) {
+      const c = draw(side);
+      for (const q of [0.9, 0.8, 0.65]) {
+        const url = c.toDataURL("image/webp", q);
+        if (!url.startsWith("data:image/webp")) break; // no WebP writer here (older Safari)
+        if (fits(url)) return url;
+      }
+      const png = c.toDataURL("image/png");
+      if (fits(png)) return png;
+    }
+    throw new Error("too_large");
+  }
+  const c = draw(MAX_SIDE);
   for (const q of [0.85, 0.75, 0.6, 0.45]) {
     const url = c.toDataURL("image/jpeg", q);
     if ((url.length * 3) / 4 < MAX_BYTES) return url;

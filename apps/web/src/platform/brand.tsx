@@ -658,7 +658,7 @@ function IdentityTab({ a }: { a: BrandAdmin }) {
   });
   const setLogo = useMutation({
     mutationFn: async (f: File | null) => {
-      const id = f ? (await platformApi.uploadMediaImage(s, await shrinkImage(f))).id : null;
+      const id = f ? (await platformApi.uploadMediaImage(s, await shrinkImage(f, { keepAlpha: true }))).id : null;
       await platformApi.setBrandLogo(s, id);
     },
     onSuccess: () => {
