@@ -605,4 +605,38 @@ describe.skipIf(!hasPg)("brand & provider profile — API", () => {
       await app.end();
     }
   });
+  it("P-1: a deploy without a register offers certificates only; the teacher sees their course pages", async () => {
+    const tara = await as(TARA);
+    const p = (await tara("GET", "/v1/me/public-profile")).json() as MyPublicProfile;
+    expect(p.sources).toEqual(["credly_mock", "certificate"]);
+    expect(p.courses.map((c) => c.ref).sort()).toEqual(["CS-A2-EVERYDAY", "CS-B1-SPEAK"]);
+    expect(p.showcaseSlug).toBe("nova-learning");
+    await api.close();
+    api = buildApi({
+      db: t.app,
+      iios: httpIiosClient({ baseUrl: iiosUrl, clientSecret: SECRET }),
+      now: () => now,
+      credentials: [],
+    });
+    await api.ready();
+    const t2 = await as(TARA);
+    expect(((await t2("GET", "/v1/me/public-profile")).json() as MyPublicProfile).sources).toEqual([
+      "certificate",
+    ]);
+    const r = await t2(
+      "POST",
+      "/v1/me/public-profile/credentials",
+      claimBody({ badgeCode: "MOCK-TARA-P1" }),
+    );
+    expect(r.statusCode).toBe(422);
+    expect(
+      (
+        await t2(
+          "POST",
+          "/v1/me/public-profile/credentials",
+          claimBody({ source: "certificate", badgeCode: "CERT-TARA-P1" }),
+        )
+      ).json(),
+    ).toMatchObject({ ok: true });
+  });
 });

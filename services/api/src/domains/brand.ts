@@ -196,6 +196,11 @@ export function registerBrand(
   verifiers: CredentialVerifier[],
   courseCount: (tx: TenantTx) => Promise<number>,
 ): void {
+  // P-1: "certificate" (a person checks the original) always; registers only where wired
+  // (production wires none, so the Credly mock is not offered there)
+  const sources: CredentialSource[] = CREDENTIAL_SOURCES.filter(
+    (s) => s === "certificate" || verifiers.some((v) => v.source === s),
+  );
   const mayManage = (c: Caller) =>
     c.ctx.role === "staff" && authorize(c.ctx, "brand:manage", { orgId: c.ctx.orgId }).allow;
   const lock = (tx: TenantTx, org: string) =>
@@ -248,6 +253,7 @@ export function registerBrand(
           displayName: t.is_public ? t.display_name : null,
         })),
         canManage: mayManage(caller),
+        sources,
       };
     });
   });
@@ -348,8 +354,8 @@ export function registerBrand(
         reason: "invalid",
         detail: "no phone numbers, e-mail addresses or links",
       };
-    if (!CREDENTIAL_SOURCES.includes(d.source as CredentialSource))
-      return { ok: false, reason: "invalid", detail: "source is Credly (mock) or a certificate" };
+    if (!sources.includes(d.source as CredentialSource))
+      return { ok: false, reason: "invalid", detail: "this source is not available here" };
     if (!CODE.test(code))
       return {
         ok: false,
@@ -530,6 +536,16 @@ export function registerBrand(
         credentials: (await credRows(tx, sql`c.teacher_id = ${t.id}`)).map((r) =>
           toCredential(r, "", today, caller.ctx.principalId),
         ),
+        sources,
+        courses: (
+          await sql<{ ref: string; title: string }>`
+            select s.course_ref as ref, coalesce(ac.draft->>'title', s.course_ref) as title
+              from course_showcase s left join authored_course ac on ac.ref = s.course_ref
+             where s.is_public and s.catalog_code in (
+                   select co.code from class k join course co on co.id = k.course_id where k.teacher_id = ${t.id})
+             order by 2`.execute(tx)
+        ).rows,
+        showcaseSlug: (await orgRow(tx, caller.ctx.orgId))?.slug ?? null,
       };
     });
     return out ?? reply.code(404).send({ error: "not_found" });

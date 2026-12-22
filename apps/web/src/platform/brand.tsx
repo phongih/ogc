@@ -21,7 +21,8 @@ import {
   type PublicBadge,
   type PublicInstructor,
 } from "@ogc/contracts";
-import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../ui";
+import { Badge, Button, Card, Chip, EmptyState, ErrorState, PageHeader, Spinner } from "../ui";
+import { Card as ToneCard } from "./pages/DashboardPage";
 import { platformApi } from "./client";
 import { useSignedIn } from "./App";
 import { MascotCard } from "./MascotCard";
@@ -175,13 +176,20 @@ export function ShowcaseBrandPage() {
 }
 
 // ── shared: claim a badge ──────────────────────────────────────────────────────────────────
-function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult>; who: string }) {
+function ClaimForm(props: {
+  onClaim: (c: CredentialClaim) => Promise<BrandResult>;
+  who: string;
+  /** P-1: the sources this deploy can check */
+  sources?: readonly CredentialSource[];
+  onDone?: () => void;
+}) {
+  const sources = props.sources ?? CREDENTIAL_SOURCES;
   const t = useT();
   const qc = useQueryClient();
   const empty: CredentialClaim = {
     title: "",
     issuer: "",
-    source: "credly_mock",
+    source: sources[0] ?? "certificate",
     badgeCode: "",
     issuedOn: "",
     expiresOn: null,
@@ -193,6 +201,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
       if (r.ok) {
         setD(empty);
         void qc.invalidateQueries({ queryKey: ["brand"] });
+        props.onDone?.();
       }
     },
   });
@@ -200,9 +209,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
     <section aria-label="Add a badge" className="space-y-2 text-sm">
       <h2 className="text-base font-medium">{t(`Add a badge ${props.who}`)}</h2>
       <p className="text-muted">
-        {t(
-          "Someone else with brand access verifies it before it is shown.",
-        )}
+        {t("Someone else with brand access verifies it before it is shown.")}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
@@ -228,7 +235,7 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
             value={d.source}
             onChange={(e) => setD({ ...d, source: e.target.value as CredentialSource })}
           >
-            {CREDENTIAL_SOURCES.map((s) => (
+            {sources.map((s) => (
               <option key={s} value={s}>
                 {t(CREDENTIAL_SOURCE_LABEL[s])}
               </option>
@@ -268,7 +275,9 @@ function ClaimForm(props: { onClaim: (c: CredentialClaim) => Promise<BrandResult
         </Button>
         <Failure r={claim.data} />
         {claim.data?.ok ? (
-          <span role="status">{t("Added {id} — waiting for verification.", { id: claim.data.id ?? "" })}</span>
+          <span role="status">
+            {t("Added {id} — waiting for verification.", { id: claim.data.id ?? "" })}
+          </span>
         ) : null}
       </div>
     </section>
@@ -285,7 +294,8 @@ function CredentialLine({ c }: { c: Credential }) {
       · {c.issuer}{" "}
       <Badge>{t(c.expired && c.status === "verified" ? "Expired" : STATUS_LABEL[c.status])}</Badge>
       <span className="block text-xs text-muted">
-        {t(CREDENTIAL_SOURCE_LABEL[c.source])} · {c.badgeCode} · {t("issued {date}", { date: c.issuedOn })}
+        {t(CREDENTIAL_SOURCE_LABEL[c.source])} · {c.badgeCode} ·{" "}
+        {t("issued {date}", { date: c.issuedOn })}
         {c.expiresOn ? ` · ${t("valid until {date}", { date: c.expiresOn })}` : ""} ·{" "}
         {t("added by {who}", { who: c.claimedBy })}
         {c.decidedBy ? ` · ${t(`${c.status} by {who}`, { who: c.decidedBy })}` : ""}
@@ -343,6 +353,7 @@ export function BrandPage() {
       {a.canManage ? (
         <Card>
           <ClaimForm
+            sources={a.sources}
             who="for the organization"
             onClaim={(c) => platformApi.claimOrgCredential(s, c)}
           />
@@ -505,97 +516,300 @@ export function MyPublicProfilePage() {
   return <MyProfile p={q.data} />;
 }
 
+/* P-1 (owner 22/12): status chips of a teacher's own badges */
+const CRED_TONE = {
+  claimed: "warn",
+  verified: "success",
+  rejected: "danger",
+  withdrawn: "muted",
+} as const;
+
+function MyBadge({ c }: { c: Credential }) {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState("");
+  const withdraw = useMutation({
+    mutationFn: () => platformApi.withdrawMyCredential(s, c.id, why),
+    onSuccess: (r) => (r.ok ? qc.invalidateQueries({ queryKey: ["brand"] }) : undefined),
+  });
+  const expired = c.expired && c.status === "verified";
+  return (
+    <li
+      data-testid={`cred-${c.id}`}
+      className="rounded-2xl border border-border bg-surface p-3 text-sm"
+    >
+      <div className="flex flex-wrap items-start gap-2">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{c.title}</span>
+          <span className="block text-xs text-muted">
+            {c.issuer} · {t(CREDENTIAL_SOURCE_LABEL[c.source])} · {c.badgeCode}
+          </span>
+          <span className="block text-xs text-muted">
+            {t("issued {date}", { date: c.issuedOn })}
+            {c.expiresOn ? ` · ${t("valid until {date}", { date: c.expiresOn })}` : ""}
+            {c.note ? ` · ${c.note}` : ""}
+          </span>
+        </span>
+        <Chip tone={expired ? "muted" : CRED_TONE[c.status]}>
+          {t(expired ? "Expired" : STATUS_LABEL[c.status])}
+        </Chip>
+      </div>
+      {c.status === "claimed" || c.status === "verified" ? (
+        open ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              aria-label={t("Reason to withdraw")}
+              placeholder={t("Reason to withdraw")}
+              className="min-w-0 flex-1 rounded-full border border-border bg-surface px-3 py-1.5"
+              value={why}
+              onChange={(e) => setWhy(e.target.value)}
+            />
+            <Button variant="ghost" onClick={() => withdraw.mutate()} disabled={withdraw.isPending}>
+              {t("Withdraw")}
+            </Button>
+            <button
+              type="button"
+              className="text-xs text-muted hover:underline"
+              onClick={() => setOpen(false)}
+            >
+              {t("Cancel")}
+            </button>
+            <Failure r={withdraw.data} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="mt-2 text-xs font-medium text-danger hover:underline"
+            onClick={() => setOpen(true)}
+          >
+            {t("Withdraw…")}
+          </button>
+        )
+      ) : null}
+    </li>
+  );
+}
+
 function MyProfile({ p }: { p: MyPublicProfile }) {
   const t = useT();
   const s = useSignedIn();
   const qc = useQueryClient();
   const [d, setD] = useState({ isPublic: p.isPublic, displayName: p.displayName, bio: p.bio });
-  const [why, setWhy] = useState("");
+  const [adding, setAdding] = useState(false);
   const save = useMutation({
     mutationFn: () => platformApi.saveMyPublicProfile(s, d),
     onSuccess: (r) => (r.ok ? qc.invalidateQueries({ queryKey: ["brand"] }) : undefined),
   });
-  const withdraw = useMutation({
-    mutationFn: (id: string) => platformApi.withdrawMyCredential(s, id, why),
-    onSuccess: (r) => (r.ok ? qc.invalidateQueries({ queryKey: ["brand"] }) : undefined),
-  });
+  const shown = p.credentials.filter((c) => c.status === "verified" && !c.expired);
+  const initials = (d.displayName || p.name)
+    .trim()
+    .split(/\s+/)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+  const dirty = d.isPublic !== p.isPublic || d.displayName !== p.displayName || d.bio !== p.bio;
   return (
-    <section className="space-y-4">
-      <PageHeader title="My public profile" subtitle={`${p.name} · ${t("you decide what visitors see")}`} />
-      <Card>
-        <section aria-label="Profile" className="space-y-3 text-sm">
-          <p className="text-muted">
-            {t(
-              "When on, visitors of the public course pages see your display name, this short bio and your verified badges — on the courses whose classes you teach. No photo, no contact details. Turning it off removes it at once. Staff cannot turn it on for you.",
+    <section className="space-y-5">
+      <PageHeader
+        title="My public profile"
+        subtitle={`${p.name} · ${t("you decide what visitors see")}`}
+      />
+      <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <ToneCard
+          title="Profile"
+          glyph="users"
+          tone={0}
+          action={
+            <Chip tone={p.isPublic ? "success" : "muted"}>
+              {t(p.isPublic ? "Shown" : "Hidden")}
+            </Chip>
+          }
+        >
+          <section aria-label="Profile" className="space-y-4 text-sm">
+            <label className="flex cursor-pointer items-center gap-3 rounded-2xl bg-surface-2 p-3">
+              <span className="relative inline-flex h-6 w-11 shrink-0">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0"
+                  checked={d.isPublic}
+                  onChange={(e) => setD({ ...d, isPublic: e.target.checked })}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-0 rounded-full transition peer-focus-visible:ring-2 ${d.isPublic ? "bg-success" : "bg-border"}`}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${d.isPublic ? "left-[22px]" : "left-0.5"}`}
+                />
+              </span>
+              <span className="font-medium">{t("Show my profile on the public pages")}</span>
+            </label>
+            <label className="block">
+              <span className="font-medium">{t("Display name")}</span>
+              <input
+                className={field}
+                maxLength={40}
+                value={d.displayName}
+                onChange={(e) => setD({ ...d, displayName: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <span className="flex items-baseline justify-between font-medium">
+                {t("Short bio (up to 400 characters)")}
+                <span
+                  className={`text-xs font-normal ${d.bio.length > 400 ? "text-danger" : "text-muted"}`}
+                >
+                  {d.bio.length}/400
+                </span>
+              </span>
+              <textarea
+                className={field}
+                rows={4}
+                placeholder={t(
+                  "e.g. 8 years teaching IELTS; I love helping shy learners speak up.",
+                )}
+                value={d.bio}
+                onChange={(e) => setD({ ...d, bio: e.target.value })}
+              />
+            </label>
+            <p className="text-xs text-muted">
+              {t(
+                "When on, visitors of the public course pages see your display name, this short bio and your verified badges — on the courses whose classes you teach. No photo, no contact details. Turning it off removes it at once. Staff cannot turn it on for you.",
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => save.mutate()} disabled={save.isPending || !dirty}>
+                {t("Save my profile")}
+              </Button>
+              <Failure r={save.data} />
+              {save.data?.ok && !dirty ? <span role="status">{t("Saved.")}</span> : null}
+            </div>
+          </section>
+        </ToneCard>
+
+        <ToneCard
+          title="What visitors see"
+          sub={t("A preview of your block on the public course pages")}
+          glyph="star"
+          tone={1}
+        >
+          <div className={`space-y-3 transition ${d.isPublic ? "" : "opacity-50 grayscale"}`}>
+            <div className="flex items-center gap-3">
+              <span
+                className="ogc-tone-solid inline-flex h-12 w-12 items-center justify-center rounded-full text-base font-bold"
+                aria-hidden="true"
+              >
+                {initials}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{d.displayName || p.name}</p>
+                <p className="text-xs text-muted">{t("Teacher")}</p>
+              </div>
+            </div>
+            {d.bio ? (
+              <p className="whitespace-pre-line text-sm">{d.bio}</p>
+            ) : (
+              <p className="text-sm italic text-muted">{t("No bio yet.")}</p>
             )}
-          </p>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={d.isPublic}
-              onChange={(e) => setD({ ...d, isPublic: e.target.checked })}
-            />
-            {t("Show my profile on the public pages")}
-          </label>
-          <label className="block">
-            {t("Display name")}
-            <input
-              className={field}
-              value={d.displayName}
-              onChange={(e) => setD({ ...d, displayName: e.target.value })}
-            />
-          </label>
-          <label className="block">
-            {t("Short bio (up to 400 characters)")}
-            <textarea
-              className={field}
-              rows={3}
-              value={d.bio}
-              onChange={(e) => setD({ ...d, bio: e.target.value })}
-            />
-          </label>
-          <div className="flex items-center gap-2">
-            <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              {t("Save my profile")}
-            </Button>
-            <Failure r={save.data} />
-            {save.data?.ok ? <span role="status">{t("Saved.")}</span> : null}
+            {shown.length ? (
+              <ul className="space-y-1.5">
+                {shown.map((b) => (
+                  <li
+                    key={b.id}
+                    className="flex items-start gap-2 rounded-xl bg-success-weak px-3 py-2 text-sm"
+                  >
+                    <span aria-hidden="true">✓</span>
+                    <span className="min-w-0">
+                      <span className="block font-medium">{b.title}</span>
+                      <span className="block text-xs text-muted">{b.issuer}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">{t("Verified badges show here.")}</p>
+            )}
           </div>
-        </section>
-      </Card>
-      <Card className="space-y-3">
-        <h2 className="text-base font-medium">{t("My badges")}</h2>
+          {!d.isPublic ? (
+            <p className="mt-3 rounded-xl bg-surface-2 p-3 text-xs text-muted">
+              {t("Hidden: visitors do not see you while this is off.")}
+            </p>
+          ) : null}
+          <div className="mt-4 border-t border-border pt-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+              {t("Shown on")}
+            </p>
+            {p.courses.length ? (
+              <ul className="space-y-1 text-sm">
+                {p.courses.map((c) => (
+                  <li key={c.ref}>
+                    {p.showcaseSlug ? (
+                      <Link
+                        className="text-brand hover:underline"
+                        to={`/showcase/${p.showcaseSlug}/courses/${encodeURIComponent(c.ref)}`}
+                        target="_blank"
+                      >
+                        {c.title} ↗
+                      </Link>
+                    ) : (
+                      c.title
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">
+                {t("No public course page has a class of yours yet.")}
+              </p>
+            )}
+          </div>
+        </ToneCard>
+      </div>
+
+      <ToneCard
+        title="My badges"
+        sub={t("Someone else with brand access verifies each badge before it is shown.")}
+        glyph="check"
+        tone={3}
+        action={
+          !adding ? (
+            <Button variant="ghost" onClick={() => setAdding(true)}>
+              + {t("Add a badge")}
+            </Button>
+          ) : null
+        }
+      >
+        {adding ? (
+          <div className="mb-4 rounded-2xl border border-dashed border-border p-4">
+            <ClaimForm
+              who="of yours"
+              sources={p.sources}
+              onClaim={(c) => platformApi.claimMyCredential(s, c)}
+              onDone={() => setAdding(false)}
+            />
+            <button
+              type="button"
+              className="mt-2 text-xs text-muted hover:underline"
+              onClick={() => setAdding(false)}
+            >
+              {t("Close")}
+            </button>
+          </div>
+        ) : null}
         {p.credentials.length ? (
-          <ul aria-label="My badges" className="space-y-3">
+          <ul aria-label="My badges" className="grid gap-3 sm:grid-cols-2">
             {p.credentials.map((c) => (
-              <li key={c.id} data-testid={`cred-${c.id}`} className="text-sm">
-                <CredentialLine c={c} />
-                {c.status === "claimed" || c.status === "verified" ? (
-                  <div className="mt-1 flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      onClick={() => withdraw.mutate(c.id)}
-                      disabled={withdraw.isPending}
-                    >
-                      {t("Withdraw")}
-                    </Button>
-                  </div>
-                ) : null}
-              </li>
+              <MyBadge key={c.id} c={c} />
             ))}
           </ul>
         ) : (
           <p className="text-sm text-muted">{t("No badges yet.")}</p>
         )}
-        <label className="block text-sm">
-          {t("Reason to withdraw")}
-          <input className={field} value={why} onChange={(e) => setWhy(e.target.value)} />
-        </label>
-        <Failure r={withdraw.data} />
-      </Card>
-      <Card>
-        <ClaimForm who="of yours" onClaim={(c) => platformApi.claimMyCredential(s, c)} />
-      </Card>
+      </ToneCard>
     </section>
   );
 }

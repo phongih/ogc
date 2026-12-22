@@ -76,6 +76,8 @@ export interface BrandAdmin {
   /** Read-only: which teachers chose to be public (only the teacher can change it). */
   teachers: { name: string; isPublic: boolean; displayName: string | null }[];
   canManage: boolean;
+  /** P-1: the sources this deploy can check */
+  sources: CredentialSource[];
 }
 
 export interface MyPublicProfile {
@@ -84,6 +86,12 @@ export interface MyPublicProfile {
   displayName: string;
   bio: string;
   credentials: Credential[];
+  /** P-1: the sources this deploy can check (no Credly mock in production) */
+  sources: CredentialSource[];
+  /** P-1: the public course pages that show this teacher (public courses of their classes) */
+  courses: { ref: string; title: string }[];
+  /** P-1: the organization's public slug, for links to those pages */
+  showcaseSlug: string | null;
 }
 export type MyPublicProfileInput = Pick<MyPublicProfile, "isPublic" | "displayName" | "bio">;
 

@@ -2317,4 +2317,22 @@ export const VI: Record<string, string> = {
   "{n} courses overdue": "{n} khoá quá hạn",
   "{n} more this week": "thêm {n} buổi trong tuần",
   "{n} sessions · open one to take attendance": "{n} buổi · mở buổi để điểm danh",
+  // P-1: public profile
+  "A preview of your block on the public course pages":
+    "Xem trước phần của bạn trên trang khoá học công khai",
+  "Add a badge": "Thêm chứng chỉ",
+  "Hidden: visitors do not see you while this is off.": "Đang ẩn: khách không thấy bạn khi tắt.",
+  "No bio yet.": "Chưa có giới thiệu.",
+  "No public course page has a class of yours yet.":
+    "Chưa có trang khoá học công khai nào có lớp của bạn.",
+  Profile: "Hồ sơ",
+  Shown: "Đang hiện",
+  "Shown on": "Hiện trên",
+  "Someone else with brand access verifies each badge before it is shown.":
+    "Một người khác có quyền quản lý thương hiệu sẽ xác minh từng chứng chỉ trước khi hiển thị.",
+  "Verified badges show here.": "Chứng chỉ đã xác minh sẽ hiện ở đây.",
+  "What visitors see": "Khách sẽ thấy",
+  "Withdraw…": "Rút lại…",
+  "e.g. 8 years teaching IELTS; I love helping shy learners speak up.":
+    "Ví dụ: 8 năm dạy IELTS; thích giúp học viên rụt rè tự tin nói.",
 };

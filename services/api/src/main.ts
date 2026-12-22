@@ -20,7 +20,9 @@ const corsOrigins = (process.env.OGC_CORS_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-for (const o of corsOrigins) if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(o)) throw new Error(`OGC_CORS_ORIGINS: not an https origin: ${o}`);
+for (const o of corsOrigins)
+  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(o))
+    throw new Error(`OGC_CORS_ORIGINS: not an https origin: ${o}`);
 
 const app = buildApi({
   db,
@@ -29,8 +31,14 @@ const app = buildApi({
   ...(process.env.OGC_UNSPLASH_ACCESS_KEY
     ? (() => {
         const accessKey = process.env.OGC_UNSPLASH_ACCESS_KEY;
-        if (!/^[A-Za-z0-9_-]{20,100}$/.test(accessKey)) throw new Error("OGC_UNSPLASH_ACCESS_KEY does not look like an Unsplash access key");
-        return { unsplash: unsplashClient({ accessKey, appName: process.env.OGC_UNSPLASH_APP_NAME || "ogc_learning" }) };
+        if (!/^[A-Za-z0-9_-]{20,100}$/.test(accessKey))
+          throw new Error("OGC_UNSPLASH_ACCESS_KEY does not look like an Unsplash access key");
+        return {
+          unsplash: unsplashClient({
+            accessKey,
+            appName: process.env.OGC_UNSPLASH_APP_NAME || "ogc_learning",
+          }),
+        };
       })()
     : {}),
   iios: httpIiosClient({
@@ -44,12 +52,16 @@ const app = buildApi({
   // mock; set IIOS_BACKEND=kernel on the deploy that points IIOS_URL at the real kernel surface.
   iiosBackend: process.env.IIOS_BACKEND === "kernel" ? "kernel" : "mock",
   environment: process.env.NODE_ENV === "production" ? "production" : "staging",
+  // P-1: the Credly register is a staging mock; production offers only checked certificates
+  ...(process.env.NODE_ENV === "production" ? { credentials: [] } : {}),
   // OGC-ADR-054: both or neither.
   ...(process.env.OGC_SEPAY_SECRET
     ? (() => {
         const orgId = need("OGC_SEPAY_ORG_ID");
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(orgId)) throw new Error("OGC_SEPAY_ORG_ID must be a uuid");
-        if (process.env.OGC_SEPAY_SECRET.length < 16) throw new Error("OGC_SEPAY_SECRET is too short");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(orgId))
+          throw new Error("OGC_SEPAY_ORG_ID must be a uuid");
+        if (process.env.OGC_SEPAY_SECRET.length < 16)
+          throw new Error("OGC_SEPAY_SECRET is too short");
         return { sepay: { secret: process.env.OGC_SEPAY_SECRET, orgId } };
       })()
     : {}),
@@ -58,7 +70,8 @@ const app = buildApi({
   ...(process.env.OGC_PLATFORM_ORG_ID
     ? (() => {
         const orgId = need("OGC_PLATFORM_ORG_ID");
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(orgId)) throw new Error("OGC_PLATFORM_ORG_ID must be a uuid");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(orgId))
+          throw new Error("OGC_PLATFORM_ORG_ID must be a uuid");
         return { platform: { orgId, orgName: need("OGC_PLATFORM_ORG_NAME") } };
       })()
     : {}),
@@ -74,7 +87,9 @@ const app = buildApi({
           orgId: need("OGC_SIGNIN_ORG_ID"),
           orgName: need("OGC_SIGNIN_ORG_NAME"),
           // OGC-ADR-059: the Zalo app id (public); its secret is set for IIOS only
-          ...(/^[0-9]{5,30}$/.test(process.env.OGC_ZALO_APP_ID ?? "") ? { zaloAppId: process.env.OGC_ZALO_APP_ID } : {}),
+          ...(/^[0-9]{5,30}$/.test(process.env.OGC_ZALO_APP_ID ?? "")
+            ? { zaloAppId: process.env.OGC_ZALO_APP_ID }
+            : {}),
         },
       }
     : {}),
