@@ -60,7 +60,7 @@ export function Card({
   title: string;
   sub?: string;
   glyph: StatIconName;
-  tone?: 0 | 1 | 2 | 3;
+  tone?: 0 | 1 | 2 | 3 | 4 | "red";
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
