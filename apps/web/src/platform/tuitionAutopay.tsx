@@ -196,7 +196,7 @@ export function TuitionAutopay() {
     .filter((i) => i.status !== "void" && i.balanceVnd > 0)
     .map((i) => ({ id: i.id, balance: i.balanceVnd, label: `${i.no} · ${i.learnerName} · ${vnd(i.balanceVnd)}` }));
   return (
-    <div className="mb-4 space-y-3">
+    <div className="space-y-3">
       {waiting.length ? (
         <Card className="border-amber">
           <h2 className="text-lg font-bold">{t("Transfers to check ({n})", { n: waiting.length })}</h2>

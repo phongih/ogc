@@ -13,7 +13,7 @@ import {
   formatCenterDateTime,
   isoToCenterLocal,
 } from "../../lib/centerTime";
-import { Button, Card, ErrorState, Spinner } from "../../ui";
+import { Button, ErrorState, Spinner, StatTile, type StatIconName, type StatTone } from "../../ui";
 import { MAKEUP_STATUS, bookingText } from "../operations/makeupText";
 import { useMakeupApi } from "./makeupApi";
 import { useI18n, useT } from "../../i18n";
@@ -33,9 +33,19 @@ const REFUSAL: Record<string, string> = {
   clash: "That teacher is already teaching then:",
 };
 
+type Filter = "" | "overdue" | "open" | "booked" | "toConfirm" | "done";
+const initialsOf = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+
 export function MakeupBoardView({ teachers }: { teachers: TeacherRef[] }) {
   const t = useT();
   const api = useMakeupApi();
+  const [filter, setFilter] = useState<Filter>("");
   const q = useQuery({
     queryKey: [...api.key, "makeup-board"],
     queryFn: () => api.getBoard(),
@@ -45,9 +55,40 @@ export function MakeupBoardView({ teachers }: { teachers: TeacherRef[] }) {
     return <ErrorState message="Could not load make-up lessons." onRetry={() => q.refetch()} />;
   if (!q.data) return null;
   const { items, counts } = q.data;
+  const shown = items.filter((i) =>
+    !filter
+      ? true
+      : filter === "overdue"
+        ? i.overdue && i.status !== "done"
+        : filter === "open"
+          ? i.status === "open"
+          : filter === "booked"
+            ? i.status === "booked"
+            : filter === "toConfirm"
+              ? i.status === "to_confirm"
+              : i.status === "done",
+  );
+  const tile = (f: Filter, tone: StatTone, icon: StatIconName, label: string, n: number) => (
+    <button
+      type="button"
+      aria-pressed={filter === f}
+      onClick={() => setFilter((x) => (x === f ? "" : f))}
+      className={`rounded-ogc-lg text-left ${filter === f ? "ring-2 ring-brand" : ""}`}
+    >
+      <StatTile tone={tone} icon={icon} label={t(label)} value={n} />
+    </button>
+  );
   return (
-    <section aria-label="Make-up lessons" className="space-y-3">
-      <h2 className="text-lg font-medium">{t("Make-up lessons")}</h2>
+    <section aria-label="Make-up lessons" className="space-y-4">
+      {/* UI-7 (owner 23/12): tiles that filter, a toned card per missed lesson */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {tile("overdue", counts.overdue ? "red" : "green", "clock", "Overdue", counts.overdue)}
+        {tile("open", "orange", "pointer", "To arrange", counts.open)}
+        {tile("booked", "blue", "book", "Booked", counts.booked)}
+        {tile("toConfirm", "purple", "users", "Waiting for teacher", counts.toConfirm)}
+        {tile("done", "green", "check", "Made up", counts.done)}
+      </div>
+      <h2 className="text-lg font-semibold">{t("Make-up lessons")}</h2>
       <p className="text-xs text-muted">
         {t("Every absence stays here until the learner attends a make-up · deadline 14 days.")}{" "}
         <span data-testid="makeup-counts">
@@ -61,12 +102,27 @@ export function MakeupBoardView({ teachers }: { teachers: TeacherRef[] }) {
         </span>
       </p>
       {items.length === 0 ? (
-        <Card>
-          <p className="text-sm">{t("No missed lessons.")}</p>
-        </Card>
+        <div className="flex items-center gap-3 rounded-ogc-lg border border-border bg-surface p-5 shadow-sm">
+          <span className="text-3xl" aria-hidden="true">
+            🎉
+          </span>
+          <div>
+            <p className="font-semibold">{t("No missed lessons.")}</p>
+            <p className="text-sm text-muted">
+              {t("When a learner is marked absent, the lesson appears here until it is made up.")}
+            </p>
+          </div>
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="text-sm text-muted">
+          {t("Nothing here.")}{" "}
+          <button type="button" className="font-medium text-brand hover:underline" onClick={() => setFilter("")}>
+            {t("Show everything")}
+          </button>
+        </p>
       ) : (
-        <ul className="space-y-2">
-          {items.map((i) => (
+        <ul className="grid gap-3 lg:grid-cols-2">
+          {shown.map((i) => (
             <li key={i.id}>
               <MakeupCard item={i} teachers={teachers} />
             </li>
@@ -96,11 +152,38 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
   });
   const label = `${item.learnerName} · ${item.unitTitle}`;
 
+  const tone = item.overdue && item.status !== "done" ? "red" : item.status === "done" ? 3 : item.status === "open" ? 1 : 0;
   return (
-    <Card className="space-y-2">
-      <div data-makeup={item.id} className="flex flex-wrap items-baseline justify-between gap-2">
-        <p>
-          <span className="font-medium">{item.learnerName}</span>{" "}
+    <article
+      data-tone={tone}
+      className="ogc-tone flex h-full flex-col overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm"
+    >
+      <div
+        data-makeup={item.id}
+        className="ogc-tone-head relative isolate flex flex-wrap items-center justify-between gap-3 p-4"
+      >
+        <svg
+          className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10"
+          width={120}
+          height={120}
+          viewBox="0 0 140 140"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.2}
+          aria-hidden="true"
+        >
+          {[20, 34, 48, 62].map((r) => (
+            <circle key={r} cx={70} cy={70} r={r} />
+          ))}
+        </svg>
+        <span
+          className="ogc-tone-solid inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+          aria-hidden="true"
+        >
+          {initialsOf(item.learnerName)}
+        </span>
+        <p className="min-w-0 flex-1">
+          <span className="font-semibold">{item.learnerName}</span>{" "}
           <span className="text-sm text-muted">· {item.className}</span>
           <br />
           <span className="text-sm">
@@ -112,18 +195,19 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
           </span>
         </p>
         <span
-          className={`rounded-full border px-2 py-0.5 text-xs ${
-            item.overdue
-              ? "border-danger text-danger"
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            item.overdue && item.status !== "done"
+              ? "bg-danger-weak text-danger"
               : item.status === "done"
-                ? "border-border text-muted"
-                : "border-brand text-brand"
+                ? "bg-success-weak text-success-ink"
+                : "bg-brand-weak text-brand-ink"
           }`}
         >
           {item.overdue ? `${t("Overdue")} · ` : ""}
           {t(MAKEUP_STATUS[item.status])}
         </span>
       </div>
+      <div className="flex flex-1 flex-col gap-2 p-4 pt-3">
       {item.missedMakeup ? (
         <p className="text-sm text-danger">{t("Absent from the booked make-up too — arrange another.")}</p>
       ) : null}
@@ -135,17 +219,26 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
       ) : null}
       {item.status !== "done" && !mode ? (
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={() => setMode("book")}>
-            {t(item.status === "open" ? "Find a session · {label}" : "Change booking · {label}", { label })}
+          <Button
+            variant={item.status === "open" ? "primary" : "ghost"}
+            aria-label={t(item.status === "open" ? "Find a session · {label}" : "Change booking · {label}", { label })}
+            onClick={() => setMode("book")}
+          >
+            {t(item.status === "open" ? "Find a session" : "Change booking")}
           </Button>
           {item.booking?.kind === "selfstudy" ? null : (
-            <Button variant="ghost" onClick={() => act.mutate(() => api.assignSelfStudy(item.id))}>
-              {t("Assign self-study · {label}", { label })}
+            <Button
+              variant="ghost"
+              aria-label={t("Assign self-study · {label}", { label })}
+              onClick={() => act.mutate(() => api.assignSelfStudy(item.id))}
+            >
+              {t("Assign self-study")}
             </Button>
           )}
           {item.status !== "open" ? null : (
             <Button
               variant="ghost"
+              aria-label={t("Open a make-up session · {label}", { label })}
               onClick={() => {
                 setWhen(
                   isoToCenterLocal(new Date(Date.now() + 2 * 86_400_000).toISOString()).slice(
@@ -156,7 +249,7 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
                 setMode("open");
               }}
             >
-              {t("Open a make-up session · {label}", { label })}
+              {t("Open a make-up session")}
             </Button>
           )}
         </div>
@@ -264,6 +357,7 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
           ) : null}
         </div>
       ) : null}
-    </Card>
+      </div>
+    </article>
   );
 }

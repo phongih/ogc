@@ -2645,4 +2645,12 @@ export const VI: Record<string, string> = {
   "your access policy does not allow this": "quyền của bạn không cho phép việc này",
   "{a} detected · {b} new events · {c} in cooldown": "{a} phát hiện · {b} sự kiện mới · {c} đang chờ",
   "{n} rules · {m} active": "{n} quy tắc · {m} đang bật",
+  "To arrange": "Cần xếp",
+  "When a learner is marked absent, the lesson appears here until it is made up.": "Khi học viên bị điểm danh vắng, bài đó hiện ở đây cho tới khi được học bù.",
+  "Nothing here.": "Không có mục nào.",
+  "Show everything": "Hiện tất cả",
+  "Find a session": "Tìm buổi học",
+  "Change booking": "Đổi buổi đã đặt",
+  "Assign self-study": "Giao tự học",
+  "Open a make-up session": "Mở buổi học bù",
 };
