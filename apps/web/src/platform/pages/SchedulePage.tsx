@@ -3,7 +3,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ClassSchedule, ScheduledSession, ScheduleResult, TeacherRef } from "@ogc/contracts";
-import { Button, Chip, EmptyState, ErrorState, PageHeader, Spinner, StatGlyph, StatTile } from "../../ui";
+import {
+  Button,
+  Chip,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  Spinner,
+  StatGlyph,
+  StatTile,
+} from "../../ui";
 import { CENTER_TZ, centerLocalToIso, isoToCenterLocal } from "../../lib/centerTime";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
@@ -11,7 +20,8 @@ import { LoadHintView } from "../../features/workforce/LoadHintView";
 import { PlatformWorkforceApi, PolicyBanner } from "../workforce";
 import { useI18n, useT } from "../../i18n";
 
-const field = "w-full rounded-xl border border-border bg-surface px-3 py-2 focus:border-brand focus:outline-none ogc-focus";
+const field =
+  "w-full rounded-xl border border-border bg-surface px-3 py-2 focus:border-brand focus:outline-none ogc-focus";
 
 export const REFUSAL_TEXT: Record<string, string> = {
   not_found: "Not found in this organization.",
@@ -95,7 +105,10 @@ function SessionRow({
       data-testid={`session-${s.id}`}
     >
       <div className="flex items-start gap-3">
-        <div className="ogc-tone-soft flex w-14 shrink-0 flex-col items-center rounded-xl py-1.5 leading-tight" aria-hidden="true">
+        <div
+          className="ogc-tone-soft flex w-14 shrink-0 flex-col items-center rounded-xl py-1.5 leading-tight"
+          aria-hidden="true"
+        >
           <span className="text-[11px] font-semibold uppercase">{d.weekday}</span>
           <span className="text-xl font-bold tabular-nums">{d.day}</span>
           <span className="text-[11px]">{d.month}</span>
@@ -103,19 +116,33 @@ function SessionRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="sr-only">{`${d.weekday}, ${d.day} ${d.month} ${d.year},`}</span>
-            <span className={`text-lg font-semibold tabular-nums ${cancelled ? "line-through" : ""}`}>{d.time}</span>
+            <span
+              className={`text-lg font-semibold tabular-nums ${cancelled ? "line-through" : ""}`}
+            >
+              {d.time}
+            </span>
             <span className="min-w-0 truncate text-sm text-muted">{s.title}</span>
           </div>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {cancelled ? <Chip tone="muted">{t("cancelled")}</Chip> : null}
             {s.marked ? (
-              <Chip tone="success" icon="check">{t("marked")}</Chip>
+              <Chip tone="success" icon="check">
+                {t("marked")}
+              </Chip>
             ) : s.started ? (
-              <Chip tone="info" icon="clock">{t("started")}</Chip>
+              <Chip tone="info" icon="clock">
+                {t("started")}
+              </Chip>
             ) : null}
             {s.kind === "makeup" ? <Chip tone="warn">{t("make-up")}</Chip> : null}
-            {s.substitute ? <Chip tone="accent" icon="users">{t("substitute: {name}", { name: s.substitute.name })}</Chip> : null}
-            {s.heldBy ? <Chip icon="users">{t("held by {name}", { name: s.heldBy.name })}</Chip> : null}
+            {s.substitute ? (
+              <Chip tone="accent" icon="users">
+                {t("substitute: {name}", { name: s.substitute.name })}
+              </Chip>
+            ) : null}
+            {s.heldBy ? (
+              <Chip icon="users">{t("held by {name}", { name: s.heldBy.name })}</Chip>
+            ) : null}
           </div>
         </div>
         {editable ? (
@@ -164,7 +191,9 @@ function SessionRow({
             <Button
               variant="ghost"
               disabled={change.isPending || !replacement}
-              onClick={() => change.mutate(() => platformApi.cancel(session, s.id, iso(replacement)))}
+              onClick={() =>
+                change.mutate(() => platformApi.cancel(session, s.id, iso(replacement)))
+              }
             >
               {t("Cancel with replacement")}
             </Button>
@@ -207,7 +236,15 @@ function initials(name: string) {
   return (w.length > 1 ? w[0][0] + w[1][0] : name.slice(0, 2)).toUpperCase();
 }
 
-function ClassCard({ cls, teachers, tone }: { cls: ClassSchedule; teachers: TeacherRef[]; tone: number }) {
+function ClassCard({
+  cls,
+  teachers,
+  tone,
+}: {
+  cls: ClassSchedule;
+  teachers: TeacherRef[];
+  tone: number;
+}) {
   const t = useT();
   const session = useSignedIn();
   const teacherChange = useChange();
@@ -216,13 +253,29 @@ function ClassCard({ cls, teachers, tone }: { cls: ClassSchedule; teachers: Teac
   const [at, setAt] = useState("");
   const [adding, setAdding] = useState(false);
   return (
-    <section data-tone={tone} className="ogc-tone mb-5 overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm">
+    <section
+      data-tone={tone}
+      className="ogc-tone mb-5 overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm"
+    >
       <header className="ogc-tone-head relative isolate flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:p-5">
-        <svg className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10" width={150} height={150} viewBox="0 0 150 150"
-          fill="none" stroke="currentColor" strokeWidth={1.2} aria-hidden="true">
-          {[22, 38, 54, 70].map((r) => <circle key={r} cx={75} cy={75} r={r} />)}
+        <svg
+          className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10"
+          width={150}
+          height={150}
+          viewBox="0 0 150 150"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.2}
+          aria-hidden="true"
+        >
+          {[22, 38, 54, 70].map((r) => (
+            <circle key={r} cx={75} cy={75} r={r} />
+          ))}
         </svg>
-        <span className="ogc-tone-solid inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-base font-bold" aria-hidden="true">
+        <span
+          className="ogc-tone-solid inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-base font-bold"
+          aria-hidden="true"
+        >
           {initials(cls.className)}
         </span>
         <div className="min-w-0 flex-1">
@@ -271,7 +324,9 @@ function ClassCard({ cls, teachers, tone }: { cls: ClassSchedule; teachers: Teac
             ))}
           </ul>
         ) : (
-          <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted">{t("No sessions yet.")}</p>
+          <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted">
+            {t("No sessions yet.")}
+          </p>
         )}
         {adding ? (
           <div className="grid gap-3 rounded-2xl bg-surface-2 p-3 text-sm sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -322,7 +377,9 @@ function ClassCard({ cls, teachers, tone }: { cls: ClassSchedule; teachers: Teac
             onClick={() => setAdding(true)}
             className="ogc-tone-soft inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition hover:brightness-95"
           >
-            <span aria-hidden="true" className="text-base leading-none">+</span>
+            <span aria-hidden="true" className="text-base leading-none">
+              +
+            </span>
             {t("Add session")}
           </button>
         )}
@@ -336,7 +393,9 @@ function Summary({ classes }: { classes: ClassSchedule[] }) {
   const t = useT();
   const now = Date.now();
   const all = classes.flatMap((c) => c.sessions);
-  const upcoming = all.filter((s) => s.state === "scheduled" && !s.started && !s.marked && Date.parse(s.at) > now).length;
+  const upcoming = all.filter(
+    (s) => s.state === "scheduled" && !s.started && !s.marked && Date.parse(s.at) > now,
+  ).length;
   const marked = all.filter((s) => s.marked).length;
   const learners = classes.reduce((n, c) => n + c.learnerCount, 0);
   return (

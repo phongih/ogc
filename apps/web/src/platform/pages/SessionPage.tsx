@@ -11,7 +11,11 @@ import { useSignedIn } from "../App";
 import { useI18n } from "../../i18n";
 
 const MARKS: AttendanceMark[] = ["present", "late", "absent"];
-const MARK_LABEL: Record<AttendanceMark, string> = { present: "Present", late: "Late", absent: "Absent" };
+const MARK_LABEL: Record<AttendanceMark, string> = {
+  present: "Present",
+  late: "Late",
+  absent: "Absent",
+};
 const MARK_TONE: Record<AttendanceMark, string> = {
   present: "bg-success text-white font-semibold",
   late: "bg-amber text-white font-semibold",
@@ -68,14 +72,24 @@ export function SessionPage() {
       <Card>
         <ul className="divide-y divide-border">
           {a.rows.map((r) => (
-            <li key={r.learnerId} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <li
+              key={r.learnerId}
+              className="flex flex-wrap items-center justify-between gap-2 py-3"
+            >
               <span className="text-sm">
                 <span className="font-medium">{r.displayName}</span>
                 {r.makeupFor ? (
-                  <span className="text-muted"> · {t("make-up for {what}", { what: r.makeupFor })}</span>
+                  <span className="text-muted">
+                    {" "}
+                    · {t("make-up for {what}", { what: r.makeupFor })}
+                  </span>
                 ) : null}
               </span>
-              <span role="radiogroup" aria-label={r.displayName} className="inline-flex rounded-full border border-border p-0.5">
+              <span
+                role="radiogroup"
+                aria-label={r.displayName}
+                className="inline-flex rounded-full border border-border p-0.5"
+              >
                 {MARKS.map((m) => (
                   <label
                     key={m}

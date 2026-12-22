@@ -23,7 +23,7 @@ import { useSignedIn } from "../App";
 
 const CENTER_KEY = "ogc.dashboard.center";
 const VN = 7 * 3_600_000;
-const vnParts = (iso: string) => {
+export const vnParts = (iso: string) => {
   const d = new Date(Date.parse(iso) + VN);
   return {
     h: d.getUTCHours(),
@@ -34,8 +34,8 @@ const vnParts = (iso: string) => {
     year: d.getUTCFullYear(),
   };
 };
-const pad = (n: number) => String(n).padStart(2, "0");
-const hhmm = (iso: string) => {
+export const pad = (n: number) => String(n).padStart(2, "0");
+export const hhmm = (iso: string) => {
   const p = vnParts(iso);
   return `${pad(p.h)}:${pad(p.m)}`;
 };
@@ -49,7 +49,7 @@ const pctOf = (d: DashboardDay) => {
 };
 
 /** A card in the style of the Courses page: tinted header with a solid icon and rings. */
-function Card({
+export function Card({
   title,
   sub,
   glyph,
@@ -103,7 +103,7 @@ function Card({
 }
 
 /** A StatTile that opens the page behind the figure. */
-function LinkTile({
+export function LinkTile({
   to,
   tone,
   label,
@@ -111,7 +111,7 @@ function LinkTile({
   hint,
   icon,
 }: {
-  to: string;
+  to?: string;
   tone: StatTone;
   label: string;
   value: React.ReactNode;
@@ -119,14 +119,17 @@ function LinkTile({
   icon?: StatIconName;
 }) {
   const t = useT();
-  return (
+  const tile = <StatTile tone={tone} label={t(label)} value={value} hint={hint} icon={icon} />;
+  return to ? (
     <Link to={to} className="block rounded-ogc-lg focus-visible:outline focus-visible:outline-2">
-      <StatTile tone={tone} label={t(label)} value={value} hint={hint} icon={icon} />
+      {tile}
     </Link>
+  ) : (
+    tile
   );
 }
 
-function Trend({ days }: { days: DashboardDay[] }) {
+export function Trend({ days }: { days: DashboardDay[] }) {
   const { t, locale } = useI18n();
   const [range, setRange] = useState<7 | 14 | 30>(30);
   const shown = days.slice(-range);

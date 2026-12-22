@@ -47,7 +47,9 @@ export function ConsentPage() {
       </Card>
       {v.learners.length === 0 ? (
         <Card>
-          <p className="text-sm">{t("No child is linked to your account yet. Please contact the center.")}</p>
+          <p className="text-sm">
+            {t("No child is linked to your account yet. Please contact the center.")}
+          </p>
         </Card>
       ) : (
         <ul className="space-y-2">
@@ -72,7 +74,9 @@ export function ConsentPage() {
       {give.isError ? (
         <p role="alert" className="mt-2 text-sm text-danger">
           {changed
-            ? t("The consent text was just updated. The page has been reloaded — please read it again.")
+            ? t(
+                "The consent text was just updated. The page has been reloaded — please read it again.",
+              )
             : t("Your consent could not be recorded. Please try again or contact the center.")}
         </p>
       ) : null}

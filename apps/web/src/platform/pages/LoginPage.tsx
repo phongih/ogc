@@ -48,10 +48,12 @@ const REFUSAL: Record<string, string> = {
     "The center has not recorded your parent's consent yet. Please ask your parent to contact the center.",
   iios_unavailable: "Sign-in is temporarily unavailable. Please try again in a minute.",
   // Zalo (OGC-ADR-059)
-  not_linked: "This Zalo account is not linked to your center yet. Ask your center for a Zalo sign-in link.",
+  not_linked:
+    "This Zalo account is not linked to your center yet. Ask your center for a Zalo sign-in link.",
   invite_invalid: "This sign-in link is not valid. Ask your center for a new one.",
   invite_expired: "This sign-in link has expired. Ask your center for a new one.",
-  invite_used: "This sign-in link has already been used. Sign in with Zalo, or ask your center for a new link.",
+  invite_used:
+    "This sign-in link has already been used. Sign in with Zalo, or ask your center for a new link.",
   zalo_taken: "This Zalo account is already linked to someone else at this center.",
   zalo_mismatch: "The Zalo sign-in did not complete in this tab. Please try again.",
   zalo_not_signed_in: "Zalo did not confirm this sign-in. Please try again.",
@@ -70,7 +72,10 @@ function ZaloButton({ appId, invite, label }: { appId: string; invite?: string; 
       }}
       className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0068ff] px-4 py-2.5 font-semibold text-white hover:bg-[#0054cc] disabled:opacity-60"
     >
-      <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-white text-xs font-bold text-[#0068ff]">
+      <span
+        aria-hidden="true"
+        className="grid h-6 w-6 place-items-center rounded-full bg-white text-xs font-bold text-[#0068ff]"
+      >
         Z
       </span>
       {going ? t("Opening Zalo…") : t(label)}
@@ -78,7 +83,13 @@ function ZaloButton({ appId, invite, label }: { appId: string; invite?: string; 
   );
 }
 
-export function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: string) => void }) {
+export function GoogleButton({
+  clientId,
+  onToken,
+}: {
+  clientId: string;
+  onToken: (t: string) => void;
+}) {
   const { t, lang } = useI18n();
   const el = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -149,8 +160,12 @@ export function OrgChooser({
   const { t } = useI18n();
   return (
     <div>
-      <h2 className="text-center font-brand text-lg font-semibold">{t("Choose an organization")}</h2>
-      <p className="mb-3 mt-1 text-center text-sm text-muted">{t("Your Google account belongs to several organizations.")}</p>
+      <h2 className="text-center font-brand text-lg font-semibold">
+        {t("Choose an organization")}
+      </h2>
+      <p className="mb-3 mt-1 text-center text-sm text-muted">
+        {t("Your Google account belongs to several organizations.")}
+      </p>
       <ul className="space-y-2">
         {orgs.map((o) => (
           <li key={o.orgId}>
@@ -160,17 +175,28 @@ export function OrgChooser({
               onClick={() => onPick(o.orgId)}
               className="flex w-full items-center gap-3 rounded-ogc border border-border bg-surface px-4 py-3 text-left transition hover:border-brand hover:bg-brand-weak disabled:opacity-50"
             >
-              <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-weak font-semibold text-brand-ink">
+              <span
+                aria-hidden="true"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-weak font-semibold text-brand-ink"
+              >
                 {(o.orgName ?? "?").trim().charAt(0).toUpperCase()}
               </span>
-              <span className="min-w-0 flex-1 truncate font-medium">{o.orgName ?? t("Organization {id}", { id: o.orgId.slice(0, 8) })}</span>
-              <span aria-hidden="true" className="text-muted">›</span>
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {o.orgName ?? t("Organization {id}", { id: o.orgId.slice(0, 8) })}
+              </span>
+              <span aria-hidden="true" className="text-muted">
+                ›
+              </span>
             </button>
           </li>
         ))}
       </ul>
       {busy ? <Spinner label="Signing in" /> : null}
-      <button type="button" onClick={onCancel} className="mt-3 w-full text-center text-sm text-muted underline">
+      <button
+        type="button"
+        onClick={onCancel}
+        className="mt-3 w-full text-center text-sm text-muted underline"
+      >
         {t("Use another Google account")}
       </button>
     </div>
@@ -190,10 +216,17 @@ export function LoginPage() {
     retry: false,
   });
 
-  const [choice, setChoice] = useState<{ idToken?: string; ticket?: string; orgs: OrgChoice[] } | null>(null);
+  const [choice, setChoice] = useState<{
+    idToken?: string;
+    ticket?: string;
+    orgs: OrgChoice[];
+  } | null>(null);
   const loc = useLocation();
   const params = new URLSearchParams(loc.search);
-  const invite = loc.pathname === "/login/zalo" && !params.get("code") ? params.get("invite") ?? undefined : undefined;
+  const invite =
+    loc.pathname === "/login/zalo" && !params.get("code")
+      ? (params.get("invite") ?? undefined)
+      : undefined;
   const signedIn = (s: SignedIn) => {
     rememberOrg(s.orgId);
     setChoice(null);
@@ -210,23 +243,37 @@ export function LoginPage() {
     nav(homeFor(s.role));
   };
   const google = useMutation({
-    mutationFn: (v: { idToken: string; orgId?: string }) => platformApi.googleLogin(v.idToken, v.orgId),
+    mutationFn: (v: { idToken: string; orgId?: string }) =>
+      platformApi.googleLogin(v.idToken, v.orgId),
     onSuccess: (r, v) => {
       if ("choose" in r) {
         // the organization used last time first
         const last = lastOrg();
-        setChoice({ idToken: v.idToken, orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)) });
+        setChoice({
+          idToken: v.idToken,
+          orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)),
+        });
       } else signedIn(r);
     },
   });
   const { mutate: googleMutate } = google;
   // Zalo came back to /login/zalo with a code (once; the URL is cleaned at once)
   const zalo = useMutation({
-    mutationFn: (v: { code?: string; codeVerifier?: string; accessToken?: string; invite?: string; ticket?: string; orgId?: string }) => platformApi.zaloLogin(v),
+    mutationFn: (v: {
+      code?: string;
+      codeVerifier?: string;
+      accessToken?: string;
+      invite?: string;
+      ticket?: string;
+      orgId?: string;
+    }) => platformApi.zaloLogin(v),
     onSuccess: (r) => {
       if ("choose" in r) {
         const last = lastOrg();
-        setChoice({ ticket: r.ticket, orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)) });
+        setChoice({
+          ticket: r.ticket,
+          orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)),
+        });
       } else signedIn(r);
     },
   });
@@ -254,7 +301,10 @@ export function LoginPage() {
     setMiniFail(false);
     mini
       .getZaloToken()
-      .then((accessToken) => live && zaloMutate({ accessToken, ...(mini.invite ? { invite: mini.invite } : {}) }))
+      .then(
+        (accessToken) =>
+          live && zaloMutate({ accessToken, ...(mini.invite ? { invite: mini.invite } : {}) }),
+      )
       .catch(() => live && setMiniFail(true));
     return () => {
       live = false;
@@ -276,12 +326,21 @@ export function LoginPage() {
 
   if (health.isLoading) return <Spinner label="Loading sign-in" />;
   if (health.isError)
-    return <ErrorState message="Could not reach the Platform API." onRetry={() => health.refetch()} />;
+    return (
+      <ErrorState message="Could not reach the Platform API." onRetry={() => health.refetch()} />
+    );
 
   const signIn = health.data?.signIn;
   const why = (e: unknown, isError: boolean) =>
-    e instanceof ApiError ? REFUSAL[String((e.body as { error?: unknown } | null)?.error)] ?? REFUSAL.iios_unavailable : isError ? REFUSAL.iios_unavailable : null;
-  const zaloCode = zalo.error instanceof ApiError ? String((zalo.error.body as { error?: unknown } | null)?.error) : "";
+    e instanceof ApiError
+      ? (REFUSAL[String((e.body as { error?: unknown } | null)?.error)] ?? REFUSAL.iios_unavailable)
+      : isError
+        ? REFUSAL.iios_unavailable
+        : null;
+  const zaloCode =
+    zalo.error instanceof ApiError
+      ? String((zalo.error.body as { error?: unknown } | null)?.error)
+      : "";
   const googleError =
     why(google.error, google.isError) ??
     (zaloCode === "not_signed_in" ? REFUSAL.zalo_not_signed_in! : why(zalo.error, zalo.isError)) ??
@@ -327,13 +386,17 @@ export function LoginPage() {
   return (
     <section className="mx-auto max-w-md py-4 sm:py-10">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">{production ? t("Sign in") : t("Sign in (staging)")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          {production ? t("Sign in") : t("Sign in (staging)")}
+        </h1>
         <p className="mt-1 text-sm text-muted">
           {signIn
             ? signIn.zalo
               ? t("Sign in with the Google or Zalo account your center invited.")
               : t("Sign in with the Google account your center invited.")
-            : t("Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page.")}
+            : t(
+                "Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page.",
+              )}
         </p>
       </div>
       {signIn ? (
@@ -342,7 +405,11 @@ export function LoginPage() {
             <OrgChooser
               orgs={choice.orgs}
               busy={google.isPending || zalo.isPending}
-              onPick={(orgId) => (choice.ticket ? zalo.mutate({ ticket: choice.ticket, orgId }) : google.mutate({ idToken: choice.idToken!, orgId }))}
+              onPick={(orgId) =>
+                choice.ticket
+                  ? zalo.mutate({ ticket: choice.ticket, orgId })
+                  : google.mutate({ idToken: choice.idToken!, orgId })
+              }
               onCancel={() => {
                 setChoice(null);
                 google.reset();
@@ -351,14 +418,26 @@ export function LoginPage() {
             />
           ) : invite && signIn.zalo ? (
             <>
-              <h2 className="mb-2 text-center font-brand text-lg font-semibold">{t("Your center invited you")}</h2>
-              <p className="mb-4 text-center text-sm text-muted">{t("Sign in with Zalo once to link your account. Next time, just tap “Sign in with Zalo”.")}</p>
+              <h2 className="mb-2 text-center font-brand text-lg font-semibold">
+                {t("Your center invited you")}
+              </h2>
+              <p className="mb-4 text-center text-sm text-muted">
+                {t(
+                  "Sign in with Zalo once to link your account. Next time, just tap “Sign in with Zalo”.",
+                )}
+              </p>
               <ZaloButton appId={signIn.zalo} invite={invite} label="Sign in with Zalo" />
             </>
           ) : (
             <>
-              <h2 className="mb-3 text-center font-brand text-lg font-semibold">{t("Sign in with Google")}</h2>
-              {google.isPending || zalo.isPending ? <Spinner label="Signing in" /> : <GoogleButton clientId={signIn.google} onToken={onToken} />}
+              <h2 className="mb-3 text-center font-brand text-lg font-semibold">
+                {t("Sign in with Google")}
+              </h2>
+              {google.isPending || zalo.isPending ? (
+                <Spinner label="Signing in" />
+              ) : (
+                <GoogleButton clientId={signIn.google} onToken={onToken} />
+              )}
               {signIn.zalo && !google.isPending && !zalo.isPending ? (
                 <div className="mt-4 border-t border-border pt-4">
                   <ZaloButton appId={signIn.zalo} label="Sign in with Zalo" />
@@ -367,12 +446,17 @@ export function LoginPage() {
             </>
           )}
           {refusal ? (
-            <p role="alert" className="mt-3 rounded-ogc bg-danger-weak px-3 py-2 text-sm text-danger">
+            <p
+              role="alert"
+              className="mt-3 rounded-ogc bg-danger-weak px-3 py-2 text-sm text-danger"
+            >
               {refusal}
             </p>
           ) : null}
           <p className="mt-4 text-center text-xs text-muted">
-            {signIn.zalo ? t("Only accounts your center has invited or linked can sign in.") : t("Only Google accounts your center has invited can sign in.")}
+            {signIn.zalo
+              ? t("Only accounts your center has invited or linked can sign in.")
+              : t("Only Google accounts your center has invited can sign in.")}
           </p>
         </Card>
       ) : production ? (
@@ -382,7 +466,9 @@ export function LoginPage() {
       ) : null}
       {!production && byOrg.size > 0 ? (
         <>
-          {signIn ? <h2 className="mb-2 text-sm text-muted">{t("Staging personas (synthetic)")}</h2> : null}
+          {signIn ? (
+            <h2 className="mb-2 text-sm text-muted">{t("Staging personas (synthetic)")}</h2>
+          ) : null}
           {[...byOrg].map(([org, people]) => (
             <Card key={org} className="mb-4">
               <h2 className="mb-2 font-medium">{org}</h2>

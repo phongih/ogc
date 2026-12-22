@@ -56,7 +56,10 @@ function MyCourses() {
   const q = useQuery({ queryKey: [...api.key, "mine"], queryFn: () => api.mine() });
   return (
     <section className="space-y-4">
-      <PageHeader title="My courses" subtitle={t("Your skills and the course your class follows")} />
+      <PageHeader
+        title="My courses"
+        subtitle={t("Your skills and the course your class follows")}
+      />
       {q.data === null ? <EmptyState title="Not available" hint="For learners." /> : null}
       {q.data && q.data.length === 0 ? (
         <EmptyState title="No class course yet" hint="Your class does not follow a course yet." />
@@ -82,7 +85,8 @@ function MySkills() {
     <Card>
       <section aria-label={t("My skills")} className="space-y-2">
         <h2 className="text-lg font-medium">
-          {t("My skills")} <span className="text-sm font-normal text-muted">· CEFR {p.cefrBand}</span>
+          {t("My skills")}{" "}
+          <span className="text-sm font-normal text-muted">· CEFR {p.cefrBand}</span>
         </h2>
         <ul className="space-y-2">
           {ALL_SKILLS.map((k) => {
@@ -97,13 +101,23 @@ function MySkills() {
                       ·{" "}
                       {m.evidenceCount
                         ? k === "speaking"
-                          ? t(m.evidenceCount === 1 ? "{n} approved rehearsal" : "{n} approved rehearsals", { n: m.evidenceCount })
-                          : t(m.evidenceCount === 1 ? "{n} quiz" : "{n} quizzes", { n: m.evidenceCount })
+                          ? t(
+                              m.evidenceCount === 1
+                                ? "{n} approved rehearsal"
+                                : "{n} approved rehearsals",
+                              { n: m.evidenceCount },
+                            )
+                          : t(m.evidenceCount === 1 ? "{n} quiz" : "{n} quizzes", {
+                              n: m.evidenceCount,
+                            })
                         : t("placement test only")}
                     </span>
                   </span>
                 </div>
-                <ProgressBar pct={m.level} label={t("{skill} level", { skill: t(skillLabel(k)) })} />
+                <ProgressBar
+                  pct={m.level}
+                  label={t("{skill} level", { skill: t(skillLabel(k)) })}
+                />
               </li>
             );
           })}

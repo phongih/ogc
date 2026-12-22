@@ -999,6 +999,20 @@ export interface DashboardView {
   };
 }
 
+/** T-1 (OGC-ADR-069): the teacher's home — their sessions, classes and learners to watch. */
+export interface TeachingOverview {
+  now: string;
+  teacherName: string;
+  /** today and the next 7 days, the teacher's own or as substitute */
+  sessions: DashboardSession[];
+  attendance: DashboardDay[];
+  classes: { id: string; name: string; center: string; learners: number; attendancePct: number | null; course: string | null }[];
+  /** learners with 2+ absences in 30 days, or a course given that is overdue */
+  watch: { learnerId: string; name: string; className: string; classId: string; absences: number; overdueCourses: number }[];
+  reviews: { speaking: number; missions: number; selfStudy: number };
+  letters: { sentWeek: number };
+}
+
 /** Z-1 (OGC-ADR-067): reminders by Zalo, sent from OGC's Official Account by phone number. */
 export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change";
 export const NOTIFY_EVENTS: NotifyEvent[] = [

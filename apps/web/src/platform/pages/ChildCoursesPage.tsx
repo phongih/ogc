@@ -10,13 +10,20 @@ import { useSignedIn } from "../App";
 export function ChildCoursesPage() {
   const t = useT();
   const s = useSignedIn();
-  const q = useQuery({ queryKey: ["child-courses", s.principalId], queryFn: () => platformApi.childCourses(s) });
+  const q = useQuery({
+    queryKey: ["child-courses", s.principalId],
+    queryFn: () => platformApi.childCourses(s),
+  });
   if (q.isLoading) return <Spinner label="Loading" />;
-  if (q.isError) return <ErrorState message="Could not load the courses." onRetry={() => q.refetch()} />;
+  if (q.isError)
+    return <ErrorState message="Could not load the courses." onRetry={() => q.refetch()} />;
   const kids = q.data ?? [];
   return (
     <section className="space-y-5">
-      <PageHeader title="My child's courses" subtitle="Progress and due dates, as your child sees them." />
+      <PageHeader
+        title="My child's courses"
+        subtitle="Progress and due dates, as your child sees them."
+      />
       {kids.length === 0 ? <EmptyState title="No child is linked to your account yet." /> : null}
       {kids.map((k) => (
         <div key={k.learnerId} className="space-y-3">
@@ -30,13 +37,22 @@ export function ChildCoursesPage() {
                 <Card key={c.ref}>
                   <p className="font-semibold">{c.title}</p>
                   <div className="mt-1 flex flex-wrap gap-1.5">
-                    {c.className ? <Chip icon="users">{c.className}</Chip> : <Chip tone="info">{t("Given directly")}</Chip>}
+                    {c.className ? (
+                      <Chip icon="users">{c.className}</Chip>
+                    ) : (
+                      <Chip tone="info">{t("Given directly")}</Chip>
+                    )}
                     <DueChip c={c} />
                   </div>
                   <div className="my-3">
                     <ProgressBar pct={c.pct} label={t("{title} progress", { title: c.title })} />
                   </div>
-                  <p className="text-sm text-muted">{t("{n} of {total} lessons done", { n: c.completedLessons, total: c.lessons.length })}</p>
+                  <p className="text-sm text-muted">
+                    {t("{n} of {total} lessons done", {
+                      n: c.completedLessons,
+                      total: c.lessons.length,
+                    })}
+                  </p>
                 </Card>
               ))}
             </div>

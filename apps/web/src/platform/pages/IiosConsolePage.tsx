@@ -29,10 +29,14 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 
 export function IiosConsolePage() {
   const s = useSignedIn();
-  const q = useQuery({ queryKey: ["iios-status", s.principalId], queryFn: () => platformApi.iiosStatus(s) });
+  const q = useQuery({
+    queryKey: ["iios-status", s.principalId],
+    queryFn: () => platformApi.iiosStatus(s),
+  });
 
   if (q.isLoading) return <Spinner label="Reading IIOS status" />;
-  if (q.isError) return <ErrorState message="Could not read IIOS status." onRetry={() => q.refetch()} />;
+  if (q.isError)
+    return <ErrorState message="Could not read IIOS status." onRetry={() => q.refetch()} />;
   const st = q.data;
   if (!st)
     return (
@@ -55,12 +59,19 @@ export function IiosConsolePage() {
       ? "bg-amber-weak text-amber-ink"
       : "bg-surface-2 text-muted";
   const dirLabel =
-    st.directory === "kernel" ? "Kernel directory" : st.directory === "seed" ? "Seed directory (mock)" : "Unknown";
+    st.directory === "kernel"
+      ? "Kernel directory"
+      : st.directory === "seed"
+        ? "Seed directory (mock)"
+        : "Unknown";
   const issuance = st.devLogin ? "Dev persona login (staging)" : "Real sign-in";
 
   return (
     <section className="space-y-7">
-      <PageHeader title="IIOS Console" subtitle="Operator view · read-only — IIOS decides every request" />
+      <PageHeader
+        title="IIOS Console"
+        subtitle="Operator view · read-only — IIOS decides every request"
+      />
       <SystemPanel />
 
       {/* The one thing an operator checks: where IIOS actually resolves membership from. */}
@@ -69,7 +80,9 @@ export function IiosConsolePage() {
           <div className="space-y-1">
             <div className="text-sm text-muted">Membership directory</div>
             <div className="flex items-center gap-3">
-              <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${dirBadge}`}>
+              <span
+                className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${dirBadge}`}
+              >
                 {dirLabel}
               </span>
               <span className="text-sm text-muted">grant resolve: {st.resolve}</span>
@@ -82,7 +95,9 @@ export function IiosConsolePage() {
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted">
           <span>Deploy label: {st.backend}</span>
-          {onKernel && st.kernelOrgs.length ? <span>Kernel orgs: {st.kernelOrgs.join(", ")}</span> : null}
+          {onKernel && st.kernelOrgs.length ? (
+            <span>Kernel orgs: {st.kernelOrgs.join(", ")}</span>
+          ) : null}
         </div>
         {!onKernel ? (
           <p className="mt-3 text-sm text-muted">
@@ -108,9 +123,14 @@ export function IiosConsolePage() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="font-brand text-lg font-semibold">Access policies</div>
-            <p className="text-sm text-muted">Who may do what in this org. IIOS stores and decides; this is the editing surface.</p>
+            <p className="text-sm text-muted">
+              Who may do what in this org. IIOS stores and decides; this is the editing surface.
+            </p>
           </div>
-          <Link to="/access" className="rounded-ogc bg-brand px-4 py-2 text-sm font-semibold text-brand-fg">
+          <Link
+            to="/access"
+            className="rounded-ogc bg-brand px-4 py-2 text-sm font-semibold text-brand-fg"
+          >
             Open Access
           </Link>
         </div>

@@ -2298,4 +2298,23 @@ export const VI: Record<string, string> = {
   "{n}d": "{n} ngày",
   "Could not load the dashboard.": "Chưa tải được trang tổng quan.",
   places: "chỗ",
+  // T-1: teaching
+  "2+ absences in 30 days, or a course given that is overdue":
+    "Vắng từ 2 buổi trong 30 ngày, hoặc có khoá học được giao đã quá hạn",
+  "Everyone is on track.": "Mọi học viên đều ổn.",
+  "Learners to watch": "Học viên cần quan tâm",
+  "Next 7 days": "7 ngày tới",
+  "No classes yet.": "Chưa có lớp nào.",
+  "No course linked yet": "Chưa gắn khoá học",
+  Open: "Mở",
+  "Open the session at {time}": "Mở buổi học lúc {time}",
+  "Sessions held without attendance": "Buổi đã dạy nhưng chưa điểm danh",
+  "Sessions today": "Buổi học hôm nay",
+  "Waiting for review": "Chờ duyệt",
+  "sessions without attendance": "buổi chưa điểm danh",
+  "speaking, missions, self-study": "luyện nói, nhiệm vụ, tự học",
+  "{n} absences": "vắng {n} buổi",
+  "{n} courses overdue": "{n} khoá quá hạn",
+  "{n} more this week": "thêm {n} buổi trong tuần",
+  "{n} sessions · open one to take attendance": "{n} buổi · mở buổi để điểm danh",
 };
