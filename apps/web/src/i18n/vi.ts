@@ -2528,4 +2528,5 @@ export const VI: Record<string, string> = {
   "public as “{name}”": "công khai với tên “{name}”",
   "{mood} line {n}": "{mood} — câu {n}",
   "{name} · how learners, families and visitors see your school": "{name} · học viên, phụ huynh và khách thấy trường bạn thế nào",
+  "Powered by OGC": "Vận hành bởi OGC",
 };
