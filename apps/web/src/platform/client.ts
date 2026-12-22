@@ -52,6 +52,7 @@ import type {
   CourseCoverInput,
   CourseAssignView,
   LearnerShop,
+  DashboardView,
   Letter,
   LettersView,
   MyNotifyView,
@@ -1516,6 +1517,9 @@ export const platformApi = {
       `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`,
       {},
     ),
+  // D-1: center dashboard
+  dashboard: (s: PlatformSession, center: string | null) =>
+    read<DashboardView>(s, `/v1/dashboard${center ? `?center=${encodeURIComponent(center)}` : ""}`),
   // Z-1: reminders by Zalo
   myNotify: (s: PlatformSession) => read<MyNotifyView>(s, "/v1/me/notify"),
   saveMyNotify: (

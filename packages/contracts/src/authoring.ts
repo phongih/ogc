@@ -937,6 +937,68 @@ export interface Letter {
   hidden: boolean; // staff hid it, or the sender withdrew it (only staff and the sender see it)
   mine: boolean; // the viewer sent it
 }
+/** D-1 (OGC-ADR-068): the center dashboard for staff — the organization or one center. */
+export interface DashboardSession {
+  id: string;
+  at: string;
+  className: string;
+  classId: string;
+  teacher: string | null;
+  substitute: boolean;
+  room: string | null;
+  kind: "regular" | "makeup";
+  cancelled: boolean;
+  roster: number;
+  marked: number;
+}
+export interface DashboardDay {
+  day: string; // YYYY-MM-DD (Viet Nam)
+  present: number;
+  late: number;
+  absent: number;
+}
+export interface DashboardView {
+  centers: { id: string; name: string }[];
+  center: string | null;
+  /** false when an access policy narrows the caller to some centers: no "all centers" view */
+  wholeOrg: boolean;
+  now: string;
+  kpis: {
+    classes: number;
+    learners: number;
+    teachers: number;
+    sessionsMonth: number;
+    attendancePct: number | null;
+  };
+  today: { sessions: DashboardSession[]; makeupsPending: number; substitutes: number };
+  attendance: {
+    days: DashboardDay[];
+    lowClasses: { classId: string; name: string; pct: number; marks: number }[];
+  };
+  classes: {
+    id: string;
+    name: string;
+    center: string;
+    learners: number;
+    capacity: number | null;
+  }[];
+  admissions: { stages: { stage: string; n: number }[]; newMonth: number; enrolledMonth: number };
+  tuition: {
+    collectedMonth: number;
+    outstanding: number;
+    overdue: number;
+    overdueCount: number;
+    dueSoon: number;
+  };
+  learning: {
+    assignedOverdue: number;
+    assignedDueSoon: number;
+    reviewsPending: number;
+    lettersWeek: number;
+    lettersUnread: number;
+  };
+}
+
 /** Z-1 (OGC-ADR-067): reminders by Zalo, sent from OGC's Official Account by phone number. */
 export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change";
 export const NOTIFY_EVENTS: NotifyEvent[] = [

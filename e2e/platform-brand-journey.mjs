@@ -16,6 +16,14 @@ runPlatformJourney("platform brand E2E", async ({ browser, base, check }) => {
   const signIn = async (who, heading) => {
     await page.goto(`${base}/login`);
     await page.getByRole("button", { name: who }).click();
+    // D-1: staff land on the dashboard; journeys that start on the Schedule go there
+    if (heading === "Schedule") {
+      await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
+      await page
+        .getByRole("navigation", { name: "Platform" })
+        .getByRole("link", { name: "Schedule" })
+        .click();
+    }
     if (heading) await page.getByRole("heading", { name: heading }).waitFor();
   };
   const signOut = async () => {

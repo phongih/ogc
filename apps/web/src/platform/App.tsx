@@ -34,6 +34,7 @@ import { MyMakeupsPage } from "./pages/MyMakeupsPage";
 import { ChildCoursesPage } from "./pages/ChildCoursesPage";
 import { WordsPage } from "./pages/WordsPage";
 import { LettersPage } from "./pages/LettersPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { ZaloNotifyPage, ZaloOaCallbackPage } from "./pages/ZaloNotifyPage";
 import { PlatformWorkforcePage } from "./pages/WorkforcePage";
 import { PlatformAdmissionsPage } from "./pages/AdmissionsPage";
@@ -68,7 +69,7 @@ export const useSignedIn = (): PlatformSession => {
 
 export const homeFor = (role: string) =>
   role === "staff"
-    ? "/schedule"
+    ? "/dashboard"
     : role === "teacher"
       ? "/teaching"
       : role === "learner"
@@ -234,6 +235,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <ConsentPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/dashboard"
+                element={
+                  <Protected>
+                    <DashboardPage />
                   </Protected>
                 }
               />

@@ -94,6 +94,7 @@ function schoolNav(s: NavSession): NavGroup[] {
   const g: NavGroup[] = [];
   if (s.role === "staff") {
     g.push(
+      { title: "Overview", items: [{ to: "/dashboard", label: "Dashboard" }] },
       {
         title: "Teaching & learning",
         items: [

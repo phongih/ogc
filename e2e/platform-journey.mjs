@@ -42,8 +42,13 @@ runPlatformJourney("platform E2E", async ({ browser, base, check, restartIios })
     (await page.getByText("STAGING · synthetic data · mock IIOS").count()) === 1,
   );
   await page.getByRole("button", { name: "Sam (Org Staff)" }).click();
+  await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor(); // D-1: staff land on the dashboard
+  await page
+    .getByRole("navigation", { name: "Platform" })
+    .getByRole("link", { name: "Schedule" })
+    .click();
   await page.getByRole("heading", { name: "Schedule" }).waitFor();
-  check("Sam lands on Schedule", page.url().endsWith("/schedule"));
+  check("Sam lands on the dashboard, then opens Schedule", page.url().endsWith("/schedule"));
   check(
     "header shows Sam · staff",
     ((await page.getByTestId("who").textContent()) ?? "").includes("Sam"),
@@ -149,6 +154,11 @@ runPlatformJourney("platform E2E", async ({ browser, base, check, restartIios })
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sam (Org Staff)" }).click();
+  await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor(); // D-1: staff land on the dashboard
+  await page
+    .getByRole("navigation", { name: "Platform" })
+    .getByRole("link", { name: "Schedule" })
+    .click();
   await page.getByRole("heading", { name: "Schedule" }).waitFor();
   await page.getByRole("heading", { name: "A2 Morning — Mon/Wed" }).waitFor();
   check(
