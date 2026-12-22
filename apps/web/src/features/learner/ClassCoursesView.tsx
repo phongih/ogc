@@ -305,6 +305,8 @@ export function ClassLessonView() {
         : answeredHere
           ? t("Nice thinking! Keep exploring!")
           : t(CHEERS[at % CHEERS.length]!);
+  const mood = c ? "celebrating" : at === 0 && !whole ? "welcome" : answeredHere ? "encouraging" : "thinking";
+  const keepSay = !c && (last || whole);
   const completeBar = c ? null : (
     <div className="flex flex-wrap items-center gap-2">
       <Button className="!bg-success !px-6 font-brand" onClick={() => done.mutate()} disabled={done.isPending}>
@@ -370,10 +372,10 @@ export function ClassLessonView() {
           </div>
           <div className="order-first md:order-none md:sticky md:top-4">
             <div className="md:hidden">
-              <Mascot say={say} compact />
+              <Mascot say={say} mood={mood} keepSay={keepSay} compact />
             </div>
             <div className="hidden md:block">
-              <Mascot say={say} />
+              <Mascot say={say} mood={mood} keepSay={keepSay} />
             </div>
           </div>
         </div>

@@ -17,7 +17,7 @@ import {
   type ShowcaseSettings,
 } from "@ogc/contracts";
 import { Button, Card, EmptyState, ErrorState, Spinner } from "../ui";
-import { API_BASE, platformApi } from "./client";
+import { API_BASE, platformApi, publicLogoUrl } from "./client";
 import { useI18n, useT } from "../i18n";
 import {
   ContactFields,
@@ -248,9 +248,12 @@ function PublicHero({
   color,
   title,
   subtitle,
+  logo,
   children,
 }: {
   color?: string;
+  /** BR-1: the school's logo address, when it has one */
+  logo?: string;
   title: string;
   subtitle?: string;
   children?: ReactNode;
@@ -278,11 +281,19 @@ function PublicHero({
           <circle key={r} cx={110} cy={110} r={r} />
         ))}
       </svg>
-      <span
-        className="mb-3 block h-1.5 w-14 rounded-full"
-        style={{ background: c }}
-        aria-hidden="true"
-      />
+      {logo ? (
+        <img
+          src={logo}
+          alt=""
+          className="mb-3 h-14 max-w-[12rem] rounded-xl bg-surface object-contain p-1 shadow-sm"
+        />
+      ) : (
+        <span
+          className="mb-3 block h-1.5 w-14 rounded-full"
+          style={{ background: c }}
+          aria-hidden="true"
+        />
+      )}
       <h1 className="font-brand text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
       {subtitle ? <p className="mt-2 max-w-2xl text-muted">{subtitle}</p> : null}
       {children ? <div className="mt-4">{children}</div> : null}
@@ -359,6 +370,7 @@ export function ShowcaseOrgPage() {
     <section className="space-y-5">
       <PublicHero
         color={p.brand?.primaryColor}
+        logo={p.brand?.hasLogo ? publicLogoUrl(p.org.slug) : undefined}
         title={t("Courses at {name}", { name: p.org.name })}
         subtitle={p.brand?.tagline || undefined}
       >

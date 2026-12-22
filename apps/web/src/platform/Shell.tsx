@@ -7,6 +7,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { OgcLogo } from "../ui";
 import { useI18n, useT, type Lang } from "../i18n";
 import { platformApi } from "./client";
+import { BRANDING_EVENT, logoSeen } from "./branding";
 import type { PlatformSession } from "./session";
 import { homeFor, useSession } from "./App";
 import { AppLauncher } from "./AppLauncher";
@@ -431,6 +432,44 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
+// BR-1: the school's logo (no query client: the shell also renders outside one)
+function SchoolLogo({ session }: { session: PlatformSession }) {
+  const [url, setUrl] = useState<string | null>(() => logoSeen.get(session.orgId) ?? null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const on = () => setTick((n) => n + 1);
+    window.addEventListener(BRANDING_EVENT, on);
+    return () => window.removeEventListener(BRANDING_EVENT, on);
+  }, []);
+  useEffect(() => {
+    if (logoSeen.has(session.orgId)) {
+      setUrl(logoSeen.get(session.orgId) ?? null);
+      return;
+    }
+    let live = true;
+    (async () => {
+      try {
+        const b = await platformApi.branding(session);
+        const u = b.logoImageId ? await platformApi.mediaImageUrl(session, b.logoImageId) : null;
+        logoSeen.set(session.orgId, u);
+        if (live) setUrl(u);
+      } catch {
+        /* no logo shown: the OGC mark stays */
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [session, tick]);
+  if (!url) return null;
+  return (
+    <span className="flex items-center gap-3">
+      <span className="h-6 w-px bg-border" aria-hidden="true" />
+      <img src={url} alt={session.orgName} className="h-8 max-w-[8rem] object-contain" />
+    </span>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const { session, setSession } = useSession();
   const t = useT();
@@ -554,6 +593,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             ) : null}
             <div className={session && expanded ? "lg:hidden" : ""}>{logo}</div>
+            {session && navSession && !navSession.platformOrg ? <SchoolLogo session={session} /> : null}
             <div className="flex-1" />
             {session ? (
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">

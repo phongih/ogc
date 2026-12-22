@@ -86,6 +86,8 @@ runPlatformJourney("platform brand E2E", async ({ browser, base, check }) => {
     .getByRole("navigation", { name: "Platform" })
     .getByRole("link", { name: "Brand" })
     .click();
+  // BR-1: the brand page has tabs — badges live under "Badges"
+  await page.getByRole("tab", { name: "Badges" }).click();
   const add = page.getByRole("region", { name: "Add a badge" });
   await add.waitFor();
   await add.getByLabel("Title").fill("Blended Learning Design");
@@ -109,7 +111,7 @@ runPlatformJourney("platform brand E2E", async ({ browser, base, check }) => {
 
   // 3) Olivia verifies
   await signIn("Olivia (Org Admin)", "Schedule");
-  await page.goto(`${base}/brand`);
+  await page.goto(`${base}/brand?tab=badges`);
   await page.getByTestId("cred-CR-6").getByRole("button", { name: "Check & verify" }).click();
   await page.getByTestId("cred-CR-6").getByText("Credly (mock): valid on").waitFor();
   check("[olivia] CR-6 verified: Credly (mock) valid", true);

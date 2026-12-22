@@ -62,6 +62,7 @@ import type {
   MyWords,
   ShopAdmin,
   SchoolMascot,
+  SchoolBranding,
   ChildCourses,
   LibraryImage,
   UnsplashHit,
@@ -119,6 +120,9 @@ import type { PlatformSession } from "./session";
 const BASE = (import.meta.env.VITE_OGC_API_BASE as string | undefined) ?? "";
 /** PB-1: for links the browser loads itself (public images) */
 export const API_BASE = BASE;
+/** BR-1: a school's logo on its public pages (no sign-in). */
+export const publicLogoUrl = (slug: string) =>
+  `${API_BASE}/v1/public/showcase/${encodeURIComponent(slug)}/logo`;
 
 export class ApiError extends Error {
   constructor(
@@ -1332,6 +1336,13 @@ export const platformApi = {
     result<GamificationUpdateResult>(s, "POST", "/v1/rewards/settings", patch),
   // Brand & provider profile (owner 24/11): staff brand page, a teacher's own public profile.
   brandAdmin: (s: PlatformSession) => staffRead<BrandAdmin>(s, "/v1/brand"),
+  /** BR-1: the school's logo (a library image) — staff with brand:manage; null takes it away. */
+  setBrandLogo: async (s: PlatformSession, imageId: string | null) => {
+    const r = await send(s, "POST", "/v1/brand/logo", { imageId });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  /** BR-1: what every member's pages wear — the logo and the main colour. */
+  branding: (s: PlatformSession) => read<SchoolBranding>(s, "/v1/branding"),
   saveBrandProfile: (s: PlatformSession, p: BrandProfileInput) =>
     result<BrandResult>(s, "POST", "/v1/brand/profile", p),
   claimOrgCredential: (s: PlatformSession, c: CredentialClaim) =>
@@ -1635,7 +1646,10 @@ export const platformApi = {
       {},
     ),
   mascot: (s: PlatformSession) => read<SchoolMascot>(s, "/v1/mascot"),
-  setMascot: async (s: PlatformSession, m: { name: string; imageId: string | null } | null) => {
+  setMascot: async (
+    s: PlatformSession,
+    m: { name: string; imageId: string | null; moods?: SchoolMascot["moods"] } | null,
+  ) => {
     const r = await send(s, "PUT", "/v1/mascot", m);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },

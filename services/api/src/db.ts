@@ -374,6 +374,7 @@ export interface BrandProfileTable {
   about: string;
   primary_color: string;
   accent_color: string;
+  logo_image_id?: string | null; // BR-1 (migration 0035)
   updated_by: string;
   updated_at: Date;
 }
@@ -730,6 +731,7 @@ export interface SchoolMascotTable {
   org_id: string;
   name: string;
   image_id: string | null;
+  moods?: Record<string, { imageId: string | null; lines: string[] }>; // BR-1 (migration 0035)
   updated_by: string;
   updated_at: Date;
 }

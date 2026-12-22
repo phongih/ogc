@@ -335,7 +335,7 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
       const b = await publicBrandBlock(tx, centerToday(now()));
       return {
         org: { slug: o.slug, name: o.name },
-        brand: { tagline: b.tagline, primaryColor: b.primaryColor, accentColor: b.accentColor },
+        brand: { tagline: b.tagline, primaryColor: b.primaryColor, accentColor: b.accentColor, hasLogo: b.hasLogo },
         levels: [...new Set(cards.map((c) => c.level))].sort(),
         centers,
         needs: [...new Set(cards.flatMap((c) => c.needs))].sort(
