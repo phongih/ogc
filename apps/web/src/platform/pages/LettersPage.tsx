@@ -14,6 +14,7 @@ import { formatCenterDateTime } from "../../lib/centerTime";
 import { useI18n, useT } from "../../i18n";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
+import { Avatar } from "../avatars";
 
 const ROLE: Record<Letter["fromRole"], string> = {
   teacher: "Your teacher",
@@ -61,6 +62,7 @@ function Envelope({ open }: { open: boolean }) {
 
 function LetterModal({ l, onClose }: { l: Letter; onClose: () => void }) {
   const { t, locale } = useI18n();
+  const s = useSignedIn();
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6"
@@ -79,6 +81,7 @@ function LetterModal({ l, onClose }: { l: Letter; onClose: () => void }) {
           ) : (
             <Envelope open />
           )}
+          <Avatar session={s} id={l.fromId} name={l.fromName} size={44} />
           <div className="min-w-0 flex-1">
             <p className="font-brand text-lg font-bold">{l.fromName}</p>
             <p className="text-xs text-muted">
@@ -135,6 +138,7 @@ export function MyLetters({ compact = false }: { compact?: boolean }) {
               className={`flex w-full items-center gap-3 rounded-2xl border-2 bg-surface px-3 py-2.5 text-left transition hover:shadow-sm ${l.read ? "border-border" : "border-[#ff8fb1]"}`}
             >
               <Envelope open={l.read} />
+              <Avatar session={s} id={l.fromId} name={l.fromName} size={32} />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate ${l.read ? "font-medium" : "font-bold"}`}>
                   {l.fromName}
@@ -392,6 +396,7 @@ function Sent({ v }: { v: LettersView }) {
           >
             <div className="flex flex-wrap items-center gap-2">
               {l.sticker ? <span className="text-xl">{l.sticker}</span> : null}
+              <Avatar session={s} id={l.fromId} name={l.fromName} size={24} />
               <span className="font-semibold">{l.fromName}</span>
               <span className="text-muted">→ {l.learnerName}</span>
               <span className="text-xs text-muted">· {formatCenterDateTime(l.at, locale)}</span>

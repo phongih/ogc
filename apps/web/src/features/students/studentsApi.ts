@@ -16,6 +16,8 @@ export interface StudentsApi {
   links?: { letter: (learnerId: string) => string; cls: (classId: string) => string };
   /** S-1: shown in place of review queues for teachers ("n waiting → Teaching") */
   Extra?: ComponentType | null;
+  /** AV-1: a learner's avatar (character or initials), by learner id — the Platform only */
+  Avatar?: ComponentType<{ id: string; name: string }>;
 }
 
 export const StudentsApiContext = createContext<StudentsApi | null>(null);

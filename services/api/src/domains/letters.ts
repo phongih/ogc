@@ -127,6 +127,7 @@ const view = (
   learnerName: r.learner_name,
   fromName: r.from_name,
   fromRole: r.from_role,
+  fromId: r.from_pid,
   body: r.body,
   sticker: r.sticker,
   at: r.at.toISOString(),

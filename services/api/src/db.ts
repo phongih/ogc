@@ -735,6 +735,16 @@ export interface SchoolMascotTable {
   updated_by: string;
   updated_at: Date;
 }
+/** AV-1: a member's avatar — a drawn character (preset) or, for adults, a small photo. */
+export interface MemberAvatarTable {
+  org_id: string;
+  principal_id: string;
+  role: "staff" | "teacher" | "guardian" | "learner";
+  preset: string | null;
+  content_type: "image/jpeg" | "image/png" | "image/webp" | null;
+  bytes: Buffer | null;
+  updated_at: Date;
+}
 export interface MediaImageTable {
   org_id: string;
   id: string;
@@ -984,6 +994,7 @@ export interface DB {
   appearance_video: AppearanceVideoTable;
   appearance_image: AppearanceImageTable;
   media_image: MediaImageTable;
+  member_avatar: MemberAvatarTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;

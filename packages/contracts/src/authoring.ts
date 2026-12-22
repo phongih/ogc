@@ -930,6 +930,8 @@ export interface Letter {
   learnerName: string;
   fromName: string;
   fromRole: "teacher" | "guardian" | "staff";
+  /** AV-1: the sender (a principal id), for their avatar */
+  fromId?: string;
   body: string;
   sticker: string | null;
   at: string;

@@ -14,6 +14,7 @@ import { AppLauncher } from "./AppLauncher";
 import { AppIcon, TONE, TONE_CLASS } from "./appIcons";
 import { BackgroundLayer } from "./appearance/BackgroundLayer";
 import { AppearanceDialog } from "./appearance/AppearanceDialog";
+import { Avatar, AvatarDialog } from "./avatars";
 import { InstallPrompt } from "./pwa/InstallPrompt";
 import { promptInstall, useInstallState } from "./pwa/install";
 
@@ -319,15 +320,10 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
       window.removeEventListener("mousedown", onDown);
     };
   }, [open]);
+  // AV-1: the member's own avatar (photo, character or initials)
+  const [face, setFace] = useState(false);
   const avatar = (big = false) => (
-    <span
-      aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full bg-brand-weak font-bold text-brand-ink ${
-        big ? "h-11 w-11 text-sm" : "h-9 w-9 text-xs"
-      }`}
-    >
-      {initials(session.displayName)}
-    </span>
+    <Avatar session={session} id={session.principalId} name={session.displayName} size={big ? 44 : 36} />
   );
   return (
     <div ref={root} className="relative">
@@ -354,7 +350,21 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
           className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-ogc-lg border border-border bg-surface p-2 shadow-[0_24px_60px_-20px_rgba(20,40,90,0.35)]"
         >
           <div className="flex items-center gap-3 rounded-ogc bg-bg p-3">
-            {avatar(true)}
+            <button
+              type="button"
+              className="relative shrink-0 rounded-full"
+              aria-label={t("Your avatar")}
+              title={t("Change your avatar")}
+              onClick={() => {
+                setOpen(false);
+                setFace(true);
+              }}
+            >
+              {avatar(true)}
+              <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-brand text-[10px] text-brand-fg">
+                ✎
+              </span>
+            </button>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{session.displayName}</p>
               <p className="truncate text-xs text-muted">
@@ -366,6 +376,21 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
             <span className="text-muted">{t("Language")}</span>
             <LangSwitch />
           </div>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 rounded-ogc px-3 py-2.5 text-left text-sm hover:bg-surface-2"
+            onClick={() => {
+              setOpen(false);
+              setFace(true);
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <circle cx="12" cy="9" r="3.5" />
+              <path d="M5 19.5c1.2-3.2 3.9-5 7-5s5.8 1.8 7 5" strokeLinecap="round" />
+            </svg>
+            {t("Change your avatar")}
+          </button>
           <button
             type="button"
             role="menuitem"
@@ -420,17 +445,11 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
         </div>
       ) : null}
       {looks ? <AppearanceDialog session={session} onClose={() => setLooks(false)} /> : null}
+      {face ? <AvatarDialog session={session} onClose={() => setFace(false)} /> : null}
     </div>
   );
 }
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(-2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
 
 // BR-1: the school's logo (no query client: the shell also renders outside one).
 // BR-1c (owner 22/12): once a school has a logo, it takes the place of OGC's mark.
