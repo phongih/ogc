@@ -125,7 +125,7 @@ export function MascotStudio() {
   const upload = async (slot: string, f: File, done: (id: string) => void) => {
     setUploading(slot);
     try {
-      done((await platformApi.uploadMediaImage(s, await shrinkImage(f))).id);
+      done((await platformApi.uploadMediaImage(s, await shrinkImage(f, { keepAlpha: true }))).id);
     } finally {
       setUploading(null);
     }
