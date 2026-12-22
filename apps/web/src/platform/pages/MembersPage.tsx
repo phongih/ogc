@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button, Card, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { Card as ToneCard } from "./DashboardPage";
+import { RosterImport } from "../RosterImport";
 import {
   ApiError,
   platformApi,
@@ -680,6 +681,7 @@ export function ClassesPage() {
   const [center, setCenter] = useState("");
   const [teacher, setTeacher] = useState("");
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [find, setFind] = useState("");
   const [inCenter, setInCenter] = useState("");
   if (view.isLoading) return <Spinner label="Loading classes" />;
@@ -761,11 +763,17 @@ export function ClassesPage() {
           </select>
         ) : null}
         <span className="flex-1" />
+        {!importing ? (
+          <Button variant="ghost" onClick={() => setImporting(true)}>
+            ⇪ {t("Import a roster")}
+          </Button>
+        ) : null}
         {!creating ? (
           <Button onClick={() => setCreating(true)}>+ {t("Create a class")}</Button>
         ) : null}
       </div>
 
+      {importing ? <RosterImport v={v} onClose={() => setImporting(false)} /> : null}
       {creating ? (
         <ToneCard
           title="Create a class"
