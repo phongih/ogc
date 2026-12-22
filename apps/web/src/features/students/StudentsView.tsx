@@ -191,12 +191,16 @@ function StudentCardView({
             <circle key={r} cx={70} cy={70} r={r} />
           ))}
         </svg>
-        <span
-          className="ogc-tone-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold"
-          aria-hidden="true"
-        >
-          {initials}
-        </span>
+        {api.Avatar ? (
+          <api.Avatar id={c.learnerId} name={c.name} />
+        ) : (
+          <span
+            className="ogc-tone-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+            aria-hidden="true"
+          >
+            {initials}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold">{c.name}</h2>
           <p className="truncate text-xs text-muted">

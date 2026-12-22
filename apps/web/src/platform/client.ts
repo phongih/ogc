@@ -63,6 +63,8 @@ import type {
   ShopAdmin,
   SchoolMascot,
   SchoolBranding,
+  AvatarsView,
+  AvatarPreset,
   ChildCourses,
   LibraryImage,
   UnsplashHit,
@@ -1664,6 +1666,18 @@ export const platformApi = {
   },
   deleteMediaImage: async (s: PlatformSession, id: string) => {
     const r = await send(s, "DELETE", `/v1/media/images/${encodeURIComponent(id)}`);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  // AV-1: members' avatars
+  avatars: (s: PlatformSession) => read<AvatarsView>(s, "/v1/avatars"),
+  avatarPhotoUrl: (s: PlatformSession, principal: string, v: string) =>
+    blobUrl(s, `/v1/avatars/${encodeURIComponent(principal)}/photo?v=${encodeURIComponent(v)}`),
+  setAvatar: async (s: PlatformSession, a: { preset: AvatarPreset } | { dataUrl: string }) => {
+    const r = await send(s, "PUT", "/v1/me/avatar", a);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  clearAvatar: async (s: PlatformSession) => {
+    const r = await send(s, "DELETE", "/v1/me/avatar");
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
   mediaImageUrl: (s: PlatformSession, id: string) =>

@@ -39,6 +39,7 @@ import { registerAdmissions } from "./domains/admissions.js";
 import { registerBilling } from "./domains/billing.js";
 import { registerPartners } from "./domains/partners.js";
 import { registerCourses } from "./domains/courses.js";
+import { registerAvatars } from "./domains/avatars.js";
 import { registerMedia } from "./domains/media.js";
 import { registerShop } from "./domains/shop.js";
 import { registerWords } from "./domains/words.js";
@@ -556,6 +557,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerPartners(app);
   registerCourses(app, deps.unsplash);
   registerMedia(app, deps.unsplash);
+  registerAvatars(app);
   registerClassCourses(app);
   registerStudents(app);
   registerEngine(app);

@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { Button, Card, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { Card as ToneCard } from "./DashboardPage";
 import { RosterImport } from "../RosterImport";
+import { Avatar } from "../avatars";
 import {
   ApiError,
   platformApi,
@@ -448,13 +449,6 @@ const ROLE_TONE: Record<MemberRole, 0 | 1 | 2 | 3 | 4> = {
   learner: 2,
 };
 const ROLE_ORDER = ["admin", "staff", "teacher", "guardian", "learner"] as const;
-const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
 const noConsent = (m: Member) => m.role === "learner" && !m.consent?.center && !m.consent?.parent;
 const unverified = (m: Member) => (m.children ?? []).filter((c) => !c.verified);
 
@@ -739,12 +733,7 @@ function MemberCard({
             <circle key={r} cx={70} cy={70} r={r} />
           ))}
         </svg>
-        <span
-          className="ogc-tone-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold"
-          aria-hidden="true"
-        >
-          {initials(m.name)}
-        </span>
+        <Avatar session={session} id={m.id} name={m.name} size={44} fallbackClassName="ogc-tone-solid" />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-base font-semibold">
             {m.name}
@@ -966,7 +955,7 @@ function RequestLog({ v }: { v: MembersView }) {
 
 export function ClassesPage() {
   const t = useT();
-  const { view, change } = useDirectory();
+  const { session, view, change } = useDirectory();
   const [name, setName] = useState("");
   const [center, setCenter] = useState("");
   const [teacher, setTeacher] = useState("");
@@ -1213,8 +1202,9 @@ export function ClassesPage() {
                         {k.learners.map((l) => (
                           <li
                             key={l}
-                            className="inline-flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-1 pr-1 text-sm"
                           >
+                            <Avatar session={session} id={l} name={nameOf(l)} size={22} />
                             {nameOf(l)}
                             <button
                               type="button"

@@ -14,6 +14,7 @@ import { PolicyBanner } from "../workforce";
 import { MissionReviewCard } from "../missions";
 import { SpeakingReviewCard } from "../speaking";
 import { useT } from "../../i18n";
+import { Avatar } from "../avatars";
 
 function ReviewPointer() {
   const t = useT();
@@ -40,6 +41,11 @@ function ReviewPointer() {
   );
 }
 
+function LearnerAvatar({ id, name }: { id: string; name: string }) {
+  const s = useSignedIn();
+  return <Avatar session={s} id={id} name={name} size={44} fallbackClassName="ogc-tone-solid" />;
+}
+
 export function PlatformStudentsPage() {
   const s = useSignedIn();
   const teacher = s.role === "teacher";
@@ -54,6 +60,7 @@ export function PlatformStudentsPage() {
         cls: (id) => `/classes/${encodeURIComponent(id)}`,
       },
       Extra: teacher ? ReviewPointer : null,
+      Avatar: LearnerAvatar,
     }),
     [s, teacher],
   );

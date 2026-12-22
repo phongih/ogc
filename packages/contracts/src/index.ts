@@ -43,3 +43,4 @@ export * from "./authoring.js";
 export * from "./mastery.js";
 export * from "./showcase.js";
 export * from "./brand.js";
+export * from "./avatar.js";

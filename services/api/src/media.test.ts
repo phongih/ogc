@@ -138,6 +138,44 @@ describe.skipIf(!hasPg)("api — course covers and the school's image library", 
   const courses = async (c: Call) => ((await c("GET", "/v1/courses")).json() as { courses: AuthoredCourseSummary[] }).courses;
   const taraOwn = async (tara: Call) => (await courses(tara)).find((x) => x.canEdit)!.ref;
 
+  it("AV-1 avatars: learners pick a character only; adults may upload a photo; parents' photos stay with family and staff", async () => {
+    const MAI = "iios-principal-guardian-1";
+    const MINH = "iios-principal-learner-2";
+    const linh = await as(LINH);
+    const minh = await as(MINH);
+    const mai = await as(MAI);
+    const sam = await as(SAM);
+    const tara = await as(TARA);
+    expect((await linh("GET", "/v1/avatars")).json()).toEqual({ avatars: {}, me: { photoAllowed: false } });
+    // learners: no photo, a known character only
+    expect((await linh("PUT", "/v1/me/avatar", { dataUrl: png })).statusCode).toBe(403);
+    expect((await linh("PUT", "/v1/me/avatar", { preset: "dragon" })).statusCode).toBe(400);
+    expect((await linh("PUT", "/v1/me/avatar", { preset: "fox" })).statusCode).toBe(200);
+    // adults: a photo, checked by its bytes and size
+    expect((await mai("PUT", "/v1/me/avatar", { dataUrl: `data:image/png;base64,${Buffer.from("<svg/>").toString("base64")}` })).statusCode).toBe(400);
+    expect((await mai("PUT", "/v1/me/avatar", { dataUrl: `data:image/png;base64,${Buffer.concat([PNG, Buffer.alloc(66_000)]).toString("base64")}` })).statusCode).toBe(413);
+    expect((await mai("PUT", "/v1/me/avatar", { dataUrl: png })).statusCode).toBe(200);
+    expect((await tara("PUT", "/v1/me/avatar", { dataUrl: png })).statusCode).toBe(200);
+    // staff see everyone; keyed by principal, and by learner / teacher id too
+    const all = (await sam("GET", "/v1/avatars")).json();
+    expect(all.avatars[LINH]).toEqual({ principal: LINH, preset: "fox" });
+    expect(Object.values(all.avatars).filter((a) => (a as { principal: string }).principal === LINH)).toHaveLength(2);
+    expect(all.avatars[MAI].photo).toMatch(/^[0-9a-z]+$/);
+    expect(all.avatars[TARA].photo).toBeTruthy();
+    expect((await sam("GET", `/v1/avatars/${MAI}/photo`)).headers["content-type"]).toBe("image/png");
+    // Linh sees her mother's photo; Minh (another family) sees the teacher's, not Mai's
+    expect((await linh("GET", "/v1/avatars")).json().avatars[MAI].photo).toBeTruthy();
+    const other = (await minh("GET", "/v1/avatars")).json();
+    expect(other.avatars[MAI]).toBeUndefined();
+    expect(other.avatars[TARA].photo).toBeTruthy();
+    expect((await minh("GET", `/v1/avatars/${MAI}/photo`)).statusCode).toBe(404);
+    expect((await minh("GET", `/v1/avatars/${TARA}/photo`)).statusCode).toBe(200);
+    expect((await mai("GET", "/v1/avatars")).json().me).toMatchObject({ photoAllowed: true, photo: expect.any(String) });
+    // removing it brings back the initials
+    expect((await mai("DELETE", "/v1/me/avatar")).statusCode).toBe(200);
+    expect((await sam("GET", "/v1/avatars")).json().avatars[MAI]).toBeUndefined();
+  });
+
   it("library: authors add images (bytes checked), every member sees them; the uploader or staff delete", async () => {
     const tara = await as(TARA);
     const ben = await as(BEN);
