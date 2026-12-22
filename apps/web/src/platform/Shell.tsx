@@ -432,9 +432,11 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
-// BR-1: the school's logo (no query client: the shell also renders outside one)
-function SchoolLogo({ session }: { session: PlatformSession }) {
-  const [url, setUrl] = useState<string | null>(() => logoSeen.get(session.orgId) ?? null);
+// BR-1: the school's logo (no query client: the shell also renders outside one).
+// BR-1c (owner 22/12): once a school has a logo, it takes the place of OGC's mark.
+function useSchoolLogo(session: PlatformSession | null) {
+  const key = session?.orgId ?? "";
+  const [url, setUrl] = useState<string | null>(() => (key ? (logoSeen.get(key) ?? null) : null));
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const on = () => setTick((n) => n + 1);
@@ -442,6 +444,10 @@ function SchoolLogo({ session }: { session: PlatformSession }) {
     return () => window.removeEventListener(BRANDING_EVENT, on);
   }, []);
   useEffect(() => {
+    if (!session) {
+      setUrl(null);
+      return;
+    }
     if (logoSeen.has(session.orgId)) {
       setUrl(logoSeen.get(session.orgId) ?? null);
       return;
@@ -461,13 +467,7 @@ function SchoolLogo({ session }: { session: PlatformSession }) {
       live = false;
     };
   }, [session, tick]);
-  if (!url) return null;
-  return (
-    <span className="flex items-center gap-3">
-      <span className="h-6 w-px bg-border" aria-hidden="true" />
-      <img src={url} alt={session.orgName} className="h-8 max-w-[8rem] object-contain" />
-    </span>
-  );
+  return url;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -516,14 +516,27 @@ export function Shell({ children }: { children: ReactNode }) {
     if (navSession?.platformOrg && !PLATFORM_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)))
       nav("/platform", { replace: true });
   }, [navSession?.platformOrg, location.pathname, nav]);
+  // BR-1c (owner 22/12): a school's own logo stands in for OGC's; without one, OGC's mark reads
+  // "Learning" (the wordmark hides on a phone). The OGC Platform organization keeps "Platform".
+  const schoolLogo = useSchoolLogo(session && navSession && !navSession.platformOrg ? session : null);
+  const isPlatform = !!navSession?.platformOrg;
   const logo = (
-    <Link to={home} aria-label="OGC Platform" className="shrink-0">
-      <OgcLogo wordmark="Platform" />
+    <Link
+      to={home}
+      aria-label={schoolLogo && session ? session.orgName : isPlatform ? "OGC Platform" : "OGC Learning"}
+      className="flex shrink-0 items-center"
+    >
+      {schoolLogo && session ? (
+        <img src={schoolLogo} alt={session.orgName} className="h-9 max-w-[9rem] object-contain sm:h-10 sm:max-w-[11rem]" />
+      ) : (
+        <OgcLogo wordmark={isPlatform ? "Platform" : "Learning"} wordmarkClassName="hidden sm:inline" />
+      )}
     </Link>
   );
   const footer = (
     <p className="text-xs text-muted">
-      OGC Platform · build {__OGC_BUILD__} · {production ? "production" : "staging"}
+      {schoolLogo ? `${session?.orgName} · ` : ""}
+      {t("Powered by OGC")} · build {__OGC_BUILD__} · {production ? "production" : "staging"}
     </p>
   );
 
@@ -593,7 +606,6 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             ) : null}
             <div className={session && expanded ? "lg:hidden" : ""}>{logo}</div>
-            {session && navSession && !navSession.platformOrg ? <SchoolLogo session={session} /> : null}
             <div className="flex-1" />
             {session ? (
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">

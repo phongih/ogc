@@ -6,8 +6,11 @@ export function OgcLogo({
   wordmark,
   height = 26,
   className = "",
+  wordmarkClassName = "",
 }: {
   wordmark?: string;
+  /** e.g. "hidden sm:inline" to keep only the mark on a phone */
+  wordmarkClassName?: string;
   height?: number;
   className?: string;
 }) {
@@ -43,7 +46,7 @@ export function OgcLogo({
       </svg>
       {wordmark ? (
         <span
-          className="font-brand font-light tracking-wide"
+          className={`font-brand font-light tracking-wide ${wordmarkClassName}`}
           style={{ fontSize: `${Math.round(height * 0.82)}px` }}
         >
           {wordmark}
