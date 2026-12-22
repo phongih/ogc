@@ -6,6 +6,7 @@
  *    withdraw their own.
  */
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LETTER_STICKERS, type Letter, type LettersView } from "@ogc/contracts";
 import { Button, Chip, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
@@ -185,8 +186,18 @@ function Compose({ v }: { v: LettersView }) {
   const t = useT();
   const s = useSignedIn();
   const qc = useQueryClient();
+  const [params] = useSearchParams();
+  // S-1: "Send encouragement" on a learner card opens this page with ?learner=
+  const asked = params.get("learner");
   const [picked, setPicked] = useState<Set<string>>(
-    () => new Set(v.recipients.length === 1 ? [v.recipients[0]!.learnerId] : []),
+    () =>
+      new Set(
+        v.recipients.length === 1
+          ? [v.recipients[0]!.learnerId]
+          : asked && v.recipients.some((r) => r.learnerId === asked)
+            ? [asked]
+            : [],
+      ),
   );
   const [find, setFind] = useState("");
   const [body, setBody] = useState("");
