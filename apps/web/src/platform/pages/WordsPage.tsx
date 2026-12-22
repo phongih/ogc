@@ -58,6 +58,7 @@ function Review({ w, list, onDone }: { w: MyWords; list: LearnedWord[]; onDone: 
       : i === 0
         ? t("Let's see which words you remember!")
         : t("Next word — what does it mean?");
+  const mood = !card ? "celebrating" : flipped ? "thinking" : i === 0 ? "welcome" : "encouraging";
   return (
     <div className="ogc-learn-card grid gap-5 rounded-[1.75rem] bg-surface p-5 md:grid-cols-[1fr_13rem]">
       <div className="space-y-4">
@@ -141,10 +142,10 @@ function Review({ w, list, onDone }: { w: MyWords; list: LearnedWord[]; onDone: 
       </div>
       <div className="order-first md:order-none">
         <div className="md:hidden">
-          <Mascot say={say} compact />
+          <Mascot say={say} mood={mood} keepSay={!!card && flipped} compact />
         </div>
         <div className="hidden md:block">
-          <Mascot say={say} />
+          <Mascot say={say} mood={mood} keepSay={!!card && flipped} />
         </div>
       </div>
     </div>

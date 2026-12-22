@@ -63,6 +63,8 @@ export interface BrandProfile {
   accentColor: string;
   updatedBy: string | null;
   updatedAt: string | null;
+  /** BR-1: an image of the school's library */
+  logoImageId?: string | null;
 }
 export type BrandProfileInput = Pick<
   BrandProfile,
@@ -111,6 +113,8 @@ export interface PublicInstructor {
 
 export interface PublicBrand {
   org: { slug: string; name: string };
+  /** BR-1: served at /v1/public/showcase/:slug/logo */
+  hasLogo?: boolean;
   tagline: string;
   about: string;
   primaryColor: string;

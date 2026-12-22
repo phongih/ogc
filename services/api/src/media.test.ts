@@ -204,16 +204,32 @@ describe.skipIf(!hasPg)("api — course covers and the school's image library", 
     const sam = await as(SAM);
     const tara = await as(TARA);
     const linh = await as(LINH);
-    expect((await linh("GET", "/v1/mascot")).json()).toEqual({ name: "", imageId: null, canManage: false });
+    expect((await linh("GET", "/v1/mascot")).json()).toEqual({ name: "", imageId: null, moods: {}, canManage: false });
     const id = (await tara("POST", "/v1/media/images", { dataUrl: png })).json().id as string;
     expect((await tara("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: id })).statusCode).toBe(403);
     expect((await sam("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: "00000000-0000-4000-8000-000000000099" })).statusCode).toBe(404);
     expect((await sam("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: id })).statusCode).toBe(200);
     expect((await linh("GET", "/v1/mascot")).json()).toMatchObject({ name: "Cú Mèo", imageId: id });
     expect((await linh("GET", `/v1/media/images/${id}`)).statusCode).toBe(200);
-    // the image leaves the library: the mascot keeps its name, loses its picture
+    // BR-1: moods (a picture and up to 4 lines each); unknown moods and long lines refused
+    const moods = { welcome: { imageId: id, lines: ["Xin chào!", "Sẵn sàng chưa?"] }, celebrating: { imageId: null, lines: ["Giỏi quá!"] } };
+    expect((await sam("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: id, moods: { sleepy: { imageId: null, lines: [] } } })).statusCode).toBe(400);
+    expect((await sam("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: id, moods: { welcome: { imageId: null, lines: ["x".repeat(121)] } } })).statusCode).toBe(400);
+    expect((await sam("PUT", "/v1/mascot", { name: "Cú Mèo", imageId: id, moods })).statusCode).toBe(200);
+    expect((await linh("GET", "/v1/mascot")).json().moods).toEqual(moods);
+    // BR-1: the logo, read by every member; public at the school's page
+    expect((await tara("POST", "/v1/brand/logo", { imageId: id })).statusCode).toBe(403);
+    expect((await sam("POST", "/v1/brand/logo", { imageId: id })).json()).toEqual({ ok: true });
+    expect((await linh("GET", "/v1/branding")).json()).toMatchObject({ logoImageId: id });
+    const pub = await api.inject({ method: "GET", url: "/v1/public/showcase/nova-learning/logo" });
+    expect(pub.statusCode).toBe(200);
+    expect(pub.headers["content-type"]).toMatch(/^image\//);
+    // the image leaves the library: the mascot keeps its name, loses its picture (and the moods' and the logo)
     expect((await sam("DELETE", `/v1/media/images/${id}`)).statusCode).toBe(200);
     expect((await linh("GET", "/v1/mascot")).json()).toMatchObject({ name: "Cú Mèo", imageId: null });
+    expect((await linh("GET", "/v1/mascot")).json().moods.welcome.imageId).toBeNull();
+    expect((await linh("GET", "/v1/branding")).json().logoImageId).toBeNull();
+    expect((await api.inject({ method: "GET", url: "/v1/public/showcase/nova-learning/logo" })).statusCode).toBe(404);
     expect((await sam("PUT", "/v1/mascot", null)).statusCode).toBe(200);
     expect((await linh("GET", "/v1/mascot")).json().name).toBe("");
 

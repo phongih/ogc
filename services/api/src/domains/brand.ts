@@ -151,8 +151,16 @@ async function profileOf(tx: TenantTx): Promise<BrandProfile> {
         accentColor: p.accent_color,
         updatedBy: p.updated_by,
         updatedAt: new Date(p.updated_at).toISOString(),
+        logoImageId: p.logo_image_id ?? null,
       }
-    : { tagline: "", about: "", ...DEFAULT_BRAND_COLORS, updatedBy: null, updatedAt: null };
+    : {
+        tagline: "",
+        about: "",
+        ...DEFAULT_BRAND_COLORS,
+        updatedBy: null,
+        updatedAt: null,
+        logoImageId: null,
+      };
 }
 
 /** Opted-in teachers (optionally only those teaching a class of `catalogCode`), with badges. */
@@ -185,6 +193,7 @@ export async function publicBrandBlock(tx: TenantTx, today: string) {
     tagline: p.tagline,
     primaryColor: p.primaryColor,
     accentColor: p.accentColor,
+    hasLogo: !!p.logoImageId,
     badges: (await shownBadges(tx, today)).filter((b) => !b.teacher_id).map(publicBadge),
   };
 }
@@ -292,6 +301,79 @@ export function registerBrand(
         };
       });
     });
+
+  // BR-1: the logo — an image of the school's library, or none
+  staffWrite("/v1/brand/logo", "logo", async (tx, caller, d) => {
+    const id = d.imageId;
+    if (id !== null && (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)))
+      return { ok: false, reason: "invalid", detail: "an image of the library, or none" };
+    if (
+      id &&
+      !(await tx.selectFrom("media_image").select("id").where("id", "=", id).executeTakeFirst())
+    )
+      return { ok: false, reason: "not_found" };
+    const at = new Date(caller.now());
+    const by = await staffName(tx, caller);
+    await tx
+      .insertInto("brand_profile")
+      .values({
+        org_id: caller.ctx.orgId,
+        tagline: "",
+        about: "",
+        primary_color: DEFAULT_BRAND_COLORS.primaryColor,
+        accent_color: DEFAULT_BRAND_COLORS.accentColor,
+        logo_image_id: id,
+        updated_by: by,
+        updated_at: at,
+      })
+      .onConflict((oc) =>
+        oc.column("org_id").doUpdateSet({ logo_image_id: id, updated_by: by, updated_at: at }),
+      )
+      .execute();
+    return { ok: true };
+  });
+
+  // BR-1: what any signed-in member needs to show the school's brand (the header logo)
+  app.secured("GET", "/v1/branding", async (caller) =>
+    caller.tenant(async (tx) => {
+      const p = await profileOf(tx);
+      return { logoImageId: p.logoImageId ?? null, primaryColor: p.primaryColor };
+    }),
+  );
+
+  // BR-1: the public logo of a school with a public page
+  app.get("/v1/public/showcase/:slug/logo", { config: { public: true } }, async (req, reply) => {
+    const slug = (req.params as { slug: string }).slug;
+    const o = /^[a-z0-9-]{1,40}$/.test(slug)
+      ? await db
+          .selectFrom("public_org")
+          .select(["org_id"])
+          .where("slug", "=", slug)
+          .executeTakeFirst()
+      : undefined;
+    if (!o) return reply.code(404).send({ error: "not_found" });
+    const img = await withTenant(
+      db,
+      { orgId: o.org_id, principalId: "public", requestId: req.id },
+      async (tx) => {
+        const id = (await profileOf(tx)).logoImageId;
+        return id
+          ? tx
+              .selectFrom("media_image")
+              .select(["content_type", "bytes"])
+              .where("id", "=", id)
+              .executeTakeFirst()
+          : undefined;
+      },
+    );
+    if (!img) return reply.code(404).send({ error: "not_found" });
+    reply
+      .header("content-type", img.content_type)
+      .header("x-content-type-options", "nosniff")
+      .header("content-security-policy", "default-src 'none'")
+      .header("cache-control", "public, max-age=600");
+    return reply.send(img.bytes);
+  });
 
   staffWrite("/v1/brand/profile", "profile", async (tx, caller, d) => {
     const known = new Set(["tagline", "about", "primaryColor", "accentColor"]);
@@ -646,6 +728,7 @@ export function registerBrand(
         const p = await profileOf(tx);
         return {
           org: { slug: o.slug, name: o.name },
+          hasLogo: !!p.logoImageId,
           tagline: p.tagline,
           about: p.about,
           primaryColor: p.primaryColor,

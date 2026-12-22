@@ -74,6 +74,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0032_letters.sql",
       "0033_zalo_notify.sql",
       "0034_lead_contact.sql",
+      "0035_brand_logo_moods.sql",
         ],
       });
     });

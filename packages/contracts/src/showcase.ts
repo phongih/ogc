@@ -71,7 +71,7 @@ export type PublicCover =
 export interface ShowcasePage {
   org: { slug: string; name: string };
   /** PB-1: the school's tagline and colours for the page */
-  brand?: { tagline: string; primaryColor: string; accentColor: string };
+  brand?: { tagline: string; primaryColor: string; accentColor: string; hasLogo?: boolean };
   levels: string[];
   centers: string[];
   needs: LearningNeed[];
@@ -84,7 +84,7 @@ export interface ShowcaseDetail extends ShowcaseCard {
   path: { title: string }[]; // lesson titles only — the lesson content stays for learners
   allCenters: string[]; // centers an enquiry may name
   /** The provider: tagline, colors and its verified badges (brand profile, owner 24/11). */
-  brand: { tagline: string; primaryColor: string; accentColor: string; badges: PublicBadge[] };
+  brand: { tagline: string; primaryColor: string; accentColor: string; badges: PublicBadge[]; hasLogo?: boolean };
   /** Opted-in teachers of the classes that run the catalog course (verified badges only). */
   instructors: PublicInstructor[];
 }

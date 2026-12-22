@@ -1106,6 +1106,15 @@ export interface SchoolMascot {
   name: string;
   imageId: string | null;
   canManage: boolean;
+  /** BR-1: a picture and up to 4 lines per mood (each optional) */
+  moods?: Partial<Record<MascotMood, { imageId: string | null; lines: string[] }>>;
+}
+export type MascotMood = "welcome" | "thinking" | "encouraging" | "celebrating";
+export const MASCOT_MOODS: MascotMood[] = ["welcome", "thinking", "encouraging", "celebrating"];
+/** BR-1: what every signed-in member reads to show the school's brand (the app's header). */
+export interface SchoolBranding {
+  logoImageId: string | null;
+  primaryColor: string;
 }
 
 /** A guardian's view: each linked child's courses. */
