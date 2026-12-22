@@ -15,7 +15,17 @@ import { MyLetters } from "./LettersPage";
 import { useQuery } from "@tanstack/react-query";
 import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
 import { confidenceWord, masteryWord } from "../../features/learning/intelligence/friendly";
-import { Button, Card, EmptyState, ErrorState, PageHeader, ProgressBar, ProgressRing, Spinner, StatTile } from "../../ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  ProgressBar,
+  ProgressRing,
+  Spinner,
+  StatTile,
+} from "../../ui";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
 import { useT } from "../../i18n";
@@ -33,13 +43,26 @@ function greeting(): string {
 export function LearnerHomePage() {
   const t = useT();
   const s = useSignedIn();
-  const skills = useQuery({ queryKey: ["my-skills", s.principalId], queryFn: () => platformApi.mySkills(s) });
-  const rewards = useQuery({ queryKey: ["my-rewards", s.principalId], queryFn: () => platformApi.myRewards(s) });
-  const courses = useQuery({ queryKey: ["my-class-courses", s.principalId], queryFn: () => platformApi.myClassCourses(s) });
-  const confidence = useQuery({ queryKey: ["my-confidence", s.principalId], queryFn: () => platformApi.myConfidence(s) });
+  const skills = useQuery({
+    queryKey: ["my-skills", s.principalId],
+    queryFn: () => platformApi.mySkills(s),
+  });
+  const rewards = useQuery({
+    queryKey: ["my-rewards", s.principalId],
+    queryFn: () => platformApi.myRewards(s),
+  });
+  const courses = useQuery({
+    queryKey: ["my-class-courses", s.principalId],
+    queryFn: () => platformApi.myClassCourses(s),
+  });
+  const confidence = useQuery({
+    queryKey: ["my-confidence", s.principalId],
+    queryFn: () => platformApi.myConfidence(s),
+  });
 
   if (skills.isLoading || courses.isLoading) return <Spinner label="Loading your learning" />;
-  if (skills.isError) return <ErrorState message="Could not load your learning." onRetry={() => skills.refetch()} />;
+  if (skills.isError)
+    return <ErrorState message="Could not load your learning." onRetry={() => skills.refetch()} />;
 
   // Vietnamese names put the given name last; English ones first.
   const parts = (s.displayName || "").trim().split(/\s+/);
@@ -48,8 +71,10 @@ export function LearnerHomePage() {
   const list = courses.data ?? [];
   const overall = list.length ? Math.round(list.reduce((a, c) => a + c.pct, 0) / list.length) : 0;
   const inProgress = list.filter((c) => c.pct > 0 && c.pct < 100);
-  const next = inProgress.sort((a, b) => b.pct - a.pct)[0] ?? list.find((c) => c.pct < 100) ?? list[0];
-  const resumeLesson = next?.lessons.find((l) => !l.completedAt)?.lessonId ?? next?.lessons[0]?.lessonId;
+  const next =
+    inProgress.sort((a, b) => b.pct - a.pct)[0] ?? list.find((c) => c.pct < 100) ?? list[0];
+  const resumeLesson =
+    next?.lessons.find((l) => !l.completedAt)?.lessonId ?? next?.lessons[0]?.lessonId;
 
   return (
     <section className="space-y-7">
@@ -69,7 +94,11 @@ export function LearnerHomePage() {
             <p className="text-sm/none opacity-90">{t("Continue learning")}</p>
             <h2 className="mt-3 text-2xl font-bold">{next.title}</h2>
             <p className="mt-1 text-sm opacity-90">
-              {next.className ? `${next.className} · ` : ""}{t("{n}/{total} lessons", { n: next.completedLessons, total: next.lessons.length })} · {next.pct}%
+              {next.className ? `${next.className} · ` : ""}
+              {t("{n}/{total} lessons", {
+                n: next.completedLessons,
+                total: next.lessons.length,
+              })} · {next.pct}%
             </p>
             <div className="mt-4 h-2 w-full max-w-sm overflow-hidden rounded-full bg-white/25">
               <div className="h-full rounded-full bg-white" style={{ width: `${next.pct}%` }} />
@@ -82,14 +111,19 @@ export function LearnerHomePage() {
                 {t(next.pct > 0 ? "Resume learning" : "Start learning")}
               </Link>
             </div>
-            <div className="pointer-events-none absolute -bottom-16 -right-12 h-56 w-56 rounded-full border-[26px] border-white/10" aria-hidden="true" />
+            <div
+              className="pointer-events-none absolute -bottom-16 -right-12 h-56 w-56 rounded-full border-[26px] border-white/10"
+              aria-hidden="true"
+            />
           </div>
         ) : (
           <Card>
             <p className="font-medium">
               {t(list.length ? "You’re all caught up — nice work." : "No lessons to start yet")}
             </p>
-            <p className="mt-1 text-sm text-muted">{t("New class-courses will appear here when your teacher opens them.")}</p>
+            <p className="mt-1 text-sm text-muted">
+              {t("New class-courses will appear here when your teacher opens them.")}
+            </p>
           </Card>
         )}
 
@@ -106,10 +140,17 @@ export function LearnerHomePage() {
           </Card>
           {game ? (
             <Card className="flex items-center gap-4">
-              <span className="grid h-12 w-12 flex-none place-items-center rounded-xl bg-amber-weak text-2xl" aria-hidden="true">🔥</span>
+              <span
+                className="grid h-12 w-12 flex-none place-items-center rounded-xl bg-amber-weak text-2xl"
+                aria-hidden="true"
+              >
+                🔥
+              </span>
               <div>
                 <p className="font-semibold">
-                  {game.streakDays > 0 ? t("{n}-day streak", { n: game.streakDays }) : t("Start your learning streak today")}
+                  {game.streakDays > 0
+                    ? t("{n}-day streak", { n: game.streakDays })
+                    : t("Start your learning streak today")}
                 </p>
                 <p className="mt-0.5 text-sm text-muted">
                   {t(
@@ -129,7 +170,11 @@ export function LearnerHomePage() {
       {game ? (
         <div className="grid grid-cols-3 gap-3">
           <StatTile label={t("Points")} value={game.xp} />
-          <StatTile label={t("Level")} value={game.level} hint={`${game.xpIntoLevel}/${game.levelSize} XP`} />
+          <StatTile
+            label={t("Level")}
+            value={game.level}
+            hint={`${game.xpIntoLevel}/${game.levelSize} XP`}
+          />
           <StatTile label={t("Courses")} value={list.length} />
         </div>
       ) : null}
@@ -138,7 +183,9 @@ export function LearnerHomePage() {
         <div>
           <h2 className="mb-3 text-lg font-semibold">{t("How you’re doing")}</h2>
           <Card className="space-y-4" aria-label={t("Skill mastery")}>
-            <p className="text-sm text-muted">{t("In plain language — the raw score stays small.")}</p>
+            <p className="text-sm text-muted">
+              {t("In plain language — the raw score stays small.")}
+            </p>
             <ul className="space-y-3" aria-label={t("Skill mastery")}>
               {ALL_SKILLS.map((sk) => {
                 const m = skills.data!.skills[sk];
@@ -149,13 +196,18 @@ export function LearnerHomePage() {
                       <span className="font-medium">{t(skillLabel(sk))}</span>
                       <span className="text-right">
                         <span className="font-semibold">{t(masteryWord(m.level))}</span>
-                        {conf ? <span className="text-muted"> · {t(confidenceWord(conf.band))}</span> : null}
+                        {conf ? (
+                          <span className="text-muted"> · {t(confidenceWord(conf.band))}</span>
+                        ) : null}
                         <span className="ml-1 text-xs text-muted opacity-70">({m.level})</span>
                       </span>
                     </div>
                     <ProgressBar
                       pct={m.level}
-                      label={t("{skill} mastery {pct} percent", { skill: t(skillLabel(sk)), pct: m.level })}
+                      label={t("{skill} mastery {pct} percent", {
+                        skill: t(skillLabel(sk)),
+                        pct: m.level,
+                      })}
                       className="mt-2"
                     />
                   </li>
@@ -169,11 +221,15 @@ export function LearnerHomePage() {
       <div>
         <h2 className="mb-3 text-lg font-semibold">{t("Your courses")}</h2>
         {list.length === 0 ? (
-          <EmptyState title="No class-courses yet" hint="Your teacher opens these for your class." />
+          <EmptyState
+            title="No class-courses yet"
+            hint="Your teacher opens these for your class."
+          />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {list.map((c) => {
-              const lesson = c.lessons.find((l) => !l.completedAt)?.lessonId ?? c.lessons[0]?.lessonId;
+              const lesson =
+                c.lessons.find((l) => !l.completedAt)?.lessonId ?? c.lessons[0]?.lessonId;
               return (
                 <li key={c.ref}>
                   <Card>

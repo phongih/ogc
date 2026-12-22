@@ -23,7 +23,10 @@ function Boxes({ box }: { box: number }) {
   return (
     <span className="flex gap-0.5" aria-label={t("Box {n} of 5", { n: box })}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <span key={i} className={`h-1.5 w-3 rounded-full ${i <= box ? "bg-success" : "bg-surface-2"}`} />
+        <span
+          key={i}
+          className={`h-1.5 w-3 rounded-full ${i <= box ? "bg-success" : "bg-surface-2"}`}
+        />
       ))}
     </span>
   );
@@ -59,9 +62,15 @@ function Review({ w, list, onDone }: { w: MyWords; list: LearnedWord[]; onDone: 
     <div className="ogc-learn-card grid gap-5 rounded-[1.75rem] bg-surface p-5 md:grid-cols-[1fr_13rem]">
       <div className="space-y-4">
         <div className="flex items-center gap-2 text-sm">
-          <span className="font-semibold">{card ? t("Word {n} of {total}", { n: i + 1, total: list.length }) : t("Done!")}</span>
+          <span className="font-semibold">
+            {card ? t("Word {n} of {total}", { n: i + 1, total: list.length }) : t("Done!")}
+          </span>
           <span className="flex-1" />
-          <button type="button" onClick={onDone} className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={onDone}
+            className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold"
+          >
             {t("Stop")}
           </button>
         </div>
@@ -75,33 +84,56 @@ function Review({ w, list, onDone }: { w: MyWords; list: LearnedWord[]; onDone: 
             >
               {!flipped ? (
                 <>
-                  {httpsImage(card.imageUrl) ? <img src={card.imageUrl} alt="" className="h-28 w-28 rounded-2xl object-cover" /> : null}
+                  {httpsImage(card.imageUrl) ? (
+                    <img
+                      src={card.imageUrl}
+                      alt=""
+                      className="h-28 w-28 rounded-2xl object-cover"
+                    />
+                  ) : null}
                   <span className="font-brand text-4xl font-extrabold">{card.word}</span>
                   <span className="text-xs text-muted">{t("Tap to see the meaning")}</span>
                 </>
               ) : (
                 <>
                   <span className="font-brand text-2xl font-bold">{card.word}</span>
-                  {card.translation ? <span className="text-xl font-semibold text-success">{card.translation}</span> : null}
+                  {card.translation ? (
+                    <span className="text-xl font-semibold text-success">{card.translation}</span>
+                  ) : null}
                   {card.meaning ? <span className="text-base">{card.meaning}</span> : null}
-                  {card.example ? <span className="text-sm italic text-muted">“{card.example}”</span> : null}
+                  {card.example ? (
+                    <span className="text-sm italic text-muted">“{card.example}”</span>
+                  ) : null}
                 </>
               )}
             </button>
             <div className="flex flex-wrap gap-3">
-              <Button variant="ghost" className="!flex-1 !border-2 !py-3" disabled={!flipped || mark.isPending} onClick={() => mark.mutate(false)}>
+              <Button
+                variant="ghost"
+                className="!flex-1 !border-2 !py-3"
+                disabled={!flipped || mark.isPending}
+                onClick={() => mark.mutate(false)}
+              >
                 {t("Not yet")}
               </Button>
-              <Button className="!flex-1 !bg-success !py-3 font-brand" disabled={!flipped || mark.isPending} onClick={() => mark.mutate(true)}>
+              <Button
+                className="!flex-1 !bg-success !py-3 font-brand"
+                disabled={!flipped || mark.isPending}
+                onClick={() => mark.mutate(true)}
+              >
                 {t("I remembered")}
               </Button>
             </div>
           </>
         ) : (
           <div className="space-y-3 rounded-3xl bg-success-weak p-6 text-center">
-            <p className="font-brand text-2xl font-bold">🎉 {t("{n} of {total} remembered", { n: right, total: list.length })}</p>
+            <p className="font-brand text-2xl font-bold">
+              🎉 {t("{n} of {total} remembered", { n: right, total: list.length })}
+            </p>
             <p className="text-sm">
-              {reviewed >= WORDS_PER_DAY ? t("Today's word practice is done — XP earned!") : t("Review {n} more words today to earn XP.", { n: WORDS_PER_DAY - reviewed })}
+              {reviewed >= WORDS_PER_DAY
+                ? t("Today's word practice is done — XP earned!")
+                : t("Review {n} more words today to earn XP.", { n: WORDS_PER_DAY - reviewed })}
             </p>
             <Button onClick={onDone}>{t("Back to my words")}</Button>
           </div>
@@ -131,7 +163,13 @@ function OneLearner({ w }: { w: MyWords }) {
         <StatTile label={t("Words learned")} value={w.words.length} icon="book" tone="blue" />
         <StatTile label={t("Known well")} value={known} icon="check" tone="green" />
         <StatTile label={t("To review today")} value={due.length} icon="clock" tone="orange" />
-        <StatTile label={t("Reviewed today")} value={`${Math.min(w.reviewedToday, WORDS_PER_DAY)}/${WORDS_PER_DAY}`} hint={t("for today's XP")} icon="star" tone="purple" />
+        <StatTile
+          label={t("Reviewed today")}
+          value={`${Math.min(w.reviewedToday, WORDS_PER_DAY)}/${WORDS_PER_DAY}`}
+          hint={t("for today's XP")}
+          icon="star"
+          tone="purple"
+        />
       </div>
       {w.canReview && due.length ? (
         <div className="ogc-proposed flex flex-wrap items-center gap-3 rounded-2xl border p-4">
@@ -139,7 +177,10 @@ function OneLearner({ w }: { w: MyWords }) {
             <p className="font-brand text-lg font-bold">{t("Time to review!")}</p>
             <p className="text-sm">{t("{n} words are waiting for you.", { n: due.length })}</p>
           </div>
-          <Button className="!bg-success !px-6 font-brand" onClick={() => setReviewing(due.slice(0, 20))}>
+          <Button
+            className="!bg-success !px-6 font-brand"
+            onClick={() => setReviewing(due.slice(0, 20))}
+          >
             {t("Review now")}
           </Button>
         </div>
@@ -147,8 +188,19 @@ function OneLearner({ w }: { w: MyWords }) {
       {w.words.length ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {w.words.map((x) => (
-            <div key={x.key} className="ogc-learn-card flex flex-col gap-1.5 rounded-2xl bg-surface p-3" title={x.from}>
-              {httpsImage(x.imageUrl) ? <img src={x.imageUrl} alt="" loading="lazy" className="h-20 w-full rounded-xl object-cover" /> : null}
+            <div
+              key={x.key}
+              className="ogc-learn-card flex flex-col gap-1.5 rounded-2xl bg-surface p-3"
+              title={x.from}
+            >
+              {httpsImage(x.imageUrl) ? (
+                <img
+                  src={x.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  className="h-20 w-full rounded-xl object-cover"
+                />
+              ) : null}
               <span className="font-brand text-lg font-bold leading-tight">{x.word}</span>
               {x.translation ? <span className="text-sm text-success">{x.translation}</span> : null}
               <span className="mt-auto flex items-center justify-between gap-2 pt-1">
@@ -166,8 +218,12 @@ function OneLearner({ w }: { w: MyWords }) {
       )}
       {w.canReview ? (
         <p className="text-xs text-muted">
-          {t("A word you remember comes back later each time (1, 2, 4, 8, 16 days); one you forget comes back tomorrow.")}{" "}
-          <Link to="/my-rewards" className="text-brand hover:underline">{t("Rewards")} →</Link>
+          {t(
+            "A word you remember comes back later each time (1, 2, 4, 8, 16 days); one you forget comes back tomorrow.",
+          )}{" "}
+          <Link to="/my-rewards" className="text-brand hover:underline">
+            {t("Rewards")} →
+          </Link>
         </p>
       ) : null}
     </div>
@@ -176,17 +232,26 @@ function OneLearner({ w }: { w: MyWords }) {
 
 export function WordsPage() {
   const s = useSignedIn();
-  const q = useQuery({ queryKey: ["my-words", s.principalId], queryFn: () => platformApi.myWords(s) });
+  const q = useQuery({
+    queryKey: ["my-words", s.principalId],
+    queryFn: () => platformApi.myWords(s),
+  });
   if (q.isLoading) return <Spinner label="Loading" />;
-  if (q.isError) return <ErrorState message="Could not load your words." onRetry={() => q.refetch()} />;
+  if (q.isError)
+    return <ErrorState message="Could not load your words." onRetry={() => q.refetch()} />;
   const list = q.data ?? [];
   return (
     <PlatformClassCoursePlayerApi>
       <section className="ogc-learn-sky space-y-6 rounded-[2rem] p-4 sm:p-6">
-        <PageHeader title="Words I know" subtitle="The words from your lessons — review them so they stay." />
+        <PageHeader
+          title="Words I know"
+          subtitle="The words from your lessons — review them so they stay."
+        />
         {list.map((w) => (
           <div key={w.learnerId} className="space-y-3">
-            {list.length > 1 || !w.canReview ? <h2 className="font-brand text-xl font-bold">{w.name}</h2> : null}
+            {list.length > 1 || !w.canReview ? (
+              <h2 className="font-brand text-xl font-bold">{w.name}</h2>
+            ) : null}
             <OneLearner w={w} />
           </div>
         ))}
@@ -199,12 +264,20 @@ export function WordsPage() {
 export function WordsDueCard() {
   const t = useT();
   const s = useSignedIn();
-  const q = useQuery({ queryKey: ["my-words", s.principalId], queryFn: () => platformApi.myWords(s) });
+  const q = useQuery({
+    queryKey: ["my-words", s.principalId],
+    queryFn: () => platformApi.myWords(s),
+  });
   const w = q.data?.[0];
   if (!w || !w.canReview || w.due === 0) return null;
   return (
-    <Link to="/my-words" className="ogc-proposed flex items-center gap-3 rounded-2xl border p-4 transition hover:shadow-sm">
-      <span className="text-2xl" aria-hidden="true">📚</span>
+    <Link
+      to="/my-words"
+      className="ogc-proposed flex items-center gap-3 rounded-2xl border p-4 transition hover:shadow-sm"
+    >
+      <span className="text-2xl" aria-hidden="true">
+        📚
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block font-brand font-bold">{t("Time to review!")}</span>
         <span className="block text-sm">{t("{n} words are waiting for you.", { n: w.due })}</span>

@@ -42,9 +42,15 @@ export function ClassPage() {
         <h2 className="mb-2 font-semibold">{t("Sessions")}</h2>
         <ul>
           {(sessions.data ?? []).map((s) => (
-            <li key={s.id} className="flex flex-wrap items-center gap-2 border-t border-border py-2">
+            <li
+              key={s.id}
+              className="flex flex-wrap items-center gap-2 border-t border-border py-2"
+            >
               {s.status === "to_mark" || s.status === "marked" ? (
-                <Link className="font-medium text-brand underline" to={`/sessions/${encodeURIComponent(s.id)}`}>
+                <Link
+                  className="font-medium text-brand underline"
+                  to={`/sessions/${encodeURIComponent(s.id)}`}
+                >
                   {formatCenterDateTime(s.at, locale)}
                 </Link>
               ) : (
@@ -64,30 +70,36 @@ export function ClassPage() {
         <h2 className="mb-2 font-semibold">{t("Attendance summary")}</h2>
         {summary.data?.length ? (
           <div className="-mx-2 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead>
-              <tr className="text-left text-muted">
-                <th className="px-2 py-1 font-medium">{t("Learner")}</th>
-                <th className="px-2 py-1 font-medium">{t("Present")}</th>
-                <th className="px-2 py-1 font-medium">{t("Late")}</th>
-                <th className="px-2 py-1 font-medium">{t("Absent")}</th>
-                <th className="px-2 py-1 font-medium">{t("Attended")}</th>
-                <th className="px-2 py-1 font-medium">{t("Absent streak")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.data.map((r) => (
-                <tr key={r.learnerId} className="border-t border-border">
-                  <td className="px-2 py-2 font-medium">{r.displayName}</td>
-                  <td className="px-2 py-2">{r.present}</td>
-                  <td className="px-2 py-2">{r.late}</td>
-                  <td className="px-2 py-2">{r.absent}</td>
-                  <td className="px-2 py-2">{r.attendedPct === null ? "—" : `${r.attendedPct}%`}</td>
-                  <td className={`px-2 py-2 ${r.absentStreak >= 2 ? "font-semibold text-danger" : ""}`}>{r.absentStreak}</td>
+            <table className="w-full min-w-[520px] text-sm">
+              <thead>
+                <tr className="text-left text-muted">
+                  <th className="px-2 py-1 font-medium">{t("Learner")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Present")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Late")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Absent")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Attended")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Absent streak")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {summary.data.map((r) => (
+                  <tr key={r.learnerId} className="border-t border-border">
+                    <td className="px-2 py-2 font-medium">{r.displayName}</td>
+                    <td className="px-2 py-2">{r.present}</td>
+                    <td className="px-2 py-2">{r.late}</td>
+                    <td className="px-2 py-2">{r.absent}</td>
+                    <td className="px-2 py-2">
+                      {r.attendedPct === null ? "—" : `${r.attendedPct}%`}
+                    </td>
+                    <td
+                      className={`px-2 py-2 ${r.absentStreak >= 2 ? "font-semibold text-danger" : ""}`}
+                    >
+                      {r.absentStreak}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
           <EmptyState title="No learners." />

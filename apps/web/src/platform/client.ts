@@ -53,6 +53,7 @@ import type {
   CourseAssignView,
   LearnerShop,
   DashboardView,
+  TeachingOverview,
   Letter,
   LettersView,
   MyNotifyView,
@@ -1517,6 +1518,8 @@ export const platformApi = {
       `/v1/courses/${encodeURIComponent(ref)}/assignments/${encodeURIComponent(id)}/revoke`,
       {},
     ),
+  // T-1: teacher home
+  teachingOverview: (s: PlatformSession) => read<TeachingOverview>(s, "/v1/teaching/overview"),
   // D-1: center dashboard
   dashboard: (s: PlatformSession, center: string | null) =>
     read<DashboardView>(s, `/v1/dashboard${center ? `?center=${encodeURIComponent(center)}` : ""}`),
