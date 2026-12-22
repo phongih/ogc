@@ -4,7 +4,9 @@
 // it must be done by a staff member who is not the guardian.
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
+import { Link } from "react-router-dom";
+import { Button, Card, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
+import { Card as ToneCard } from "./DashboardPage";
 import {
   ApiError,
   platformApi,
@@ -71,7 +73,13 @@ const KIND_LABEL: Record<string, string> = {
   remove_from_class: "Remove from class",
   deactivate_person: "Remove access",
   link_guardian_ogc: "Parent link verified",
+  open_center: "Open a center",
 };
+const plainText = (x: string) =>
+  x
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 const input =
   "w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-weak";
 
@@ -618,17 +626,14 @@ function ZaloLink({ m }: { m: Member }) {
 
 function RequestLog({ v }: { v: MembersView }) {
   const { t, locale } = useI18n();
+  const [all, setAll] = useState(false);
   if (!v.requests.length) return null;
+  const list = v.requests.slice(0, all ? 50 : 8);
   return (
-    <Card>
-      <h2 className="mb-2 font-semibold">{t("Recent changes")}</h2>
-      <ul className="space-y-1 text-sm">
-        {v.requests.slice(0, 20).map((r) => (
-          <li key={r.id} className="flex flex-wrap items-center gap-2">
-            <span>{t(KIND_LABEL[r.kind] ?? r.kind)}</span>
-            {typeof r.payload.name === "string" ? (
-              <span className="text-muted">{r.payload.name}</span>
-            ) : null}
+    <ToneCard title="Recent changes" glyph="clock" tone={1}>
+      <ul className="divide-y divide-border text-sm">
+        {list.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
             {r.state === "pending" ? (
               <Pill tone="wait">{t("Queued")}</Pill>
             ) : r.state === "applied" ? (
@@ -636,7 +641,11 @@ function RequestLog({ v }: { v: MembersView }) {
             ) : (
               <Pill tone="bad">{t("Refused")}</Pill>
             )}
-            {r.error ? <span className="text-danger">{t(REASON[r.error] ?? r.error)}</span> : null}
+            <span className="font-medium">{t(KIND_LABEL[r.kind] ?? r.kind)}</span>
+            {typeof r.payload.name === "string" ? (
+              <span className="text-muted">{r.payload.name}</span>
+            ) : null}
+            <span className="flex-1" />
             {r.createdAt ? (
               <span className="text-xs text-muted">
                 {new Date(r.createdAt).toLocaleString(locale, {
@@ -645,10 +654,22 @@ function RequestLog({ v }: { v: MembersView }) {
                 })}
               </span>
             ) : null}
+            {r.error ? (
+              <span className="w-full text-xs text-danger">{t(REASON[r.error] ?? r.error)}</span>
+            ) : null}
           </li>
         ))}
       </ul>
-    </Card>
+      {v.requests.length > 8 ? (
+        <button
+          type="button"
+          className="mt-2 text-xs font-medium text-brand hover:underline"
+          onClick={() => setAll(!all)}
+        >
+          {all ? t("Show fewer") : t("Show all ({n})", { n: Math.min(50, v.requests.length) })}
+        </button>
+      ) : null}
+    </ToneCard>
   );
 }
 
@@ -658,6 +679,9 @@ export function ClassesPage() {
   const [name, setName] = useState("");
   const [center, setCenter] = useState("");
   const [teacher, setTeacher] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [find, setFind] = useState("");
+  const [inCenter, setInCenter] = useState("");
   if (view.isLoading) return <Spinner label="Loading classes" />;
   if (view.isError)
     return <ErrorState message="Could not load the classes." onRetry={() => view.refetch()} />;
@@ -665,130 +689,291 @@ export function ClassesPage() {
   const teachers = v.members.filter((m) => m.role === "teacher");
   const learners = v.members.filter((m) => m.role === "learner");
   const nameOf = (id: string) => v.members.find((m) => m.id === id)?.name ?? id;
+  const centerOf = (id: string) => v.centers.find((c) => c.id === id)?.name ?? "";
   const go = (kind: string, payload: Record<string, unknown>) => change.mutate({ kind, payload });
+  // queued changes that touch a class (applied by the server within about a minute)
+  const pendingFor = (id: string) =>
+    v.requests.filter((r) => r.state === "pending" && r.payload.class === id).length;
+  const placed = new Set(v.classes.flatMap((k) => k.learners));
+  const shown = v.classes.filter(
+    (k) =>
+      (!inCenter || k.center === inCenter) &&
+      plainText(`${k.name} ${k.learners.map(nameOf).join(" ")}`).includes(plainText(find.trim())),
+  );
   return (
-    <section>
+    <section className="space-y-5">
       <PageHeader
         title="Classes"
         subtitle="Changes are applied by the server within about a minute."
       />
-      <Card className="mb-4">
-        <h2 className="mb-3 font-semibold">{t("Create a class")}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-          <Field label="Class name">
-            <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label="Center">
-            <select
-              className={input}
-              value={center || v.centers[0]?.id}
-              onChange={(e) => setCenter(e.target.value)}
-            >
-              {v.centers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Teacher (optional)">
-            <select className={input} value={teacher} onChange={(e) => setTeacher(e.target.value)}>
-              <option value="">—</option>
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Button
-            disabled={change.isPending || !name.trim()}
-            onClick={() => {
-              go("add_class", {
-                name: name.trim(),
-                center: center || v.centers[0]?.id,
-                ...(teacher ? { teacher } : {}),
-              });
-              setName("");
-            }}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          tone="blue"
+          icon="building"
+          label={t("Classes")}
+          value={v.classes.length}
+          hint={t("{n} centers", { n: v.centers.length })}
+        />
+        <StatTile
+          tone="purple"
+          icon="users"
+          label={t("Learners in classes")}
+          value={placed.size}
+          hint={t("{n} not in a class", { n: learners.filter((l) => !placed.has(l.id)).length })}
+        />
+        <StatTile
+          tone="orange"
+          icon="clock"
+          label={t("Without a teacher")}
+          value={v.classes.filter((k) => !k.teacher).length}
+          hint={t("{n} teachers", { n: teachers.length })}
+        />
+        <StatTile
+          tone="green"
+          icon="check"
+          label={t("Changes waiting")}
+          value={v.requests.filter((r) => r.state === "pending").length}
+          hint={t("applied within about a minute")}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          aria-label={t("Find a class or learner")}
+          placeholder={t("Find a class or learner")}
+          className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2 text-sm shadow-sm sm:max-w-xs"
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+        />
+        {v.centers.length > 1 ? (
+          <select
+            aria-label={t("Center")}
+            className="rounded-full border border-border bg-surface px-4 py-2 text-sm shadow-sm"
+            value={inCenter}
+            onChange={(e) => setInCenter(e.target.value)}
           >
-            {t("Create")}
-          </Button>
-        </div>
-      </Card>
-      {change.isError ? (
-        <p role="alert" className="mb-3 text-sm text-danger">
-          {reasonOf(t, change.error)}
-        </p>
-      ) : null}
-      {v.classes.length === 0 ? (
-        <Card className="mb-4 text-center text-sm text-muted">
-          {t("No class yet. Create the first one above.")}
-        </Card>
-      ) : null}
-      {v.classes.map((k) => (
-        <Card key={k.id} className="mb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">
-              {k.name}{" "}
-              <span className="text-sm font-normal text-muted">
-                · {t("{n} learners", { n: k.learners.length })}
-              </span>
-            </h2>
-            <Field label="Teacher">
+            <option value="">{t("All centers")}</option>
+            {v.centers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <span className="flex-1" />
+        {!creating ? (
+          <Button onClick={() => setCreating(true)}>+ {t("Create a class")}</Button>
+        ) : null}
+      </div>
+
+      {creating ? (
+        <ToneCard
+          title="Create a class"
+          glyph="building"
+          tone={0}
+          action={
+            <button
+              type="button"
+              className="text-sm text-muted hover:underline"
+              onClick={() => setCreating(false)}
+            >
+              {t("Close")}
+            </button>
+          }
+        >
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+            <Field label="Class name">
+              <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Center">
               <select
                 className={input}
-                aria-label={t("Teacher of {name}", { name: k.name })}
-                value={k.teacher ?? ""}
-                onChange={(e) =>
-                  e.target.value &&
-                  go("set_class_teacher", { class: k.id, teacher: e.target.value })
-                }
+                value={center || v.centers[0]?.id}
+                onChange={(e) => setCenter(e.target.value)}
               >
-                <option value="">—</option>
-                {teachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
+                {v.centers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
                   </option>
                 ))}
               </select>
             </Field>
-          </div>
-          <ul className="mt-2 divide-y divide-border text-sm">
-            {k.learners.map((l) => (
-              <li key={l} className="flex items-center justify-between py-1">
-                <span>{nameOf(l)}</span>
-                <Button
-                  variant="ghost"
-                  disabled={change.isPending}
-                  onClick={() => go("remove_from_class", { class: k.id, learner: l })}
-                >
-                  {t("Remove")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-2 max-w-xs">
-            <select
-              className={input}
-              aria-label={t("Add a learner to {name}", { name: k.name })}
-              value=""
-              onChange={(e) =>
-                e.target.value && go("add_to_class", { class: k.id, learner: e.target.value })
-              }
-            >
-              <option value="">{t("+ Add a learner…")}</option>
-              {learners
-                .filter((l) => !k.learners.includes(l.id))
-                .map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
+            <Field label="Teacher (optional)">
+              <select
+                className={input}
+                value={teacher}
+                onChange={(e) => setTeacher(e.target.value)}
+              >
+                <option value="">—</option>
+                {teachers.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
                   </option>
                 ))}
-            </select>
+              </select>
+            </Field>
+            <Button
+              disabled={change.isPending || !name.trim()}
+              onClick={() => {
+                go("add_class", {
+                  name: name.trim(),
+                  center: center || v.centers[0]?.id,
+                  ...(teacher ? { teacher } : {}),
+                });
+                setName("");
+                setCreating(false);
+              }}
+            >
+              {t("Create")}
+            </Button>
           </div>
+        </ToneCard>
+      ) : null}
+
+      {change.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          {reasonOf(t, change.error)}
+        </p>
+      ) : null}
+
+      {v.classes.length === 0 ? (
+        <Card className="text-center text-sm text-muted">
+          {t("No class yet. Create the first one above.")}
         </Card>
-      ))}
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {shown.map((k, i) => {
+            const pending = pendingFor(k.id);
+            const others = learners.filter((l) => !k.learners.includes(l.id));
+            return (
+              <section
+                key={k.id}
+                aria-label={k.name}
+                data-tone={i % 4}
+                className="ogc-tone flex flex-col overflow-hidden rounded-ogc-lg border border-border bg-surface text-sm shadow-sm"
+              >
+                <header className="ogc-tone-head relative isolate flex items-center gap-3 p-4">
+                  <svg
+                    className="ogc-tone-deco pointer-events-none absolute -right-8 -top-10 -z-10"
+                    width={140}
+                    height={140}
+                    viewBox="0 0 140 140"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.2}
+                    aria-hidden="true"
+                  >
+                    {[20, 34, 48, 62].map((r) => (
+                      <circle key={r} cx={70} cy={70} r={r} />
+                    ))}
+                  </svg>
+                  <span
+                    className="ogc-tone-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold"
+                    aria-hidden="true"
+                  >
+                    {k.name
+                      .replace(/[^\p{L}\p{N}]/gu, "")
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-base font-semibold">{k.name}</h2>
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                      <span>🏫 {centerOf(k.center)}</span>
+                      <span>· {t("{n} learners", { n: k.learners.length })}</span>
+                    </p>
+                  </div>
+                  {pending ? <Pill tone="wait">{t("Applying…")}</Pill> : null}
+                </header>
+                <div className="flex flex-1 flex-col gap-3 p-4">
+                  <label className="flex items-center gap-2">
+                    <span className="w-20 shrink-0 text-xs text-muted">{t("Teacher")}</span>
+                    <select
+                      className={`${input} ${k.teacher ? "" : "border-amber text-amber-ink"}`}
+                      aria-label={t("Teacher of {name}", { name: k.name })}
+                      value={k.teacher ?? ""}
+                      onChange={(e) =>
+                        e.target.value &&
+                        go("set_class_teacher", { class: k.id, teacher: e.target.value })
+                      }
+                    >
+                      <option value="">{t("— no teacher yet")}</option>
+                      {teachers.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div>
+                    <p className="mb-1.5 text-xs text-muted">{t("Learners")}</p>
+                    {k.learners.length ? (
+                      <ul
+                        className="flex flex-wrap gap-1.5"
+                        aria-label={t("Learners of {name}", { name: k.name })}
+                      >
+                        {k.learners.map((l) => (
+                          <li
+                            key={l}
+                            className="inline-flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm"
+                          >
+                            {nameOf(l)}
+                            <button
+                              type="button"
+                              aria-label={t("Remove {name} from {cls}", {
+                                name: nameOf(l),
+                                cls: k.name,
+                              })}
+                              title={t("Remove")}
+                              disabled={change.isPending}
+                              onClick={() => go("remove_from_class", { class: k.id, learner: l })}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-danger-weak hover:text-danger"
+                            >
+                              ✕
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-muted">{t("No learner yet.")}</p>
+                    )}
+                  </div>
+                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                    <select
+                      className="min-w-0 flex-1 rounded-full border border-dashed border-border bg-surface px-3 py-1.5 text-sm"
+                      aria-label={t("Add a learner to {name}", { name: k.name })}
+                      value=""
+                      disabled={!others.length}
+                      onChange={(e) =>
+                        e.target.value &&
+                        go("add_to_class", { class: k.id, learner: e.target.value })
+                      }
+                    >
+                      <option value="">
+                        {others.length
+                          ? t("+ Add a learner…")
+                          : t("Every learner is in this class")}
+                      </option>
+                      {others.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                    <Link
+                      to={`/classes/${encodeURIComponent(k.id)}`}
+                      className="rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-2"
+                    >
+                      {t("Open class")} →
+                    </Link>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+          {!shown.length ? <p className="text-sm text-muted">{t("No class matches.")}</p> : null}
+        </div>
+      )}
       <RequestLog v={v} />
     </section>
   );
