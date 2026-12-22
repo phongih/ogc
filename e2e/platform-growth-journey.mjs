@@ -57,6 +57,9 @@ runPlatformJourney("platform growth E2E", async ({ browser, base, check }) => {
     ((await page.getByRole("region", { name: "Join" }).textContent()) ?? "").includes(code) &&
       (await page.getByLabel("Center").locator("option").count()) === 3,
   );
+  // PB-1: a phone to call back, with consent
+  await page.getByLabel("Phone or Zalo number").fill("0901 234 567");
+  await page.getByLabel(/I agree that .* keeps this name/).check();
   await page.getByLabel("Learner name").fill("Cuong 0901234567");
   await page.getByRole("button", { name: "Send enquiry" }).click();
   await page.getByRole("alert").waitFor();

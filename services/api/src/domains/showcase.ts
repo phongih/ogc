@@ -24,7 +24,8 @@ import { withTenant, type Db, type TenantTx } from "../db.js";
 import { audit } from "../audit.js";
 import type { Api, Caller } from "../server.js";
 import { latest, load as loadCourses } from "./courses.js";
-import { createWebsiteLead } from "./admissions.js";
+import type { CourseCover, PublicCover } from "@ogc/contracts";
+import { contactOf, createWebsiteLead, purgeContacts } from "./admissions.js";
 import { LIMITS, rateLimiter } from "./growth.js";
 import { publicBrandBlock, publicInstructors } from "./brand.js";
 
@@ -116,11 +117,19 @@ async function cardsOf(tx: TenantTx, now: number) {
         .filter(Boolean)
         .sort(),
       fit: { points: 0, reasons: [] },
+      cover: publicCover(c.cover),
       version: v.version,
       path: v.content.lessons.map((l) => ({ title: l.title })),
     });
   }
   return { cards: out, centers: centers.map((c) => c.name), centerByName: centers };
+}
+
+/** PB-1: a cover as visitors may see it (a school image is served by the public cover route). */
+function publicCover(c: CourseCover | null | undefined): PublicCover | null {
+  if (!c) return null;
+  if (c.kind === "image") return { kind: "image" };
+  return { kind: "unsplash", url: c.url, color: c.color, alt: c.alt, author: c.author, photoUrl: c.photoUrl };
 }
 
 /** How many courses the organization in scope shows (the brand page). */
@@ -323,8 +332,10 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
       const ranked = cards
         .map(({ version: _v, path: _p, ...c }) => ({ ...c, fit: fitOf(c, choice) }))
         .sort((a, b) => b.fit.points - a.fit.points || a.title.localeCompare(b.title));
+      const b = await publicBrandBlock(tx, centerToday(now()));
       return {
         org: { slug: o.slug, name: o.name },
+        brand: { tagline: b.tagline, primaryColor: b.primaryColor, accentColor: b.accentColor },
         levels: [...new Set(cards.map((c) => c.level))].sort(),
         centers,
         needs: [...new Set(cards.flatMap((c) => c.needs))].sort(
@@ -365,6 +376,28 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
     },
   );
 
+  // PB-1: a public course's cover when it is one of the school's own images
+  app.get("/v1/public/showcase/:slug/courses/:ref/cover", { config: { public: true } }, async (req, reply) => {
+    const p = req.params as { slug: string; ref: string };
+    const o = await orgOf(p.slug);
+    if (!o) return reply.code(404).send({ error: "not_found" });
+    const img = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
+      const { cards } = await cardsOf(tx, now());
+      if (!cards.some((c) => c.ref === p.ref)) return null;
+      const c = (await loadCourses(tx)).find((x) => x.ref === p.ref);
+      const cover = c?.cover as CourseCover | null | undefined;
+      if (cover?.kind !== "image") return null;
+      return tx.selectFrom("media_image").select(["content_type", "bytes"]).where("id", "=", cover.imageId).executeTakeFirst();
+    });
+    if (!img) return reply.code(404).send({ error: "not_found" });
+    reply
+      .header("content-type", img.content_type)
+      .header("x-content-type-options", "nosniff")
+      .header("content-security-policy", "default-src 'none'")
+      .header("cache-control", "public, max-age=3600");
+    return reply.send(img.bytes);
+  });
+
   app.post(
     "/v1/public/showcase/:slug/courses/:ref/enquiries",
     { config: { public: true } },
@@ -386,6 +419,8 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
           typeof d.learnerName === "string" ? d.learnerName.trim().replace(/\s+/g, " ") : "";
         const center = centerByName.find((x) => x.name === d.centerName);
         const needs = Array.isArray(d.needs) ? d.needs : [];
+        const contact = contactOf(d);
+        await purgeContacts(tx, new Date(now()));
         let out: Result;
         if (!c) out = { ok: false, reason: "not_found" };
         else if (name.length < 2 || name.length > 60)
@@ -403,6 +438,8 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
           out = { ok: false, reason: "invalid", detail: "consultation or trial lesson" };
         else if (d.kind === "trial" && c.offer !== "trial")
           out = { ok: false, reason: "invalid", detail: "this course has no trial lesson" };
+        else if (contact && "error" in contact)
+          out = { ok: false, reason: "invalid", detail: contact.error };
         else {
           await createWebsiteLead(
             tx,
@@ -417,6 +454,7 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
               centerId: center.id,
               needs: [...new Set(needs as LearningNeed[])],
               origin: `Showcase · ${c.ref} v${c.version} · ${OFFER_LABEL[c.offer]} · ${d.kind === "trial" ? "trial lesson" : "consultation"}`,
+              contact,
             },
             new Date(now()),
           );

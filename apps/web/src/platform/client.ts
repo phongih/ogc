@@ -117,6 +117,8 @@ import type {
 import type { PlatformSession } from "./session";
 
 const BASE = (import.meta.env.VITE_OGC_API_BASE as string | undefined) ?? "";
+/** PB-1: for links the browser loads itself (public images) */
+export const API_BASE = BASE;
 
 export class ApiError extends Error {
   constructor(
@@ -1408,6 +1410,7 @@ export const platformApi = {
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as {
       valid: boolean;
+      orgName?: string | null;
       centerNames: string[];
       courses: { code: string; title: string }[];
     };
@@ -1419,6 +1422,9 @@ export const platformApi = {
       courseCode: string;
       centerName: string;
       campaignId: string | null;
+      contactPhone?: string;
+      contactName?: string;
+      consent?: boolean;
     },
   ): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }> => {
     const r = await send(

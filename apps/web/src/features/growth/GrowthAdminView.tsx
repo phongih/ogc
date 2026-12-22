@@ -46,7 +46,11 @@ export function GrowthAdminView() {
         )}
       </p>
       <Banner />
-      <div role="tablist" aria-label="Growth Engine" className="flex gap-1 overflow-x-auto border-b border-border">
+      <div
+        role="tablist"
+        aria-label="Growth Engine"
+        className="flex gap-1 overflow-x-auto border-b border-border"
+      >
         {tabs.map((t) => (
           <button
             key={t}
@@ -104,7 +108,11 @@ function Dashboard() {
         <StatTile label={t("Credit issued")} value={vnd(d.walletIssuedVnd)} />
       </div>
       <div className="grid gap-3 sm:grid-cols-4">
-        <StatTile label={t("Referrers")} value={d.referrers} hint={t("{n} active", { n: d.activeReferrers })} />
+        <StatTile
+          label={t("Referrers")}
+          value={d.referrers}
+          hint={t("{n} active", { n: d.activeReferrers })}
+        />
         <StatTile label={t("Link clicks")} value={d.clicks} />
         <StatTile label={t("Leads")} value={d.leads} />
         <StatTile
@@ -156,7 +164,10 @@ function Dashboard() {
                   {c.name} {c.active ? "" : t("(paused)")}
                 </span>
                 <span>
-                  {t("{leads} leads · {confirmed} confirmed", { leads: c.leads, confirmed: c.confirmed })}
+                  {t("{leads} leads · {confirmed} confirmed", {
+                    leads: c.leads,
+                    confirmed: c.confirmed,
+                  })}
                 </span>
               </li>
             ))}

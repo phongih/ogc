@@ -333,6 +333,45 @@ describe.skipIf(!hasPg)("public course showcase — API", () => {
     expect(refs.rows[0].n).toBe(0);
   });
 
+  it("PB-1: a contact phone only with consent; staff see it; it is gone after 12 months", async () => {
+    expect(
+      (await enquire(A2, { contactPhone: "0912 345 678" }, "198.51.100.210")).json().detail,
+    ).toMatch(/consent/);
+    expect(
+      (await enquire(A2, { contactPhone: "12345", consent: true }, "198.51.100.211")).json().detail,
+    ).toMatch(/Vietnamese mobile/);
+    const ok = await enquire(
+      A2,
+      {
+        learnerName: "Bao K.",
+        contactPhone: "+84 912 345 678",
+        contactName: "Lan K.",
+        consent: true,
+      },
+      "198.51.100.212",
+    );
+    expect(ok.json()).toEqual({ ok: true });
+    const leads = async () =>
+      (await (await as(SAM))("GET", "/v1/admissions/leads")).json() as Lead[];
+    const lead = (await leads()).find((l) => l.learnerName === "Bao K.")!;
+    expect(lead.contact).toMatchObject({ name: "Lan K.", phone: "84912345678" });
+    expect(Date.parse(lead.contact!.purgeAt) - Date.parse(lead.contact!.consentAt)).toBe(
+      365 * 86_400_000,
+    );
+    const row = await ownerQuery("select contact_consent from lead where learner_name = 'Bao K.'");
+    expect(row.rows[0].contact_consent).toBe("enquiry-v1");
+    // past the date: hidden at once, and cleared by the next public or staff write
+    await ownerQuery(
+      "update lead set contact_purge_at = contact_consent_at - interval '1 day' where learner_name = 'Bao K.'",
+    );
+    expect((await leads()).find((l) => l.learnerName === "Bao K.")!.contact).toBeNull();
+    await enquire(A2, { learnerName: "Chi M." }, "198.51.100.213");
+    const gone = await ownerQuery(
+      "select contact_phone, contact_name from lead where learner_name = 'Bao K.'",
+    );
+    expect(gone.rows[0]).toEqual({ contact_phone: null, contact_name: null });
+  });
+
   it("enquiries are rate-limited per address", async () => {
     for (let i = 0; i < 5; i++)
       expect(

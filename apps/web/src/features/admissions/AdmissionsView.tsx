@@ -130,7 +130,11 @@ export function AdmissionsView() {
         )}
       </p>
       {api.Banner ? <api.Banner /> : null}
-      <div role="tablist" aria-label="Admissions" className="flex gap-1 overflow-x-auto border-b border-border">
+      <div
+        role="tablist"
+        aria-label="Admissions"
+        className="flex gap-1 overflow-x-auto border-b border-border"
+      >
         {TABS.map((t) => (
           <button
             key={t}
@@ -169,11 +173,18 @@ function Dashboard() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label={t("Leads")} value={d.total} hint={t("{open} open · {lost} lost", { open: d.open, lost: d.lost })} />
+        <StatTile
+          label={t("Leads")}
+          value={d.total}
+          hint={t("{open} open · {lost} lost", { open: d.open, lost: d.lost })}
+        />
         <StatTile
           label={t("Lead → enrolled")}
           value={<span data-testid="lead-to-enrolled">{pctText(d.leadToEnrolled)}</span>}
-          hint={t("{n} of {total} leads", { n: d.leadToEnrolled.reached, total: d.leadToEnrolled.of })}
+          hint={t("{n} of {total} leads", {
+            n: d.leadToEnrolled.reached,
+            total: d.leadToEnrolled.of,
+          })}
         />
         <StatTile
           label={t("First response")}
@@ -192,33 +203,37 @@ function Dashboard() {
       <Card>
         <h2 className="mb-2 font-medium">{t("Funnel")}</h2>
         <p className="mb-2 text-xs text-muted">
-          {t("A step counts every lead that ever reached it — a lost lead keeps the stages it reached.")}
+          {t(
+            "A step counts every lead that ever reached it — a lost lead keeps the stages it reached.",
+          )}
         </p>
         <div className="overflow-x-auto">
-        <table className="w-full min-w-[480px] text-sm" aria-label="Funnel">
-          <thead className="text-left text-xs uppercase text-muted">
-            <tr>
-              <th className="py-1">{t("Step")}</th>
-              <th className="text-right">{t("Reached")}</th>
-              <th className="text-right">{t("Rate")}</th>
-              <th className="text-right">{t("Now at this stage")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.conversions.map((c) => (
-              <tr key={c.to} className="border-t border-border">
-                <td className="py-1">
-                  {t(STAGE_LABEL[c.from])} → {t(STAGE_LABEL[c.to])}
-                </td>
-                <td className="text-right">{t("{n} of {total}", { n: c.reached, total: c.of })}</td>
-                <td className="text-right">{pctText(c)}</td>
-                <td className="text-right">
-                  {d.byStage.find((s) => s.stage === c.to)?.count ?? 0}
-                </td>
+          <table className="w-full min-w-[480px] text-sm" aria-label="Funnel">
+            <thead className="text-left text-xs uppercase text-muted">
+              <tr>
+                <th className="py-1">{t("Step")}</th>
+                <th className="text-right">{t("Reached")}</th>
+                <th className="text-right">{t("Rate")}</th>
+                <th className="text-right">{t("Now at this stage")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {d.conversions.map((c) => (
+                <tr key={c.to} className="border-t border-border">
+                  <td className="py-1">
+                    {t(STAGE_LABEL[c.from])} → {t(STAGE_LABEL[c.to])}
+                  </td>
+                  <td className="text-right">
+                    {t("{n} of {total}", { n: c.reached, total: c.of })}
+                  </td>
+                  <td className="text-right">{pctText(c)}</td>
+                  <td className="text-right">
+                    {d.byStage.find((s) => s.stage === c.to)?.count ?? 0}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Card>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -242,7 +257,9 @@ function Dashboard() {
                 .map((s) => (
                   <tr key={s.source} className="border-t border-border first:border-0">
                     <td className="py-1">{t(SOURCE_LABEL[s.source] ?? s.source)}</td>
-                    <td className="text-right">{t(s.leads === 1 ? "{n} lead" : "{n} leads", { n: s.leads })}</td>
+                    <td className="text-right">
+                      {t(s.leads === 1 ? "{n} lead" : "{n} leads", { n: s.leads })}
+                    </td>
                     <td className="text-right">
                       {t("{n} enrolled", { n: s.reached })} · {pctText(s)}
                     </td>
@@ -255,34 +272,34 @@ function Dashboard() {
       <Card>
         <h2 className="mb-2 font-medium">{t("Counselors")}</h2>
         <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm" aria-label="Counselors">
-          <thead className="text-left text-xs uppercase text-muted">
-            <tr>
-              <th className="py-1">{t("Counselor")}</th>
-              <th className="text-right">{t("Assigned")}</th>
-              <th className="text-right">{t("Contacted")}</th>
-              <th className="text-right">{t("Enrolled")}</th>
-              <th className="text-right">{t("First response")}</th>
-              <th className="text-right">{t("Stale")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.counselors.map((c) => (
-              <tr key={c.principalId} className="border-t border-border">
-                <td className="py-1">{c.name}</td>
-                <td className="text-right">{c.assigned}</td>
-                <td className="text-right">{c.contacted}</td>
-                <td className="text-right">
-                  {c.enrolled} · {pctText(c.conversion)}
-                </td>
-                <td className="text-right">
-                  {c.avgFirstResponseHours === null ? "—" : `${c.avgFirstResponseHours} h`}
-                </td>
-                <td className="text-right">{c.stale}</td>
+          <table className="w-full min-w-[560px] text-sm" aria-label="Counselors">
+            <thead className="text-left text-xs uppercase text-muted">
+              <tr>
+                <th className="py-1">{t("Counselor")}</th>
+                <th className="text-right">{t("Assigned")}</th>
+                <th className="text-right">{t("Contacted")}</th>
+                <th className="text-right">{t("Enrolled")}</th>
+                <th className="text-right">{t("First response")}</th>
+                <th className="text-right">{t("Stale")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {d.counselors.map((c) => (
+                <tr key={c.principalId} className="border-t border-border">
+                  <td className="py-1">{c.name}</td>
+                  <td className="text-right">{c.assigned}</td>
+                  <td className="text-right">{c.contacted}</td>
+                  <td className="text-right">
+                    {c.enrolled} · {pctText(c.conversion)}
+                  </td>
+                  <td className="text-right">
+                    {c.avgFirstResponseHours === null ? "—" : `${c.avgFirstResponseHours} h`}
+                  </td>
+                  <td className="text-right">{c.stale}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Card>
     </div>
@@ -553,7 +570,9 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
           {l.courseCode} · {l.centerName} · {t(SOURCE_LABEL[l.source] ?? l.source)}
           {l.referredBy ? ` ${t("from {who}", { who: l.referredBy })}` : ""} ·{" "}
           {t("since {date}", { date: formatCenterDate(l.createdAt, locale) })}
-          {l.channel ? ` · ${t("prefers {channel}", { channel: t(CHANNEL_LABEL[l.channel]) })}` : ""}
+          {l.channel
+            ? ` · ${t("prefers {channel}", { channel: t(CHANNEL_LABEL[l.channel]) })}`
+            : ""}
           {l.needs.length ? ` · ${l.needs.map((n) => t(NEED_LABEL[n])).join(", ")}` : ""}
           {l.note ? ` · “${l.note}”` : ""}
         </p>
@@ -561,6 +580,36 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
           <p className="text-sm" data-testid={`origin-${l.learnerName}`}>
             {t("Origin: {what}", { what: l.origin })}
           </p>
+        ) : null}
+        {l.contact ? (
+          <div
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-success-weak px-3 py-2 text-sm"
+            data-testid={`contact-${l.learnerName}`}
+          >
+            <span className="font-medium">
+              📞 {l.contact.name ? `${l.contact.name} · ` : ""}0{l.contact.phone.slice(2)}
+            </span>
+            <a
+              className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-medium text-brand hover:underline"
+              href={`tel:+${l.contact.phone}`}
+            >
+              {t("Call")}
+            </a>
+            <a
+              className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-medium text-brand hover:underline"
+              href={`https://zalo.me/0${l.contact.phone.slice(2)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Zalo
+            </a>
+            <span className="text-xs text-muted">
+              {t("left with consent on {date} · deleted on {purge} unless enrolled", {
+                date: formatCenterDate(l.contact.consentAt, locale),
+                purge: formatCenterDate(l.contact.purgeAt, locale),
+              })}
+            </span>
+          </div>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -591,7 +640,9 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
                 </li>
               ))}
             </ol>
-            {l.lostReason ? <p className="text-muted">{t("Lost: {why}", { why: l.lostReason })}</p> : null}
+            {l.lostReason ? (
+              <p className="text-muted">{t("Lost: {why}", { why: l.lostReason })}</p>
+            ) : null}
             {l.invoiceNo ? (
               <p>
                 {t("First invoice {no}", { no: l.invoiceNo })}
@@ -756,7 +807,9 @@ function ScoringForm({
     <Card className="space-y-3">
       <h2 className="font-medium">{tr("Lead score")}</h2>
       <p className="text-xs text-muted">
-        {tr("The score is a sum of five parts, each with a reason on the lead. Points per part must add up to 100. No hidden model.")}
+        {tr(
+          "The score is a sum of five parts, each with a reason on the lead. Points per part must add up to 100. No hidden model.",
+        )}
       </p>
       <div className="grid gap-2 text-sm sm:grid-cols-5">
         {SCORE_KEYS.map((k) => (
@@ -773,7 +826,9 @@ function ScoringForm({
           </label>
         ))}
       </div>
-      <p className={`text-sm ${sum === 100 ? "text-muted" : "text-danger"}`}>{tr("Total {n} / 100", { n: sum })}</p>
+      <p className={`text-sm ${sum === 100 ? "text-muted" : "text-danger"}`}>
+        {tr("Total {n} / 100", { n: sum })}
+      </p>
       <div className="flex flex-wrap gap-4 text-sm">
         <label>
           <span className="block">{tr("Hot from")}</span>

@@ -2361,10 +2361,12 @@ export const VI: Record<string, string> = {
   "— no teacher yet": "— chưa có giáo viên",
   // R-2: roster import
   "Already in this class": "Đã ở lớp này",
-  "Columns: Học viên, Lớp (required) · Email học viên, Phụ huynh, Email phụ huynh, Giáo viên (optional). At most 15 learners in the pilot.": "Cột: Học viên, Lớp (bắt buộc) · Email học viên, Phụ huynh, Email phụ huynh, Giáo viên (tuỳ chọn). Tối đa 15 học viên trong đợt thí điểm.",
+  "Columns: Học viên, Lớp (required) · Email học viên, Phụ huynh, Email phụ huynh, Giáo viên (optional). At most 15 learners in the pilot.":
+    "Cột: Học viên, Lớp (bắt buộc) · Email học viên, Phụ huynh, Email phụ huynh, Giáo viên (tuỳ chọn). Tối đa 15 học viên trong đợt thí điểm.",
   "Could not read this file.": "Không đọc được file này.",
   "Download the template": "Tải file mẫu",
-  "Excel, CSV or a paste from Google Sheets. The file stays on this device.": "Excel, CSV hoặc dán từ Google Sheets. File chỉ nằm trên máy này.",
+  "Excel, CSV or a paste from Google Sheets. The file stays on this device.":
+    "Excel, CSV hoặc dán từ Google Sheets. File chỉ nằm trên máy này.",
   "Existing learner": "Học viên đã có",
   "Import a roster": "Nhập danh sách lớp",
   "Import {n} rows": "Nhập {n} dòng",
@@ -2376,22 +2378,27 @@ export const VI: Record<string, string> = {
   "No class": "Thiếu lớp",
   "No learner name": "Thiếu tên học viên",
   "No rows found.": "Không tìm thấy dòng nào.",
-  "Old .xls files are not supported: save as .xlsx or CSV.": "Không hỗ trợ file .xls cũ: lưu lại dạng .xlsx hoặc CSV.",
+  "Old .xls files are not supported: save as .xlsx or CSV.":
+    "Không hỗ trợ file .xls cũ: lưu lại dạng .xlsx hoặc CSV.",
   "Over the 15-learner limit": "Vượt giới hạn 15 học viên",
   "Parent already a member: link by hand": "Phụ huynh đã có tài khoản: liên kết bằng tay",
   "Parent skipped: no e-mail": "Bỏ qua phụ huynh: thiếu email",
   "Queueing… {n} done": "Đang xếp hàng… xong {n}",
-  "Record each parent's consent: a learner signs in only after it.": "Ghi đồng ý của phụ huynh cho từng học viên: học viên chỉ đăng nhập được sau đó.",
+  "Record each parent's consent: a learner signs in only after it.":
+    "Ghi đồng ý của phụ huynh cho từng học viên: học viên chỉ đăng nhập được sau đó.",
   "Repeated row": "Dòng bị lặp",
   "Still to do by hand": "Còn cần làm bằng tay",
   "Teacher not found: none set": "Không tìm thấy giáo viên: để trống",
   "The file is too big (2 MB at most).": "File quá lớn (tối đa 2 MB).",
   "The learner's e-mail is not valid": "Email học viên không hợp lệ",
   "The parent's e-mail is not valid": "Email phụ huynh không hợp lệ",
-  "The server applies these changes within about a minute — see Recent changes below.": "Server áp dụng các thay đổi trong khoảng một phút — xem Thay đổi gần đây bên dưới.",
+  "The server applies these changes within about a minute — see Recent changes below.":
+    "Server áp dụng các thay đổi trong khoảng một phút — xem Thay đổi gần đây bên dưới.",
   "This e-mail is already used by another member": "Email này đã được một thành viên khác sử dụng.",
-  "Use an .xlsx or .csv file, or paste from Google Sheets.": "Dùng file .xlsx hoặc .csv, hoặc dán từ Google Sheets.",
-  "Verify each parent link — done by a staff member who is not that parent (D-14).": "Xác minh từng liên kết phụ huynh — do một nhân viên không phải phụ huynh đó thực hiện (D-14).",
+  "Use an .xlsx or .csv file, or paste from Google Sheets.":
+    "Dùng file .xlsx hoặc .csv, hoặc dán từ Google Sheets.",
+  "Verify each parent link — done by a staff member who is not that parent (D-14).":
+    "Xác minh từng liên kết phụ huynh — do một nhân viên không phải phụ huynh đó thực hiện (D-14).",
   "What happens": "Sẽ làm gì",
   "{n} new classes": "{n} lớp mới",
   "{n} new learners": "{n} học viên mới",
@@ -2400,4 +2407,70 @@ export const VI: Record<string, string> = {
   "{n} rows to import": "{n} dòng sẽ nhập",
   "{ok} changes queued, {bad} refused.": "Đã xếp {ok} thay đổi, {bad} bị từ chối.",
   "…or paste rows from Google Sheets or Excel": "…hoặc dán các dòng từ Google Sheets hay Excel",
+  // PB-1: public pages
+  "A Vietnamese mobile number, e.g. 0912 345 678.": "Số di động Việt Nam, ví dụ 0912 345 678.",
+  "A consultation": "Tư vấn",
+  "A friend invited you (code {code}). Tell us who would like to learn — the center will call you back.":
+    "Một người bạn đã mời bạn (mã {code}). Cho chúng tôi biết ai muốn học — trung tâm sẽ gọi lại cho bạn.",
+  "A trial lesson": "Học thử",
+  "About the provider": "Về đơn vị giảng dạy",
+  "About {name}": "Về {name}",
+  "About {name} — centers, verified badges, teachers": "Về {name} — cơ sở, chứng chỉ, giáo viên",
+  "All courses at {name}": "Tất cả khoá học tại {name}",
+  "Any center": "Mọi cơ sở",
+  "Any level": "Mọi trình độ",
+  "Ask about this course": "Hỏi về khoá học này",
+  "Book a trial lesson or ask us": "Đăng ký học thử hoặc hỏi chúng tôi",
+  "Checked by someone at the organization other than the person who added it — against the issuer's register or by seeing the certificate.":
+    "Được một người khác ở trường kiểm tra — đối chiếu với đơn vị cấp hoặc xem bản gốc chứng chỉ.",
+  "Checking the invitation…": "Đang kiểm tra lời mời…",
+  "Classes at {centers}": "Lớp học tại {centers}",
+  "Courses are ordered by how well they fit your choices — never by price. Nothing you choose is stored.":
+    "Khoá học được xếp theo mức phù hợp với lựa chọn của bạn — không bao giờ theo giá. Lựa chọn của bạn không được lưu.",
+  "Courses at {name}": "Khoá học tại {name}",
+  "Courses at {name} →": "Khoá học tại {name} →",
+  Free: "Miễn phí",
+  "Free trial lesson": "Học thử miễn phí",
+  "I agree that {school} keeps this name and phone number to contact me about the course. Only its admissions staff see them; they are deleted after 12 months unless the learner enrols.":
+    "Tôi đồng ý để {school} lưu tên và số điện thoại này để liên hệ tư vấn khoá học. Chỉ nhân viên tuyển sinh của trường xem được; dữ liệu được xoá sau 12 tháng nếu học viên không nhập học.",
+  "Join {school}": "Tham gia {school}",
+  "Learn English with us": "Học tiếng Anh cùng chúng tôi",
+  "Learning path": "Lộ trình học",
+  "Level {level}": "Trình độ {level}",
+  "No verified badges yet.": "Chưa có chứng chỉ đã xác minh.",
+  "Not sent: {why}": "Chưa gửi được: {why}",
+  "Parent's name (optional)": "Tên phụ huynh (không bắt buộc)",
+  "Phone or Zalo number": "Số điện thoại hoặc Zalo",
+  "See the {n} courses at {name} →": "Xem {n} khoá học tại {name} →",
+  "Self-study — no class needed": "Tự học — không cần vào lớp",
+  "Send enquiry": "Gửi đăng ký",
+  "Synthetic demo data only, please: no real names or contact details.":
+    "Chỉ dùng dữ liệu thử: không nhập tên thật hay thông tin liên lạc.",
+  "Teachers choose whether to show a public profile.":
+    "Giáo viên tự chọn có hiện hồ sơ công khai hay không.",
+  "Thank you — the center will be in touch about a placement test.":
+    "Cảm ơn bạn — trung tâm sẽ liên hệ để hẹn kiểm tra đầu vào.",
+  "Thank you — the center will be in touch.": "Cảm ơn bạn — trung tâm sẽ liên hệ sớm.",
+  "The center calls you back to talk about the course.": "Trung tâm sẽ gọi lại để tư vấn khoá học.",
+  "The center sees your request in its admissions list.":
+    "Trung tâm nhận được yêu cầu của bạn trong danh sách tuyển sinh.",
+  "This referral link is not valid (or the program is paused).":
+    "Link giới thiệu này không hợp lệ (hoặc chương trình đang tạm dừng).",
+  "Verified badges": "Chứng chỉ đã xác minh",
+  "What are you looking for?": "Bạn đang tìm gì?",
+  "What do you need? (optional)": "Bạn cần gì? (không bắt buộc)",
+  "What would you like?": "Bạn muốn gì?",
+  "Young learners": "Thiếu nhi",
+  "a Vietnamese mobile number, e.g. 0912 345 678": "số di động Việt Nam, ví dụ 0912 345 678",
+  "a name only — no phone numbers, e-mail addresses or links":
+    "chỉ nhập tên — không ghi số điện thoại, email hay đường link",
+  "consent is required to leave a phone number": "cần đồng ý để để lại số điện thoại",
+  "from {price} / term": "từ {price} / kỳ",
+  "left with consent on {date} · deleted on {purge} unless enrolled":
+    "để lại kèm đồng ý ngày {date} · xoá ngày {purge} nếu không nhập học",
+  "name must be 2–60 characters": "tên dài 2–60 ký tự",
+  "the center": "trung tâm",
+  "then from {price} / term": "sau đó từ {price} / kỳ",
+  "{school} has not opened courses for online sign-up yet — please call the center.":
+    "{school} chưa mở khoá học để đăng ký trực tuyến — vui lòng gọi trung tâm.",
 };

@@ -40,6 +40,8 @@ export interface GrowthAdminApi {
 
 export interface JoinInfo {
   valid: boolean;
+  /** PB-1: the school's name */
+  orgName?: string | null;
   centerNames: string[];
   courses: { code: string; title: string }[];
 }
@@ -48,6 +50,8 @@ export type JoinResult = { ok: true } | { ok: false; reason: string; detail?: st
 /** The public /join page (no sign-in). */
 export interface JoinApi {
   note: string;
+  /** PB-1: the Platform asks for a phone with consent; the demo stays synthetic (no contact) */
+  contact?: boolean;
   home: { to: string; label: string };
   recordClick(code: string): Promise<JoinInfo>;
   submitLead(
@@ -57,6 +61,9 @@ export interface JoinApi {
       courseCode: string;
       centerName: string;
       campaignId: string | null;
+      contactPhone?: string;
+      contactName?: string;
+      consent?: boolean;
     },
   ): Promise<JoinResult>;
 }

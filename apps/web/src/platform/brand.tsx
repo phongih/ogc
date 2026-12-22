@@ -49,19 +49,24 @@ function Failure({ r }: { r: BrandResult | undefined }) {
 
 // ── public ────────────────────────────────────────────────────────────────────────────────
 export function BadgeList({ badges, label }: { badges: PublicBadge[]; label: string }) {
-  if (!badges.length) return <p className="text-sm text-muted">No verified badges yet.</p>;
+  const t = useT();
+  if (!badges.length) return <p className="text-sm text-muted">{t("No verified badges yet.")}</p>;
   return (
-    <ul aria-label={label} className="space-y-2">
+    <ul aria-label={label} className="grid gap-2">
       {badges.map((b) => (
         <li
           key={`${b.source}-${b.badgeCode}`}
           data-testid={`badge-${b.badgeCode}`}
-          className="text-sm"
+          className="flex items-start gap-2 rounded-xl bg-success-weak px-3 py-2 text-sm"
         >
-          <span className="font-medium">✓ {b.title}</span> · {b.issuer}
-          <span className="block text-xs text-muted">
-            Verified · {CREDENTIAL_SOURCE_LABEL[b.source]} · {b.badgeCode} · issued {b.issuedOn}
-            {b.expiresOn ? ` · valid until ${b.expiresOn}` : ""}
+          <span aria-hidden="true">✓</span>
+          <span className="min-w-0">
+            <span className="block font-medium">{b.title}</span>
+            <span className="block text-xs text-muted">
+              {b.issuer} · {t(CREDENTIAL_SOURCE_LABEL[b.source])} · {b.badgeCode} ·{" "}
+              {t("issued {date}", { date: b.issuedOn })}
+              {b.expiresOn ? ` · ${t("valid until {date}", { date: b.expiresOn })}` : ""}
+            </span>
           </span>
         </li>
       ))}
@@ -70,23 +75,39 @@ export function BadgeList({ badges, label }: { badges: PublicBadge[]; label: str
 }
 
 export function Instructors({ people }: { people: PublicInstructor[] }) {
+  const t = useT();
   return (
     <section aria-label="Teachers" className="space-y-3">
-      <h2 className="font-medium">Teachers</h2>
+      <h2 className="font-semibold">{t("Teachers")}</h2>
       {people.length ? (
         people.map((p) => (
           <div
             key={p.displayName}
             data-testid={`instructor-${p.displayName}`}
-            className="space-y-1"
+            className="space-y-2 rounded-2xl border border-border p-3"
           >
-            <p className="font-medium">{p.displayName}</p>
+            <div className="flex items-center gap-3">
+              <span
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-brand text-sm font-bold text-brand-fg"
+                aria-hidden="true"
+              >
+                {p.displayName
+                  .trim()
+                  .split(/\s+/)
+                  .slice(-2)
+                  .map((w) => w[0]?.toUpperCase())
+                  .join("")}
+              </span>
+              <p className="font-semibold">{p.displayName}</p>
+            </div>
             {p.bio ? <p className="text-sm">{p.bio}</p> : null}
             <BadgeList badges={p.badges} label={`Badges of ${p.displayName}`} />
           </div>
         ))
       ) : (
-        <p className="text-sm text-muted">Teachers choose whether to show a public profile.</p>
+        <p className="text-sm text-muted">
+          {t("Teachers choose whether to show a public profile.")}
+        </p>
       )}
     </section>
   );
@@ -99,29 +120,30 @@ export function ProviderBlock(props: {
   brand: { tagline: string; primaryColor: string; badges: PublicBadge[] };
   instructors: PublicInstructor[];
 }) {
+  const t = useT();
   return (
-    <Card className="space-y-4">
-      <section
-        aria-label="Provider"
-        style={frame(props.brand.primaryColor)}
-        className="space-y-2 pt-3"
-      >
-        <h2 className="font-medium">About the provider</h2>
+    <section
+      className="space-y-4 rounded-ogc-lg border border-border bg-surface p-5 shadow-sm"
+      style={frame(props.brand.primaryColor)}
+    >
+      <section aria-label="Provider" className="space-y-2">
+        <h2 className="font-semibold">{t("About the provider")}</h2>
         <p className="text-sm">
           <span className="font-medium">{props.name}</span>
           {props.brand.tagline ? ` — ${props.brand.tagline}` : ""}
         </p>
         <BadgeList badges={props.brand.badges} label="Provider badges" />
         <Link to={`/showcase/${props.slug}/about`} className="text-sm text-brand underline">
-          About {props.name}
+          {t("About {name}", { name: props.name })}
         </Link>
       </section>
       <Instructors people={props.instructors} />
-    </Card>
+    </section>
   );
 }
 
 export function ShowcaseBrandPage() {
+  const t = useT();
   const { org = "" } = useParams();
   const q = useQuery({
     queryKey: ["brand-public", org],
@@ -133,44 +155,78 @@ export function ShowcaseBrandPage() {
   if (!q.data) return <EmptyState title="Not found" hint="This organization has no public page." />;
   const b = q.data;
   return (
-    <section className="space-y-4">
-      <div style={frame(b.primaryColor)} className="pt-3">
-        <PageHeader title={b.org.name} subtitle={b.tagline || undefined} />
-      </div>
-      {b.about ? (
-        <Card>
-          <p className="whitespace-pre-line">{b.about}</p>
-        </Card>
-      ) : null}
-      <Card className="space-y-2">
-        <h2 className="font-medium">Centers</h2>
-        <ul aria-label="Centers" className="text-sm">
-          {b.centers.map((c) => (
-            <li key={c}>
-              <span aria-hidden style={{ color: b.accentColor }}>
-                ●
-              </span>{" "}
-              {c}
-            </li>
+    <section className="space-y-5">
+      <header
+        className="relative isolate overflow-hidden rounded-[2rem] border border-border bg-surface p-6 shadow-sm sm:p-8"
+        style={{
+          backgroundImage: `radial-gradient(120% 140% at 100% 0%, ${b.primaryColor}22 0%, transparent 60%)`,
+        }}
+      >
+        <svg
+          className="pointer-events-none absolute -right-10 -top-12 -z-10"
+          width={220}
+          height={220}
+          viewBox="0 0 220 220"
+          fill="none"
+          stroke={b.primaryColor}
+          strokeOpacity={0.25}
+          strokeWidth={1.2}
+          aria-hidden="true"
+        >
+          {[30, 52, 74, 96].map((r) => (
+            <circle key={r} cx={110} cy={110} r={r} />
           ))}
-        </ul>
-      </Card>
-      <Card className="space-y-2">
-        <h2 className="font-medium">Verified badges</h2>
-        <p className="text-xs text-muted">
-          Checked by someone at the organization other than the person who added it — against the
-          issuer's register or by seeing the certificate.
+        </svg>
+        <span
+          className="mb-3 block h-1.5 w-14 rounded-full"
+          style={{ background: b.primaryColor }}
+          aria-hidden="true"
+        />
+        <h1 className="font-brand text-3xl font-bold tracking-tight sm:text-4xl">{b.org.name}</h1>
+        {b.tagline ? <p className="mt-2 max-w-2xl text-muted">{b.tagline}</p> : null}
+        <Link
+          to={`/showcase/${b.org.slug}`}
+          className="mt-4 inline-flex rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-fg hover:opacity-90"
+        >
+          {b.courses
+            ? t("See the {n} courses at {name} →", { n: b.courses, name: b.org.name })
+            : t("Courses at {name} →", { name: b.org.name })}
+        </Link>
+      </header>
+      {b.about ? (
+        <p className="whitespace-pre-line rounded-ogc-lg border border-border bg-surface p-5 shadow-sm">
+          {b.about}
         </p>
-        <BadgeList badges={b.badges} label="Organization badges" />
-      </Card>
-      <Card>
+      ) : null}
+      <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
+        <section className="space-y-2 rounded-ogc-lg border border-border bg-surface p-5 shadow-sm">
+          <h2 className="font-semibold">🏫 {t("Centers")}</h2>
+          <ul aria-label="Centers" className="space-y-1.5 text-sm">
+            {b.centers.map((c) => (
+              <li key={c} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ background: b.accentColor }}
+                />
+                {c}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="space-y-2 rounded-ogc-lg border border-border bg-surface p-5 shadow-sm">
+          <h2 className="font-semibold">🏅 {t("Verified badges")}</h2>
+          <p className="text-xs text-muted">
+            {t(
+              "Checked by someone at the organization other than the person who added it — against the issuer's register or by seeing the certificate.",
+            )}
+          </p>
+          <BadgeList badges={b.badges} label="Organization badges" />
+        </section>
+      </div>
+      <div className="rounded-ogc-lg border border-border bg-surface p-5 shadow-sm">
         <Instructors people={b.instructors} />
-      </Card>
-      <Link to={`/showcase/${b.org.slug}`} className="text-sm text-brand">
-        {b.courses
-          ? `See the ${b.courses} courses at ${b.org.name} →`
-          : `Courses at ${b.org.name} →`}
-      </Link>
+      </div>
     </section>
   );
 }

@@ -57,6 +57,7 @@ export function PlatformGrowthAdminApi({ children }: { children: ReactNode }) {
 
 const platformJoin: JoinApi = {
   note: "The center sees your request in its admissions list.",
+  contact: true,
   home: { to: "/login", label: "OGC Platform" },
   recordClick: (code) => platformApi.joinInfo(code),
   submitLead: (code, input) => platformApi.joinLead(code, input),
