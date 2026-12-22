@@ -2335,4 +2335,10 @@ export const VI: Record<string, string> = {
   "Withdraw…": "Rút lại…",
   "e.g. 8 years teaching IELTS; I love helping shy learners speak up.":
     "Ví dụ: 8 năm dạy IELTS; thích giúp học viên rụt rè tự tin nói.",
+  // S-1: students
+  "How the levels work": "Cách tính mức",
+  "Open class": "Mở lớp",
+  "Send encouragement": "Gửi thư động viên",
+  "nothing marked yet": "chưa điểm danh buổi nào",
+  "Last practice": "Luyện tập gần nhất",
 };

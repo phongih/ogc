@@ -160,7 +160,14 @@ export function ProgressRing({
       aria-label={label ?? `Progress ${v}%`}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-brand-weak" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          strokeWidth={stroke}
+          className="stroke-brand-weak"
+        />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -191,19 +198,31 @@ export function Badge({ children }: { children: ReactNode }) {
 }
 
 export type StatIconName =
-  | "users" | "money" | "clock" | "pointer" | "chart" | "star" | "book" | "building" | "funnel" | "check";
-export type StatTone = "blue" | "purple" | "orange" | "green" | "pink";
+  | "users"
+  | "money"
+  | "clock"
+  | "pointer"
+  | "chart"
+  | "star"
+  | "book"
+  | "building"
+  | "funnel"
+  | "check";
+export type StatTone = "blue" | "purple" | "orange" | "green" | "pink" | "red";
 
 /** 24×24 line icons for stat tiles, drawn for OGC. */
 const STAT_ICON: Record<StatIconName, string> = {
-  users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.6 3.5 5.2",
+  users:
+    "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.6 3.5 5.2",
   money: "M3.5 7h17v10h-17zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 10v.01M17.5 14v.01",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2",
-  pointer: "M9 11V5.5a1.5 1.5 0 0 1 3 0V10l4.6.9a2 2 0 0 1 1.6 2.3l-.8 4.3A3 3 0 0 1 14.5 20h-3.3a3 3 0 0 1-2.4-1.2L5.6 14.6a1.5 1.5 0 0 1 2.2-2L9 13.6M5 3.5l1.2 1.2M3.5 8H5M15 3.5l-1.2 1.2",
+  pointer:
+    "M9 11V5.5a1.5 1.5 0 0 1 3 0V10l4.6.9a2 2 0 0 1 1.6 2.3l-.8 4.3A3 3 0 0 1 14.5 20h-3.3a3 3 0 0 1-2.4-1.2L5.6 14.6a1.5 1.5 0 0 1 2.2-2L9 13.6M5 3.5l1.2 1.2M3.5 8H5M15 3.5l-1.2 1.2",
   chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
   star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
   book: "M4 5.5c2.7-1 5.3-1 8 .8 2.7-1.8 5.3-1.8 8-.8v13c-2.7-1-5.3-1-8 .8-2.7-1.8-5.3-1.8-8-.8zM12 6.3v13.5",
-  building: "M4 20.5V8l8-4.5L20 8v12.5M2.5 20.5h19M9 20.5v-5h6v5M8 10.5h.01M12 10.5h.01M16 10.5h.01",
+  building:
+    "M4 20.5V8l8-4.5L20 8v12.5M2.5 20.5h19M9 20.5v-5h6v5M8 10.5h.01M12 10.5h.01M16 10.5h.01",
   funnel: "M3.5 5h17l-6.5 8v5.5l-4 2V13z",
   check: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.3l2.7 2.7L16.2 9.5",
 };
@@ -214,18 +233,33 @@ const STAT_ICON_GUESS: [RegExp, StatIconName][] = [
   [/point|điểm|xp|level/i, "star"],
   [/wait|chờ|upcoming|sắp|pending|hour|giờ|overdue|quá hạn|day|ngày/i, "clock"],
   [/confirm|xác nhận|complet|hoàn thành|attend|có mặt|active/i, "check"],
-  [/revenue|doanh thu|credit|tín dụng|outstanding|chưa thu|collect|đã thu|tuition|học phí|paid|vnd|₫|mrr|ltv|price|giá|invoice|hoá đơn/i, "money"],
+  [
+    /revenue|doanh thu|credit|tín dụng|outstanding|chưa thu|collect|đã thu|tuition|học phí|paid|vnd|₫|mrr|ltv|price|giá|invoice|hoá đơn/i,
+    "money",
+  ],
   [/rate|tỉ lệ|tỷ lệ|k-factor|conversion|chuyển đổi|progress|tiến độ|%|cohort/i, "chart"],
   [/lead|tuyển sinh|funnel|phễu|enquir|inquir/i, "funnel"],
   [/course|khoá|khóa|lesson|bài/i, "book"],
   [/center|cơ sở|organi|tổ chức|campus/i, "building"],
-  [/learner|student|học viên|referrer|người|customer|khách|member|thành viên|staff|teacher|giáo viên|guardian|phụ huynh|class|lớp/i, "users"],
+  [
+    /learner|student|học viên|referrer|người|customer|khách|member|thành viên|staff|teacher|giáo viên|guardian|phụ huynh|class|lớp/i,
+    "users",
+  ],
 ];
 
 export function StatGlyph({ name }: { name: StatIconName }) {
   return (
-    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d={STAT_ICON[name]} />
     </svg>
   );
@@ -250,10 +284,23 @@ export function StatTile({
 }) {
   const glyph = icon ?? STAT_ICON_GUESS.find(([re]) => re.test(label))?.[1] ?? "chart";
   return (
-    <div data-tone={tone} className={`ogc-stat relative isolate overflow-hidden rounded-ogc-lg p-4 sm:p-5 ${CARD_SHADOW}`}>
-      <svg className="ogc-stat-deco pointer-events-none absolute -bottom-6 -right-6 -z-10" width={110} height={110}
-        viewBox="0 0 110 110" fill="none" stroke="currentColor" strokeWidth={1.2} aria-hidden="true">
-        {[18, 30, 42, 54].map((r) => <circle key={r} cx={70} cy={70} r={r} />)}
+    <div
+      data-tone={tone}
+      className={`ogc-stat relative isolate overflow-hidden rounded-ogc-lg p-4 sm:p-5 ${CARD_SHADOW}`}
+    >
+      <svg
+        className="ogc-stat-deco pointer-events-none absolute -bottom-6 -right-6 -z-10"
+        width={110}
+        height={110}
+        viewBox="0 0 110 110"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.2}
+        aria-hidden="true"
+      >
+        {[18, 30, 42, 54].map((r) => (
+          <circle key={r} cx={70} cy={70} r={r} />
+        ))}
       </svg>
       <div className="flex items-center gap-2.5">
         <span className="ogc-stat-icon inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
@@ -287,9 +334,19 @@ const CHIP: Record<ChipTone, string> = {
 };
 
 /** A small rounded label, optionally with a stat icon; tones from the design tokens. */
-export function Chip({ tone = "plain", icon, children }: { tone?: ChipTone; icon?: StatIconName; children: ReactNode }) {
+export function Chip({
+  tone = "plain",
+  icon,
+  children,
+}: {
+  tone?: ChipTone;
+  icon?: StatIconName;
+  children: ReactNode;
+}) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium [&_svg]:h-3.5 [&_svg]:w-3.5 ${CHIP[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium [&_svg]:h-3.5 [&_svg]:w-3.5 ${CHIP[tone]}`}
+    >
       {icon ? <StatGlyph name={icon} /> : null}
       {children}
     </span>

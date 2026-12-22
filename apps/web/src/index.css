@@ -2,7 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body, #root { height: 100%; }
+html,
+body,
+#root {
+  height: 100%;
+}
 body {
   background: var(--ogc-bg);
   color: var(--ogc-fg);
@@ -11,113 +15,358 @@ body {
 }
 
 /* Accessibility: visible focus + skip link */
-:focus-visible { outline: 2px solid var(--ogc-brand); outline-offset: 2px; }
-.ogc-skip-link {
-  position: absolute; left: -9999px; top: 0; z-index: 50;
-  background: var(--ogc-brand); color: var(--ogc-brand-fg); padding: 0.5rem 0.75rem; border-radius: 0 0 0.5rem 0;
+:focus-visible {
+  outline: 2px solid var(--ogc-brand);
+  outline-offset: 2px;
 }
-.ogc-skip-link:focus { left: 0; }
+.ogc-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 50;
+  background: var(--ogc-brand);
+  color: var(--ogc-brand-fg);
+  padding: 0.5rem 0.75rem;
+  border-radius: 0 0 0.5rem 0;
+}
+.ogc-skip-link:focus {
+  left: 0;
+}
 
 /* Stat tiles (StatTile): soft tinted cards, the tone cycling blue → purple → orange → green
    along a row unless a tile sets data-tone. Colours come from the tokens, so dark mode follows. */
-.ogc-stat { --stat-c: var(--cat-learn); --stat-w: var(--cat-learn-weak); }
-.ogc-stat:nth-child(4n+2) { --stat-c: var(--cat-practice); --stat-w: var(--cat-practice-weak); }
-.ogc-stat:nth-child(4n+3) { --stat-c: var(--cat-warm); --stat-w: var(--cat-warm-weak); }
-.ogc-stat:nth-child(4n+4) { --stat-c: var(--cat-adapt); --stat-w: var(--cat-adapt-weak); }
-.ogc-stat[data-tone="blue"] { --stat-c: var(--cat-learn); --stat-w: var(--cat-learn-weak); }
-.ogc-stat[data-tone="purple"] { --stat-c: var(--cat-practice); --stat-w: var(--cat-practice-weak); }
-.ogc-stat[data-tone="orange"] { --stat-c: var(--cat-warm); --stat-w: var(--cat-warm-weak); }
-.ogc-stat[data-tone="green"] { --stat-c: var(--cat-adapt); --stat-w: var(--cat-adapt-weak); }
-.ogc-stat[data-tone="pink"] { --stat-c: var(--cat-assess); --stat-w: var(--cat-assess-weak); }
+.ogc-stat {
+  --stat-c: var(--cat-learn);
+  --stat-w: var(--cat-learn-weak);
+}
+.ogc-stat:nth-child(4n + 2) {
+  --stat-c: var(--cat-practice);
+  --stat-w: var(--cat-practice-weak);
+}
+.ogc-stat:nth-child(4n + 3) {
+  --stat-c: var(--cat-warm);
+  --stat-w: var(--cat-warm-weak);
+}
+.ogc-stat:nth-child(4n + 4) {
+  --stat-c: var(--cat-adapt);
+  --stat-w: var(--cat-adapt-weak);
+}
+.ogc-stat[data-tone="blue"] {
+  --stat-c: var(--cat-learn);
+  --stat-w: var(--cat-learn-weak);
+}
+.ogc-stat[data-tone="purple"] {
+  --stat-c: var(--cat-practice);
+  --stat-w: var(--cat-practice-weak);
+}
+.ogc-stat[data-tone="orange"] {
+  --stat-c: var(--cat-warm);
+  --stat-w: var(--cat-warm-weak);
+}
+.ogc-stat[data-tone="green"] {
+  --stat-c: var(--cat-adapt);
+  --stat-w: var(--cat-adapt-weak);
+}
+.ogc-stat[data-tone="pink"] {
+  --stat-c: var(--cat-assess);
+  --stat-w: var(--cat-assess-weak);
+}
+.ogc-stat[data-tone="red"] {
+  --stat-c: var(--ogc-danger);
+  --stat-w: var(--ogc-danger-weak);
+}
 .ogc-stat {
   background:
-    radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--stat-c) 10%, transparent), transparent 60%),
-    linear-gradient(160deg, var(--stat-w), color-mix(in srgb, var(--stat-w) 55%, var(--ogc-surface)));
+    radial-gradient(
+      120% 90% at 100% 100%,
+      color-mix(in srgb, var(--stat-c) 10%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      160deg,
+      var(--stat-w),
+      color-mix(in srgb, var(--stat-w) 55%, var(--ogc-surface))
+    );
   border: 1px solid color-mix(in srgb, var(--stat-c) 14%, transparent);
 }
-.ogc-stat-icon { background: var(--stat-c); color: #fff; box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--stat-c) 60%, transparent); }
-.ogc-stat-deco { color: var(--stat-c); opacity: 0.16; }
+.ogc-stat-icon {
+  background: var(--stat-c);
+  color: #fff;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--stat-c) 60%, transparent);
+}
+.ogc-stat-deco {
+  color: var(--stat-c);
+  opacity: 0.16;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .ogc-stat { transition: transform 0.15s ease, box-shadow 0.15s ease; }
-  .ogc-stat:hover { transform: translateY(-1px); }
+  .ogc-stat {
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .ogc-stat:hover {
+    transform: translateY(-1px);
+  }
 }
 
 /* Plan & payment (PlanPage): dreamy tier cards — soft colour clouds over the surface, a glowing
    emblem, gradient price and button. Tiers cycle sky → lavender → sunset (data-tier 0/1/2). */
-.ogc-plan, .ogc-plan-hero { --pa: #2f5bff; --pb: #7c8bff; }
-.ogc-plan[data-tier="1"] { --pa: #7c4dff; --pb: #d946ef; }
-.ogc-plan[data-tier="2"] { --pa: #f97316; --pb: #e11d74; }
-.ogc-plan-hero { --pa: #5b6cff; --pb: #c058f0; }
-.ogc-plan, .ogc-plan-hero {
+.ogc-plan,
+.ogc-plan-hero {
+  --pa: #2f5bff;
+  --pb: #7c8bff;
+}
+.ogc-plan[data-tier="1"] {
+  --pa: #7c4dff;
+  --pb: #d946ef;
+}
+.ogc-plan[data-tier="2"] {
+  --pa: #f97316;
+  --pb: #e11d74;
+}
+.ogc-plan-hero {
+  --pa: #5b6cff;
+  --pb: #c058f0;
+}
+.ogc-plan,
+.ogc-plan-hero {
   background:
-    radial-gradient(70% 55% at 100% 0%, color-mix(in srgb, var(--pb) 22%, transparent), transparent 70%),
-    radial-gradient(60% 50% at 0% 100%, color-mix(in srgb, var(--pa) 16%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in srgb, var(--pa) 5%, var(--ogc-surface)), var(--ogc-surface));
+    radial-gradient(
+      70% 55% at 100% 0%,
+      color-mix(in srgb, var(--pb) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 50% at 0% 100%,
+      color-mix(in srgb, var(--pa) 16%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--pa) 5%, var(--ogc-surface)),
+      var(--ogc-surface)
+    );
   border: 1px solid color-mix(in srgb, var(--pb) 28%, transparent);
   box-shadow: 0 18px 40px -22px color-mix(in srgb, var(--pa) 55%, transparent);
 }
-.ogc-plan-cloud { position: absolute; z-index: -1; border-radius: 9999px; filter: blur(28px); opacity: 0.55; pointer-events: none; }
-.ogc-plan-cloud.a { background: color-mix(in srgb, var(--pb) 45%, transparent); }
-.ogc-plan-cloud.b { background: color-mix(in srgb, var(--pa) 35%, transparent); }
+.ogc-plan-cloud {
+  position: absolute;
+  z-index: -1;
+  border-radius: 9999px;
+  filter: blur(28px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.ogc-plan-cloud.a {
+  background: color-mix(in srgb, var(--pb) 45%, transparent);
+}
+.ogc-plan-cloud.b {
+  background: color-mix(in srgb, var(--pa) 35%, transparent);
+}
 .ogc-plan-emblem {
-  background: linear-gradient(135deg, var(--pa), var(--pb)); color: #fff;
+  background: linear-gradient(135deg, var(--pa), var(--pb));
+  color: #fff;
   box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--pb) 70%, transparent);
 }
 .ogc-plan-price {
   background: linear-gradient(90deg, var(--pa), var(--pb));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
-.ogc-plan-check { color: var(--pa); background: color-mix(in srgb, var(--pa) 14%, transparent); }
+.ogc-plan-check {
+  color: var(--pa);
+  background: color-mix(in srgb, var(--pa) 14%, transparent);
+}
 .ogc-plan-btn {
-  background: linear-gradient(90deg, var(--pa), var(--pb)); color: #fff;
+  background: linear-gradient(90deg, var(--pa), var(--pb));
+  color: #fff;
   box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--pb) 80%, transparent);
 }
-.ogc-plan-btn:hover:not(:disabled) { filter: brightness(1.06); }
-.ogc-plan-badge { color: var(--pa); background: color-mix(in srgb, var(--pa) 12%, var(--ogc-surface)); border: 1px solid color-mix(in srgb, var(--pa) 30%, transparent); }
-.ogc-plan[data-pick="1"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--pb) 55%, transparent), 0 24px 50px -20px color-mix(in srgb, var(--pb) 65%, transparent); }
-.ogc-plan-meter { background: color-mix(in srgb, var(--pa) 14%, transparent); }
-.ogc-plan-meter > span { background: linear-gradient(90deg, var(--pa), var(--pb)); }
-@media (prefers-reduced-motion: no-preference) {
-  .ogc-plan { transition: transform 0.2s ease, box-shadow 0.2s ease; }
-  .ogc-plan:hover { transform: translateY(-3px); }
-  .ogc-plan-twinkle { animation: ogc-twinkle 3.2s ease-in-out infinite; }
+.ogc-plan-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
-@keyframes ogc-twinkle { 0%, 100% { opacity: 0.35; transform: scale(0.9); } 50% { opacity: 0.9; transform: scale(1.05); } }
+.ogc-plan-badge {
+  color: var(--pa);
+  background: color-mix(in srgb, var(--pa) 12%, var(--ogc-surface));
+  border: 1px solid color-mix(in srgb, var(--pa) 30%, transparent);
+}
+.ogc-plan[data-pick="1"] {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--pb) 55%, transparent),
+    0 24px 50px -20px color-mix(in srgb, var(--pb) 65%, transparent);
+}
+.ogc-plan-meter {
+  background: color-mix(in srgb, var(--pa) 14%, transparent);
+}
+.ogc-plan-meter > span {
+  background: linear-gradient(90deg, var(--pa), var(--pb));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ogc-plan {
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .ogc-plan:hover {
+    transform: translateY(-3px);
+  }
+  .ogc-plan-twinkle {
+    animation: ogc-twinkle 3.2s ease-in-out infinite;
+  }
+}
+@keyframes ogc-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.05);
+  }
+}
 
 /* Toned sections (Schedule class cards): the same four soft tones as the stat tiles. */
-.ogc-tone { --stat-c: var(--cat-learn); --stat-w: var(--cat-learn-weak); }
-.ogc-tone[data-tone="1"] { --stat-c: var(--cat-practice); --stat-w: var(--cat-practice-weak); }
-.ogc-tone[data-tone="2"] { --stat-c: var(--cat-warm); --stat-w: var(--cat-warm-weak); }
-.ogc-tone[data-tone="3"] { --stat-c: var(--cat-adapt); --stat-w: var(--cat-adapt-weak); }
+.ogc-tone {
+  --stat-c: var(--cat-learn);
+  --stat-w: var(--cat-learn-weak);
+}
+.ogc-tone[data-tone="1"] {
+  --stat-c: var(--cat-practice);
+  --stat-w: var(--cat-practice-weak);
+}
+.ogc-tone[data-tone="2"] {
+  --stat-c: var(--cat-warm);
+  --stat-w: var(--cat-warm-weak);
+}
+.ogc-tone[data-tone="3"] {
+  --stat-c: var(--cat-adapt);
+  --stat-w: var(--cat-adapt-weak);
+}
+.ogc-tone[data-tone="red"] {
+  --stat-c: var(--ogc-danger);
+  --stat-w: var(--ogc-danger-weak);
+}
 .ogc-tone-head {
   background:
-    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--stat-c) 12%, transparent), transparent 60%),
-    linear-gradient(160deg, var(--stat-w), color-mix(in srgb, var(--stat-w) 45%, var(--ogc-surface)));
+    radial-gradient(
+      90% 120% at 100% 0%,
+      color-mix(in srgb, var(--stat-c) 12%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      160deg,
+      var(--stat-w),
+      color-mix(in srgb, var(--stat-w) 45%, var(--ogc-surface))
+    );
   border-bottom: 1px solid color-mix(in srgb, var(--stat-c) 14%, transparent);
 }
-.ogc-tone-solid { background: var(--stat-c); color: #fff; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--stat-c) 65%, transparent); }
-.ogc-tone-soft { background: var(--stat-w); color: var(--stat-c); }
-.ogc-tone-deco { color: var(--stat-c); opacity: 0.14; }
-.ogc-tone-chip { background: color-mix(in srgb, var(--ogc-surface) 75%, transparent); border: 1px solid color-mix(in srgb, var(--stat-c) 18%, transparent); }
-.ogc-linked { background: color-mix(in srgb, var(--ogc-success-weak) 55%, var(--ogc-surface)); border-color: color-mix(in srgb, var(--ogc-success) 30%, transparent); }
-.ogc-proposed { background: color-mix(in srgb, var(--ogc-amber-weak) 55%, var(--ogc-surface)); border-color: color-mix(in srgb, var(--ogc-amber) 35%, transparent); }
-.ogc-focus:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ogc-brand) 22%, transparent); }
-.ogc-tone[data-tone="4"] { --stat-c: var(--cat-assess); --stat-w: var(--cat-assess-weak); }
+.ogc-tone-solid {
+  background: var(--stat-c);
+  color: #fff;
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--stat-c) 65%, transparent);
+}
+.ogc-tone-soft {
+  background: var(--stat-w);
+  color: var(--stat-c);
+}
+.ogc-tone-deco {
+  color: var(--stat-c);
+  opacity: 0.14;
+}
+.ogc-tone-chip {
+  background: color-mix(in srgb, var(--ogc-surface) 75%, transparent);
+  border: 1px solid color-mix(in srgb, var(--stat-c) 18%, transparent);
+}
+.ogc-linked {
+  background: color-mix(in srgb, var(--ogc-success-weak) 55%, var(--ogc-surface));
+  border-color: color-mix(in srgb, var(--ogc-success) 30%, transparent);
+}
+.ogc-proposed {
+  background: color-mix(in srgb, var(--ogc-amber-weak) 55%, var(--ogc-surface));
+  border-color: color-mix(in srgb, var(--ogc-amber) 35%, transparent);
+}
+.ogc-focus:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ogc-brand) 22%, transparent);
+}
+.ogc-tone[data-tone="4"] {
+  --stat-c: var(--cat-assess);
+  --stat-w: var(--cat-assess-weak);
+}
 /* Course editor: the active lesson, block cards and the sticky save bar. */
-.ogc-lesson-active { background: var(--stat-w); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--stat-c) 45%, transparent); }
-.ogc-block { border-color: color-mix(in srgb, var(--stat-c) 22%, var(--ogc-border)); }
-.ogc-block-head { background: linear-gradient(90deg, var(--stat-w), color-mix(in srgb, var(--stat-w) 30%, var(--ogc-surface))); }
-.ogc-palette[aria-pressed="true"] { background: var(--stat-w); box-shadow: inset 0 0 0 1.5px var(--stat-c); }
-.ogc-savebar { background: color-mix(in srgb, var(--ogc-surface) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.ogc-iconbtn { display: inline-flex; height: 1.9rem; width: 1.9rem; align-items: center; justify-content: center; border-radius: 9999px; color: var(--ogc-muted); }
-.ogc-iconbtn:hover { background: var(--ogc-surface); color: var(--ogc-fg); }
+.ogc-lesson-active {
+  background: var(--stat-w);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--stat-c) 45%, transparent);
+}
+.ogc-block {
+  border-color: color-mix(in srgb, var(--stat-c) 22%, var(--ogc-border));
+}
+.ogc-block-head {
+  background: linear-gradient(
+    90deg,
+    var(--stat-w),
+    color-mix(in srgb, var(--stat-w) 30%, var(--ogc-surface))
+  );
+}
+.ogc-palette[aria-pressed="true"] {
+  background: var(--stat-w);
+  box-shadow: inset 0 0 0 1.5px var(--stat-c);
+}
+.ogc-savebar {
+  background: color-mix(in srgb, var(--ogc-surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.ogc-iconbtn {
+  display: inline-flex;
+  height: 1.9rem;
+  width: 1.9rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--ogc-muted);
+}
+.ogc-iconbtn:hover {
+  background: var(--ogc-surface);
+  color: var(--ogc-fg);
+}
 
 /* C-5: the learner's lesson — mascot bob, step dots, lesson path stones. */
 @media (prefers-reduced-motion: no-preference) {
-  .ogc-mascot-bob { animation: ogc-bob 3.6s ease-in-out infinite; }
-  .ogc-stone-next { animation: ogc-ring 2s ease-in-out infinite; }
+  .ogc-mascot-bob {
+    animation: ogc-bob 3.6s ease-in-out infinite;
+  }
+  .ogc-stone-next {
+    animation: ogc-ring 2s ease-in-out infinite;
+  }
 }
-@keyframes ogc-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-@keyframes ogc-ring { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ogc-brand) 45%, transparent); } 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--ogc-brand) 0%, transparent); } }
-.ogc-learn-card { border: 2px solid color-mix(in srgb, var(--ogc-fg) 85%, transparent); box-shadow: 0 6px 0 0 color-mix(in srgb, var(--ogc-fg) 12%, transparent); }
-.ogc-learn-sky { background: linear-gradient(180deg, color-mix(in srgb, #8fd3f4 35%, var(--ogc-bg)), var(--ogc-bg) 60%); }
+@keyframes ogc-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes ogc-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ogc-brand) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--ogc-brand) 0%, transparent);
+  }
+}
+.ogc-learn-card {
+  border: 2px solid color-mix(in srgb, var(--ogc-fg) 85%, transparent);
+  box-shadow: 0 6px 0 0 color-mix(in srgb, var(--ogc-fg) 12%, transparent);
+}
+.ogc-learn-sky {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #8fd3f4 35%, var(--ogc-bg)),
+    var(--ogc-bg) 60%
+  );
+}

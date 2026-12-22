@@ -68,7 +68,8 @@ runPlatformJourney("platform students E2E", async ({ browser, base, check }) => 
     .allTextContents();
   check(
     "[tara] An, Linh, Minh, Huy, Thao — not Ben's Khoa and Vy",
-    names.join(",") === "An P.,Linh N.,Minh T.,Huy D.,Thao V.",
+    // S-1: cards are grouped by care level, so compare the set
+    [...names].sort().join(",") === "An P.,Huy D.,Linh N.,Minh T.,Thao V.",
   );
   check(
     "[tara] no tuition for a teacher",
