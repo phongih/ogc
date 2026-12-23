@@ -1021,8 +1021,7 @@ export const VI: Record<string, string> = {
   "Waiting for a reviewer.": "Chờ người duyệt.",
   "Returned by {who}: “{note}”": "{who} trả lại: “{note}”",
   "Not in review.": "Chưa gửi duyệt.",
-  "Edited since the last publication by {list} — they cannot approve it.":
-    "{list} đã sửa từ lần xuất bản trước — những người này không được duyệt.",
+  "Edited since the last publication by {list}.": "Đã sửa từ lần xuất bản trước: {list}.",
   "Withdraw from review": "Rút khỏi duyệt",
   "Note (required to return)": "Nhận xét (bắt buộc khi trả lại)",
   "Approve and publish v{v}": "Duyệt và xuất bản v{v}",

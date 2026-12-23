@@ -221,7 +221,7 @@ function ReviewPanel({ c }: { c: AuthoredCourseDetail }) {
         )}
         {c.editorsSinceLastPublication.length ? (
           <p className="text-xs text-muted">
-            {t("Edited since the last publication by {list} — they cannot approve it.", {
+            {t("Edited since the last publication by {list}.", {
               list: c.editorsSinceLastPublication.join(", "),
             })}
           </p>

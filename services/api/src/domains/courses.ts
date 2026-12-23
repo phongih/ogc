@@ -7,8 +7,8 @@
  *  - draft → submit → a DIFFERENT person approves → an immutable published version. Edits after
  *    publishing are "unpublished changes" until the next approval;
  *  - teachers (courses:author) edit their own courses and read the org's published ones; staff
- *    (courses:author) edit every course of their org and approve — never what they submitted, nor
- *    a draft they edited since the last publication;
+ *    (courses:author) edit every course of their org and approve — never what they submitted
+ *    (owner 23/12: editing the draft no longer bars approving it — a school of two staff);
  *  - saves carry the draft revision they started from (a newer save wins nothing: "conflict").
  * SYNTHETIC content only; no EduOS code or content.
  */
@@ -208,8 +208,8 @@ function reviewBlock(me: Me, c: Stored): string | null {
   if (!me.staff) return "Org Admin or center staff approve";
   if (!me.authors) return "your access policy does not allow reviewing courses";
   if (c.pending.by.id === me.person.id) return "you submitted it — someone else approves";
-  if (c.editors.some((e) => e.id === me.person.id))
-    return "you edited this draft — someone else approves";
+  // owner 23/12: only the submitter is kept out — a school of two who both edited a draft can
+  // still publish it (the other person approves). Editors stay listed for the reviewer.
   return null;
 }
 function blockRefusal(block: string): Result {
