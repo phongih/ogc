@@ -695,6 +695,7 @@ export function registerLive(app: Api): void {
       })
       .strict(),
     z.object({ action: z.literal("close") }).strict(),
+    z.object({ action: z.literal("reopen") }).strict(),
     z.object({ action: z.literal("show"), show: z.boolean() }).strict(),
     z.object({ action: z.literal("clear") }).strict(),
   ]);
@@ -724,6 +725,7 @@ export function registerLive(app: Api): void {
     if (d.action === "clear") return { patch: { ask: null } };
     if (!cur) return { error: "no_question" };
     if (d.action === "close") return { patch: { ask: { ...cur, open: false } } };
+    if (d.action === "reopen") return { patch: { ask: { ...cur, open: true, show: false } } };
     return { patch: { ask: { ...cur, show: d.show, open: d.show ? false : cur.open } } };
   });
 

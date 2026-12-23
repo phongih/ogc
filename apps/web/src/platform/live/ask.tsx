@@ -12,6 +12,7 @@ import { useT } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
 import type { AskDraft } from "./slides";
+import { LiveIcon } from "./icons";
 
 const SHAPES = ["▲", "◆", "●", "■", "★", "✚"];
 const LETTERS = "ABCDEF";
@@ -364,11 +365,29 @@ export function AskControls({
   if (ask) {
     const n = tally?.askId === ask.id ? tally.answered : 0;
     const waiting = roster.filter((r) => !(tally?.done ?? []).includes(r.id));
+    const status = ask.show
+      ? { label: "Showing the results", cls: "bg-brand-weak text-brand-ink", icon: "chart" }
+      : ask.open
+        ? { label: "Taking answers", cls: "bg-success-weak text-success-ink", icon: "unlock" }
+        : { label: "Answers closed", cls: "bg-surface-2 text-muted", icon: "lock" };
     return (
       <div className="space-y-3">
-        <p className="font-semibold">
-          {ask.prompt || t(ask.kind === "text" ? "Short answer" : "Quick question")}
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 font-semibold">
+            {ask.prompt || t(ask.kind === "text" ? "Short answer" : "Quick question")}
+          </p>
+          <span
+            role="status"
+            className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${status.cls}`}
+          >
+            {ask.open && !ask.show ? (
+              <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" />
+            ) : (
+              <LiveIcon name={status.icon} className="h-3.5 w-3.5" />
+            )}
+            {t(status.label)}
+          </span>
+        </div>
         <div className="h-3 overflow-hidden rounded-full bg-surface-2">
           <div
             data-tone={0}
@@ -377,27 +396,59 @@ export function AskControls({
           />
         </div>
         <p className="text-sm">
-          🙋 {t("{n}/{total} answered", { n, total: roster.length })}
+          {t("{n}/{total} answered", { n, total: roster.length })}
           {tally && (ask.correct !== null || ask.answers.length)
             ? ` · ✔ ${t("{n} right", { n: tally.correctCount })}`
             : ""}
         </p>
-        {waiting.length && ask.open ? (
-          <p className="text-xs text-muted">
-            {t("Still to answer")}: {waiting.map((w) => w.name).join(", ")}
-          </p>
+        {waiting.length ? (
+          <div className="space-y-1">
+            <p className="text-xs text-muted">{t("Still to answer")}:</p>
+            <div className="flex flex-wrap gap-1.5">
+              {waiting.map((w) => (
+                <span
+                  key={w.id}
+                  className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs"
+                >
+                  {w.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : roster.length ? (
+          <p className="text-xs font-semibold text-success-ink">✔ {t("Everyone has answered")}</p>
         ) : null}
         <div className="flex flex-wrap gap-2">
           {ask.open ? (
-            <Button variant="ghost" onClick={() => send({ action: "close" })}>
-              ⏹ {t("Close answers")}
+            <>
+              <Button variant="ghost" onClick={() => send({ action: "close" })}>
+                <LiveIcon name="lock" className="mr-1.5 inline h-4 w-4 align-[-2px]" />
+                {t("Close answers")}
+              </Button>
+              <Button onClick={() => send({ action: "show", show: true })}>
+                <LiveIcon name="chart" className="mr-1.5 inline h-4 w-4 align-[-2px]" />
+                {t("Close and show results")}
+              </Button>
+            </>
+          ) : ask.show ? (
+            <Button variant="ghost" onClick={() => send({ action: "show", show: false })}>
+              {t("Hide results")}
             </Button>
-          ) : null}
-          <Button onClick={() => send({ action: "show", show: !ask.show })}>
-            {t(ask.show ? "Hide results" : "Show results")}
-          </Button>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={() => send({ action: "reopen" })}>
+                <LiveIcon name="unlock" className="mr-1.5 inline h-4 w-4 align-[-2px]" />
+                {t("Reopen answers")}
+              </Button>
+              <Button onClick={() => send({ action: "show", show: true })}>
+                <LiveIcon name="chart" className="mr-1.5 inline h-4 w-4 align-[-2px]" />
+                {t("Show results")}
+              </Button>
+            </>
+          )}
           <Button variant="ghost" onClick={() => send({ action: "clear" })}>
-            ✕ {t("Back to the slide")}
+            <LiveIcon name="back" className="mr-1.5 inline h-4 w-4 align-[-2px]" />
+            {t("Back to the slide")}
           </Button>
         </div>
         <p className="text-xs text-muted">{t("A right answer gives the learner 1 ⭐ (XP).")}</p>
@@ -466,7 +517,10 @@ export function AskControls({
           </label>
         )}
         <div className="flex gap-2">
-          <Button type="submit">🙋 {t("Ask the class")}</Button>
+          <Button type="submit">
+            <LiveIcon name="ask" className="mr-1.5 inline h-4 w-4 align-[-2px]" />
+            {t("Ask the class")}
+          </Button>
           <Button variant="ghost" onClick={() => setDraft(null)}>
             {t("Cancel")}
           </Button>
@@ -478,7 +532,8 @@ export function AskControls({
     <div className="space-y-3">
       {fromSlide ? (
         <Button className="w-full !py-3" onClick={() => open(fromSlide)}>
-          🙋 {t("Ask this slide's question")}
+          <LiveIcon name="ask" className="mr-1.5 inline h-5 w-5 align-[-4px]" />
+          {t("Ask this slide's question")}
         </Button>
       ) : (
         <p className="text-xs text-muted">

@@ -14,6 +14,7 @@ import { platformApi } from "../client";
 import { Avatar } from "../avatars";
 import { askFromSlide, liveSlides, teacherNote } from "../live/slides";
 import { AnswerPad, AskBoard, AskControls, joinUrl } from "../live/ask";
+import { LiveIcon } from "../live/icons";
 import { SlideView } from "../live/SlideView";
 import { MarkSheet } from "./AttendancePage";
 
@@ -235,7 +236,9 @@ export function LiveLaunchPage() {
           <span className="text-5xl">📽️</span>
           <span className="text-lg font-semibold">{t("This is the projector")}</span>
           <span className="text-sm text-muted">
-            {t("Full screen for the class (F). No phone? Move the mouse for the controls, or use the keyboard: ← → slides, R answer, B hide screen, Q join QR.")}
+            {t(
+              "Full screen for the class (F). No phone? Move the mouse for the controls, or use the keyboard: ← → slides, R answer, B hide screen, Q join QR.",
+            )}
           </span>
         </Link>
         <div className="flex flex-col items-center gap-3 rounded-ogc-lg border border-border bg-surface p-6 text-center shadow-sm">
@@ -503,7 +506,7 @@ function ScreenControls({
         onClick={() => go(cur - 1)}
         aria-label={t("Back")}
       >
-        ◀
+        <LiveIcon name="prev" />
       </button>
       <span className="px-1 text-sm tabular-nums text-muted">
         {cur + 1}/{slides}
@@ -515,7 +518,7 @@ function ScreenControls({
         onClick={() => go(cur + 1)}
         aria-label={t("Next")}
       >
-        ▶
+        <LiveIcon name="next" />
       </button>
       <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
       {!ask ? (
@@ -534,7 +537,8 @@ function ScreenControls({
               className={btn()}
               onClick={() => askApi({ action: "open", ...slideAsk })}
             >
-              🙋 {t("Ask the class")}
+              <LiveIcon name="ask" className="mr-1 inline h-4 w-4 align-[-3px]" />
+              {t("Ask the class")}
             </button>
           ) : null}
         </>
@@ -542,7 +546,8 @@ function ScreenControls({
         <>
           {ask.open ? (
             <button type="button" className={btn()} onClick={() => askApi({ action: "close" })}>
-              ⏹ {t("Close answers")}
+              <LiveIcon name="lock" className="mr-1 inline h-4 w-4 align-[-3px]" />
+              {t("Close answers")}
             </button>
           ) : null}
           <button
@@ -554,13 +559,15 @@ function ScreenControls({
             {t(ask.show ? "Hide results" : "Show results")}
           </button>
           <button type="button" className={btn()} onClick={() => askApi({ action: "clear" })}>
-            ✕ {t("Back to the slide")}
+            <LiveIcon name="back" className="mr-1 inline h-4 w-4 align-[-3px]" />
+            {t("Back to the slide")}
           </button>
         </>
       )}
       <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
       <button type="button" className={btn()} onClick={pick} disabled={!view.roster.length}>
-        🎲 {t("Pick")}
+        <LiveIcon name="dice" className="mr-1 inline h-4 w-4 align-[-3px]" />
+        {t("Pick")}
       </button>
       <span className="relative">
         <button
@@ -569,7 +576,8 @@ function ScreenControls({
           aria-expanded={menu === "timer"}
           onClick={() => setMenu(menu ? null : "timer")}
         >
-          ⏱️ {t("Timer")}
+          <LiveIcon name="timer" className="mr-1 inline h-4 w-4 align-[-3px]" />
+          {t("Timer")}
         </button>
         {menu === "timer" ? (
           <span className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 gap-1 rounded-full border border-border bg-surface p-1 shadow-xl">
@@ -599,7 +607,8 @@ function ScreenControls({
         aria-pressed={!!state.join}
         onClick={() => send({ join: !state.join })}
       >
-        📱 QR
+        <LiveIcon name="qr" className="mr-1 inline h-4 w-4 align-[-3px]" />
+        QR
       </button>
       <button
         type="button"
@@ -619,7 +628,8 @@ function ScreenControls({
           window.location.assign(`/live/${id}/remote`)
         }
       >
-        🎛️ {t("All tools")}
+        <LiveIcon name="tools" className="mr-1 inline h-4 w-4 align-[-3px]" />
+        {t("All tools")}
       </button>
     </div>
   );
@@ -627,12 +637,11 @@ function ScreenControls({
 
 // ── /live/:id/remote — the teacher's phone ─────────────────────────────────────────────────
 const TOOLS = [
-  { id: "ask", label: "Ask", icon: "🙋" },
-  { id: "stars", label: "Stars", icon: "⭐" },
-  { id: "pick", label: "Pick", icon: "🎲" },
-  { id: "timer", label: "Timer", icon: "⏱️" },
-  { id: "attendance", label: "Attendance", icon: "✅" },
-  { id: "end", label: "End", icon: "🏁" },
+  { id: "ask", label: "Ask", icon: "ask" },
+  { id: "stars", label: "Stars", icon: "star" },
+  { id: "pick", label: "Pick", icon: "dice" },
+  { id: "timer", label: "Timer", icon: "timer" },
+  { id: "attendance", label: "Attendance", icon: "attendance" },
 ] as const;
 type Tool = (typeof TOOLS)[number]["id"];
 
@@ -648,6 +657,13 @@ export function LiveRemotePage() {
   const [sel, setSel] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
+  const [ending, setEnding] = useState(false);
+  const [keyShown, setKeyShown] = useState(false);
+  useEffect(() => {
+    if (!keyShown) return;
+    const h = setTimeout(() => setKeyShown(false), 6000);
+    return () => clearTimeout(h);
+  }, [keyShown]);
   const lessonSlides = useMemo(
     () => (view && state ? liveSlides(view.lessons[state.lesson]) : []),
     [view, state],
@@ -682,16 +698,72 @@ export function LiveRemotePage() {
     send({ pick: { learnerId: who.id, name: who.name, at: new Date().toISOString() } });
   };
   return (
-    <section className="mx-auto max-w-xl space-y-4">
+    <section className="mx-auto w-full max-w-[640px] space-y-4">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{view.className}</p>
+          <p className="flex items-center gap-2 truncate font-semibold">
+            {view.className}
+            <span className="rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold text-white">
+              ● {t("Live")}
+            </span>
+          </p>
           <p className="truncate text-xs text-muted">{view.course?.title ?? t("Teaching mode")}</p>
         </div>
-        <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold text-white">
-          ● {t("Live")}
-        </span>
+        <button
+          type="button"
+          onClick={() => setEnding(true)}
+          className="flex items-center gap-1.5 rounded-full border border-danger px-3 py-1.5 text-sm font-semibold text-danger hover:bg-danger-weak"
+        >
+          <LiveIcon name="flag" className="h-4 w-4" />
+          {t("End")}
+        </button>
       </div>
+      {ending ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("End the lesson")}
+          className="fixed inset-0 z-[300] flex items-end justify-center bg-black/40 p-3 sm:items-center"
+          onClick={(e) => e.target === e.currentTarget && setEnding(false)}
+        >
+          <div className="w-full max-w-[520px] space-y-3 rounded-ogc-lg bg-surface p-4 shadow-2xl">
+            <p className="text-lg font-semibold">{t("End the lesson?")}</p>
+            <p className="text-sm text-muted">
+              {t("The board shows the goodbye screen and learners can no longer answer.")}
+            </p>
+            <label className="block text-sm">
+              <span className="text-xs text-muted">
+                {t("Notes for next time (what was covered, homework…)")}
+              </span>
+              <textarea
+                className="mt-1 w-full rounded-ogc border border-border bg-surface px-3 py-2"
+                rows={4}
+                maxLength={2000}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </label>
+            <p className="text-xs text-muted">
+              {t("Next time the lesson opens where you stopped.")}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setEnding(false)}>
+                {t("Keep teaching")}
+              </Button>
+              <Button
+                className="!bg-danger !text-white"
+                onClick={async () => {
+                  await platformApi.endLive(s, id, notes);
+                  void qc.invalidateQueries({ queryKey: ["live-classes"] });
+                  nav("/teach");
+                }}
+              >
+                {t("End the lesson")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {view.lessons.length > 1 ? (
         <select
           aria-label={t("Lesson")}
@@ -717,44 +789,66 @@ export function LiveRemotePage() {
           <SlideView slide={slide} reveal={state.reveal} compact />
         </div>
         {note ? (
-          <p className="border-t border-border bg-success-weak px-3 py-2 text-xs">🔑 {note}</p>
+          <button
+            type="button"
+            aria-pressed={keyShown}
+            onClick={() => setKeyShown((x) => !x)}
+            className="flex w-full items-center gap-2 border-t border-border bg-success-weak px-3 py-2 text-left text-xs"
+          >
+            <LiveIcon name="key" className="h-4 w-4" />
+            {keyShown ? (
+              <span className="flex-1">{note}</span>
+            ) : (
+              <span className="flex-1 text-muted">
+                {t("Tap to see the answer (only on your phone)")}
+              </span>
+            )}
+            <LiveIcon name={keyShown ? "eyeOff" : "eye"} className="h-4 w-4 text-muted" />
+          </button>
         ) : null}
       </div>
-      <div className="grid grid-cols-[1fr_auto_1fr] gap-2">
-        <Button
-          variant="ghost"
-          className="!py-4 text-lg"
+      <div className="grid grid-cols-[3.25rem_1fr_1fr_5.5rem] gap-2">
+        <button
+          type="button"
+          aria-label={t("Back")}
           disabled={cur === 0}
           onClick={() => go(cur - 1)}
+          className="flex items-center justify-center rounded-2xl border border-border bg-surface disabled:opacity-40"
         >
-          ◀ {t("Back")}
-        </Button>
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            aria-pressed={state.reveal}
-            onClick={() => send({ reveal: !state.reveal })}
-            className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${state.reveal ? "border-success bg-success-weak" : "border-border bg-surface"}`}
-          >
-            {t(state.reveal ? "Hide answer" : "Show answer")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={state.blank}
-            onClick={() => send({ blank: !state.blank })}
-            className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${state.blank ? "border-danger bg-danger-weak" : "border-border bg-surface"}`}
-          >
-            {t(state.blank ? "Show screen" : "Hide screen")}
-          </button>
-        </div>
-        <Button className="!py-4 text-lg" disabled={cur >= n - 1} onClick={() => go(cur + 1)}>
-          {t("Next")} ▶
-        </Button>
+          <LiveIcon name="prev" className="h-6 w-6" />
+        </button>
+        <button
+          type="button"
+          aria-pressed={state.reveal}
+          onClick={() => send({ reveal: !state.reveal })}
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs font-semibold ${state.reveal ? "border-success bg-success-weak" : "border-border bg-surface"}`}
+        >
+          <LiveIcon name={state.reveal ? "eyeOff" : "eye"} />
+          {t(state.reveal ? "Hide answer" : "Show answer")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={state.blank}
+          onClick={() => send({ blank: !state.blank })}
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs font-semibold ${state.blank ? "border-danger bg-danger-weak text-danger" : "border-border bg-surface"}`}
+        >
+          <LiveIcon name={state.blank ? "screen" : "screenOff"} />
+          {t(state.blank ? "Show screen" : "Hide screen")}
+        </button>
+        <button
+          type="button"
+          disabled={cur >= n - 1}
+          onClick={() => go(cur + 1)}
+          className="flex items-center justify-center gap-1 rounded-2xl bg-brand py-3 text-base font-semibold text-brand-fg disabled:opacity-40"
+        >
+          {t("Next")}
+          <LiveIcon name="next" className="h-5 w-5" />
+        </button>
       </div>
 
       <div
         role="tablist"
-        className="grid grid-cols-6 gap-0.5 rounded-full border border-border bg-surface p-1"
+        className="grid grid-cols-5 gap-0.5 rounded-2xl border border-border bg-surface p-1"
       >
         {TOOLS.map((x) => (
           <button
@@ -763,9 +857,9 @@ export function LiveRemotePage() {
             type="button"
             aria-selected={tool === x.id}
             onClick={() => setTool(x.id)}
-            className={`rounded-full px-1 py-1.5 text-xs ${tool === x.id ? "bg-brand-weak font-semibold" : "text-muted"}`}
+            className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-xs ${tool === x.id ? "bg-brand-weak font-semibold text-brand-ink" : "text-muted"}`}
           >
-            <span className="block text-base">{x.icon}</span>
+            <LiveIcon name={x.icon} />
             {t(x.label)}
           </button>
         ))}
@@ -830,9 +924,10 @@ export function LiveRemotePage() {
             type="button"
             aria-pressed={!!state.join}
             onClick={() => send({ join: !state.join })}
-            className={`w-full rounded-full border px-3 py-2 text-sm font-semibold ${state.join ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
+            className={`flex w-full items-center justify-center gap-2 rounded-full border px-3 py-2 text-sm font-semibold ${state.join ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
           >
-            📱 {t(state.join ? "Hide the join QR" : "Show the join QR on the board")}
+            <LiveIcon name="qr" className="h-4 w-4" />
+            {t(state.join ? "Hide the join QR" : "Show the join QR on the board")}
           </button>
         </div>
       ) : null}
@@ -946,33 +1041,6 @@ export function LiveRemotePage() {
             {t("No session of this class today — attendance is taken on scheduled sessions.")}
           </p>
         )
-      ) : null}
-
-      {tool === "end" ? (
-        <div className="space-y-3">
-          <label className="block text-sm">
-            <span className="text-xs text-muted">
-              {t("Notes for next time (what was covered, homework…)")}
-            </span>
-            <textarea
-              className="mt-1 w-full rounded-ogc border border-border bg-surface px-3 py-2"
-              rows={4}
-              maxLength={2000}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </label>
-          <Button
-            onClick={async () => {
-              await platformApi.endLive(s, id, notes);
-              void qc.invalidateQueries({ queryKey: ["live-classes"] });
-              nav("/teach");
-            }}
-          >
-            🏁 {t("End the lesson")}
-          </Button>
-          <p className="text-xs text-muted">{t("Next time the lesson opens where you stopped.")}</p>
-        </div>
       ) : null}
     </section>
   );

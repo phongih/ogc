@@ -2857,4 +2857,13 @@ export const VI: Record<string, string> = {
   "Lesson controls": "Điều khiển bài học",
   "Stars, attendance, quick questions and ending the lesson": "Chấm sao, điểm danh, câu hỏi nhanh và kết thúc buổi",
   "All tools": "Tất cả công cụ",
+  "End the lesson?": "Kết thúc buổi dạy?",
+  "The board shows the goodbye screen and learners can no longer answer.": "Màn chiếu sẽ hiện lời chào kết thúc và học viên không trả lời được nữa.",
+  "Keep teaching": "Tiếp tục dạy",
+  "Tap to see the answer (only on your phone)": "Chạm để xem đáp án (chỉ hiện trên điện thoại của bạn)",
+  "Showing the results": "Đang hiện kết quả",
+  "Taking answers": "Đang nhận đáp án",
+  "Everyone has answered": "Cả lớp đã trả lời",
+  "Close and show results": "Khoá & hiện kết quả",
+  "Reopen answers": "Mở lại để trả lời",
 };
