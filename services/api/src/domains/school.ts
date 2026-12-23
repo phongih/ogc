@@ -24,6 +24,7 @@ import {
   INTEGRATED_CORE,
   LINK_RELATIONS,
   PRESET_SUBJECTS,
+  subjectOrder,
   type LinkRelation,
   type ProgrammePreset,
   type StandardsView,
@@ -164,10 +165,19 @@ async function subjects(tx: TenantTx): Promise<SchoolSubject[]> {
       "active",
       "core_subject_id",
     ])
-    .orderBy("programme_id")
-    .orderBy("group_name")
-    .orderBy("name")
     .execute();
+  const presets = new Map(
+    (await tx.selectFrom("k12_programme").select(["id", "preset"]).execute()).map((p) => [
+      p.id,
+      p.preset as ProgrammePreset,
+    ]),
+  );
+  const ordered = [...new Set(rows.map((r) => r.programme_id))].flatMap((pid) =>
+    subjectOrder(
+      presets.get(pid) ?? "other",
+      rows.filter((r) => r.programme_id === pid).map((r) => ({ ...r, group: r.group_name })),
+    ),
+  );
   const counts = new Map(
     (
       await sql<{ subject_id: string; n: number }>`
@@ -176,7 +186,7 @@ async function subjects(tx: TenantTx): Promise<SchoolSubject[]> {
       )
     ).rows.map((r) => [r.subject_id, r.n]),
   );
-  return rows.map((s) => ({
+  return ordered.map((s) => ({
     id: s.id,
     programmeId: s.programme_id,
     coreSubjectId: s.core_subject_id,
@@ -589,6 +599,40 @@ export function registerSchool(
     );
     await tx.updateTable("k12_programme").set({ name: b.name }).where("id", "=", id).execute();
     return {};
+  });
+
+  // the preset's usual subjects that the programme does not have yet (by name)
+  write("/v1/school/programmes/:id/subjects/preset", "subject", async (tx, caller, body, id) => {
+    parse(z.object({}).strict(), body);
+    if (!UUID.safeParse(id).success) no("not_found");
+    const p = await need(
+      tx
+        .selectFrom("k12_programme")
+        .select(["id", "preset"])
+        .where("id", "=", id)
+        .executeTakeFirst(),
+    );
+    const have = new Set(
+      (
+        await tx.selectFrom("k12_subject").select("name").where("programme_id", "=", id).execute()
+      ).map((x) => x.name),
+    );
+    const preset = p.preset as ProgrammePreset;
+    const missing = (PRESET_SUBJECTS[preset] ?? []).filter((x) => !have.has(x.name));
+    for (const x of missing)
+      await tx
+        .insertInto("k12_subject")
+        .values({
+          org_id: caller.ctx.orgId,
+          id: randomUUID(),
+          programme_id: id,
+          name: x.name,
+          group_name: x.group,
+          grades: x.grades,
+          source: preset.startsWith("gdpt") ? "gdpt2018" : "school",
+        })
+        .execute();
+    return { added: missing.length };
   });
 
   write("/v1/school/programmes/:id/grades", "grade", async (tx, caller, body, id) => {

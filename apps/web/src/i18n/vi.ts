@@ -3158,6 +3158,7 @@ export const VI: Record<string, string> = {
   "observer": "dự giờ",
   "student teacher": "giáo sinh",
   // K12-1b (ADR-085): standards
+  "Add the {n} usual subjects of this programme": "Thêm {n} môn thường dùng của chương trình",
   "A short description in your own words": "Mô tả ngắn bằng lời của trường",
   "Add a standard": "Thêm chuẩn",
   "Add the codes your programme uses (Common Core, Cambridge syllabus points, IB criteria…) or load the MOET requirements.": "Thêm mã chuẩn chương trình đang dùng (Common Core, mục syllabus Cambridge, tiêu chí IB…) hoặc nạp yêu cầu cần đạt của Bộ.",

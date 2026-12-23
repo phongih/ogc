@@ -220,4 +220,24 @@ describe("School page", () => {
       relation: "equivalent",
     });
   });
+
+  it("Subjects: one programme at a time; an IB programme without subjects gets its usual ones", async () => {
+    const ib: SchoolOverview = {
+      ...overview,
+      programmes: [
+        ...overview.programmes,
+        { id: "p3", preset: "ib_myp", kind: "core", name: "IB MYP", grades: [] },
+      ],
+    };
+    vi.spyOn(platformApi, "school").mockResolvedValue(ib);
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true, added: 10 });
+    renderAt("/school?tab=subjects");
+    expect(await screen.findByText("Toán")).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: /IB MYP/ }));
+    expect(screen.queryByText("Toán")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: /Add the 10 usual subjects|Thêm 10 môn/ }),
+    );
+    expect(write).toHaveBeenCalledWith(session, "/programmes/p3/subjects/preset", {});
+  });
 });
