@@ -139,6 +139,25 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
            ON CONFLICT DO NOTHING`, [org, person.id, l, person.name, by]);
       return;
     }
+    case "claim_guardian": {
+      // GU-1 (owner 23/12): a parent already in the directory claims more children (siblings).
+      // The claim is verified afterwards by another staff member (D-14), as for a new parent.
+      const guardian = str(p.guardian, 64);
+      const learners = Array.isArray(p.learners) ? p.learners.map((x) => str(x, 64)).filter(Boolean) : [];
+      if (!(await principal(guardian, "guardian"))) refuse("unknown_guardian");
+      if (learners.length === 0 || learners.length > P.MAX_LEARNERS) refuse("guardian_needs_learner");
+      for (const l of learners) if (!(await principal(l, "learner"))) refuse("unknown_learner");
+      const name =
+        (await w.iios.query("SELECT guardian_name FROM iios_guardian_claim WHERE org_id = $1 AND guardian = $2 LIMIT 1", [org, guardian]))
+          .rows[0]?.guardian_name ??
+        (await ogcRows<{ display_name: string }>(w.ogc, org, "SELECT guardian_name AS display_name FROM guardian_link WHERE org_id = $1 AND guardian_principal_id = $2 LIMIT 1", [org, guardian]))[0]?.display_name ??
+        "";
+      for (const l of learners)
+        await w.iios.query(
+          `INSERT INTO iios_guardian_claim (org_id, guardian, learner, guardian_name, claimed_by) VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT DO NOTHING`, [org, guardian, l, name, by]);
+      return;
+    }
     case "add_class": {
       const k = {
         id: str(p.id, 64),

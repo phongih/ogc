@@ -26,6 +26,11 @@ const Change = z.discriminatedUnion("kind", [
       learners: z.array(Label).max(15).optional(),
     }),
   }),
+  // GU-1: an existing parent claims more children
+  z.object({
+    kind: z.literal("claim_guardian"),
+    payload: z.object({ guardian: Label, learners: z.array(Label).min(1).max(15) }),
+  }),
   z.object({ kind: z.literal("add_class"), payload: z.object({ name: Name, center: Label, teacher: Label.optional() }) }),
   z.object({ kind: z.literal("set_class_teacher"), payload: z.object({ class: Label, teacher: Label }) }),
   z.object({ kind: z.literal("add_to_class"), payload: z.object({ class: Label, learner: Label }) }),
