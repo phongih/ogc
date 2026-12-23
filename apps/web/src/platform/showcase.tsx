@@ -29,6 +29,7 @@ import {
 import { useSession, useSignedIn } from "./App";
 import { ProviderBlock } from "./brand";
 import { saveStudyPass, studyPass } from "./publicLearn";
+import { forMode } from "./public/banks";
 
 const NEED_LABEL: Record<LearningNeed, string> = {
   exam_prep: "Exam preparation",
@@ -255,6 +256,11 @@ function SettingsForm({ v }: { v: ShowcaseSettings }) {
         </div>
         <fieldset>
           <legend>{t("Serves these learning needs")}</legend>
+          <p className="text-xs text-muted">
+            {t(
+              "Tag “Young learners” to show the course in the public page's Kids mode; the others show in Adult mode.",
+            )}
+          </p>
           <div className="mt-1 flex flex-wrap gap-2">
             {LEARNING_NEEDS.map((n) => {
               const on = d.needs.includes(n);
@@ -362,7 +368,7 @@ function PublicCoverArt({
 }
 
 /** The top of a public page, framed by the school's colour. */
-function PublicHero({
+export function PublicHero({
   color,
   title,
   subtitle,
@@ -469,12 +475,28 @@ export function ShowcaseHomePage() {
   );
 }
 
-export function ShowcaseOrgPage() {
+export function ShowcaseOrgPage({
+  audience,
+  initialLevel = "",
+  initialNeeds = [],
+  hideHero = false,
+  kids = false,
+  filters = "all",
+}: {
+  /** PB-5: Kids mode has its own (age) filter; Adult mode its own goal chips */
+  filters?: "all" | "selects" | "none";
+  /** PB-5: the mode's courses only (Kids: tagged Young learners; Adult: the rest) */
+  audience?: "kids" | "adult";
+  initialLevel?: string;
+  initialNeeds?: LearningNeed[];
+  hideHero?: boolean;
+  kids?: boolean;
+} = {}) {
   const t = useT();
   const { org = "" } = useParams();
-  const [level, setLevel] = useState("");
+  const [level, setLevel] = useState(initialLevel);
   const [center, setCenter] = useState("");
-  const [needs, setNeeds] = useState<LearningNeed[]>([]);
+  const [needs, setNeeds] = useState<LearningNeed[]>(initialNeeds);
   const q = useQuery({
     queryKey: ["showcase", org, level, center, needs],
     queryFn: () => platformApi.showcasePage(org, { level, center, needs }),
@@ -484,95 +506,105 @@ export function ShowcaseOrgPage() {
     return <ErrorState message="Could not load courses." onRetry={() => q.refetch()} />;
   if (!q.data) return <EmptyState title="Not found" hint="This organization has no public page." />;
   const p = q.data;
+  const courses = audience ? forMode(p.courses, audience) : p.courses;
+  const needChoices = p.needs.filter((n) => !audience || n !== "young_learner");
   return (
     <section className="space-y-5">
-      <PublicHero
-        color={p.brand?.primaryColor}
-        logo={p.brand?.hasLogo ? publicLogoUrl(p.org.slug) : undefined}
-        title={t("Courses at {name}", { name: p.org.name })}
-        subtitle={p.brand?.tagline || undefined}
-      >
-        <Link
-          to={`/showcase/${p.org.slug}/about`}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium hover:bg-surface-2"
+      {hideHero ? null : (
+        <PublicHero
+          color={p.brand?.primaryColor}
+          logo={p.brand?.hasLogo ? publicLogoUrl(p.org.slug) : undefined}
+          title={t("Courses at {name}", { name: p.org.name })}
+          subtitle={p.brand?.tagline || undefined}
         >
-          {t("About {name} — centers, verified badges, teachers", { name: p.org.name })} →
-        </Link>
-      </PublicHero>
-      <section
-        aria-label="What are you looking for?"
-        className="space-y-3 rounded-ogc-lg border border-border bg-surface p-5 text-sm shadow-sm"
-      >
-        <div>
-          <p className="font-semibold">{t("What are you looking for?")}</p>
-          <p className="text-xs text-muted">
-            {t(
-              "Courses are ordered by how well they fit your choices — never by price. Nothing you choose is stored.",
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <label className="flex items-center gap-2">
-            <span className="sr-only">{t("Level")}</span>
-            <select
-              aria-label="Level"
-              className="rounded-full border border-border bg-surface px-4 py-2"
-              value={level}
-              onChange={(e) => setLevel(e.target.value)}
-            >
-              <option value="">{t("Any level")}</option>
-              {p.levels.map((l) => (
-                <option key={l} value={l}>
-                  {t("Level {level}", { level: l })}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2">
-            <span className="sr-only">{t("Center")}</span>
-            <select
-              aria-label="Center"
-              className="rounded-full border border-border bg-surface px-4 py-2"
-              value={center}
-              onChange={(e) => setCenter(e.target.value)}
-            >
-              <option value="">{t("Any center")}</option>
-              {p.centers.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">{t("Learning needs")}</legend>
-          {p.needs.map((n) => {
-            const on = needs.includes(n);
-            return (
-              <label
-                key={n}
-                className={`relative flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 ${on ? "border-brand bg-brand-weak font-medium" : "border-border bg-surface"}`}
+          <Link
+            to={`/showcase/${p.org.slug}/about`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium hover:bg-surface-2"
+          >
+            {t("About {name} — centers, verified badges, teachers", { name: p.org.name })} →
+          </Link>
+        </PublicHero>
+      )}
+      {filters === "none" ? null : (
+        <section
+          aria-label="What are you looking for?"
+          className="space-y-3 rounded-ogc-lg border border-border bg-surface p-5 text-sm shadow-sm"
+        >
+          <div>
+            <p className="font-semibold">{t("What are you looking for?")}</p>
+            <p className="text-xs text-muted">
+              {t(
+                "Courses are ordered by how well they fit your choices — never by price. Nothing you choose is stored.",
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <label className="flex items-center gap-2">
+              <span className="sr-only">{t("Level")}</span>
+              <select
+                aria-label="Level"
+                className="rounded-full border border-border bg-surface px-4 py-2"
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
               >
-                <input
-                  type="checkbox"
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  checked={on}
-                  onChange={(e) =>
-                    setNeeds(e.target.checked ? [...needs, n] : needs.filter((x) => x !== n))
-                  }
-                />
-                {on ? "✓ " : ""}
-                {t(NEED_LABEL[n])}
-              </label>
-            );
-          })}
-        </fieldset>
-      </section>
+                <option value="">{t("Any level")}</option>
+                {p.levels.map((l) => (
+                  <option key={l} value={l}>
+                    {t("Level {level}", { level: l })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="sr-only">{t("Center")}</span>
+              <select
+                aria-label="Center"
+                className="rounded-full border border-border bg-surface px-4 py-2"
+                value={center}
+                onChange={(e) => setCenter(e.target.value)}
+              >
+                <option value="">{t("Any center")}</option>
+                {p.centers.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {filters === "all" ? (
+            <fieldset className="flex flex-wrap gap-2">
+              <legend className="sr-only">{t("Learning needs")}</legend>
+              {needChoices.map((n) => {
+                const on = needs.includes(n);
+                return (
+                  <label
+                    key={n}
+                    className={`relative flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 ${on ? "border-brand bg-brand-weak font-medium" : "border-border bg-surface"}`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="absolute inset-0 cursor-pointer opacity-0"
+                      checked={on}
+                      onChange={(e) =>
+                        setNeeds(e.target.checked ? [...needs, n] : needs.filter((x) => x !== n))
+                      }
+                    />
+                    {on ? "✓ " : ""}
+                    {t(NEED_LABEL[n])}
+                  </label>
+                );
+              })}
+            </fieldset>
+          ) : null}
+        </section>
+      )}
       <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Courses">
-        {p.courses.map((c) => (
+        {courses.map((c) => (
           <li key={c.ref}>
-            <article className="flex h-full flex-col overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm transition hover:shadow-md">
+            <article
+              className={`flex h-full flex-col overflow-hidden border bg-surface shadow-sm transition hover:shadow-md ${kids ? "rounded-[1.75rem] border-2 border-[#ffd36e] hover:-translate-y-0.5" : "rounded-ogc-lg border-border"}`}
+            >
               <PublicCoverArt slug={p.org.slug} c={c} className="aspect-[16/9]" />
               <div className="flex flex-1 flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
