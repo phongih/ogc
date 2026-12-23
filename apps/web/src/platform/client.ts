@@ -64,6 +64,9 @@ import type {
   SchoolMascot,
   SchoolBranding,
   AvatarsView,
+  AttendanceOverview,
+  AttendanceHistory,
+  MyAttendance,
   AvatarPreset,
   ChildCourses,
   LibraryImage,
@@ -1767,6 +1770,17 @@ export const platformApi = {
       s,
       `/v1/classes/${encodeURIComponent(classId)}/attendance-summary`,
     ),
+  // AT-1: the Attendance section
+  attendanceOverview: (s: PlatformSession, q: { from?: string; to?: string; center?: string }) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]);
+    return read<AttendanceOverview>(s, `/v1/attendance/overview${p.size ? `?${p}` : ""}`);
+  },
+  learnerAttendance: (s: PlatformSession, learnerId: string, month: string) =>
+    read<AttendanceHistory>(
+      s,
+      `/v1/attendance/learners/${encodeURIComponent(learnerId)}?month=${encodeURIComponent(month)}`,
+    ),
+  myAttendance: (s: PlatformSession) => read<MyAttendance>(s, "/v1/me/attendance"),
   sessionAttendance: (s: PlatformSession, sessionId: string) =>
     read<SessionAttendance>(s, `/v1/sessions/${encodeURIComponent(sessionId)}/attendance`),
   recordAttendance: (

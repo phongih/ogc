@@ -72,20 +72,52 @@ const toSession = (s: SessRow, marked: boolean, now: number): ClassSession => ({
   kind: s.kind,
 });
 
-/** Owner (as the class teacher, or the teacher it was held by) or substitute; policy applies. */
-async function mayMark(tx: TenantTx, caller: Caller, s: SessRow): Promise<boolean> {
-  const me = await teacherIdOf(tx, caller);
-  if (!me) return false;
-  const cls = await tx
-    .selectFrom("class")
-    .select("teacher_id")
-    .where("id", "=", s.class_id)
-    .executeTakeFirst();
-  const owner = s.held_by ?? cls?.teacher_id ?? null;
-  const role = owner === me ? "owner" : s.substitute_id === me ? "substitute" : null;
+/** Who may mark: a teacher (by teacher id) or staff (the centers whose schedule they manage). */
+export type Marker = { teacherId: string | null; staffCenters: Set<string> | null };
+export async function markerOf(tx: TenantTx, caller: Caller): Promise<Marker> {
+  if (caller.ctx.role === "staff") {
+    const centers = await tx.selectFrom("center").select("id").execute();
+    return {
+      teacherId: null,
+      staffCenters: new Set(
+        centers
+          .filter(
+            (c) =>
+              authorize(caller.ctx, "schedule:manage", { orgId: caller.ctx.orgId, centerId: c.id })
+                .allow,
+          )
+          .map((c) => c.id),
+      ),
+    };
+  }
+  return { teacherId: await teacherIdOf(tx, caller), staffCenters: null };
+}
+/**
+ * The class teacher (or the teacher it was held by), its substitute — policy applies — or, since
+ * AT-1 (owner 23/12), staff of the class's center (reception marks when a teacher cannot).
+ */
+export function canMarkAs(
+  caller: Caller,
+  m: Marker,
+  s: Pick<SessRow, "held_by" | "substitute_id">,
+  cls: { teacher_id: string | null; center_id: string },
+): boolean {
+  if (m.staffCenters) return m.staffCenters.has(cls.center_id);
+  if (!m.teacherId) return false;
+  const owner = s.held_by ?? cls.teacher_id ?? null;
+  const role = owner === m.teacherId ? "owner" : s.substitute_id === m.teacherId ? "substitute" : null;
   if (!role) return false;
   return authorize(caller.ctx, "attendance:mark", { orgId: caller.ctx.orgId, sessionRole: role })
     .allow;
+}
+async function mayMark(tx: TenantTx, caller: Caller, s: SessRow): Promise<boolean> {
+  const cls = await tx
+    .selectFrom("class")
+    .select(["teacher_id", "center_id"])
+    .where("id", "=", s.class_id)
+    .executeTakeFirst();
+  if (!cls) return false;
+  return canMarkAs(caller, await markerOf(tx, caller), s, cls);
 }
 
 async function ownsClass(tx: TenantTx, caller: Caller, classId: string): Promise<boolean> {
