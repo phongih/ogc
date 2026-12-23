@@ -273,7 +273,7 @@ export function LiveScreenPage() {
     const p = state?.pick;
     if (!p || p.at === lastPick.current || !view) return;
     lastPick.current = p.at;
-    if (now - Date.parse(p.at) > 8000) return;
+    if (Date.now() - Date.parse(p.at) > 8000) return;
     let i = 0;
     const names = view.roster.map((r) => r.name);
     const tick = setInterval(() => {
@@ -284,7 +284,7 @@ export function LiveScreenPage() {
       }
     }, 90);
     return () => clearInterval(tick);
-  }, [state?.pick, view, now]);
+  }, [state?.pick, view]);
   if (!view || !state) return <Spinner label="Loading" />;
   const lesson = view.lessons[state.lesson];
   const slides = liveSlides(lesson);
