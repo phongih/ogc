@@ -238,11 +238,25 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
     expect(await run("claim_guardian", { guardian: "gdn-fam", learners: [] })).toMatchObject({ error: "guardian_needs_learner" });
   });
 
-  it("at most 15 learners (ADR-046)", async () => {
+  it("at most 15 learners (ADR-046), 400 with the K-12 package (ADR-084)", async () => {
     const have = Number((await k1("select count(*)::int n from app.learners where org_id = $1", [O])).n);
     for (let i = have; i < 15; i++)
       expect(await run("add_person", { id: `lrn-${i}`, role: "learner", name: `L${i}` })).toMatchObject({ state: "applied" });
     expect(await run("add_person", { id: "lrn-16", role: "learner", name: "One too many" })).toMatchObject({ error: "learner_cap" });
+    // K12-1 (ADR-084): a school with the K-12 package may have up to 400
+    const c = await w.ogc.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT set_config('app.org_id', $1, true)", ["99999999-9999-4999-8999-999999999999"]);
+      await c.query(
+        "INSERT INTO org_package (org_id, customer_org, packages, updated_by, updated_at) VALUES ($1, $2, '{k12}', 'test', now())",
+        ["99999999-9999-4999-8999-999999999999", O],
+      );
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+    expect(await run("add_person", { id: "lrn-16", role: "learner", name: "Now allowed" })).toMatchObject({ state: "applied" });
   });
 
   it("deactivating ends the teacher's assignments and sign-in; nobody deactivates themself", async () => {

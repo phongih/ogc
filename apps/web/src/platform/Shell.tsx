@@ -1,7 +1,7 @@
 // Platform shell (UI-1): a grouped menu on the left on a wide screen, a drawer on a phone, a top bar
 // with the signed-in member, the language switch and sign-out. Which links a member sees is display
 // only: the API and IIOS decide every request.
-import { usePackageTerms } from "./packages";
+import { usePackages, usePackageTerms } from "./packages";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TrialBanner } from "./TrialBanner";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -36,6 +36,8 @@ export type NavSession = Pick<PlatformSession, "role" | "orgAdmin"> & {
   platformOrg?: boolean;
   /** may open the technical IIOS console (super admins; every org admin before the platform org exists) */
   iiosConsole?: boolean;
+  /** K12-1 (ADR-084): the school has the K-12 package — the School pages */
+  k12?: boolean;
 };
 type AdminFlags = { platformAdmin: boolean; platformOrg: boolean; iiosConsole: boolean };
 
@@ -99,6 +101,7 @@ function schoolNav(s: NavSession): NavGroup[] {
   if (s.role === "staff") {
     g.push(
       { title: "Overview", items: [{ to: "/dashboard", label: "Dashboard" }] },
+      ...(s.k12 ? [{ title: "School", items: [{ to: "/school", label: "School" }] }] : []),
       {
         title: "Teaching & learning",
         items: [
@@ -142,6 +145,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/students", label: "Students" },
         { to: "/letters", label: "Letters" },
         { to: "/public-profile", label: "Public profile" },
+        ...(s.k12 ? [{ to: "/school", label: "School" }] : []),
       ],
     });
   if (s.role === "learner")
@@ -545,7 +549,8 @@ export function Shell({ children }: { children: ReactNode }) {
     nav("/login");
   };
   const navSession = useNavSession(session);
-  const groups = navSession ? navFor(navSession) : [];
+  const k12 = usePackages(session).includes("k12");
+  const groups = navSession ? navFor({ ...navSession, k12 }) : [];
   const home = navSession?.platformOrg ? "/platform" : session ? homeFor(session.role) : "/login";
   // ADR-056: in the OGC Platform organization, school pages do not exist — go to the platform's
   useEffect(() => {

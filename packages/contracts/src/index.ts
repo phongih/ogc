@@ -47,3 +47,4 @@ export * from "./avatar.js";
 export * from "./attendanceBoard.js";
 export * from "./live.js";
 export * from "./packages.js";
+export * from "./school.js";

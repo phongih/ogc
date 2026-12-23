@@ -776,6 +776,112 @@ export interface LiveStarTable {
   given_by: string;
   at: Date;
 }
+export interface K12ProgrammeTable {
+  org_id: string;
+  id: string;
+  preset: string;
+  name: string;
+  sort: Generated<number>;
+  created_by: string;
+  created_at: Date;
+}
+export interface K12GradeTable {
+  org_id: string;
+  id: string;
+  programme_id: string;
+  number: number;
+  label: string;
+}
+export interface K12YearTable {
+  org_id: string;
+  id: string;
+  programme_id: string;
+  label: string;
+  starts_on: string;
+  ends_on: string;
+  is_current: Generated<boolean>;
+  created_by: string;
+  created_at: Date;
+}
+export interface K12TermTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  label: string;
+  starts_on: string;
+  ends_on: string;
+}
+export interface K12SubjectTable {
+  org_id: string;
+  id: string;
+  programme_id: string;
+  name: string;
+  group_name: Generated<string>;
+  grades: Generated<number[]>;
+  source: Generated<"school" | "gdpt2018">;
+  active: Generated<boolean>;
+}
+export interface K12StudentTable {
+  org_id: string;
+  learner_id: string;
+  status: Generated<"active" | "graduated" | "left">;
+  joined_on: string | null;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12EnrolmentTable {
+  org_id: string;
+  learner_id: string;
+  year_id: string;
+  grade_id: string;
+  created_by: string;
+  created_at: Date;
+}
+export interface K12HomeroomTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  grade_id: string;
+  name: string;
+  teacher_id: string | null;
+}
+export interface K12HomeroomMemberTable {
+  org_id: string;
+  year_id: string;
+  learner_id: string;
+  homeroom_id: string;
+}
+export interface K12AdvisorTable {
+  org_id: string;
+  year_id: string;
+  learner_id: string;
+  role: "homeroom" | "cas" | "pp" | "advisor";
+  teacher_id: string;
+}
+export interface K12ClassTable {
+  org_id: string;
+  class_id: string;
+  year_id: string;
+  subject_id: string;
+  grade_id: string | null;
+}
+export interface K12ClassTeacherTable {
+  org_id: string;
+  class_id: string;
+  teacher_id: string;
+  role: "co_teacher" | "observer" | "student_teacher";
+}
+export interface K12PromotionTable {
+  org_id: string;
+  id: string;
+  from_year_id: string;
+  to_year_id: string;
+  moved: number;
+  kept: number;
+  graduated: number;
+  done_by: string;
+  done_at: Date;
+}
 export interface OrgPackageTable {
   org_id: string;
   customer_org: string;
@@ -1082,6 +1188,19 @@ export interface DB {
   study_pass: StudyPassTable;
   live_display: LiveDisplayTable;
   org_package: OrgPackageTable;
+  k12_programme: K12ProgrammeTable;
+  k12_grade: K12GradeTable;
+  k12_year: K12YearTable;
+  k12_term: K12TermTable;
+  k12_subject: K12SubjectTable;
+  k12_student: K12StudentTable;
+  k12_enrolment: K12EnrolmentTable;
+  k12_homeroom: K12HomeroomTable;
+  k12_homeroom_member: K12HomeroomMemberTable;
+  k12_advisor: K12AdvisorTable;
+  k12_class: K12ClassTable;
+  k12_class_teacher: K12ClassTeacherTable;
+  k12_promotion: K12PromotionTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;

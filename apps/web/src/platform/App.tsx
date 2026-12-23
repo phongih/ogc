@@ -50,6 +50,7 @@ import { LettersPage } from "./pages/LettersPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ZaloNotifyPage, ZaloOaCallbackPage } from "./pages/ZaloNotifyPage";
 import { PlatformWorkforcePage } from "./pages/WorkforcePage";
+import { SchoolPage } from "./school";
 import { PlatformAdmissionsPage } from "./pages/AdmissionsPage";
 import { PlatformBillingPage, PlatformTuitionPage } from "./pages/BillingPage";
 import { PlatformPartnersPage } from "./pages/PartnersPage";
@@ -309,6 +310,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <MakeupsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/school"
+                element={
+                  <Protected>
+                    <SchoolPage />
                   </Protected>
                 }
               />

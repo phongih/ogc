@@ -75,6 +75,13 @@ import type {
   ClassReport,
   MyPackages,
   EduPackage,
+  SchoolOverview,
+  SchoolYearDetail,
+  PromotionPlan,
+  ProgrammePreset,
+  AdvisorRole,
+  ClassTeacherRole,
+  StudentStatus,
   DisplayRole,
   DisplayView,
   DisplayPulse,
@@ -1864,6 +1871,11 @@ export const platformApi = {
       `/v1/platform/orgs/${encodeURIComponent(orgId)}/packages`,
       { packages },
     ),
+  // ── K12-1 (ADR-084): the school model of the K-12 package ─────────────────────────────────
+  school: (s: PlatformSession) => read<SchoolOverview>(s, "/v1/school"),
+  schoolYear: (s: PlatformSession, id: string) => read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
+  schoolWrite: (s: PlatformSession, path: string, body: object) =>
+    result<SchoolWriteResult>(s, "POST", `/v1/school${path}`, body),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */
   myClassReports: (s: PlatformSession) => read<ClassReport[]>(s, "/v1/me/class-reports"),
   learnerClassReports: (s: PlatformSession, id: string) =>
@@ -1984,4 +1996,15 @@ export const platformApi = {
         marks,
       },
     ),
+};
+
+/** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
+export type SchoolWriteResult =
+  | { ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan }
+  | { ok: false; reason: string };
+export type SchoolBodies = {
+  programme: { preset: ProgrammePreset; name?: string };
+  student: { gradeId?: string; homeroomId?: string | null; advisors?: Partial<Record<AdvisorRole, string | null>>; remove?: true };
+  studentStatus: { status?: StudentStatus; joinedOn?: string | null };
+  classLink: { yearId: string; subjectId: string; gradeId?: string | null; teachers?: { teacherId: string; role: ClassTeacherRole }[] } | { unlink: true };
 };

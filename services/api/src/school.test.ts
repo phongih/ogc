@@ -1,0 +1,446 @@
+// K12-1 (owner 23/12, OGC-ADR-084): the school model of the K-12 package — only for a school with
+// the package; programmes with grades (GDPT subjects preloaded), years with terms, enrolment in
+// two programmes, homerooms and advisors, subject classes, year-end promotion run once.
+import { randomBytes } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { PromotionPlan, SchoolOverview, SchoolYearDetail } from "@ogc/contracts";
+import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
+import { httpIiosClient } from "./iios.js";
+import { buildApi } from "./server.js";
+import { A2M, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
+import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
+
+const SECRET = "school-test-secret-0123456789abcd";
+const NOW = Date.parse("2026-12-23T05:00:00Z");
+const PLATFORM = "00000000-0000-4000-8000-0000000000ff";
+const SAM = "iios-principal-staff-1";
+const TARA_P = "iios-principal-teacher-1";
+const LINH_P = "iios-principal-learner-1";
+const LUMEN_STAFF = "iios-principal-staff-org2";
+let seq = 0;
+const key = () => `school-${Date.now()}-${++seq}-abc`;
+
+describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
+  let t: TestDb;
+  let iios: ReturnType<typeof buildIiosMock>["app"];
+  let state: IiosMockState;
+  let iiosUrl = "";
+  let api: ReturnType<typeof buildApi>;
+  let su: pg.Client;
+
+  beforeAll(async () => {
+    ({ app: iios, state } = buildIiosMock({
+      key: randomBytes(32),
+      clientId: "ogc",
+      clientSecret: SECRET,
+    }));
+    await iios.listen({ host: "127.0.0.1", port: 0 });
+    iiosUrl = `http://127.0.0.1:${(iios.server.address() as AddressInfo).port}`;
+    t = await freshDb();
+    await seedDev(t.ownerUrl, NOW);
+    state.attachments.clear();
+    const u = new URL(ADMIN_URL);
+    u.pathname = `/${t.name}`;
+    su = new pg.Client({ connectionString: u.toString() });
+    await su.connect();
+    api = buildApi({
+      db: t.app,
+      iios: httpIiosClient({ baseUrl: iiosUrl, clientSecret: SECRET }),
+      now: () => NOW,
+      platform: { orgId: PLATFORM, orgName: "OGC Platform" },
+    });
+    await api.ready();
+  });
+  afterAll(async () => {
+    await su?.end();
+    await api?.close();
+    await iios?.close();
+    await t?.drop();
+  });
+
+  const as = async (principalId: string, orgId = NOVA) => {
+    const r = await fetch(`${iiosUrl}/v1/dev/grants`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+      body: JSON.stringify({ principalId, orgId }),
+    });
+    const g = ((await r.json()) as { grant: string }).grant;
+    return (method: "GET" | "POST", url: string, body?: unknown) =>
+      api.inject({
+        method,
+        url,
+        headers: {
+          authorization: `Bearer ${g}`,
+          "x-ogc-org": orgId,
+          ...(method !== "GET" ? { "idempotency-key": key() } : {}),
+        },
+        ...(body !== undefined ? { payload: body as object } : {}),
+      });
+  };
+  type Call = Awaited<ReturnType<typeof as>>;
+  const json = <T>(r: { json: () => unknown }) => r.json() as T;
+  const overview = async (c: Call) => json<SchoolOverview>(await c("GET", "/v1/school"));
+  const detail = async (c: Call, id: string) =>
+    json<SchoolYearDetail>(await c("GET", `/v1/school/years/${id}`));
+
+  it("is only there for a school with the K-12 package", async () => {
+    const sam = await as(SAM);
+    expect((await sam("GET", "/v1/school")).statusCode).toBe(404);
+    expect(
+      json<{ reason: string }>(await sam("POST", "/v1/school/programmes", { preset: "ib_myp" }))
+        .reason,
+    ).toBe("no_k12_package");
+    await su.query(
+      `INSERT INTO org_package (org_id, customer_org, packages, updated_by, updated_at) VALUES ('${PLATFORM}', '${NOVA}', '{language_school,k12}', 'test', now())`,
+    );
+    // the package cache holds a minute: a fresh API instance sees it at once
+    await api.close();
+    api = buildApi({
+      db: t.app,
+      iios: httpIiosClient({ baseUrl: iiosUrl, clientSecret: SECRET }),
+      now: () => NOW,
+      platform: { orgId: PLATFORM, orgName: "OGC Platform" },
+    });
+    await api.ready();
+    const o = await overview(await as(SAM));
+    expect(o).toMatchObject({
+      programmes: [],
+      years: [],
+      subjects: [],
+      learnerCap: 400,
+      learners: 7,
+      canManage: true,
+    });
+    // Lumen has no K-12 package; learners and parents never read the school model
+    expect((await (await as(LUMEN_STAFF, LUMEN))("GET", "/v1/school")).statusCode).toBe(404);
+    expect((await (await as(LINH_P))("GET", "/v1/school")).statusCode).toBe(403);
+    // a teacher reads the structure, but changes nothing and sees no student list
+    const tara = await as(TARA_P);
+    expect((await overview(tara)).canManage).toBe(false);
+    expect(
+      json<{ reason: string }>(await tara("POST", "/v1/school/programmes", { preset: "ib_myp" }))
+        .reason,
+    ).toBe("not_staff");
+  });
+
+  let lower = ""; // GDPT THCS
+  let myp = "";
+  let y26 = "";
+  let y27 = "";
+  let myp26 = "";
+  const grade = (o: SchoolOverview, programme: string, n: number) =>
+    o.programmes.find((p) => p.id === programme)!.grades.find((g) => g.number === n)!.id;
+
+  it("programmes come with their grades; GDPT ones with the official subjects", async () => {
+    const sam = await as(SAM);
+    const r = json<{ ok: boolean; id: string; subjects: number }>(
+      await sam("POST", "/v1/school/programmes", { preset: "gdpt_lower" }),
+    );
+    expect(r).toMatchObject({ ok: true, subjects: 13 });
+    lower = r.id;
+    myp = json<{ id: string }>(await sam("POST", "/v1/school/programmes", { preset: "ib_myp" })).id;
+    expect(
+      json<{ reason: string }>(await sam("POST", "/v1/school/programmes", { preset: "ib_myp" }))
+        .reason,
+    ).toBe("name_taken");
+    expect(
+      json<{ reason: string }>(await sam("POST", "/v1/school/programmes", { preset: "nope" }))
+        .reason,
+    ).toBe("invalid");
+    const o = await overview(sam);
+    expect(o.programmes.map((p) => [p.name, p.grades.map((g) => g.label)])).toEqual([
+      ["THCS (GDPT 2018)", ["Lớp 6", "Lớp 7", "Lớp 8", "Lớp 9"]],
+      [
+        "IB MYP",
+        [
+          "MYP 1 (Grade 6)",
+          "MYP 2 (Grade 7)",
+          "MYP 3 (Grade 8)",
+          "MYP 4 (Grade 9)",
+          "MYP 5 (Grade 10)",
+        ],
+      ],
+    ]);
+    expect(o.subjects.filter((s) => s.programmeId === lower).map((s) => s.name)).toContain(
+      "Khoa học tự nhiên",
+    );
+    // the school renames, hides and adds subjects
+    const khtn = o.subjects.find((s) => s.name === "Khoa học tự nhiên")!;
+    expect((await sam("POST", `/v1/school/subjects/${khtn.id}`, { active: false })).json()).toEqual(
+      { ok: true },
+    );
+    expect(
+      json<{ ok: boolean }>(
+        await sam("POST", "/v1/school/subjects", {
+          programmeId: myp,
+          name: "Language and Literature",
+          group: "MYP",
+          grades: [6, 7],
+        }),
+      ).ok,
+    ).toBe(true);
+    expect((await overview(sam)).subjects.find((s) => s.id === khtn.id)!.active).toBe(false);
+  });
+
+  it("school years with terms; the first of a programme is current", async () => {
+    const sam = await as(SAM);
+    const terms = [
+      { label: "Học kỳ 1", startsOn: "2026-09-05", endsOn: "2027-01-15" },
+      { label: "Học kỳ 2", startsOn: "2027-01-18", endsOn: "2027-05-31" },
+    ];
+    y26 = json<{ id: string }>(
+      await sam("POST", "/v1/school/years", {
+        programmeId: lower,
+        label: "2026-2027",
+        startsOn: "2026-09-05",
+        endsOn: "2027-05-31",
+        terms,
+      }),
+    ).id;
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/years", {
+          programmeId: lower,
+          label: "2026-2027",
+          startsOn: "2026-09-05",
+          endsOn: "2027-05-31",
+        }),
+      ).reason,
+    ).toBe("label_taken");
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/years", {
+          programmeId: lower,
+          label: "2027-2028",
+          startsOn: "2027-09-05",
+          endsOn: "2028-05-31",
+          terms: [{ label: "HK1", startsOn: "2027-08-01", endsOn: "2027-12-01" }],
+        }),
+      ).reason,
+    ).toBe("dates");
+    y27 = json<{ id: string }>(
+      await sam("POST", "/v1/school/years", {
+        programmeId: lower,
+        label: "2027-2028",
+        startsOn: "2027-09-05",
+        endsOn: "2028-05-31",
+      }),
+    ).id;
+    myp26 = json<{ id: string }>(
+      await sam("POST", "/v1/school/years", {
+        programmeId: myp,
+        label: "2026-2027",
+        startsOn: "2026-08-20",
+        endsOn: "2027-06-10",
+      }),
+    ).id;
+    const ys = (await overview(sam)).years;
+    expect(ys.find((y) => y.id === y26)).toMatchObject({
+      current: true,
+      terms: [{ label: "Học kỳ 1" }, { label: "Học kỳ 2" }],
+    });
+    expect(ys.find((y) => y.id === y27)!.current).toBe(false);
+    expect(ys.find((y) => y.id === myp26)!.current).toBe(true);
+  });
+
+  it("enrolment (two programmes at once), homerooms, advisors, subject classes", async () => {
+    const sam = await as(SAM);
+    const o = await overview(sam);
+    const g6 = grade(o, lower, 6);
+    const g9 = grade(o, lower, 9);
+    expect(
+      json<{ added: number }>(
+        await sam("POST", `/v1/school/years/${y26}/enrol`, {
+          learnerIds: [L(1), L(2)],
+          gradeId: g6,
+        }),
+      ).added,
+    ).toBe(2);
+    expect(
+      json<{ added: number }>(
+        await sam("POST", `/v1/school/years/${y26}/enrol`, {
+          learnerIds: [L(1), L(3)],
+          gradeId: g9,
+        }),
+      ).added,
+    ).toBe(1);
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/years/${y26}/enrol`, {
+          learnerIds: [L(4)],
+          gradeId: grade(o, myp, 6),
+        }),
+      ).reason,
+    ).toBe("grade_mismatch");
+    // Linh also follows IB MYP this year
+    await sam("POST", `/v1/school/years/${myp26}/enrol`, {
+      learnerIds: [L(1)],
+      gradeId: grade(o, myp, 6),
+    });
+
+    const h = json<{ id: string }>(
+      await sam("POST", `/v1/school/years/${y26}/homerooms`, {
+        gradeId: g6,
+        name: "6A1",
+        teacherId: TARA,
+      }),
+    ).id;
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/years/${y26}/homerooms`, { gradeId: g6, name: "6A1" }),
+      ).reason,
+    ).toBe("name_taken");
+    expect((await sam("POST", `/v1/school/homerooms/${h}`, { add: [L(1), L(2)] })).json()).toEqual({
+      ok: true,
+    });
+    expect(
+      json<{ reason: string }>(await sam("POST", `/v1/school/homerooms/${h}`, { add: [L(3)] }))
+        .reason,
+    ).toBe("grade_mismatch");
+    expect(
+      json<{ reason: string }>(await sam("POST", `/v1/school/homerooms/${h}`, { add: [L(5)] }))
+        .reason,
+    ).toBe("not_enrolled");
+    expect(
+      (
+        await sam("POST", `/v1/school/years/${y26}/students/${L(1)}`, {
+          advisors: { cas: BEN, homeroom: TARA },
+        })
+      ).json(),
+    ).toEqual({ ok: true });
+
+    const toan = (await overview(sam)).subjects.find(
+      (s) => s.programmeId === lower && s.name === "Toán",
+    )!;
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/classes/${A2M}`, { yearId: myp26, subjectId: toan.id }),
+      ).reason,
+    ).toBe("other_programme");
+    expect(
+      (
+        await sam("POST", `/v1/school/classes/${A2M}`, {
+          yearId: y26,
+          subjectId: toan.id,
+          gradeId: g6,
+          teachers: [{ teacherId: BEN, role: "co_teacher" }],
+        })
+      ).json(),
+    ).toEqual({ ok: true });
+
+    const d = await detail(sam, y26);
+    expect(d.students.map((s) => [s.learnerId, s.homeroomId === h, s.alsoIn])).toEqual(
+      expect.arrayContaining([
+        [L(1), true, ["IB MYP"]],
+        [L(2), true, []],
+        [L(3), false, []],
+      ]),
+    );
+    expect(d.students.find((s) => s.learnerId === L(1))!.advisors).toEqual(
+      expect.arrayContaining([
+        { role: "cas", teacherId: BEN },
+        { role: "homeroom", teacherId: TARA },
+      ]),
+    );
+    expect(d.homerooms).toEqual([{ id: h, gradeId: g6, name: "6A1", teacherId: TARA, members: 2 }]);
+    expect(d.classes).toEqual([
+      {
+        classId: A2M,
+        name: "A2 Morning — Mon/Wed",
+        subjectId: toan.id,
+        gradeId: g6,
+        teacherId: TARA,
+        learners: 3,
+        teachers: [{ teacherId: BEN, role: "co_teacher" }],
+      },
+    ]);
+    expect(d.unlinkedClasses.map((k) => k.classId)).not.toContain(A2M);
+    expect(d.available.map((a) => a.learnerId)).not.toContain(L(1));
+    // the student list is staff only
+    expect((await (await as(TARA_P))("GET", `/v1/school/years/${y26}`)).statusCode).toBe(403);
+  });
+
+  it("year-end promotion: a preview, then one run; the last grade graduates", async () => {
+    const sam = await as(SAM);
+    const prev = json<{ ok: boolean; plan: PromotionPlan }>(
+      await sam("POST", `/v1/school/years/${y26}/promote`, {
+        toYearId: y27,
+        keep: [L(2)],
+        apply: false,
+      }),
+    );
+    expect(prev.plan).toMatchObject({
+      fromYear: "2026-2027",
+      toYear: "2027-2028",
+      moved: 1,
+      kept: 1,
+      graduated: 1,
+    });
+    expect(prev.plan.lines.find((l) => l.learnerId === L(1))).toMatchObject({
+      from: "Lớp 6",
+      to: "Lớp 7",
+      action: "moves",
+    });
+    expect(prev.plan.lines.find((l) => l.learnerId === L(3))).toMatchObject({
+      from: "Lớp 9",
+      to: null,
+      action: "graduates",
+    });
+    expect((await detail(sam, y27)).students).toEqual([]); // the preview changes nothing
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/years/${y26}/promote`, { toYearId: myp26, apply: true }),
+      ).reason,
+    ).toBe("other_programme");
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/years/${y27}/promote`, { toYearId: y26, apply: true }),
+      ).reason,
+    ).toBe("year_order");
+
+    expect(
+      json<{ ok: boolean }>(
+        await sam("POST", `/v1/school/years/${y26}/promote`, {
+          toYearId: y27,
+          keep: [L(2)],
+          apply: true,
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/years/${y26}/promote`, { toYearId: y27, apply: true }),
+      ).reason,
+    ).toBe("already_promoted");
+    const o = await overview(sam);
+    const d = await detail(sam, y27);
+    expect(d.year).toMatchObject({ current: true, students: 2 });
+    expect(o.years.find((y) => y.id === y26)).toMatchObject({ current: false, promotedTo: y27 });
+    expect(Object.fromEntries(d.students.map((s) => [s.learnerId, s.gradeId]))).toEqual({
+      [L(1)]: grade(o, lower, 7),
+      [L(2)]: grade(o, lower, 6),
+    });
+    expect(d.students.every((s) => s.homeroomId === null)).toBe(true); // new homerooms each year
+    expect(d.available.map((a) => a.learnerId)).not.toContain(L(3)); // graduated
+    expect((await detail(sam, y26)).students.find((s) => s.learnerId === L(3))!.status).toBe(
+      "graduated",
+    );
+    const audit = await su.query(
+      "select count(*)::int n from audit_event where action = 'school:manage' and outcome = 'allowed'",
+    );
+    expect(audit.rows[0].n).toBeGreaterThan(10);
+  });
+
+  it("an access policy without school:manage leaves staff read-only", async () => {
+    state.attachments.set(SAM, "policy-front-desk-d1");
+    const sam = await as(SAM);
+    expect((await overview(sam)).canManage).toBe(false);
+    expect(
+      json<{ reason: string }>(await sam("POST", "/v1/school/programmes", { preset: "cambridge" }))
+        .reason,
+    ).toBe("access_policy");
+    state.attachments.clear();
+  });
+});

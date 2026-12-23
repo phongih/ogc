@@ -11,6 +11,8 @@ import { useT } from "../i18n";
 import { download, ImportError } from "../features/studio/importKit";
 import { platformApi, type MembersView } from "./client";
 import { useSession } from "./App";
+import { learnerCapFor } from "@ogc/contracts";
+import { usePackages } from "./packages";
 import {
   planRoster,
   rosterTemplate,
@@ -32,7 +34,7 @@ const ISSUE: Record<RowIssue, string> = {
   email_in_use: "This e-mail is already used by another member",
   duplicate: "Repeated row",
   already_in_class: "Already in this class",
-  learner_cap: "Over the 15-learner limit",
+  learner_cap: "Over the learner limit of your package",
 };
 const NOTE: Record<RowNote, string> = {
   new_learner: "New learner",
@@ -52,6 +54,7 @@ const IMPORT_ERR: Record<string, string> = {
 export function RosterImport({ v, onClose }: { v: MembersView; onClose: () => void }) {
   const t = useT();
   const { session } = useSession();
+  const cap = learnerCapFor(usePackages(session));
   const qc = useQueryClient();
   const [paste, setPaste] = useState("");
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -66,7 +69,7 @@ export function RosterImport({ v, onClose }: { v: MembersView; onClose: () => vo
     try {
       const rows = await get();
       if (!rows.length) return setError(t("No rows found."));
-      setPlan(planRoster(rows, v));
+      setPlan(planRoster(rows, v, cap));
     } catch (e) {
       setError(
         t(
@@ -219,7 +222,8 @@ export function RosterImport({ v, onClose }: { v: MembersView; onClose: () => vo
           </div>
           <p className="text-xs text-muted">
             {t(
-              "Columns: Học viên, Lớp (required) · Email học viên, Phụ huynh, Email phụ huynh, Giáo viên (optional). At most 15 learners in the pilot.",
+              "Columns: Học viên, Lớp (required) · Email học viên, Phụ huynh, Email phụ huynh, Giáo viên (optional). At most {n} learners for your package.",
+              { n: cap },
             )}
           </p>
         </div>

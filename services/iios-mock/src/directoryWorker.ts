@@ -6,7 +6,7 @@
  *                                            #      OGC_IIOS_SECRETS (default /etc/ogc/iios-kernel.secrets)
  *
  * Each pending request is re-validated against the CURRENT state (the UI may be stale) with the same
- * rules as the pilot directory tool — ≤ 15 learners, one e-mail per principal, labels unique,
+ * rules as the pilot directory tool — ≤ 15 learners (400 with the K-12 package, ADR-084), one e-mail per principal, labels unique,
  * references exist — then applied: kernel (bootstrap) → OGC (owner role) → IIOS (invite, claims).
  * The SQL is idempotent. A refused request is marked `rejected` with a short reason the UI shows.
  */
@@ -109,7 +109,10 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
         refuse("email_in_use");
       if (person.role === "learner") {
         const n = Number((await w.kernel.query("SELECT count(*)::int n FROM app.learners WHERE org_id = $1", [org])).rows[0].n);
-        if (n >= P.MAX_LEARNERS) refuse("learner_cap");
+        // K12-1 (ADR-084): the cap follows the school's package — K-12 400, Language School 15
+        const k12 = (await ogcRows<{ packages: string[] }>(w.ogc, org, "SELECT packages FROM org_package WHERE customer_org = $1", [org]))
+          .some((r) => r.packages.includes("k12"));
+        if (n >= (k12 ? P.K12_MAX_LEARNERS : P.MAX_LEARNERS)) refuse("learner_cap");
       }
       if (person.role === "staff") {
         if (!person.center) refuse("center_required");
