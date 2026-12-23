@@ -4,6 +4,7 @@ import { PageHeader } from "../../ui";
 import { useSignedIn } from "../App";
 import { PlatformMakeupApi } from "../makeup";
 import { useT } from "../../i18n";
+import { RecentAbsences } from "./AttendancePage";
 
 export function MyMakeupsPage() {
   const s = useSignedIn();
@@ -15,6 +16,8 @@ export function MyMakeupsPage() {
         title={guardian ? "Make-ups · your child" : "My make-ups"}
         subtitle="Every missed lesson stays here until it is made up. Times are center time."
       />
+      {/* AT-1: the family sees recent absences on its home */}
+      <RecentAbsences className="mb-4" />
       <PlatformMakeupApi>
         <MyMakeupsView readOnly={guardian} />
       </PlatformMakeupApi>

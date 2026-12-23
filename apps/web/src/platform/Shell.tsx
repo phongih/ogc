@@ -101,6 +101,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         title: "Teaching & learning",
         items: [
           { to: "/schedule", label: "Schedule" },
+          { to: "/attendance", label: "Attendance" },
           { to: "/makeups", label: "Make-ups" },
           { to: "/courses", label: "Courses" },
           { to: "/students", label: "Students" },
@@ -132,6 +133,7 @@ function schoolNav(s: NavSession): NavGroup[] {
       title: "Teaching",
       items: [
         { to: "/teaching", label: "Teaching" },
+        { to: "/attendance", label: "Attendance" },
         { to: "/courses", label: "Courses" },
         { to: "/students", label: "Students" },
         { to: "/letters", label: "Letters" },
@@ -147,6 +149,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/my-words", label: "Words I know" },
         { to: "/letters", label: "Letters" },
         { to: "/zalo-notify", label: "Zalo reminders" },
+        { to: "/my-attendance", label: "Attendance" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },
       ],
@@ -160,6 +163,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/letters", label: "Letters" },
         { to: "/zalo-notify", label: "Zalo reminders" },
         { to: "/consent", label: "Consent" },
+        { to: "/my-attendance", label: "Attendance" },
         { to: "/my-makeups", label: "Make-ups" },
         { to: "/my-rewards", label: "Rewards" },
       ],

@@ -297,6 +297,57 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       expect((await tara("GET", "/v1/me/to-mark")).json()).toEqual([]);
     });
 
+    it("AT-1: staff of the center mark too; the overview, a learner's month, the family's view", async () => {
+      const sam = await as(SAM);
+      const s = sid("k1", -1);
+      // the overview: the unmarked session, markable by staff of its center
+      const o = (await sam("GET", "/v1/attendance/overview")).json();
+      expect(o.scope).toBe("center");
+      expect(o.classes).toHaveLength(3);
+      const both = [...o.today, ...o.unmarked];
+      expect(both.find((x: { id: string }) => x.id === s)).toMatchObject({
+        status: "to_mark",
+        canMark: true,
+        learners: 3,
+      });
+      expect(o.learners.length).toBeGreaterThan(0);
+      const pcts = o.learners.map((l: { pct: number | null }) => l.pct ?? 101);
+      expect([...pcts].sort((a, b) => a - b)).toEqual(pcts); // lowest first
+      const all = (m: string) => [1, 2, 3].map((i) => ({ learnerId: L(i), mark: m }));
+      expect((await sam("PUT", `/v1/sessions/${s}/attendance`, { marks: all("absent") })).json().ok).toBe(true);
+      const o2 = (await sam("GET", "/v1/attendance/overview")).json();
+      expect([...o2.today, ...o2.unmarked].find((x: { id: string }) => x.id === s)?.status ?? "marked").toBe("marked");
+      // a teacher: her own classes; a learner: not for them
+      const tara = await as(TARA_P);
+      const ot = (await tara("GET", "/v1/attendance/overview")).json();
+      expect(ot.scope).toBe("teacher");
+      expect(ot.classes.map((c: { className: string }) => c.className)).toEqual([
+        "A2 Morning — Mon/Wed",
+        "B1 Evening — Tue/Thu",
+      ]);
+      expect((await (await as("iios-principal-learner-1"))("GET", "/v1/attendance/overview")).statusCode).toBe(403);
+      // a learner's month: Tara (her class) yes; Ben (not his) no
+      const month = new Date(NOW + 7 * 3600_000).toISOString().slice(0, 7);
+      const h = (await tara("GET", `/v1/attendance/learners/${L(1)}?month=${month}`)).json();
+      expect(h.days.find((d: { sessionId: string }) => d.sessionId === s)).toMatchObject({ mark: "absent" });
+      expect(h.counts.absent).toBeGreaterThan(0);
+      expect((await (await as(BEN_P))("GET", `/v1/attendance/learners/${L(1)}`)).statusCode).toBe(404);
+      // the family: own record, absences of the last 14 days; another child is not theirs
+      const fam = (await (await as("iios-principal-guardian-1"))("GET", "/v1/me/attendance")).json();
+      expect(fam.learners.length).toBe(1);
+      const child = fam.learners[0];
+      const self = (await (await as("iios-principal-learner-1"))("GET", "/v1/me/attendance")).json();
+      expect(self.learners.map((l: { id: string }) => l.id)).toEqual([child.id]);
+      const other = [1, 2, 3].map((i) => L(i)).find((x) => x !== child.id)!;
+      expect((await (await as("iios-principal-guardian-1"))("GET", `/v1/attendance/learners/${other}`)).statusCode).toBe(404);
+      expect((await (await as("iios-principal-guardian-1"))("GET", `/v1/attendance/learners/${child.id}`)).statusCode).toBe(200);
+      // Front desk D1 narrows staff to District 1
+      state.attachments.set(SAM, "policy-front-desk-d1");
+      const od = (await (await as(SAM))("GET", "/v1/attendance/overview")).json();
+      expect(od.centers.length).toBe(1);
+      expect(od.classes.map((c: { classId: string }) => c.classId).sort()).toEqual([A2M, A2E].sort());
+    });
+
     it("a substitute marks that one session; the 'own classes only' policy stops it", async () => {
       // Ben (free in the morning) substitutes for A2 Morning's session that is still to mark.
       const sam = await as(SAM);
