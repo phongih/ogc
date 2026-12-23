@@ -68,3 +68,66 @@ export function teacherNote(s: Slide): string | null {
       return null;
   }
 }
+
+/** LQ-1: a question the class can answer on their devices, made from a slide (or null). */
+export interface AskDraft {
+  kind: "choice" | "text";
+  prompt: string;
+  options: string[];
+  correct: number | null;
+  answers: string[];
+  image: string | null;
+}
+const filled = (xs: string[]) => xs.map((x) => x.trim()).filter(Boolean);
+export function askFromSlide(s: Slide): AskDraft | null {
+  if (s.kind !== "block") return null;
+  const b = s.block;
+  const choice = (prompt: string, options: string[], correct: number): AskDraft | null => {
+    const o = filled(options);
+    if (o.length < 2 || o.length !== options.length) return null;
+    return {
+      kind: "choice",
+      prompt,
+      options: o.slice(0, 6),
+      correct: correct < 6 ? correct : null,
+      answers: [],
+      image: null,
+    };
+  };
+  switch (b.kind) {
+    case "quiz":
+      return choice(b.question, b.options, b.correct);
+    case "practice": {
+      const q = b.questions[s.part];
+      return q ? choice(q.question, q.options, q.correct) : null;
+    }
+    case "speaking": {
+      const t = b.turns[s.part];
+      return t ? choice(t.coach, t.options, t.natural) : null;
+    }
+    case "vocab": {
+      // the projector hides the word while the class types it
+      const c = b.cards[s.part];
+      if (!c?.word.trim()) return null;
+      return {
+        kind: "text",
+        prompt: [c.meaning, c.translation].filter((x) => x.trim()).join(" · ") || c.example,
+        options: [],
+        correct: null,
+        answers: [c.word.trim()],
+        image: c.imageUrl.trim() || null,
+      };
+    }
+    case "reflection":
+      return {
+        kind: "text",
+        prompt: b.prompt,
+        options: [],
+        correct: null,
+        answers: [],
+        image: null,
+      };
+    default:
+      return null;
+  }
+}

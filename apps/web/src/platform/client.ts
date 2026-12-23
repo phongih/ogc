@@ -69,6 +69,8 @@ import type {
   MyAttendance,
   MySchedule,
   TeachClass,
+  LiveSeat,
+  MyLiveClass,
   LiveView,
   LivePulse,
   LiveState,
@@ -1817,6 +1819,44 @@ export const platformApi = {
     result<{ ok: true } | { ok: false; reason: string }>(s, "POST", `/v1/live/${encodeURIComponent(id)}/end`, {
       ...(notes.trim() ? { notes: notes.trim() } : {}),
     }),
+  /** LQ-1: questions the class answers on their devices */
+  liveAsk: (
+    s: PlatformSession,
+    id: string,
+    body:
+      | {
+          action: "open";
+          kind: "choice" | "text";
+          prompt: string;
+          options: string[];
+          correct: number | null;
+          answers: string[];
+          image: string | null;
+        }
+      | { action: "close" }
+      | { action: "show"; show: boolean }
+      | { action: "clear" },
+  ) =>
+    result<{ ok: true; version: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/live/${encodeURIComponent(id)}/ask`,
+      body,
+    ),
+  liveAnswer: (
+    s: PlatformSession,
+    id: string,
+    body: { askId: string; learnerId?: string; choice?: number; text?: string },
+  ) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/live/${encodeURIComponent(id)}/answer`,
+      body,
+    ),
+  liveSeat: (s: PlatformSession, id: string) =>
+    read<LiveSeat>(s, `/v1/live/${encodeURIComponent(id)}/seat`),
+  myLive: (s: PlatformSession) => read<MyLiveClass[]>(s, "/v1/me/live"),
   /** GU-2: the parent's children (a learner: themselves) */
   myChildren: (s: PlatformSession) => read<MyChild[]>(s, "/v1/me/children"),
   /** MS-1: a learner's (or a parent's children's) week; null = this week */

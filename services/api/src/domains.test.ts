@@ -462,6 +462,61 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       expect((await tara("POST", `/v1/live/${id}/state`, { slide: 3 })).json().reason).toBe("ended");
     });
 
+    it("LQ-1: the class answers on their devices — no key leaks, one answer each, right = a star", async () => {
+      const tara = await as(TARA_P);
+      const linh = await as("iios-principal-learner-1");
+      const self = (await linh("GET", "/v1/me/attendance")).json().learners[0].id as string;
+      expect((await linh("GET", "/v1/me/live")).json()).toEqual([]);
+      const id = (await tara("POST", "/v1/live", { classId: A2M })).json().id as string;
+      const mine = (await linh("GET", "/v1/me/live")).json();
+      expect(mine.map((x: { id: string }) => x.id)).toEqual([id]);
+      expect((await linh("GET", `/v1/live/${id}/seat`)).json().learner.id).toBe(self);
+      expect((await linh("GET", `/v1/live/${id}`)).statusCode).toBe(404); // no lesson content
+      expect((await (await as(BEN_P))("GET", `/v1/live/${id}/seat`)).statusCode).toBe(404);
+      // a choice question; the learner's device never gets the key before the results
+      const bad = await tara("POST", `/v1/live/${id}/ask`, { action: "open", kind: "choice", prompt: "x", options: ["a"], correct: 0, answers: [], image: null });
+      expect(bad.json().reason).toBe("invalid");
+      expect((await linh("POST", `/v1/live/${id}/ask`, { action: "clear" })).statusCode).toBe(404);
+      await tara("POST", `/v1/live/${id}/ask`, { action: "open", kind: "choice", prompt: "Which is a drink?", options: ["Bread", "Juice", "Rice"], correct: 1, answers: [], image: null });
+      const lp = (await linh("GET", `/v1/live/${id}/pulse?after=0`)).json();
+      expect(lp.state.ask).toMatchObject({ prompt: "Which is a drink?", correct: null, open: true });
+      expect(lp.tally).toBeUndefined();
+      const askId = lp.state.ask.id as string;
+      expect((await linh("POST", `/v1/live/${id}/answer`, { askId, choice: 1, learnerId: L(6) })).json().reason).toBe("not_allowed");
+      expect((await linh("POST", `/v1/live/${id}/answer`, { askId, choice: 1 })).json().ok).toBe(true);
+      expect((await linh("POST", `/v1/live/${id}/answer`, { askId, choice: 0 })).json().reason).toBe("already");
+      // the class device: the teacher answers for a learner of the class, by name
+      const other = [1, 2, 3].map((i) => L(i)).find((x) => x !== self)!;
+      expect((await tara("POST", `/v1/live/${id}/answer`, { askId, choice: 0 })).json().reason).toBe("invalid");
+      expect((await tara("POST", `/v1/live/${id}/answer`, { askId, choice: 0, learnerId: L(6) })).json().reason).toBe("not_on_roster");
+      expect((await tara("POST", `/v1/live/${id}/answer`, { askId, choice: 0, learnerId: other })).json().ok).toBe(true);
+      const tp = (await tara("GET", `/v1/live/${id}/pulse?after=0`)).json();
+      expect(tp.tally).toMatchObject({ answered: 2, total: 3, counts: [1, 1, 0], correctCount: 1 });
+      expect(tp.tally.fastest.map((f: { learnerId: string }) => f.learnerId)).toEqual([self]);
+      expect(tp.stars[self]).toBe(1); // a right answer is a star
+      expect(tp.stars[other]).toBeUndefined();
+      // before the results the learner sees no verdict; after "show" they do
+      expect((await linh("GET", `/v1/live/${id}/pulse?after=0`)).json().mine).toMatchObject({ choice: 1, correct: null });
+      await tara("POST", `/v1/live/${id}/ask`, { action: "show", show: true });
+      const shown = (await linh("GET", `/v1/live/${id}/pulse?after=0`)).json();
+      expect(shown.mine.correct).toBe(true);
+      expect(shown.state.ask).toMatchObject({ correct: 1, open: false });
+      expect(Object.keys(shown.stars)).toEqual([self]); // only their own stars
+      expect((await tara("POST", `/v1/live/${id}/answer`, { askId, choice: 1, learnerId: L(3) === other ? L(2) : L(3) })).json().reason).toBe("closed");
+      // a typed answer: case, spaces and end punctuation do not count; a free answer is not scored
+      await tara("POST", `/v1/live/${id}/ask`, { action: "open", kind: "text", prompt: "mì, bún", options: [], correct: null, answers: ["noodles", "noodle"], image: null });
+      const t2 = (await linh("GET", `/v1/live/${id}/pulse?after=0`)).json().state.ask;
+      expect(t2.answers).toEqual([]);
+      expect((await linh("POST", `/v1/live/${id}/answer`, { askId: t2.id, text: "  Noodles! " })).json().ok).toBe(true);
+      await tara("POST", `/v1/live/${id}/answer`, { askId: t2.id, text: "rice", learnerId: other });
+      const tp2 = (await tara("GET", `/v1/live/${id}/pulse?after=0`)).json();
+      expect(tp2.tally.correctCount).toBe(1);
+      expect(tp2.tally.texts).toHaveLength(2);
+      expect(tp2.stars[self]).toBe(2);
+      await tara("POST", `/v1/live/${id}/end`, {});
+      expect((await linh("GET", "/v1/me/live")).json()).toEqual([]);
+    });
+
     it("a substitute marks that one session; the 'own classes only' policy stops it", async () => {
       // Ben (free in the morning) substitutes for A2 Morning's session that is still to mark.
       const sam = await as(SAM);

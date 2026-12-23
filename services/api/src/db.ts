@@ -776,6 +776,19 @@ export interface LiveStarTable {
   given_by: string;
   at: Date;
 }
+export interface LiveAnswerTable {
+  org_id: string;
+  id: string;
+  live_id: string;
+  ask_id: string;
+  learner_id: string;
+  choice: number | null;
+  text: string | null;
+  correct: boolean | null;
+  ms: number;
+  sent_by: string;
+  at: Date;
+}
 export interface MemberAvatarTable {
   org_id: string;
   principal_id: string;
@@ -1038,6 +1051,7 @@ export interface DB {
   absence_excuse: AbsenceExcuseTable;
   live_class: LiveClassTable;
   live_star: LiveStarTable;
+  live_answer: LiveAnswerTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;

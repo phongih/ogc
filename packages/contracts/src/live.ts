@@ -22,6 +22,59 @@ export interface LiveState {
   pick: { learnerId: string; name: string; at: string } | null;
   /** the last stars given, shown as a cheer on the projector */
   cheer: { names: string[]; points: number; at: string } | null;
+  /** LQ-1: a question the whole class answers on their own devices */
+  ask?: LiveAsk | null;
+  /** LQ-1: the projector shows the QR to join the class */
+  join?: boolean;
+}
+
+/**
+ * LQ-1 (owner 23/12, OGC-ADR-078): the class answers on their devices.
+ *  - choice: options A–D (or True/False); `correct` null = a poll (mood, opinion), not scored;
+ *  - text: a short typed answer; `answers` are the accepted ones ("/"-separated by the teacher),
+ *    empty = free answer, not scored.
+ * Learners never receive `correct` / `answers` until the teacher shows the results.
+ */
+export interface LiveAsk {
+  id: string;
+  kind: "choice" | "text";
+  prompt: string;
+  options: string[];
+  correct: number | null;
+  answers: string[];
+  image: string | null;
+  /** answers are taken */
+  open: boolean;
+  /** the projector shows the results */
+  show: boolean;
+  at: string;
+}
+export interface LiveTally {
+  askId: string;
+  total: number;
+  answered: number;
+  /** choice: learners per option */
+  counts: number[];
+  /** text: the answers given, grouped (no names) */
+  texts: { text: string; count: number; correct: boolean | null }[];
+  correctCount: number;
+  /** correct answers, fastest first (seconds after the question opened) */
+  fastest: { learnerId: string; name: string; seconds: number }[];
+  /** who has answered (for the class device) */
+  done: string[];
+}
+/** What a learner's own device knows. */
+export interface LiveSeat {
+  id: string;
+  className: string;
+  learner: { id: string; name: string };
+}
+export interface LiveMine {
+  askId: string;
+  choice: number | null;
+  text: string | null;
+  /** null until the results are shown, or for a poll / free answer */
+  correct: boolean | null;
 }
 export const LIVE_STATE_KEYS = [
   "lesson",
@@ -54,6 +107,15 @@ export interface LivePulse {
   state: LiveState;
   stars: Record<string, number>;
   ended: boolean;
+  /** LQ-1: the teacher's screens get the tally of the current question */
+  tally?: LiveTally | null;
+  /** LQ-1: a learner's device gets their own answer (and only their own stars) */
+  mine?: LiveMine | null;
+}
+/** GET /v1/me/live — live lessons running now in the learner's classes. */
+export interface MyLiveClass {
+  id: string;
+  className: string;
 }
 
 /** GET /v1/live/classes — what a teacher can start. */
