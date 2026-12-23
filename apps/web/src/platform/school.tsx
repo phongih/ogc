@@ -5,12 +5,13 @@
  * Staff with school:manage change it; other staff and teachers read the structure; only staff see
  * the students of a year. No photos here (a later step, with its own parent consent).
  */
-import { useMemo, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   PRESET_INFO,
-  PROGRAMME_PRESETS,
+  PRESET_PICKER,
+  ENRICHMENT_PRESETS,
   type AdvisorRole,
   type ProgrammePreset,
   type PromotionPlan,
@@ -21,10 +22,11 @@ import {
 } from "@ogc/contracts";
 import { Button, Card, Chip, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../ui";
 import { useT } from "../i18n";
-import { ApiError, platformApi, type SchoolWriteResult } from "./client";
+import { ApiError, platformApi } from "./client";
 import { useSignedIn } from "./App";
+import { StandardsTab } from "./schoolStandards";
+import { Field, INPUT, Problem, subjectLabel, useSchoolWrite } from "./schoolKit";
 
-const INPUT = "rounded-ogc border border-border bg-surface px-3 py-2 text-sm";
 const PRESET_LABEL: Record<ProgrammePreset, string> = {
   ib_pyp: "IB Primary Years (PYP)",
   ib_myp: "IB Middle Years (MYP)",
@@ -32,8 +34,14 @@ const PRESET_LABEL: Record<ProgrammePreset, string> = {
   gdpt_primary: "GDPT 2018 — primary (grades 1–5)",
   gdpt_lower: "GDPT 2018 — lower secondary (grades 6–9)",
   gdpt_upper: "GDPT 2018 — upper secondary (grades 10–12)",
-  cambridge: "Cambridge",
+  cambridge: "Cambridge (all stages)",
   other: "Our own programme",
+  us_ca: "US / California (K–12, Common Core, NGSS)",
+  cambridge_primary: "Cambridge Primary (stages 1–6)",
+  cambridge_lower: "Cambridge Lower Secondary (stages 7–9)",
+  cambridge_igcse: "Cambridge IGCSE",
+  cambridge_alevel: "Cambridge AS & A Level",
+  integrated: "Integrated Maths, Science, English (enrichment)",
 };
 const ADVISOR_LABEL: Record<AdvisorRole, string> = {
   homeroom: "Homeroom advisor",
@@ -47,64 +55,26 @@ export function advisorRolesFor(preset: ProgrammePreset): AdvisorRole[] {
   if (preset === "ib_myp") return ["homeroom", "pp"];
   return ["homeroom"];
 }
-const REASONS: Record<string, string> = {
-  not_staff: "Only staff change the school.",
-  access_policy: "Your access policy does not include school:manage.",
-  no_k12_package: "This school does not have the K-12 package.",
-  not_found: "Not found — reload the page.",
-  invalid: "Check the fields.",
-  name_taken: "That name is already used.",
-  label_taken: "That label is already used.",
-  dates: "Check the dates: the end comes after the start, and terms sit inside the year.",
-  grade_mismatch: "The grade does not fit (another programme, or another grade than the homeroom).",
-  not_enrolled: "That student is not enrolled in this year.",
-  already_promoted: "This year was already promoted.",
-  same_year: "Choose another year.",
-  other_programme: "That belongs to another programme.",
-  year_order: "The new year must start after this one.",
-};
 
-type Tab = "programmes" | "years" | "students" | "homerooms" | "subjects" | "classes" | "promotion";
+type Tab =
+  | "programmes"
+  | "years"
+  | "students"
+  | "homerooms"
+  | "subjects"
+  | "standards"
+  | "classes"
+  | "promotion";
 const TABS: { id: Tab; label: string; staff?: boolean }[] = [
   { id: "programmes", label: "Programmes & grades" },
   { id: "years", label: "School years" },
   { id: "students", label: "Students of the year", staff: true },
   { id: "homerooms", label: "Homerooms", staff: true },
   { id: "subjects", label: "Subjects" },
+  { id: "standards", label: "Standards" },
   { id: "classes", label: "Subject classes", staff: true },
   { id: "promotion", label: "Year-end promotion", staff: true },
 ];
-
-/** A school write: refresh the school's queries on success, keep the reason to show. */
-function useSchoolWrite() {
-  const s = useSignedIn();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ path, body }: { path: string; body: object }) =>
-      platformApi.schoolWrite(s, path, body),
-    onSuccess: (r) => {
-      if (r.ok) void qc.invalidateQueries({ queryKey: ["school"] });
-    },
-  });
-}
-function Problem({ r }: { r?: SchoolWriteResult }) {
-  const t = useT();
-  if (!r || r.ok) return null;
-  return (
-    <span role="alert" className="text-sm text-danger">
-      {t(REASONS[r.reason] ?? r.reason)}
-    </span>
-  );
-}
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  const t = useT();
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs text-muted">{t(label)}</span>
-      {children}
-    </label>
-  );
-}
 
 export function SchoolPage() {
   const t = useT();
@@ -199,6 +169,8 @@ export function SchoolPage() {
         <ProgrammesTab o={o} />
       ) : tab === "years" ? (
         <YearsTab o={o} />
+      ) : tab === "standards" ? (
+        <StandardsTab o={o} />
       ) : (
         <SubjectsTab o={o} />
       )}
@@ -206,6 +178,10 @@ export function SchoolPage() {
   );
 }
 
+const coreSubjects = (o: SchoolOverview) =>
+  o.subjects.filter(
+    (x) => x.active && o.programmes.find((p) => p.id === x.programmeId)?.kind === "core",
+  );
 const programmeName = (o: SchoolOverview, id: string) =>
   o.programmes.find((p) => p.id === id)?.name ?? "";
 const yearName = (o: SchoolOverview, y: SchoolYear) =>
@@ -242,6 +218,7 @@ function ProgrammesTab({ o }: { o: SchoolOverview }) {
   const w = useSchoolWrite();
   const [preset, setPreset] = useState<ProgrammePreset>("gdpt_lower");
   const [name, setName] = useState("");
+  const [enrich, setEnrich] = useState(false);
   return (
     <div className="space-y-4">
       {o.programmes.length === 0 ? (
@@ -262,7 +239,7 @@ function ProgrammesTab({ o }: { o: SchoolOverview }) {
                 value={preset}
                 onChange={(e) => setPreset(e.target.value as ProgrammePreset)}
               >
-                {PROGRAMME_PRESETS.map((x) => (
+                {PRESET_PICKER.map((x) => (
                   <option key={x} value={x}>
                     {t(PRESET_LABEL[x])}
                   </option>
@@ -284,7 +261,11 @@ function ProgrammesTab({ o }: { o: SchoolOverview }) {
                 w.mutate(
                   {
                     path: "/programmes",
-                    body: { preset, ...(name.trim() ? { name: name.trim() } : {}) },
+                    body: {
+                      preset,
+                      ...(name.trim() ? { name: name.trim() } : {}),
+                      ...(preset === "other" && enrich ? { kind: "enrichment" } : {}),
+                    },
                   },
                   { onSuccess: (r) => r.ok && setName("") },
                 )
@@ -294,12 +275,26 @@ function ProgrammesTab({ o }: { o: SchoolOverview }) {
             </Button>
             <Problem r={w.data} />
           </div>
+          {preset === "other" ? (
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={enrich}
+                onChange={(e) => setEnrich(e.target.checked)}
+              />
+              {t("Enrichment programme: students opt in, some subjects, extra periods")}
+            </label>
+          ) : null}
           <p className="mt-2 text-xs text-muted">
-            {preset.startsWith("gdpt")
+            {ENRICHMENT_PRESETS.includes(preset)
               ? t(
-                  "The GDPT 2018 subjects of this level are added too; you can rename, hide or add subjects.",
+                  "An enrichment programme: students opt in. Its subjects are linked to the GDPT subjects they extend.",
                 )
-              : t("The usual grades are added; you can relabel them and add more.")}
+              : preset.startsWith("gdpt")
+                ? t(
+                    "The GDPT 2018 subjects of this level are added too; you can rename, hide or add subjects.",
+                  )
+                : t("The usual grades are added; you can relabel them and add more.")}
           </p>
         </Card>
       ) : null}
@@ -317,6 +312,7 @@ function ProgrammeCard({ p, canManage }: { p: SchoolProgramme; canManage: boolea
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold">{p.name}</h2>
         <Chip>{t(PRESET_LABEL[p.preset])}</Chip>
+        {p.kind === "enrichment" ? <Chip tone="accent">{t("Enrichment")}</Chip> : null}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {p.grades.length ? (
@@ -575,7 +571,38 @@ function SubjectsTab({ o }: { o: SchoolOverview }) {
                     ) : null}
                     {x.source === "gdpt2018" ? <Chip tone="info">GDPT 2018</Chip> : null}
                     {!x.active ? <Chip tone="muted">{t("hidden")}</Chip> : null}
+                    {x.coreSubjectId ? (
+                      <Chip tone="accent">
+                        {t("extends {subject}", { subject: subjectLabel(o, x.coreSubjectId) })}
+                      </Chip>
+                    ) : null}
                     <span className="flex-1" />
+                    {pr.kind === "enrichment" && o.canManage ? (
+                      <select
+                        aria-label={t("Extends")}
+                        className={INPUT}
+                        value={x.coreSubjectId ?? ""}
+                        onChange={(e) =>
+                          w.mutate({
+                            path: `/subjects/${x.id}`,
+                            body: { coreSubjectId: e.target.value || null },
+                          })
+                        }
+                      >
+                        <option value="">{t("extends no core subject")}</option>
+                        {coreSubjects(o).map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {subjectLabel(o, c.id)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                    <Link
+                      to={`/school?tab=standards&subject=${x.id}`}
+                      className="rounded-full border border-border px-3 py-1 text-xs font-semibold hover:bg-surface-2"
+                    >
+                      {t("{n} standards", { n: x.standards })}
+                    </Link>
                     {o.canManage ? (
                       <Button
                         variant="ghost"

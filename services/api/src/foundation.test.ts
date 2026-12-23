@@ -87,6 +87,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0045_class_report_notice.sql",
       "0046_org_package.sql",
       "0047_k12_school.sql",
+      "0048_k12_standards.sql",
         ],
       });
     });

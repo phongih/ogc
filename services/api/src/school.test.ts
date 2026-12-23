@@ -5,7 +5,12 @@ import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PromotionPlan, SchoolOverview, SchoolYearDetail } from "@ogc/contracts";
+import type {
+  PromotionPlan,
+  SchoolOverview,
+  SchoolYearDetail,
+  StandardsView,
+} from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
@@ -442,5 +447,181 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         .reason,
     ).toBe("access_policy");
     state.attachments.clear();
+  });
+
+  // ── K12-1b (ADR-085) ──────────────────────────────────────────────────────────────────────
+  let integrated = "";
+  it("K12-1b: new presets; the integrated programme is enrichment and its subjects extend the core ones", async () => {
+    const sam = await as(SAM);
+    integrated = json<{ id: string }>(
+      await sam("POST", "/v1/school/programmes", { preset: "integrated" }),
+    ).id;
+    const us = json<{ id: string; subjects: number }>(
+      await sam("POST", "/v1/school/programmes", { preset: "us_ca" }),
+    );
+    expect(us.subjects).toBe(10);
+    await sam("POST", "/v1/school/programmes", { preset: "cambridge_igcse" });
+    const o = await overview(sam);
+    const p = (id: string) => o.programmes.find((x) => x.id === id)!;
+    expect(p(integrated).kind).toBe("enrichment");
+    expect(p(us.id)).toMatchObject({ kind: "core" });
+    expect(
+      p(us.id)
+        .grades.map((g) => g.label)
+        .slice(0, 2),
+    ).toEqual(["Kindergarten", "Grade 1"]);
+    expect(
+      o.programmes.find((x) => x.preset === "cambridge_igcse")!.grades.map((g) => g.label),
+    ).toEqual(["IGCSE year 1", "IGCSE year 2"]);
+    const toan = o.subjects.find((s) => s.programmeId === lower && s.name === "Toán")!;
+    const toanEn = o.subjects.find(
+      (s) => s.programmeId === integrated && s.name === "Toán (tiếng Anh)",
+    )!;
+    expect(toanEn.coreSubjectId).toBe(toan.id);
+    // a core programme's subject does not extend another subject
+    const math = o.subjects.find(
+      (s) => s.programmeId === us.id && s.name.startsWith("Mathematics"),
+    )!;
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/subjects/${math.id}`, { coreSubjectId: toan.id }),
+      ).reason,
+    ).toBe("not_core_subject");
+  });
+
+  it("K12-1b: MOET lower-secondary requirements load once into a GDPT subject; the school adds its own standards", async () => {
+    const sam = await as(SAM);
+    const o = await overview(sam);
+    const toan = o.subjects.find((s) => s.programmeId === lower && s.name === "Toán")!;
+    const math = o.subjects.find((s) => s.name === "Mathematics (Common Core)")!;
+    expect(
+      json<{ added: number }>(
+        await sam("POST", `/v1/school/subjects/${toan.id}/standards/moet`, {}),
+      ).added,
+    ).toBe(290);
+    expect(
+      json<{ added: number }>(
+        await sam("POST", `/v1/school/subjects/${toan.id}/standards/moet`, {}),
+      ).added,
+    ).toBe(0);
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/subjects/${math.id}/standards/moet`, {}),
+      ).reason,
+    ).toBe("not_moet");
+    const v = json<StandardsView>(await sam("GET", `/v1/school/standards?subjectId=${toan.id}`));
+    expect(v).toMatchObject({ canManage: true, canLoadMoet: true });
+    expect(v.standards[0]).toMatchObject({
+      code: "MOET2018-T6-SDS-01",
+      grade: 6,
+      framework: "moet2018",
+      source: "moet2018",
+    });
+    expect((await overview(sam)).subjects.find((s) => s.id === toan.id)!.standards).toBe(290);
+    const toanEn = o.subjects.find(
+      (s) => s.programmeId === integrated && s.name === "Toán (tiếng Anh)",
+    )!;
+    const r = json<{ ok: boolean; id: string }>(
+      await sam("POST", `/v1/school/subjects/${toanEn.id}/standards`, {
+        code: "INT-M6-01",
+        description: "Use set notation in English",
+        grade: 6,
+      }),
+    );
+    expect(r.ok).toBe(true);
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/subjects/${toanEn.id}/standards`, {
+          code: "INT-M6-01",
+          description: "Again",
+        }),
+      ).reason,
+    ).toBe("code_taken");
+    // a teacher reads standards but does not edit them
+    const tara = await as(TARA_P);
+    expect(
+      json<StandardsView>(await tara("GET", `/v1/school/standards?subjectId=${toan.id}`)),
+    ).toMatchObject({ canManage: false, canPropose: true, canLoadMoet: true });
+    expect(
+      json<{ reason: string }>(
+        await tara("POST", `/v1/school/subjects/${toanEn.id}/standards`, {
+          code: "X",
+          description: "No",
+        }),
+      ).reason,
+    ).toBe("not_staff");
+  });
+
+  it("K12-1b: a link between standards is proposed by one person and decided by another", async () => {
+    const sam = await as(SAM);
+    const tara = await as(TARA_P);
+    const o = await overview(sam);
+    const toan = o.subjects.find((s) => s.programmeId === lower && s.name === "Toán")!;
+    const toanEn = o.subjects.find(
+      (s) => s.programmeId === integrated && s.name === "Toán (tiếng Anh)",
+    )!;
+    const moet = json<StandardsView>(
+      await sam("GET", `/v1/school/standards?subjectId=${toan.id}`),
+    ).standards;
+    const mine = json<StandardsView>(
+      await sam("GET", `/v1/school/standards?subjectId=${toanEn.id}`),
+    ).standards[0]!;
+    const link = json<{ ok: boolean; id: string }>(
+      await tara("POST", "/v1/school/standard-links", {
+        fromId: mine.id,
+        toId: moet[0]!.id,
+        relation: "equivalent",
+        note: "same idea, in English",
+      }),
+    );
+    expect(link.ok).toBe(true);
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/standard-links", {
+          fromId: moet[0]!.id,
+          toId: mine.id,
+          relation: "partial",
+        }),
+      ).reason,
+    ).toBe("already_linked");
+    expect(
+      json<{ reason: string }>(
+        await tara("POST", `/v1/school/standard-links/${link.id}/decide`, { approve: true }),
+      ).reason,
+    ).toBe("not_allowed");
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/standard-links/${link.id}/decide`, { approve: false }),
+      ).reason,
+    ).toBe("note_required");
+    expect(
+      (await sam("POST", `/v1/school/standard-links/${link.id}/decide`, { approve: true })).json(),
+    ).toEqual({ ok: true });
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/standard-links/${link.id}/decide`, { approve: true }),
+      ).reason,
+    ).toBe("decided");
+    // the staff member who proposes cannot approve their own link
+    const own = json<{ id: string }>(
+      await sam("POST", "/v1/school/standard-links", {
+        fromId: mine.id,
+        toId: moet[1]!.id,
+        relation: "partial",
+      }),
+    ).id;
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", `/v1/school/standard-links/${own}/decide`, { approve: true }),
+      ).reason,
+    ).toBe("own_proposal");
+    const v = json<StandardsView>(await sam("GET", `/v1/school/standards?subjectId=${toanEn.id}`));
+    expect(v.links.map((l) => [l.state, l.proposedBy, l.proposedByMe])).toEqual([
+      ["approved", "Tara", false],
+      ["proposed", expect.any(String), true],
+    ]);
+    expect(v.linked.map((x) => [x.code, x.subjectName, x.programmeName])).toEqual(
+      expect.arrayContaining([["MOET2018-T6-SDS-01", "Toán", "THCS (GDPT 2018)"]]),
+    );
   });
 });

@@ -36,6 +36,7 @@ const overview: SchoolOverview = {
     {
       id: "p1",
       preset: "gdpt_lower",
+      kind: "core",
       name: "THCS (GDPT 2018)",
       grades: [
         { id: G6, number: 6, label: "Lớp 6" },
@@ -65,6 +66,8 @@ const overview: SchoolOverview = {
       grades: [6, 7],
       source: "gdpt2018",
       active: true,
+      coreSubjectId: null,
+      standards: 2,
     },
   ],
   teachers: [{ id: "t1", name: "Tara" }],
@@ -142,5 +145,79 @@ describe("School page", () => {
     expect(advisorRolesFor("ib_dp")).toEqual(["homeroom", "cas"]);
     expect(advisorRolesFor("ib_myp")).toEqual(["homeroom", "pp"]);
     expect(advisorRolesFor("gdpt_upper")).toEqual(["homeroom"]);
+  });
+
+  it("K12-1b: the Standards tab lists a subject's standards and a teacher proposes a link", async () => {
+    session.role = "teacher";
+    const two: SchoolOverview = {
+      ...overview,
+      canManage: false,
+      programmes: [
+        ...overview.programmes,
+        {
+          id: "p2",
+          preset: "integrated",
+          kind: "enrichment",
+          name: "Tích hợp",
+          grades: [{ id: "i6", number: 6, label: "Lớp 6" }],
+        },
+      ],
+      subjects: [
+        ...overview.subjects,
+        {
+          id: "s2",
+          programmeId: "p2",
+          name: "Toán (tiếng Anh)",
+          group: "Tích hợp",
+          grades: [6],
+          source: "school",
+          active: true,
+          coreSubjectId: "s1",
+          standards: 1,
+        },
+      ],
+    };
+    const std = (id: string, subjectId: string, code: string, description: string) => ({
+      id,
+      subjectId,
+      grade: 6,
+      code,
+      description,
+      topic: "",
+      framework: "moet2018" as const,
+      source: "school" as const,
+      active: true,
+    });
+    vi.spyOn(platformApi, "school").mockResolvedValue(two);
+    vi.spyOn(platformApi, "schoolStandards").mockImplementation(async (_s, subjectId) => ({
+      subjectId,
+      standards:
+        subjectId === "s2"
+          ? [std("a", "s2", "INT-M6-01", "Use set notation in English")]
+          : [std("b", "s1", "MOET2018-T6-SDS-01", "Sử dụng được thuật ngữ tập hợp")],
+      links: [],
+      linked: [],
+      canManage: false,
+      canPropose: true,
+      canLoadMoet: subjectId === "s1",
+    }));
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true, id: "l1" });
+    renderAt("/school?tab=standards&subject=s2");
+    expect(await screen.findByText("Use set notation in English")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Load MOET|Nạp yêu cầu/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Link…|Gắn…/ }));
+    // the core subject it extends is offered first
+    await userEvent.selectOptions(
+      await screen.findByRole("listbox", { name: /Standard|Chuẩn/ }),
+      "b",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /Propose the link|Đề xuất liên kết/ }),
+    );
+    expect(write).toHaveBeenCalledWith(session, "/standard-links", {
+      fromId: "a",
+      toId: "b",
+      relation: "equivalent",
+    });
   });
 });

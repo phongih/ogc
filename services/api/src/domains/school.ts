@@ -19,7 +19,14 @@ import {
   ADVISOR_ROLES,
   authorize,
   CLASS_TEACHER_ROLES,
-  GDPT2018_SUBJECTS,
+  ENRICHMENT_PRESETS,
+  frameworkOf,
+  INTEGRATED_CORE,
+  LINK_RELATIONS,
+  PRESET_SUBJECTS,
+  type LinkRelation,
+  type ProgrammePreset,
+  type StandardsView,
   learnerCapFor,
   PRESET_INFO,
   PROGRAMME_PRESETS,
@@ -35,7 +42,9 @@ import {
   type SchoolYearDetail,
   type StudentStatus,
 } from "@ogc/contracts";
-import type { TenantTx } from "../db.js";
+import type { K12StandardTable, TenantTx } from "../db.js";
+type SchoolStandardRow = Pick<K12StandardTable, "framework">;
+import { MOET2018_SUBJECT, MOET2018_THCS } from "../data/moet2018Thcs.js";
 import type { Api, Caller } from "../server.js";
 
 const UUID = z.string().uuid();
@@ -60,6 +69,14 @@ const STATUS: Record<string, number> = {
   same_year: 422,
   other_programme: 422,
   year_order: 422,
+  not_core_subject: 422,
+  code_taken: 409,
+  not_moet: 422,
+  already_linked: 409,
+  own_proposal: 403,
+  decided: 409,
+  note_required: 422,
+  not_allowed: 403,
 };
 class No extends Error {
   constructor(readonly reason: string) {
@@ -114,7 +131,7 @@ async function years(tx: TenantTx, where = sql`true`): Promise<SchoolYear[]> {
 async function programmes(tx: TenantTx): Promise<SchoolProgramme[]> {
   const ps = await tx
     .selectFrom("k12_programme")
-    .select(["id", "preset", "name"])
+    .select(["id", "preset", "name", "kind"])
     .orderBy("sort")
     .orderBy("created_at")
     .execute();
@@ -126,6 +143,7 @@ async function programmes(tx: TenantTx): Promise<SchoolProgramme[]> {
   return ps.map((p) => ({
     id: p.id,
     preset: p.preset as SchoolProgramme["preset"],
+    kind: p.kind,
     name: p.name,
     grades: gs
       .filter((g) => g.programme_id === p.id)
@@ -136,14 +154,33 @@ async function programmes(tx: TenantTx): Promise<SchoolProgramme[]> {
 async function subjects(tx: TenantTx): Promise<SchoolSubject[]> {
   const rows = await tx
     .selectFrom("k12_subject")
-    .select(["id", "programme_id", "name", "group_name", "grades", "source", "active"])
+    .select([
+      "id",
+      "programme_id",
+      "name",
+      "group_name",
+      "grades",
+      "source",
+      "active",
+      "core_subject_id",
+    ])
     .orderBy("programme_id")
     .orderBy("group_name")
     .orderBy("name")
     .execute();
+  const counts = new Map(
+    (
+      await sql<{ subject_id: string; n: number }>`
+        select subject_id, count(*)::int n from k12_standard where active group by subject_id`.execute(
+        tx,
+      )
+    ).rows.map((r) => [r.subject_id, r.n]),
+  );
   return rows.map((s) => ({
     id: s.id,
     programmeId: s.programme_id,
+    coreSubjectId: s.core_subject_id,
+    standards: counts.get(s.id) ?? 0,
     name: s.name,
     group: s.group_name,
     grades: s.grades,
@@ -444,6 +481,25 @@ export function registerSchool(
   const taken = async (q: Promise<unknown>, reason: string) => {
     if (await q) no(reason);
   };
+  /** K12-1b: an enrichment subject extends a subject of a core programme. */
+  const coreOk = async (tx: TenantTx, programmeId: string, coreSubjectId: string) => {
+    const p = await need(
+      tx
+        .selectFrom("k12_programme")
+        .select("kind")
+        .where("id", "=", programmeId)
+        .executeTakeFirst(),
+    );
+    const c = await need(
+      sql<{ kind: string; programme_id: string }>`
+        select p.kind, s.programme_id from k12_subject s join k12_programme p on p.id = s.programme_id
+         where s.id = ${coreSubjectId}`
+        .execute(tx)
+        .then((r) => r.rows[0]),
+    );
+    if (p.kind !== "enrichment" || c.kind !== "core" || c.programme_id === programmeId)
+      no("not_core_subject");
+  };
 
   write("/v1/school/programmes", "programme", async (tx, caller, body) => {
     const b = parse(
@@ -451,6 +507,7 @@ export function registerSchool(
         .object({
           preset: z.enum(PROGRAMME_PRESETS as [string, ...string[]]),
           name: Label(60, 2).optional(),
+          kind: z.enum(["core", "enrichment"]).optional(),
         })
         .strict(),
       body,
@@ -474,6 +531,7 @@ export function registerSchool(
         id,
         preset,
         name,
+        kind: b.kind ?? (ENRICHMENT_PRESETS.includes(preset) ? "enrichment" : "core"),
         sort: count,
         created_by: caller.ctx.principalId,
         created_at: nowOf(caller),
@@ -490,11 +548,15 @@ export function registerSchool(
           label: g.label,
         })
         .execute();
-    const seeds =
-      preset in GDPT2018_SUBJECTS
-        ? GDPT2018_SUBJECTS[preset as keyof typeof GDPT2018_SUBJECTS]
-        : [];
-    for (const s of seeds)
+    const seeds = PRESET_SUBJECTS[preset as ProgrammePreset] ?? [];
+    for (const s of seeds) {
+      // an integrated subject extends the school's core GDPT subject of the same field, if there is one
+      const core = INTEGRATED_CORE[s.name]?.length
+        ? await sql<{ id: string }>`
+            select s.id from k12_subject s join k12_programme p on p.id = s.programme_id
+             where p.kind = 'core' and p.preset like 'gdpt%' and s.name = any(${INTEGRATED_CORE[s.name]!})
+             order by p.sort limit 1`.execute(tx)
+        : null;
       await tx
         .insertInto("k12_subject")
         .values({
@@ -504,9 +566,11 @@ export function registerSchool(
           name: s.name,
           group_name: s.group,
           grades: s.grades,
-          source: "gdpt2018",
+          source: preset.startsWith("gdpt") ? "gdpt2018" : "school",
+          core_subject_id: core?.rows[0]?.id ?? null,
         })
         .execute();
+    }
     return { id, subjects: seeds.length };
   });
 
@@ -566,10 +630,12 @@ export function registerSchool(
           name: Label(80, 2),
           group: Label(40, 0).optional(),
           grades: z.array(z.number().int().min(0).max(13)).max(14).optional(),
+          coreSubjectId: UUID.nullable().optional(),
         })
         .strict(),
       body,
     );
+    if (b.coreSubjectId) await coreOk(tx, b.programmeId, b.coreSubjectId);
     await need(
       tx
         .selectFrom("k12_programme")
@@ -597,6 +663,7 @@ export function registerSchool(
         group_name: b.group ?? "",
         grades: [...new Set(b.grades ?? [])].sort((x, y) => x - y),
         source: "school",
+        core_subject_id: b.coreSubjectId ?? null,
       })
       .execute();
     return { id };
@@ -610,6 +677,7 @@ export function registerSchool(
           group: Label(40, 0).optional(),
           grades: z.array(z.number().int().min(0).max(13)).max(14).optional(),
           active: z.boolean().optional(),
+          coreSubjectId: UUID.nullable().optional(),
         })
         .strict(),
       body,
@@ -622,6 +690,7 @@ export function registerSchool(
         .where("id", "=", id)
         .executeTakeFirst(),
     );
+    if (b.coreSubjectId) await coreOk(tx, s.programme_id, b.coreSubjectId);
     if (b.name)
       await taken(
         tx
@@ -638,6 +707,7 @@ export function registerSchool(
       ...(b.group !== undefined ? { group_name: b.group } : {}),
       ...(b.grades !== undefined ? { grades: [...new Set(b.grades)].sort((x, y) => x - y) } : {}),
       ...(b.active !== undefined ? { active: b.active } : {}),
+      ...(b.coreSubjectId !== undefined ? { core_subject_id: b.coreSubjectId } : {}),
     };
     if (Object.keys(set).length)
       await tx.updateTable("k12_subject").set(set).where("id", "=", id).execute();
@@ -1263,5 +1333,359 @@ export function registerSchool(
       })
       .execute();
     return { plan: shown };
+  });
+
+  // ── K12-1b: standards (staff and teachers read; staff with school:manage edit) ───────────
+  const standardRow = (r: {
+    id: string;
+    subject_id: string;
+    grade: number | null;
+    code: string;
+    description: string;
+    topic: string;
+    framework: SchoolStandardRow["framework"];
+    source: "school" | "moet2018";
+    active: boolean;
+  }) => ({
+    id: r.id,
+    subjectId: r.subject_id,
+    grade: r.grade,
+    code: r.code,
+    description: r.description,
+    topic: r.topic,
+    framework: r.framework,
+    source: r.source,
+    active: r.active,
+  });
+  const moetKey = (name: string) =>
+    Object.entries(MOET2018_SUBJECT).find(([, v]) => v === name)?.[0] ?? null;
+  const subjectOf = (tx: TenantTx, id: string) =>
+    sql<{ id: string; name: string; programme_id: string; preset: ProgrammePreset; kind: string }>`
+      select s.id, s.name, s.programme_id, p.preset, p.kind from k12_subject s
+        join k12_programme p on p.id = s.programme_id where s.id = ${id}`
+      .execute(tx)
+      .then((r) => r.rows[0]);
+  const mayPropose = (c: Caller) => mayManage(c) || c.ctx.role === "teacher";
+
+  app.secured("GET", "/v1/school/standards", async (caller, req, reply) => {
+    if (caller.ctx.role !== "staff" && caller.ctx.role !== "teacher")
+      return reply.code(403).send({ error: "not_staff" });
+    if (!(await isK12(caller))) return reply.code(404).send({ error: "no_k12_package" });
+    const subjectId = String((req.query as { subjectId?: string }).subjectId ?? "");
+    if (!UUID.safeParse(subjectId).success) return reply.code(404).send({ error: "not_found" });
+    const out = await caller.tenant(async (tx): Promise<StandardsView | null> => {
+      const subject = await subjectOf(tx, subjectId);
+      if (!subject) return null;
+      const standards = await tx
+        .selectFrom("k12_standard")
+        .selectAll()
+        .where("subject_id", "=", subjectId)
+        .orderBy("grade")
+        .orderBy("sort")
+        .orderBy("code")
+        .execute();
+      const ids = standards.map((x) => x.id);
+      const links = ids.length
+        ? await tx
+            .selectFrom("k12_standard_link")
+            .selectAll()
+            .where((eb) => eb.or([eb("from_id", "in", ids), eb("to_id", "in", ids)]))
+            .orderBy("proposed_at")
+            .execute()
+        : [];
+      const mine = new Set(ids);
+      const other = [
+        ...new Set(links.flatMap((l) => [l.from_id, l.to_id]).filter((x) => !mine.has(x))),
+      ];
+      const linked = other.length
+        ? (
+            await sql<{
+              id: string;
+              subject_id: string;
+              grade: number | null;
+              code: string;
+              description: string;
+              topic: string;
+              framework: SchoolStandardRow["framework"];
+              source: "school" | "moet2018";
+              active: boolean;
+              subject_name: string;
+              programme_name: string;
+            }>`
+              select k.*, s.name as subject_name, p.name as programme_name from k12_standard k
+                join k12_subject s on s.id = k.subject_id join k12_programme p on p.id = s.programme_id
+               where k.id = any(${other})`.execute(tx)
+          ).rows
+        : [];
+      const people = new Map(
+        (
+          await sql<{ principal_id: string; name: string }>`
+            select principal_id, display_name as name from staff_member where principal_id is not null
+            union all select principal_id, name from teacher where principal_id is not null`.execute(
+            tx,
+          )
+        ).rows.map((r) => [r.principal_id, r.name]),
+      );
+      return {
+        subjectId,
+        standards: standards.map(standardRow),
+        links: links.map((l) => ({
+          id: l.id,
+          fromId: l.from_id,
+          toId: l.to_id,
+          relation: l.relation,
+          note: l.note,
+          state: l.state,
+          proposedBy: people.get(l.proposed_by) ?? "—",
+          proposedByMe: l.proposed_by === caller.ctx.principalId,
+          decidedBy: l.decided_by ? (people.get(l.decided_by) ?? "—") : null,
+          decisionNote: l.decision_note,
+        })),
+        linked: linked.map((r) => ({
+          ...standardRow(r),
+          subjectName: r.subject_name,
+          programmeName: r.programme_name,
+        })),
+        canManage: mayManage(caller),
+        canPropose: mayPropose(caller),
+        canLoadMoet: subject.preset === "gdpt_lower" && moetKey(subject.name) !== null,
+      };
+    });
+    if (!out) return reply.code(404).send({ error: "not_found" });
+    return out;
+  });
+
+  const StandardBody = z
+    .object({
+      code: z.string().trim().min(1).max(60),
+      description: Label(600, 2),
+      topic: Label(160, 0).optional(),
+      grade: z.number().int().min(0).max(13).nullable().optional(),
+    })
+    .strict();
+  write("/v1/school/subjects/:id/standards", "standard", async (tx, caller, body, id) => {
+    const b = parse(StandardBody, body);
+    if (!UUID.safeParse(id).success) no("not_found");
+    const subject = await need(subjectOf(tx, id));
+    await taken(
+      tx
+        .selectFrom("k12_standard")
+        .select("id")
+        .where("subject_id", "=", id)
+        .where("code", "=", b.code)
+        .executeTakeFirst(),
+      "code_taken",
+    );
+    const sid = randomUUID();
+    const next = Number(
+      (
+        await sql<{
+          n: number;
+        }>`select coalesce(max(sort), 0) + 1 as n from k12_standard where subject_id = ${id}`.execute(
+          tx,
+        )
+      ).rows[0]?.n ?? 1,
+    );
+    await tx
+      .insertInto("k12_standard")
+      .values({
+        org_id: caller.ctx.orgId,
+        id: sid,
+        sort: next,
+        subject_id: id,
+        grade: b.grade ?? null,
+        code: b.code,
+        description: b.description,
+        topic: b.topic ?? "",
+        framework: frameworkOf(subject.preset),
+        created_by: caller.ctx.principalId,
+        created_at: nowOf(caller),
+      })
+      .execute();
+    return { id: sid };
+  });
+
+  // the MOET lower-secondary requirements of this subject, for the programme's grades (missing codes only)
+  write("/v1/school/subjects/:id/standards/moet", "standard", async (tx, caller, body, id) => {
+    parse(z.object({}).strict(), body);
+    if (!UUID.safeParse(id).success) no("not_found");
+    const subject = await need(subjectOf(tx, id));
+    const key = moetKey(subject.name);
+    if (subject.preset !== "gdpt_lower" || !key) no("not_moet");
+    const grades = new Set(
+      (
+        await tx
+          .selectFrom("k12_grade")
+          .select("number")
+          .where("programme_id", "=", subject.programme_id)
+          .execute()
+      ).map((g) => g.number),
+    );
+    const have = new Set(
+      (
+        await tx.selectFrom("k12_standard").select("code").where("subject_id", "=", id).execute()
+      ).map((x) => x.code),
+    );
+    const rows = MOET2018_THCS.map((r, i) => [r, i] as const)
+      .filter(([[k, g, code]]) => k === key && grades.has(g) && !have.has(code))
+      .map(([[, grade, code, description, topic], i]) => ({
+        org_id: caller.ctx.orgId,
+        sort: i,
+        id: randomUUID(),
+        subject_id: id,
+        grade,
+        code,
+        description: description.slice(0, 600),
+        topic,
+        framework: "moet2018" as const,
+        source: "moet2018" as const,
+        created_by: caller.ctx.principalId,
+        created_at: nowOf(caller),
+      }));
+    for (let i = 0; i < rows.length; i += 400)
+      await tx
+        .insertInto("k12_standard")
+        .values(rows.slice(i, i + 400))
+        .execute();
+    return { added: rows.length };
+  });
+
+  write("/v1/school/standards/:id", "standard", async (tx, _c, body, id) => {
+    const b = parse(
+      z
+        .object({
+          description: Label(600, 2).optional(),
+          topic: Label(160, 0).optional(),
+          grade: z.number().int().min(0).max(13).nullable().optional(),
+          active: z.boolean().optional(),
+        })
+        .strict(),
+      body,
+    );
+    if (!UUID.safeParse(id).success) no("not_found");
+    await need(tx.selectFrom("k12_standard").select("id").where("id", "=", id).executeTakeFirst());
+    const set = {
+      ...(b.description !== undefined ? { description: b.description } : {}),
+      ...(b.topic !== undefined ? { topic: b.topic } : {}),
+      ...(b.grade !== undefined ? { grade: b.grade } : {}),
+      ...(b.active !== undefined ? { active: b.active } : {}),
+    };
+    if (Object.keys(set).length)
+      await tx.updateTable("k12_standard").set(set).where("id", "=", id).execute();
+    return {};
+  });
+
+  // ── links between standards: staff (school:manage) or teachers propose; ANOTHER staff member decides
+  const linkWrite = (
+    route: string,
+    allowed: (c: Caller) => boolean,
+    work: (
+      tx: TenantTx,
+      caller: Caller,
+      body: Record<string, unknown>,
+      id: string,
+    ) => Promise<Record<string, unknown>>,
+  ) =>
+    app.secured("POST", route, async (caller, req) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const id = String((req.params as { id?: string }).id ?? "");
+      await caller.write<R>(`POST ${route}`, { id, body }, async (tx) => {
+        let r: R;
+        if (!allowed(caller)) r = { ok: false, reason: "not_allowed" };
+        else if (!(await isK12(caller))) r = { ok: false, reason: "no_k12_package" };
+        else {
+          await lock(tx, caller.ctx.orgId);
+          try {
+            r = { ok: true, ...(await work(tx, caller, body, id)) };
+          } catch (e) {
+            if (!(e instanceof No)) throw e;
+            r = { ok: false, reason: e.reason };
+          }
+        }
+        return {
+          status: r.ok ? 200 : (STATUS[r.reason] ?? 422),
+          body: r,
+          audit: {
+            action: "school:manage",
+            resource: { step: "standard-link", ...(id ? { id } : {}) },
+            outcome: r.ok ? ("allowed" as const) : ("denied" as const),
+            ...(r.ok ? { after: body } : { reason: r.reason }),
+          },
+        };
+      });
+    });
+
+  linkWrite("/v1/school/standard-links", mayPropose, async (tx, caller, body) => {
+    const b = parse(
+      z
+        .object({
+          fromId: UUID,
+          toId: UUID,
+          relation: z.enum(LINK_RELATIONS as [LinkRelation, ...LinkRelation[]]),
+          note: Label(300, 0).optional(),
+        })
+        .strict(),
+      body,
+    );
+    if (b.fromId === b.toId) no("invalid");
+    for (const x of [b.fromId, b.toId])
+      await need(tx.selectFrom("k12_standard").select("id").where("id", "=", x).executeTakeFirst());
+    await taken(
+      tx
+        .selectFrom("k12_standard_link")
+        .select("id")
+        .where((eb) =>
+          eb.or([
+            eb.and([eb("from_id", "=", b.fromId), eb("to_id", "=", b.toId)]),
+            eb.and([eb("from_id", "=", b.toId), eb("to_id", "=", b.fromId)]),
+          ]),
+        )
+        .executeTakeFirst(),
+      "already_linked",
+    );
+    const lid = randomUUID();
+    await tx
+      .insertInto("k12_standard_link")
+      .values({
+        org_id: caller.ctx.orgId,
+        id: lid,
+        from_id: b.fromId,
+        to_id: b.toId,
+        relation: b.relation,
+        note: b.note ?? "",
+        proposed_by: caller.ctx.principalId,
+        proposed_at: nowOf(caller),
+      })
+      .execute();
+    return { id: lid };
+  });
+
+  linkWrite("/v1/school/standard-links/:id/decide", mayManage, async (tx, caller, body, id) => {
+    const b = parse(
+      z.object({ approve: z.boolean(), note: Label(300, 0).optional() }).strict(),
+      body,
+    );
+    if (!UUID.safeParse(id).success) no("not_found");
+    const l = await need(
+      tx
+        .selectFrom("k12_standard_link")
+        .select(["state", "proposed_by"])
+        .where("id", "=", id)
+        .executeTakeFirst(),
+    );
+    if (l.state !== "proposed") no("decided");
+    if (l.proposed_by === caller.ctx.principalId) no("own_proposal");
+    if (!b.approve && !b.note) no("note_required");
+    await tx
+      .updateTable("k12_standard_link")
+      .set({
+        state: b.approve ? "approved" : "rejected",
+        decided_by: caller.ctx.principalId,
+        decided_at: nowOf(caller),
+        decision_note: b.note ?? "",
+      })
+      .where("id", "=", id)
+      .execute();
+    return {};
   });
 }
