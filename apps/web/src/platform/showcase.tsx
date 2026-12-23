@@ -76,8 +76,22 @@ function SettingsLoader({ courseRef }: { courseRef: string }) {
   return <SettingsForm key={JSON.stringify(q.data)} v={q.data} />;
 }
 
+/** A catalog code suggested from the Studio course: level + first words of the title. */
+export function suggestCode(level: string, title: string): string {
+  const words = title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter((w) => w && !["AND", "THE", "OF", "VA"].includes(w));
+  const lv = level.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return [lv, ...words.filter((w) => w !== lv).slice(0, 2)].filter(Boolean).join("-").slice(0, 32);
+}
+
 function SettingsForm({ v }: { v: ShowcaseSettings }) {
   const s = useSignedIn();
+  const t = useT();
   const qc = useQueryClient();
   const [d, setD] = useState({
     isPublic: v.isPublic,
@@ -85,38 +99,59 @@ function SettingsForm({ v }: { v: ShowcaseSettings }) {
     catalogCode: v.catalogCode ?? "",
     needs: v.needs,
   });
-  const options = useQuery({
-    queryKey: ["billing-options", s.principalId],
-    queryFn: () => platformApi.billingOptions(s),
-  });
+  const catalog =
+    v.catalog ?? (v.catalogCode ? [{ code: v.catalogCode, name: v.catalogCode }] : []);
+  const [adding, setAdding] = useState(false);
+  const [code, setCode] = useState(() => suggestCode(v.level ?? "", v.title ?? ""));
+  const [name, setName] = useState(v.title ?? "");
   const save = useMutation({
     mutationFn: () =>
       platformApi.saveShowcase(s, v.ref, { ...d, catalogCode: d.catalogCode || null }),
     onSuccess: (r) =>
       r.ok ? qc.invalidateQueries({ queryKey: ["showcase-settings"] }) : undefined,
   });
-  const codes = options.data?.courseCodes ?? (v.catalogCode ? [v.catalogCode] : []);
+  const add = useMutation({
+    mutationFn: () => platformApi.addCatalogCourse(s, code, name),
+    onSuccess: async (r) => {
+      if (!r.ok) return;
+      // keep what was typed in the form: only the catalog list reloads
+      qc.setQueryData<ShowcaseSettings>(["showcase-settings", s.principalId, v.ref], (old) =>
+        old ? { ...old, catalog: [...(old.catalog ?? []), { code: r.code, name }] } : old,
+      );
+      setD((x) => ({ ...x, catalogCode: r.code }));
+      setAdding(false);
+      void qc.invalidateQueries({ queryKey: ["billing-options"] });
+    },
+  });
+  const needCatalog = d.isPublic && !d.catalogCode;
   return (
     <Card className="mt-4">
-      <section aria-label="Public showcase" className="space-y-3 text-sm">
-        <h2 className="text-base font-medium">Public showcase</h2>
-        <p className="text-muted">
-          {v.publishedVersion
-            ? `Visitors see the latest published version (v${v.publishedVersion}); its content never changes here.`
-            : "Publish a version first — only published courses can be shown."}{" "}
-          Courses are ranked for each visitor by what they choose, never by price.
-          {v.updatedBy ? ` Last set by ${v.updatedBy}.` : ""}
-        </p>
-        <label className="flex items-center gap-2">
+      <section aria-label={t("Public showcase")} className="space-y-4 text-sm">
+        <div>
+          <h2 className="text-base font-semibold">{t("Public showcase")}</h2>
+          <p className="mt-1 text-muted">
+            {v.publishedVersion
+              ? t(
+                  "Visitors see the latest published version (v{n}); its content never changes here.",
+                  {
+                    n: v.publishedVersion,
+                  },
+                )
+              : t("Publish a version first — only published courses can be shown.")}{" "}
+            {t("Courses are ranked for each visitor by what they choose, never by price.")}
+            {v.updatedBy ? ` ${t("Last set by {name}.", { name: v.updatedBy })}` : ""}
+          </p>
+        </div>
+        <label className="flex items-center gap-2 font-medium">
           <input
             type="checkbox"
             checked={d.isPublic}
             onChange={(e) => setD({ ...d, isPublic: e.target.checked })}
           />
-          Show on the public page
+          {t("Show on the public page")}
         </label>
         <label className="block">
-          Offer
+          {t("Offer")}
           <select
             className={field}
             value={d.offer}
@@ -124,56 +159,130 @@ function SettingsForm({ v }: { v: ShowcaseSettings }) {
           >
             {SHOWCASE_OFFERS.map((o) => (
               <option key={o} value={o}>
-                {OFFER_LABEL[o]}
+                {t(OFFER_LABEL[o])}
               </option>
             ))}
           </select>
         </label>
-        <label className="block">
-          Catalog course (enquiries become Admissions leads for it)
-          <select
-            className={field}
-            value={d.catalogCode}
-            onChange={(e) => setD({ ...d, catalogCode: e.target.value })}
-          >
-            <option value="">—</option>
-            {codes.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
+        <div>
+          <label className="block">
+            {t("Catalog course (enquiries become Admissions leads for it)")}
+            <select
+              className={`${field} ${needCatalog ? "border-danger" : ""}`}
+              value={d.catalogCode}
+              onChange={(e) => setD({ ...d, catalogCode: e.target.value })}
+            >
+              <option value="">
+                {catalog.length ? t("— choose —") : t("— the catalog is empty —")}
+              </option>
+              {catalog.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code === c.name ? c.code : `${c.code} · ${c.name}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!catalog.length ? (
+            <p className="mt-1 text-xs text-muted">
+              {t(
+                "Your school has no course in its catalog yet. The catalog names what you enrol and charge for; add one here.",
+              )}
+            </p>
+          ) : null}
+          {adding ? (
+            <form
+              className="mt-2 space-y-2 rounded-ogc border border-border bg-surface-2 p-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                add.mutate();
+              }}
+            >
+              <div className="grid gap-2 sm:grid-cols-[12rem_1fr]">
+                <label className="block text-xs">
+                  {t("Code")}
+                  <input
+                    className={field}
+                    value={code}
+                    maxLength={32}
+                    onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  />
+                </label>
+                <label className="block text-xs">
+                  {t("Name")}
+                  <input
+                    className={field}
+                    value={name}
+                    maxLength={120}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="submit"
+                  disabled={add.isPending || !code.trim() || name.trim().length < 2}
+                >
+                  {t("Add to the catalog")}
+                </Button>
+                <Button variant="ghost" onClick={() => setAdding(false)}>
+                  {t("Cancel")}
+                </Button>
+                {add.data?.ok === false ? (
+                  <span role="alert" className="text-danger">
+                    {t(add.data.detail ?? add.data.reason)}
+                  </span>
+                ) : null}
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="mt-2 text-sm font-semibold text-brand hover:underline"
+              onClick={() => setAdding(true)}
+            >
+              + {t("New catalog course")}
+            </button>
+          )}
+        </div>
         <fieldset>
-          <legend>Serves these learning needs</legend>
-          <div className="flex flex-wrap gap-3">
-            {LEARNING_NEEDS.map((n) => (
-              <label key={n} className="flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={d.needs.includes(n)}
-                  onChange={(e) =>
-                    setD({
-                      ...d,
-                      needs: e.target.checked ? [...d.needs, n] : d.needs.filter((x) => x !== n),
-                    })
+          <legend>{t("Serves these learning needs")}</legend>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {LEARNING_NEEDS.map((n) => {
+              const on = d.needs.includes(n);
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setD({ ...d, needs: on ? d.needs.filter((x) => x !== n) : [...d.needs, n] })
                   }
-                />
-                {NEED_LABEL[n]}
-              </label>
-            ))}
+                  className={`rounded-full border px-3 py-1 ${on ? "border-brand bg-brand-weak font-semibold" : "border-border bg-surface"}`}
+                >
+                  {t(NEED_LABEL[n])}
+                </button>
+              );
+            })}
           </div>
         </fieldset>
-        <div className="flex items-center gap-2">
-          <Button onClick={() => save.mutate()} disabled={save.isPending}>
-            Save showcase
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={() => save.mutate()} disabled={save.isPending || needCatalog}>
+            {t("Save showcase")}
           </Button>
-          {save.data?.ok === false ? (
-            <span role="alert" className="text-danger">
-              {save.data.detail ?? save.data.reason}
+          {needCatalog ? (
+            <span className="text-xs text-muted">
+              {t("Choose or add a catalog course to show it.")}
             </span>
           ) : null}
+          {save.data?.ok === false ? (
+            <span role="alert" className="text-danger">
+              {t(save.data.detail ?? save.data.reason)}
+            </span>
+          ) : null}
+          {save.data?.ok ? <span className="text-success-ink">✔ {t("Saved")}</span> : null}
           {d.isPublic && v.publishedVersion ? (
             <Link className="text-brand underline" to="/showcase">
-              Open the public page
+              {t("Open the public page")}
             </Link>
           ) : null}
         </div>

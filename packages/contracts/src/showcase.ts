@@ -29,6 +29,10 @@ export interface ShowcaseSettings {
   updatedAt: string | null;
   /** What the public sees now: the latest published version, or null (not published). */
   publishedVersion: number | null;
+  /** PB-2: the course's title and level (to suggest a catalog entry) and the school's catalog */
+  title?: string;
+  level?: string;
+  catalog?: { code: string; name: string }[];
 }
 
 export interface ShowcaseOrg {

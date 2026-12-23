@@ -283,6 +283,25 @@ describe.skipIf(!hasPg)("public course showcase — API", () => {
     expect(v.rows[0].n).toBe(1);
   });
 
+  it("PB-2: staff add a catalog course in the app and show a course with it", async () => {
+    const sam = await as(SAM);
+    const s = (await sam("GET", `/v1/courses/${IELTS}/showcase`)).json() as ShowcaseSettings;
+    expect(s.catalog!.map((c) => c.code)).toContain("IELTS-B2");
+    expect(s.title).toBeTruthy();
+    const add = (c: Call, body: object) => c("POST", "/v1/catalog/courses", body);
+    expect((await add(sam, { code: "bad code!", name: "X" })).json().reason).toBe("invalid");
+    expect((await add(sam, { code: "IELTS-B2", name: "Again" })).json().reason).toBe("code_taken");
+    expect((await add(await as(TARA), { code: "KIDS-A1", name: "Kids A1" })).statusCode).toBe(403);
+    const ok = (await add(sam, { code: "kids-a1", name: "Kids English A1" })).json();
+    expect(ok).toEqual({ ok: true, code: "KIDS-A1" });
+    const after = (await sam("GET", `/v1/courses/${IELTS}/showcase`)).json() as ShowcaseSettings;
+    expect(after.catalog).toContainEqual({ code: "KIDS-A1", name: "Kids English A1" });
+    // a course can now be shown with it
+    const r = await setShow(sam, A2, { isPublic: true, offer: "free", catalogCode: "KIDS-A1", needs: [] });
+    expect(r.json()).toEqual({ ok: true });
+    expect((await page()).courses.some((c) => c.ref === A2)).toBe(true);
+  });
+
   it("an enquiry: name, center, needs and kind only → an Admissions lead with its origin", async () => {
     for (const [body, detail] of [
       [{ learnerName: "H" }, /2–60/],
