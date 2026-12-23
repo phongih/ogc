@@ -116,7 +116,18 @@ export function registerPlatform(app: Api, db: Db, iios: IiosClient, rule: Platf
         rooms: Number(rooms.find((x) => x.center_id === c.id)?.n ?? 0),
       }));
     });
-    return { orgId: id.data, name: k.name, customer: k.customer, overview: o2, centers };
+    // PK-0: the school's packages (OGC's record, in this organization)
+    const pk = await caller.tenant((tx) =>
+      tx.selectFrom("org_package").select("packages").where("customer_org", "=", id.data).executeTakeFirst(),
+    );
+    return {
+      orgId: id.data,
+      name: k.name,
+      customer: k.customer,
+      overview: o2,
+      centers,
+      packages: pk?.packages?.length ? pk.packages : ["language_school"],
+    };
   });
 
   // The system's state, for the platform's monitoring page.

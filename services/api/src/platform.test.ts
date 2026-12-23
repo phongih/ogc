@@ -1,6 +1,6 @@
 // OGC-ADR-056: the OGC Platform organization — super admins vs school admins, the read-only
 // support view (counts in each school's own scope), monitoring, and moving OGC's business data.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -90,6 +90,37 @@ describe.skipIf(!hasPg)("api — OGC Platform organization (ADR-056)", () => {
     const one = (await get(platform, `/v1/platform/orgs/${SCHOOL}`)).json();
     expect(one.centers).toEqual([{ id: "c1", name: "SY Q1", address: "1 Example St", hours: "", openedAt: null, classes: 1, rooms: 1 }]);
     expect((await get(platform, `/v1/platform/orgs/${LUMEN}`)).statusCode).toBe(404);
+  });
+
+  it("PK-0: a super admin sets a school's packages; the school reads its own (default Language School)", async () => {
+    const put = async (a: typeof platform, org: string, body: unknown) =>
+      a.inject({
+        method: "PUT",
+        url: `/v1/platform/orgs/${org}/packages`,
+        headers: {
+          authorization: `Bearer ${await grant()}`,
+          "x-ogc-org": NOVA,
+          "content-type": "application/json",
+          "idempotency-key": randomUUID(),
+        },
+        payload: JSON.stringify(body),
+      });
+    expect((await get(platform, `/v1/platform/orgs/${SCHOOL}`)).json().packages).toEqual(["language_school"]);
+    expect((await put(platform, SCHOOL, { packages: ["k12", "nope"] })).json().reason).toBe("invalid");
+    expect((await put(platform, SCHOOL, { packages: [] })).json().reason).toBe("invalid");
+    expect((await put(platform, NOVA, { packages: ["k12"] })).json().reason).toBe("invalid"); // not the platform itself
+    expect((await put(platform, SCHOOL, { packages: ["language_school", "k12"] })).json()).toEqual({
+      ok: true,
+      packages: ["language_school", "k12"],
+    });
+    expect((await get(platform, `/v1/platform/orgs/${SCHOOL}`)).json().packages).toEqual(["language_school", "k12"]);
+    // a school admin cannot set packages; a school reads its own row from the platform's record
+    expect((await put(school, LUMEN, { packages: ["k12"] })).json().reason).toBe("not_platform_admin");
+    expect((await get(platform, "/v1/me/packages")).json()).toEqual({ packages: ["language_school"] });
+    await su.query(
+      `INSERT INTO org_package (org_id, customer_org, packages, updated_by, updated_at) VALUES ('${LUMEN}', '${NOVA}', '{k12}', 'test', now())`,
+    );
+    expect((await get(school, "/v1/me/packages")).json()).toEqual({ packages: ["k12"] });
   });
 
   it("monitoring: environment, IIOS, database, payments", async () => {
