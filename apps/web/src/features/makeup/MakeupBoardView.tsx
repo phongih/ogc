@@ -187,12 +187,22 @@ function MakeupCard({ item, teachers }: { item: MakeupItem; teachers: TeacherRef
           <span className="text-sm text-muted">· {item.className}</span>
           <br />
           <span className="text-sm">
-            {t("Missed {unit} · {date} · due {due}", {
-              unit: item.unitTitle,
-              date: formatCenterDate(item.missedAt, locale),
-              due: formatCenterDate(item.dueAt, locale),
-            })}
+            {t(
+              Date.parse(item.missedAt) > Date.now()
+                ? "Will miss {unit} · {date} · due {due}"
+                : "Missed {unit} · {date} · due {due}",
+              {
+                unit: item.unitTitle,
+                date: formatCenterDate(item.missedAt, locale),
+                due: formatCenterDate(item.dueAt, locale),
+              },
+            )}
           </span>
+          {item.excused ? (
+            <span className="ml-1.5 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-brand-ink">
+              📝 {t("Excused")}
+            </span>
+          ) : null}
         </p>
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${

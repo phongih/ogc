@@ -151,6 +151,17 @@ async function view(tx: TenantTx, s: SessRow, now: number): Promise<SessionAtten
     loadLedger(tx),
   ]);
   const m = new Map(marks.map((x) => [x.learner_id, x.mark]));
+  // EX-1: learners excused from this session (their parent asked, staff or the teacher accepted)
+  const excused = new Set(
+    (
+      await tx
+        .selectFrom("absence_excuse")
+        .select("learner_id")
+        .where("session_id", "=", s.id)
+        .where("state", "=", "accepted")
+        .execute()
+    ).map((x) => x.learner_id),
+  );
   const onRoster = new Set(roster.map((r) => r.id));
   const guests = guestsOf(ledger, s.id)
     .filter((g) => !onRoster.has(g.learnerId))
@@ -166,7 +177,11 @@ async function view(tx: TenantTx, s: SessRow, now: number): Promise<SessionAtten
     rows: [
       ...roster.map((r) => ({ learnerId: r.id, displayName: r.name, makeupFor: null })),
       ...guests.map((g) => ({ learnerId: g.id, displayName: g.name, makeupFor: g.makeupFor })),
-    ].map((r) => ({ ...r, mark: m.get(r.learnerId) ?? null })),
+    ].map((r) => ({
+      ...r,
+      mark: m.get(r.learnerId) ?? null,
+      ...(excused.has(r.learnerId) ? { excused: true } : {}),
+    })),
   };
 }
 

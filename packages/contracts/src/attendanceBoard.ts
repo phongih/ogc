@@ -5,10 +5,13 @@ import type { AttendanceMark } from "./attendance.js";
 export interface AttendanceCounts {
   present: number;
   late: number;
+  /** absent without an accepted excuse */
   absent: number;
+  /** EX-1: absent with an accepted excuse — kept apart, it does not lower the rate */
+  excused: number;
   /** marks counted */
   marked: number;
-  /** (present + late) / marked, rounded; null when nothing is marked */
+  /** (present + late) / (marked − excused), rounded; null when nothing counts */
   pct: number | null;
 }
 
@@ -22,7 +25,9 @@ export interface BoardSession {
   status: "upcoming" | "to_mark" | "marked" | "cancelled";
   kind: "regular" | "makeup";
   learners: number;
-  counts: { present: number; late: number; absent: number };
+  counts: { present: number; late: number; absent: number; excused: number };
+  /** EX-1: requests to be excused still waiting for a decision */
+  excusesPending: number;
   /** may the caller mark it (class teacher, substitute, or staff of its center) */
   canMark: boolean;
 }
@@ -51,6 +56,8 @@ export interface AttendanceOverview {
     absentStreak: number;
   })[];
   totals: AttendanceCounts & { sessionsMarked: number };
+  /** EX-1: requests to be excused waiting for the caller's decision */
+  excuses: AbsenceExcuse[];
 }
 
 export interface AttendanceDay {
@@ -61,6 +68,8 @@ export interface AttendanceDay {
   kind: "regular" | "makeup";
   mark: AttendanceMark | null;
   status: BoardSession["status"];
+  /** EX-1: the state of a request to be excused from it */
+  excuse?: AbsenceExcuse["state"];
 }
 
 export interface AttendanceHistory {
@@ -77,6 +86,49 @@ export interface MyAttendance {
     id: string;
     name: string;
     /** absences in the last 14 days, newest first — shown to the family in the app */
-    recentAbsences: { sessionId: string; at: string; className: string; title: string }[];
+    recentAbsences: {
+      sessionId: string;
+      at: string;
+      className: string;
+      title: string;
+      excused?: boolean;
+    }[];
+    /** EX-1: the learner's sessions of the next 14 days, to ask to be excused from */
+    upcoming: { sessionId: string; at: string; className: string; title: string }[];
   }[];
+  /** EX-1: the family's requests (last 60 days and ahead), newest first */
+  excuses: AbsenceExcuse[];
 }
+
+/** EX-1 (owner 23/12, OGC-ADR-075): a request to be excused from one session. */
+export interface AbsenceExcuse {
+  id: string;
+  sessionId: string;
+  sessionAt: string;
+  sessionTitle: string;
+  className: string;
+  learnerId: string;
+  learnerName: string;
+  reason: string;
+  submittedBy: string;
+  submittedRole: "guardian" | "learner";
+  submittedAt: string;
+  state: "pending" | "accepted" | "declined" | "withdrawn";
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decidedNote: string | null;
+}
+export type ExcuseResult =
+  | { ok: true; excuse: AbsenceExcuse }
+  | {
+      ok: false;
+      reason:
+        | "not_found"
+        | "not_allowed"
+        | "started"
+        | "not_regular"
+        | "not_on_roster"
+        | "already_requested"
+        | "decided"
+        | "invalid";
+    };

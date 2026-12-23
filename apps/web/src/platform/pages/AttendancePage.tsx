@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  AbsenceExcuse,
   AttendanceDay,
   AttendanceMark,
   AttendanceOverview,
@@ -107,6 +108,8 @@ function MarkSheet({ s, onDone }: { s: BoardSession; onDone: () => void }) {
     if (!q.data) return;
     const m: Record<string, AttendanceMark> = {};
     for (const r of q.data.rows) if (r.mark) m[r.learnerId] = r.mark;
+    // EX-1: an excused learner starts as absent (they may still come: mark them present)
+    for (const r of q.data.rows) if (!r.mark && r.excused) m[r.learnerId] = "absent";
     setMarks(m);
   }, [q.data]);
   const save = useMutation({
@@ -137,7 +140,9 @@ function MarkSheet({ s, onDone }: { s: BoardSession; onDone: () => void }) {
             key={m}
             type="button"
             className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold hover:bg-surface-2"
-            onClick={() => setMarks(Object.fromEntries(rows.map((r) => [r.learnerId, m])))}
+            onClick={() =>
+              setMarks(Object.fromEntries(rows.map((r) => [r.learnerId, r.excused ? "absent" : m])))
+            }
           >
             ✓ {t("Everyone present")}
           </button>
@@ -153,6 +158,11 @@ function MarkSheet({ s, onDone }: { s: BoardSession; onDone: () => void }) {
                 <span className="text-muted">
                   {" "}
                   · {t("make-up for {what}", { what: r.makeupFor })}
+                </span>
+              ) : null}
+              {r.excused ? (
+                <span className="ml-1.5 rounded-full bg-brand-weak px-2 py-0.5 text-xs font-semibold text-brand-ink">
+                  {t("Excused")}
                 </span>
               ) : null}
             </span>
@@ -246,6 +256,11 @@ function SessionCard({ s, past }: { s: BoardSession; past?: boolean }) {
           </p>
           <p className="truncate text-xs text-muted">
             {s.title} · {s.centerName} · {t("{n} learners", { n: s.learners })}
+            {s.excusesPending ? (
+              <span className="ml-1 font-semibold text-amber-ink">
+                · {t("{n} excuse requests", { n: s.excusesPending })}
+              </span>
+            ) : null}
           </p>
         </div>
         <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold shadow-sm">
@@ -261,6 +276,9 @@ function SessionCard({ s, past }: { s: BoardSession; past?: boolean }) {
               <span className={s.counts.absent ? "font-semibold text-danger" : ""}>
                 ❌ {t("{n} absent", { n: s.counts.absent })}
               </span>
+              {s.counts.excused ? (
+                <span>📝 {t("{n} excused", { n: s.counts.excused })}</span>
+              ) : null}
             </p>
           ) : null}
           {open ? (
@@ -292,13 +310,15 @@ export function MonthGrid({ days }: { days: AttendanceDay[] }) {
         <li
           key={d.sessionId}
           className={`rounded-xl border p-2.5 text-xs ${
-            d.mark === "absent"
-              ? "border-danger bg-danger-weak"
-              : d.mark === "late"
-                ? "border-amber bg-amber-weak"
-                : d.mark === "present"
-                  ? "border-success bg-success-weak"
-                  : "border-border bg-surface"
+            d.mark === "absent" && d.excuse === "accepted"
+              ? "border-brand bg-brand-weak"
+              : d.mark === "absent"
+                ? "border-danger bg-danger-weak"
+                : d.mark === "late"
+                  ? "border-amber bg-amber-weak"
+                  : d.mark === "present"
+                    ? "border-success bg-success-weak"
+                    : "border-border bg-surface"
           }`}
         >
           <p className="flex items-center gap-1.5 font-semibold">
@@ -310,13 +330,19 @@ export function MonthGrid({ days }: { days: AttendanceDay[] }) {
             {d.kind === "makeup" ? ` (${t("make-up")})` : ""}
           </p>
           <p className="mt-0.5 font-medium">
-            {d.mark
-              ? t(MARK_LABEL[d.mark])
-              : d.status === "cancelled"
-                ? t("Cancelled")
-                : d.status === "upcoming"
-                  ? t("Upcoming")
-                  : t("Not marked yet")}
+            {d.mark === "absent" && d.excuse === "accepted"
+              ? t("Excused absence")
+              : d.mark
+                ? t(MARK_LABEL[d.mark])
+                : d.status === "cancelled"
+                  ? t("Cancelled")
+                  : d.status === "upcoming"
+                    ? d.excuse === "accepted"
+                      ? t("Excused — will be made up")
+                      : d.excuse === "pending"
+                        ? t("Excuse requested")
+                        : t("Upcoming")
+                    : t("Not marked yet")}
           </p>
         </li>
       ))}
@@ -368,6 +394,7 @@ export function LearnerMonth({ learnerId }: { learnerId: string }) {
             <span>✅ {q.data.counts.present}</span>
             <span>⏰ {q.data.counts.late}</span>
             <span>❌ {q.data.counts.absent}</span>
+            {q.data.counts.excused ? <span>📝 {q.data.counts.excused}</span> : null}
             <span className="font-semibold">
               {t("Attendance")}: {q.data.counts.pct === null ? "—" : `${q.data.counts.pct}%`}
             </span>
@@ -440,6 +467,7 @@ async function exportMonth(
 // ── the staff / teacher page ───────────────────────────────────────────────────────────────
 const TABS = [
   { id: "mark", label: "To mark" },
+  { id: "excuses", label: "Excuse requests" },
   { id: "rates", label: "Rates" },
   { id: "history", label: "Learner history" },
 ] as const;
@@ -564,6 +592,11 @@ export function AttendancePage() {
                   {toMark}
                 </span>
               ) : null}
+              {x.id === "excuses" && o.excuses.length ? (
+                <span className="ml-1.5 rounded-full bg-amber px-1.5 text-xs text-white">
+                  {o.excuses.length}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -619,6 +652,27 @@ export function AttendancePage() {
             </section>
           ) : null}
         </div>
+      ) : null}
+
+      {tab === "excuses" ? (
+        <section aria-label={t("Excuse requests")} className="space-y-3">
+          <p className="text-xs text-muted">
+            {t(
+              "Parents and learners ask before the session. Accepted, the lesson goes to Make-ups at once and does not lower the attendance rate.",
+            )}
+          </p>
+          {o.excuses.length ? (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {o.excuses.map((x) => (
+                <ExcuseCard key={x.id} x={x} />
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-ogc-lg border border-border bg-surface p-4 text-sm text-muted shadow-sm">
+              {t("No requests waiting.")}
+            </p>
+          )}
+        </section>
       ) : null}
 
       {tab === "rates" ? (
@@ -678,6 +732,7 @@ export function AttendancePage() {
                     <th>✅</th>
                     <th>⏰</th>
                     <th>❌</th>
+                    <th title={t("Excused")}>📝</th>
                     <th>{t("Rate")}</th>
                   </tr>
                 </thead>
@@ -694,6 +749,7 @@ export function AttendancePage() {
                       <td>{c.present}</td>
                       <td>{c.late}</td>
                       <td className={c.absent ? "font-semibold text-danger" : ""}>{c.absent}</td>
+                      <td>{c.excused}</td>
                       <td>
                         <Pct pct={c.pct} />
                       </td>
@@ -726,6 +782,7 @@ export function AttendancePage() {
                         <span className="block font-medium">{l.name}</span>
                         <span className="block truncate text-xs text-muted">
                           {l.classes.join(", ")} · ✅ {l.present} · ⏰ {l.late} · ❌ {l.absent}
+                          {l.excused ? ` · 📝 ${l.excused}` : ""}
                           {l.absentStreak >= 2
                             ? ` · ${t("{n} absences in a row", { n: l.absentStreak })}`
                             : ""}
@@ -774,6 +831,268 @@ export function AttendancePage() {
   );
 }
 
+// ── requests to be excused (EX-1) ──────────────────────────────────────────────────────────
+const EXCUSE_STATE: Record<AbsenceExcuse["state"], { label: string; tone: string }> = {
+  pending: { label: "Waiting for the center", tone: "bg-amber-weak text-amber-ink" },
+  accepted: { label: "Accepted", tone: "bg-success-weak text-success-ink" },
+  declined: { label: "Declined", tone: "bg-danger-weak text-danger" },
+  withdrawn: { label: "Withdrawn", tone: "bg-surface-2 text-muted" },
+};
+const EXCUSE_REFUSAL: Record<string, string> = {
+  started: "The session has already started.",
+  already_requested: "A request for this session is already there.",
+  decided: "This request was already decided.",
+  not_allowed: "Not allowed.",
+  not_found: "Not found.",
+  invalid: "Write a short reason.",
+  not_on_roster: "Not on this class.",
+  not_regular: "Only regular sessions.",
+};
+
+function ExcuseCard({ x }: { x: AbsenceExcuse }) {
+  const { t, locale } = useI18n();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  const act = useMutation({
+    mutationFn: (accept: boolean) => platformApi.decideExcuse(s, x.id, accept, note.trim()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["attendance"] }),
+  });
+  return (
+    <article
+      data-tone={1}
+      aria-label={`${x.learnerName} · ${x.className}`}
+      className="ogc-tone overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm"
+    >
+      <div className="ogc-tone-head relative isolate flex items-center gap-3 p-4">
+        <Deco />
+        <Avatar
+          session={s}
+          id={x.learnerId}
+          name={x.learnerName}
+          size={40}
+          fallbackClassName="ogc-tone-solid"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{x.learnerName}</p>
+          <p className="truncate text-xs text-muted">
+            {x.className} · {x.sessionTitle} · {formatCenterDateTime(x.sessionAt, locale)}
+          </p>
+        </div>
+      </div>
+      <div className="space-y-3 p-4 pt-3 text-sm">
+        <p>
+          “{x.reason}”{" "}
+          <span className="text-xs text-muted">
+            — {x.submittedBy}, {formatCenterDateTime(x.submittedAt, locale)}
+          </span>
+        </p>
+        <input
+          aria-label={t("Note for the family (optional)")}
+          placeholder={t("Note for the family (optional)")}
+          className="w-full rounded-ogc border border-border bg-surface px-3 py-1.5"
+          maxLength={300}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            aria-label={`${t("Accept")} · ${x.learnerName}`}
+            disabled={act.isPending}
+            onClick={() => act.mutate(true)}
+          >
+            {t("Accept")}
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label={`${t("Decline")} · ${x.learnerName}`}
+            disabled={act.isPending}
+            onClick={() => act.mutate(false)}
+          >
+            {t("Decline")}
+          </Button>
+          {act.data && !act.data.ok ? (
+            <span role="alert" className="text-danger">
+              {t(EXCUSE_REFUSAL[act.data.reason] ?? act.data.reason)}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function AskExcuse({
+  learnerId,
+  upcoming,
+}: {
+  learnerId: string;
+  upcoming: { sessionId: string; at: string; className: string; title: string }[];
+}) {
+  const { t, locale } = useI18n();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const ask = useMutation({
+    mutationFn: (sessionId: string) =>
+      platformApi.askExcuse(s, { sessionId, learnerId, reason: reason.trim() }),
+    onSuccess: (r) => {
+      if (r.ok) {
+        setOpen(null);
+        setReason("");
+        void qc.invalidateQueries({ queryKey: ["attendance"] });
+      }
+    },
+  });
+  const me = useQuery({
+    queryKey: ["attendance", "me"],
+    queryFn: () => platformApi.myAttendance(s),
+  });
+  const live = new Set(
+    (me.data?.excuses ?? [])
+      .filter((x) => x.learnerId === learnerId && (x.state === "pending" || x.state === "accepted"))
+      .map((x) => x.sessionId),
+  );
+  return (
+    <section
+      data-tone={0}
+      aria-label={t("Ask to be excused")}
+      className="ogc-tone overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm"
+    >
+      <div className="ogc-tone-head relative isolate p-4">
+        <Deco />
+        <h2 className="text-base font-semibold">📝 {t("Ask to be excused")}</h2>
+        <p className="text-xs text-muted">
+          {t("Before the session starts. The center confirms; the lesson can then be made up.")}
+        </p>
+      </div>
+      <ul className="divide-y divide-border px-4 pb-2">
+        {upcoming.length ? (
+          upcoming.map((u) => (
+            <li key={u.sessionId} className="space-y-2 py-2.5 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{formatCenterDateTime(u.at, locale)}</span>
+                  <span className="block text-xs text-muted">
+                    {u.className} · {u.title}
+                  </span>
+                </span>
+                {live.has(u.sessionId) ? (
+                  <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs text-muted">
+                    {t("Requested")}
+                  </span>
+                ) : open === u.sessionId ? null : (
+                  <Button
+                    variant="ghost"
+                    aria-label={`${t("Ask to be excused")} · ${formatCenterDateTime(u.at, locale)}`}
+                    onClick={() => {
+                      setOpen(u.sessionId);
+                      setReason("");
+                    }}
+                  >
+                    {t("Ask to be excused")}
+                  </Button>
+                )}
+              </div>
+              {open === u.sessionId ? (
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    ask.mutate(u.sessionId);
+                  }}
+                >
+                  <label className="min-w-[14rem] flex-1">
+                    <span className="block text-xs text-muted">{t("Reason")}</span>
+                    <input
+                      className="w-full rounded-ogc border border-border bg-surface px-3 py-1.5"
+                      maxLength={300}
+                      required
+                      value={reason}
+                      placeholder={t("e.g. ill, a family trip")}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </label>
+                  <Button type="submit" disabled={!reason.trim() || ask.isPending}>
+                    {t("Send")}
+                  </Button>
+                  <button
+                    type="button"
+                    className="text-sm text-muted hover:underline"
+                    onClick={() => setOpen(null)}
+                  >
+                    {t("Back")}
+                  </button>
+                  {ask.data && !ask.data.ok ? (
+                    <span role="alert" className="w-full text-sm text-danger">
+                      {t(EXCUSE_REFUSAL[ask.data.reason] ?? ask.data.reason)}
+                    </span>
+                  ) : null}
+                </form>
+              ) : null}
+            </li>
+          ))
+        ) : (
+          <li className="py-3 text-sm text-muted">{t("No sessions in the next 14 days.")}</li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+function MyExcuses({ list }: { list: AbsenceExcuse[] }) {
+  const { t, locale } = useI18n();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const withdraw = useMutation({
+    mutationFn: (id: string) => platformApi.withdrawExcuse(s, id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["attendance"] }),
+  });
+  if (!list.length) return null;
+  return (
+    <section
+      aria-label={t("Your requests")}
+      className="rounded-ogc-lg border border-border bg-surface p-4 shadow-sm"
+    >
+      <h2 className="mb-2 text-base font-semibold">{t("Your requests")}</h2>
+      <ul className="divide-y divide-border text-sm">
+        {list.map((x) => {
+          const st = EXCUSE_STATE[x.state];
+          const future = Date.parse(x.sessionAt) > Date.now();
+          return (
+            <li key={x.id} className="flex flex-wrap items-center gap-2 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">
+                  {s.role === "guardian" ? `${x.learnerName} · ` : ""}
+                  {formatCenterDateTime(x.sessionAt, locale)}
+                </span>
+                <span className="block text-xs text-muted">
+                  {x.className} · “{x.reason}”
+                  {x.decidedNote ? ` · ${t("The center")}: “${x.decidedNote}”` : ""}
+                </span>
+              </span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.tone}`}>
+                {t(st.label)}
+              </span>
+              {future && (x.state === "pending" || x.state === "accepted") ? (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-muted hover:underline"
+                  disabled={withdraw.isPending}
+                  onClick={() => withdraw.mutate(x.id)}
+                >
+                  {t("Withdraw")}
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 // ── learners and parents ───────────────────────────────────────────────────────────────────
 /** The absences of the last 14 days, shown to the family in the app (AT-1: no push yet). */
 export function RecentAbsences({ className = "" }: { className?: string }) {
@@ -802,6 +1121,7 @@ export function RecentAbsences({ className = "" }: { className?: string }) {
             {s.role === "guardian" ? <strong>{a.name}</strong> : null}
             {s.role === "guardian" ? " · " : ""}
             {a.className} · {a.title} · {formatCenterDateTime(a.at, locale)}
+            {a.excused ? ` · ${t("excused")}` : ""}
           </li>
         ))}
       </ul>
@@ -854,6 +1174,15 @@ export function MyAttendancePage() {
               {l.name}
             </button>
           ))}
+        </div>
+      ) : null}
+      {pick ? (
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <AskExcuse
+            learnerId={pick}
+            upcoming={learners.find((l) => l.id === pick)?.upcoming ?? []}
+          />
+          <MyExcuses list={q.data.excuses.filter((x) => x.learnerId === pick)} />
         </div>
       ) : null}
       {pick ? (

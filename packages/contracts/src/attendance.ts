@@ -35,6 +35,7 @@ export const SessionAttendanceRow = z.object({
   displayName: z.string().min(1),
   mark: AttendanceMark.nullable(), // null = not marked yet
   makeupFor: z.string().nullable().optional(), // P2: a guest making up a missed unit ("A2 Morning — Mon/Wed")
+  excused: z.boolean().optional(), // EX-1: an accepted request to be excused from this session
 });
 export type SessionAttendanceRow = z.infer<typeof SessionAttendanceRow>;
 
