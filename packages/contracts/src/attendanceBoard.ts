@@ -132,3 +132,33 @@ export type ExcuseResult =
         | "decided"
         | "invalid";
     };
+
+/** MS-1 (owner 23/12): a learner's (or a parent's children's) week of sessions. */
+export interface MyScheduleSession {
+  sessionId: string;
+  learnerId: string;
+  at: string;
+  endAt: string;
+  className: string;
+  title: string;
+  teacherName: string | null;
+  /** a substitute teaches it */
+  substitute: boolean;
+  room: string | null;
+  centerName: string;
+  centerAddress: string;
+  /** "makeup": a make-up the learner is booked into (another class's session or a make-up session) */
+  kind: "regular" | "makeup";
+  makeupFor: string | null;
+  status: "upcoming" | "past" | "cancelled";
+  mark: "present" | "late" | "absent" | null;
+  excuse: AbsenceExcuse["state"] | null;
+}
+export interface MySchedule {
+  learners: { id: string; name: string }[];
+  /** Monday of the week, YYYY-MM-DD (Viet Nam) */
+  weekStart: string;
+  sessions: MyScheduleSession[];
+  /** the next session to come (any week), per learner */
+  next: MyScheduleSession[];
+}

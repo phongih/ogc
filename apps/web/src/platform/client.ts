@@ -67,6 +67,7 @@ import type {
   AttendanceOverview,
   AttendanceHistory,
   MyAttendance,
+  MySchedule,
   ExcuseResult,
   AvatarPreset,
   ChildCourses,
@@ -1782,6 +1783,9 @@ export const platformApi = {
       `/v1/attendance/learners/${encodeURIComponent(learnerId)}?month=${encodeURIComponent(month)}`,
     ),
   myAttendance: (s: PlatformSession) => read<MyAttendance>(s, "/v1/me/attendance"),
+  /** MS-1: a learner's (or a parent's children's) week; null = this week */
+  mySchedule: (s: PlatformSession, week: string | null) =>
+    read<MySchedule>(s, `/v1/me/schedule${week ? `?week=${encodeURIComponent(week)}` : ""}`),
   // EX-1: requests to be excused
   askExcuse: (s: PlatformSession, b: { sessionId: string; learnerId: string; reason: string }) =>
     result<ExcuseResult>(s, "POST", "/v1/me/excuses", b),

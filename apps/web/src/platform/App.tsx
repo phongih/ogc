@@ -31,6 +31,7 @@ import { AccessPage } from "./pages/AccessPage";
 import { IiosConsolePage } from "./pages/IiosConsolePage";
 import { MakeupsPage } from "./pages/MakeupsPage";
 import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
+import { MySchedulePage } from "./pages/MySchedulePage";
 import { MyMakeupsPage } from "./pages/MyMakeupsPage";
 import { ChildCoursesPage } from "./pages/ChildCoursesPage";
 import { WordsPage } from "./pages/WordsPage";
@@ -212,6 +213,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <AttendancePage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/my-schedule"
+                element={
+                  <Protected>
+                    <MySchedulePage />
                   </Protected>
                 }
               />
