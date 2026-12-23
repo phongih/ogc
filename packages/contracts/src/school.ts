@@ -26,7 +26,13 @@ export type ProgrammePreset =
   | "gdpt_lower"
   | "gdpt_upper"
   | "cambridge"
-  | "other";
+  | "other"
+  | "us_ca"
+  | "cambridge_primary"
+  | "cambridge_lower"
+  | "cambridge_igcse"
+  | "cambridge_alevel"
+  | "integrated";
 export const PROGRAMME_PRESETS: ProgrammePreset[] = [
   "ib_pyp",
   "ib_myp",
@@ -36,7 +42,41 @@ export const PROGRAMME_PRESETS: ProgrammePreset[] = [
   "gdpt_upper",
   "cambridge",
   "other",
+  "us_ca",
+  "cambridge_primary",
+  "cambridge_lower",
+  "cambridge_igcse",
+  "cambridge_alevel",
+  "integrated",
 ];
+/** K12-1b: the presets offered when adding a programme ("cambridge", all stages, stays valid for old rows). */
+export const PRESET_PICKER: ProgrammePreset[] = [
+  "gdpt_primary",
+  "gdpt_lower",
+  "gdpt_upper",
+  "integrated",
+  "ib_pyp",
+  "ib_myp",
+  "ib_dp",
+  "cambridge_primary",
+  "cambridge_lower",
+  "cambridge_igcse",
+  "cambridge_alevel",
+  "us_ca",
+  "other",
+];
+/** K12-1b: a core programme, or an enrichment one (students opt in; some subjects, extra periods). */
+export type ProgrammeKind = "core" | "enrichment";
+export const ENRICHMENT_PRESETS: ProgrammePreset[] = ["integrated"];
+/** Which standards framework a programme's subjects use. */
+export type StandardFramework = "moet2018" | "us_ca" | "cambridge" | "ib" | "school";
+export function frameworkOf(preset: ProgrammePreset): StandardFramework {
+  if (preset.startsWith("gdpt")) return "moet2018";
+  if (preset.startsWith("ib_")) return "ib";
+  if (preset.startsWith("cambridge")) return "cambridge";
+  if (preset === "us_ca") return "us_ca";
+  return "school";
+}
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
@@ -77,6 +117,39 @@ export const PRESET_INFO: Record<
     grades: range(1, 13).map((n) => ({ number: n, label: `Year ${n}` })),
   },
   other: { name: "", grades: [] },
+  us_ca: {
+    name: "US / California",
+    grades: [
+      { number: 0, label: "Kindergarten" },
+      ...range(1, 12).map((n) => ({ number: n, label: `Grade ${n}` })),
+    ],
+  },
+  cambridge_primary: {
+    name: "Cambridge Primary",
+    grades: range(1, 6).map((n) => ({ number: n, label: `Stage ${n}` })),
+  },
+  cambridge_lower: {
+    name: "Cambridge Lower Secondary",
+    grades: range(7, 9).map((n) => ({ number: n, label: `Stage ${n}` })),
+  },
+  cambridge_igcse: {
+    name: "Cambridge IGCSE",
+    grades: [
+      { number: 10, label: "IGCSE year 1" },
+      { number: 11, label: "IGCSE year 2" },
+    ],
+  },
+  cambridge_alevel: {
+    name: "Cambridge AS & A Level",
+    grades: [
+      { number: 12, label: "AS Level" },
+      { number: 13, label: "A Level" },
+    ],
+  },
+  integrated: {
+    name: "Tích hợp Toán, Khoa học, Tiếng Anh",
+    grades: range(1, 12).map((n) => ({ number: n, label: `Lớp ${n}` })),
+  },
 };
 
 /**
@@ -155,6 +228,98 @@ export const GDPT2018_SUBJECTS: Record<
   ],
 };
 
+const CAMBRIDGE_SCHOOL = (from: number, to: number): SubjectSeed[] =>
+  [
+    ["English", "Core"],
+    ["English as a Second Language", "Core"],
+    ["Mathematics", "Core"],
+    ["Science", "Core"],
+    ["Computing", "Other"],
+    ["Digital Literacy", "Other"],
+    ["Global Perspectives", "Other"],
+    ["Art & Design", "Other"],
+    ["Music", "Other"],
+    ["Physical Education", "Other"],
+    ["Wellbeing", "Other"],
+  ].map(([name, group]) => ({ name: name!, group: group!, grades: range(from, to) }));
+const each = (names: string[], group: string, grades: number[]): SubjectSeed[] =>
+  names.map((name) => ({ name, group, grades }));
+
+/**
+ * K12-1b: the usual subjects of the other presets — subject names only (no syllabus text); the
+ * school renames, hides and adds. California follows the state's content standards areas (Common
+ * Core for English language arts and mathematics, NGSS for science).
+ */
+export const PRESET_SUBJECTS: Partial<Record<ProgrammePreset, SubjectSeed[]>> = {
+  ...GDPT2018_SUBJECTS,
+  us_ca: [
+    { name: "English Language Arts (Common Core)", group: "Core", grades: range(0, 12) },
+    { name: "Mathematics (Common Core)", group: "Core", grades: range(0, 12) },
+    { name: "Science (NGSS)", group: "Core", grades: range(0, 12) },
+    { name: "History–Social Science", group: "Core", grades: range(0, 12) },
+    { name: "English Language Development", group: "Core", grades: range(0, 12) },
+    { name: "World Languages", group: "Other", grades: range(6, 12) },
+    { name: "Visual and Performing Arts", group: "Other", grades: range(0, 12) },
+    { name: "Physical Education", group: "Other", grades: range(0, 12) },
+    { name: "Health Education", group: "Other", grades: range(0, 12) },
+    { name: "Computer Science", group: "Other", grades: range(0, 12) },
+  ],
+  cambridge_primary: CAMBRIDGE_SCHOOL(1, 6),
+  cambridge_lower: CAMBRIDGE_SCHOOL(7, 9),
+  cambridge_igcse: [
+    ...each(
+      ["English – First Language", "English as a Second Language", "Mathematics"],
+      "Core",
+      [10, 11],
+    ),
+    ...each(
+      ["Additional Mathematics", "Physics", "Chemistry", "Biology", "Combined Science"],
+      "Sciences & maths",
+      [10, 11],
+    ),
+    ...each(
+      ["Computer Science", "Information and Communication Technology"],
+      "Technology",
+      [10, 11],
+    ),
+    ...each(
+      [
+        "Economics",
+        "Business Studies",
+        "Geography",
+        "History",
+        "Global Perspectives",
+        "Art & Design",
+      ],
+      "Humanities & arts",
+      [10, 11],
+    ),
+  ],
+  cambridge_alevel: [
+    ...each(
+      ["Mathematics", "Further Mathematics", "Physics", "Chemistry", "Biology", "Computer Science"],
+      "Sciences & maths",
+      [12, 13],
+    ),
+    ...each(
+      ["English Language", "Economics", "Business", "Psychology", "Geography", "History"],
+      "Humanities",
+      [12, 13],
+    ),
+  ],
+  integrated: [
+    { name: "Toán (tiếng Anh)", group: "Tích hợp", grades: range(1, 12) },
+    { name: "Khoa học (tiếng Anh)", group: "Tích hợp", grades: range(1, 12) },
+    { name: "Tiếng Anh tích hợp", group: "Tích hợp", grades: range(1, 12) },
+  ],
+};
+/** K12-1b: an integrated subject extends a core subject (by name, in the school's GDPT programmes). */
+export const INTEGRATED_CORE: Record<string, string[]> = {
+  "Toán (tiếng Anh)": ["Toán"],
+  "Khoa học (tiếng Anh)": ["Khoa học tự nhiên", "Khoa học", "Tự nhiên và Xã hội"],
+  "Tiếng Anh tích hợp": ["Ngoại ngữ 1"],
+};
+
 export type StudentStatus = "active" | "graduated" | "left";
 export type AdvisorRole = "homeroom" | "cas" | "pp" | "advisor";
 export const ADVISOR_ROLES: AdvisorRole[] = ["homeroom", "cas", "pp", "advisor"];
@@ -190,6 +355,9 @@ export interface SchoolYear {
 export interface SchoolSubject {
   id: string;
   programmeId: string;
+  /** K12-1b: an enrichment subject extends this core subject */
+  coreSubjectId: string | null;
+  standards: number;
   name: string;
   group: string;
   grades: number[];
@@ -199,6 +367,7 @@ export interface SchoolSubject {
 export interface SchoolProgramme {
   id: string;
   preset: ProgrammePreset;
+  kind: ProgrammeKind;
   name: string;
   grades: SchoolGrade[];
 }
@@ -271,3 +440,42 @@ export interface PromotionPlan {
 
 export type SchoolResult<T extends object = object> =
   ({ ok: true } & T) | { ok: false; reason: string };
+
+// ── K12-1b: standards and the links between them ───────────────────────────────────────────
+export type LinkRelation = "equivalent" | "partial" | "broader" | "narrower";
+export const LINK_RELATIONS: LinkRelation[] = ["equivalent", "partial", "broader", "narrower"];
+export interface SchoolStandard {
+  id: string;
+  subjectId: string;
+  grade: number | null;
+  code: string;
+  description: string;
+  topic: string;
+  framework: StandardFramework;
+  source: "school" | "moet2018";
+  active: boolean;
+}
+export interface StandardLink {
+  id: string;
+  fromId: string;
+  toId: string;
+  relation: LinkRelation;
+  note: string;
+  state: "proposed" | "approved" | "rejected";
+  proposedBy: string;
+  proposedByMe: boolean;
+  decidedBy: string | null;
+  decisionNote: string;
+}
+/** GET /v1/school/standards?subjectId=… — a subject's standards, their links and the standards at the other end. */
+export interface StandardsView {
+  subjectId: string;
+  standards: SchoolStandard[];
+  links: StandardLink[];
+  /** the standards of other subjects that the links point to */
+  linked: (SchoolStandard & { subjectName: string; programmeName: string })[];
+  canManage: boolean;
+  canPropose: boolean;
+  /** MOET lower-secondary requirements can be loaded into this subject */
+  canLoadMoet: boolean;
+}

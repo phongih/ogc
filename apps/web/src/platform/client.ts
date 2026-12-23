@@ -77,6 +77,7 @@ import type {
   EduPackage,
   SchoolOverview,
   SchoolYearDetail,
+  StandardsView,
   PromotionPlan,
   ProgrammePreset,
   AdvisorRole,
@@ -1874,6 +1875,8 @@ export const platformApi = {
   // ── K12-1 (ADR-084): the school model of the K-12 package ─────────────────────────────────
   school: (s: PlatformSession) => read<SchoolOverview>(s, "/v1/school"),
   schoolYear: (s: PlatformSession, id: string) => read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
+  schoolStandards: (s: PlatformSession, subjectId: string) =>
+    read<StandardsView>(s, `/v1/school/standards?subjectId=${encodeURIComponent(subjectId)}`),
   schoolWrite: (s: PlatformSession, path: string, body: object) =>
     result<SchoolWriteResult>(s, "POST", `/v1/school${path}`, body),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */

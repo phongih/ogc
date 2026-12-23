@@ -780,6 +780,7 @@ export interface K12ProgrammeTable {
   org_id: string;
   id: string;
   preset: string;
+  kind: Generated<"core" | "enrichment">;
   name: string;
   sort: Generated<number>;
   created_by: string;
@@ -820,6 +821,36 @@ export interface K12SubjectTable {
   grades: Generated<number[]>;
   source: Generated<"school" | "gdpt2018">;
   active: Generated<boolean>;
+  core_subject_id: string | null;
+}
+export interface K12StandardTable {
+  org_id: string;
+  id: string;
+  subject_id: string;
+  grade: number | null;
+  code: string;
+  description: string;
+  topic: Generated<string>;
+  framework: "moet2018" | "us_ca" | "cambridge" | "ib" | "school";
+  source: Generated<"school" | "moet2018">;
+  active: Generated<boolean>;
+  sort: Generated<number>;
+  created_by: string;
+  created_at: Date;
+}
+export interface K12StandardLinkTable {
+  org_id: string;
+  id: string;
+  from_id: string;
+  to_id: string;
+  relation: "equivalent" | "partial" | "broader" | "narrower";
+  note: Generated<string>;
+  state: Generated<"proposed" | "approved" | "rejected">;
+  proposed_by: string;
+  proposed_at: Date;
+  decided_by: string | null;
+  decided_at: Date | null;
+  decision_note: Generated<string>;
 }
 export interface K12StudentTable {
   org_id: string;
@@ -1201,6 +1232,8 @@ export interface DB {
   k12_class: K12ClassTable;
   k12_class_teacher: K12ClassTeacherTable;
   k12_promotion: K12PromotionTable;
+  k12_standard: K12StandardTable;
+  k12_standard_link: K12StandardLinkTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;
