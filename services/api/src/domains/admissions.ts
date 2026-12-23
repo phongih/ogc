@@ -82,10 +82,14 @@ interface Book {
   courseCodes: string[];
   classAt: Set<string>; // `${centerId}|${courseCode}` — a class of that course runs there
   staff: Map<string, string>; // principal → display name
+  /** AD-1: leads that took a free-study pass on the public page (PB-4) */
+  freeStudy: Set<string>;
+  /** AD-1: catalog codes of free courses shown publicly (self-study, no class needed) */
+  selfStudy: Set<string>;
 }
 
 async function loadBook(tx: TenantTx): Promise<Book> {
-  const [leads, history, acts, settings, centers, courses, classes, staff] = await Promise.all([
+  const [leads, history, acts, settings, centers, courses, classes, staff, passes, shows] = await Promise.all([
     tx.selectFrom("lead").selectAll().execute(),
     tx.selectFrom("lead_history").selectAll().orderBy("lead_id").orderBy("seq").execute(),
     tx.selectFrom("lead_activity").selectAll().orderBy("lead_id").orderBy("seq").execute(),
@@ -94,6 +98,13 @@ async function loadBook(tx: TenantTx): Promise<Book> {
     tx.selectFrom("course").select(["id", "code"]).execute(),
     tx.selectFrom("class").select(["center_id", "course_id"]).execute(),
     tx.selectFrom("staff_member").select(["principal_id", "display_name"]).execute(),
+    tx.selectFrom("study_pass").select("lead_id").execute(),
+    tx
+      .selectFrom("course_showcase")
+      .select("catalog_code")
+      .where("is_public", "=", true)
+      .where("offer", "=", "free")
+      .execute(),
   ]);
   const codeOf = new Map(courses.map((c) => [c.id, c.code]));
   return {
@@ -151,6 +162,8 @@ async function loadBook(tx: TenantTx): Promise<Book> {
       classes.filter((c) => c.course_id).map((c) => `${c.center_id}|${codeOf.get(c.course_id!)}`),
     ),
     staff: new Map(staff.map((s) => [s.principal_id, s.display_name])),
+    freeStudy: new Set(passes.map((p) => p.lead_id)),
+    selfStudy: new Set(shows.map((s) => s.catalog_code).filter((c): c is string => !!c)),
   };
 }
 
@@ -213,14 +226,21 @@ function scoreOf(b: Book, l: StoredLead, now: number) {
   part("source", SOURCE_SHARE[l.source], `Came from ${SOURCE_LABEL[l.source]}`);
   const here = b.classAt.has(`${l.centerId}|${l.courseCode}`);
   const elsewhere = [...b.classAt].some((k) => k.endsWith(`|${l.courseCode}`));
+  // AD-1: a lead already learning the course for free fits it; a free self-study course needs no class
+  const studying = b.freeStudy.has(l.id);
+  const self = b.selfStudy.has(l.courseCode);
   part(
     "course_fit",
-    here ? 1 : elsewhere ? 0.5 : 0,
+    here || studying ? 1 : elsewhere || self ? 0.5 : 0,
     here
       ? `${l.courseCode} has a class at this center`
-      : elsewhere
-        ? `${l.courseCode} runs at another center only`
-        : `No ${l.courseCode} class yet`,
+      : studying
+        ? `Already learning ${l.courseCode} for free`
+        : elsewhere
+          ? `${l.courseCode} runs at another center only`
+          : self
+            ? `${l.courseCode} is a free self-study course`
+            : `No ${l.courseCode} class yet`,
   );
   const n = l.activities.length;
   part("engagement", Math.min(n, 4) / 4, `${n} logged ${n === 1 ? "activity" : "activities"}`);
@@ -273,6 +293,7 @@ function view(b: Book, l: StoredLead, now: number): Lead {
     firstResponseHours: firstResponseHours(l),
     stale: isStale(l, b.settings, now),
     score: scoreOf(b, l, now),
+    freeStudy: b.freeStudy.has(l.id),
   };
 }
 

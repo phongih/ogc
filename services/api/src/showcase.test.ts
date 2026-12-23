@@ -322,6 +322,14 @@ describe.skipIf(!hasPg)("public course showcase — API", () => {
     expect((await learn(IELTS)).statusCode).toBe(404);
     expect((await learn(IELTS, "x".repeat(32))).statusCode).toBe(404);
     expect((await learn(A2, r.pass)).statusCode).toBe(404); // one course per pass
+    // AD-1: Admissions sees the lead learning for free, and its course fit counts it
+    const leads = (await (await as(SAM))("GET", "/v1/admissions/leads")).json() as Lead[];
+    const studying = leads.find((l) => l.freeStudy);
+    expect(studying?.courseCode).toBe("IELTS-B2");
+    expect(studying!.score.parts.find((p) => p.key === "course_fit")).toMatchObject({
+      points: 20,
+      why: "Already learning IELTS-B2 for free",
+    });
     // only the hash is stored
     const stored = await ownerQuery("select token_hash from study_pass");
     expect(stored.rows.map((x) => x.token_hash)).not.toContain(r.pass);
