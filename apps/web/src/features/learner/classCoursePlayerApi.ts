@@ -15,6 +15,8 @@ export interface ClassCoursePlayerApi {
   lessonPath(ref: string, lessonId: string): string;
   /** What a quiz score feeds, shown after a completed lesson (null: say nothing). */
   scoreNote: string | null;
+  /** PB-4: free study on the public page earns no XP — say nothing about XP */
+  noXp?: boolean;
   mine(): Promise<MyClassCourse[] | null>;
   lesson(ref: string, lessonId: string): Promise<MyLessonView | null>;
   complete(

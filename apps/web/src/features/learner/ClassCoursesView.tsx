@@ -337,7 +337,7 @@ export function ClassLessonView() {
             ? ` · ${t("quiz {pct}%", { pct: c.score })}${api.scoreNote ? ` (${t(api.scoreNote)})` : ""}`
             : ""}
           {c.practiceScore !== undefined && c.practiceScore !== null
-            ? ` · ${t("practice {pct}% (XP only, not your skill profile)", { pct: c.practiceScore })}`
+            ? ` · ${api.noXp ? t("practice {pct}%", { pct: c.practiceScore }) : t("practice {pct}% (XP only, not your skill profile)", { pct: c.practiceScore })}`
             : ""}
           .
         </div>

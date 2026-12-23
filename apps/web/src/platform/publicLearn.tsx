@@ -96,6 +96,7 @@ export function publicPlayer(slug: string, course: PublicLearnCourse): ClassCour
     lessonPath: (r, id) =>
       `/showcase/${encodeURIComponent(slug)}/${encodeURIComponent(r)}/learn/${encodeURIComponent(id)}`,
     scoreNote: null,
+    noXp: true,
     mine: async () => [mine()],
     lesson: async (_r, id) => {
       const index = course.lessons.findIndex((l) => l.id === id);

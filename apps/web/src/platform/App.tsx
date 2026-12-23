@@ -33,6 +33,7 @@ import { MakeupsPage } from "./pages/MakeupsPage";
 import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
 import { MySchedulePage } from "./pages/MySchedulePage";
 import { PublicLearnPage, PublicLessonPage } from "./publicLearn";
+import { ShowcaseOrgRouter } from "./public/modes";
 import {
   LiveDevicePage,
   LiveJoinPage,
@@ -54,7 +55,7 @@ import { PlatformPartnersPage } from "./pages/PartnersPage";
 import { PlatformStudentsPage } from "./pages/StudentsPage";
 import { PlatformEnginePage } from "./pages/EnginePage";
 import { PlatformGrowthPage, PlatformJoinPage, PlatformReferralsPage } from "./pages/GrowthPage";
-import { ShowcaseCoursePage, ShowcaseHomePage, ShowcaseOrgPage } from "./showcase";
+import { ShowcaseCoursePage, ShowcaseHomePage } from "./showcase";
 import { BrandPage, MyPublicProfilePage, ShowcaseBrandPage } from "./brand";
 import { PlatformMyRewardsPage, PlatformRewardsSettingsPage } from "./rewards";
 import {
@@ -136,7 +137,7 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
               <Route path="/zalo-oa" element={<ZaloOaCallbackPage />} />
               <Route path="/join" element={<PlatformJoinPage />} />
               <Route path="/showcase" element={<ShowcaseHomePage />} />
-              <Route path="/showcase/:org" element={<ShowcaseOrgPage />} />
+              <Route path="/showcase/:org" element={<ShowcaseOrgRouter />} />
               <Route path="/showcase/:org/about" element={<ShowcaseBrandPage />} />
               <Route path="/showcase/:org/:ref" element={<ShowcaseCoursePage />} />
               <Route path="/showcase/:org/:ref/learn" element={<PublicLearnPage />} />
