@@ -33,6 +33,8 @@ export interface ShowcaseSettings {
   title?: string;
   level?: string;
   catalog?: { code: string; name: string }[];
+  /** PB-3: the school's public address, or null (not set: nothing shows publicly) */
+  publicSlug?: string | null;
 }
 
 export interface ShowcaseOrg {

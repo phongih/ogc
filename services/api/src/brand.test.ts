@@ -639,4 +639,29 @@ describe.skipIf(!hasPg)("brand & provider profile — API", () => {
       ).json(),
     ).toMatchObject({ ok: true });
   });
+
+  it("PB-3: a brand manager sets the school's public address once", async () => {
+    // Lumen loses its public address (as a school set up without one)
+    const u = new URL(process.env.OGC_TEST_PG_ADMIN_URL!);
+    u.pathname = `/${t.name}`;
+    const su = new pg.Client({ connectionString: u.toString() });
+    await su.connect();
+    await su.query("delete from public_org where org_id = $1", [LUMEN]);
+    await su.end();
+    const lumen = await as(LUMEN_STAFF, LUMEN);
+    const set = (c: Awaited<ReturnType<typeof as>>, body: object) =>
+      c("POST", "/v1/brand/public-address", body);
+    expect((await lumen("GET", "/v1/brand")).json().org.slug).toBeNull();
+    expect((await set(lumen, { slug: "Bad Slug", name: "Lumen" })).json().reason).toBe("slug_format");
+    expect((await set(lumen, { slug: "showcase", name: "Lumen" })).json().reason).toBe("slug_reserved");
+    expect((await set(lumen, { slug: "nova-learning", name: "Lumen" })).json().reason).toBe("slug_taken");
+    expect((await set(await as(TARA), { slug: "tara-school", name: "Tara" })).statusCode).toBe(403);
+    expect((await set(lumen, { slug: "lumen-english", name: "Lumen English" })).json()).toEqual({
+      ok: true,
+      slug: "lumen-english",
+    });
+    expect((await lumen("GET", "/v1/brand")).json().org.slug).toBe("lumen-english");
+    expect((await set(lumen, { slug: "lumen-two", name: "Lumen" })).json().reason).toBe("already_set");
+    expect((await set(await as(SAM), { slug: "nova-two", name: "Nova" })).json().reason).toBe("already_set");
+  });
 });

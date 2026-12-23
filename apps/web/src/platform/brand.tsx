@@ -422,6 +422,88 @@ const initialsOf = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join("");
 
+/** "Anh Ngữ London" → "anh-ngu-london" (the suggested public address). */
+export function slugOf(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 30)
+    .replace(/-+$/, "");
+}
+
+const ADDRESS_ERRORS: Record<string, string> = {
+  slug_format: "Use 3–30 lowercase letters, digits and single dashes.",
+  slug_reserved: "This word is reserved. Choose another public link.",
+  slug_taken: "Another school already uses this address.",
+  name_length: "The name shown is 2–80 characters.",
+  already_set: "Your school already has a public address.",
+  not_allowed: "Your access policy does not include brand:manage.",
+};
+
+/** PB-3: a school without a public address sets it once; nothing is public before. */
+function PublicAddressCard() {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [name, setName] = useState(s.orgName);
+  const [slug, setSlug] = useState(() => slugOf(s.orgName));
+  const save = useMutation({
+    mutationFn: () => platformApi.setPublicAddress(s, slug, name),
+    onSuccess: (r) => {
+      if (r.ok) void qc.invalidateQueries();
+    },
+  });
+  const origin = typeof window !== "undefined" ? window.location.host : "app.ogc.eduos.vn";
+  return (
+    <ToneCard tone={2} title={t("Your public address")} glyph="building">
+      <div className="space-y-3 text-sm">
+        <div>
+          <p className="text-muted">
+            {t("Your school has no public page yet, so its courses cannot be shown to visitors. Choose the address once — it cannot be changed later, so links you share keep working.")}
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-xs text-muted">{t("Address")}</span>
+            <div className="mt-1 flex items-center rounded-ogc border border-border bg-surface">
+              <span className="pl-3 text-muted">{origin}/showcase/</span>
+              <input
+                className="min-w-0 flex-1 bg-transparent py-2 pr-3 outline-none"
+                value={slug}
+                maxLength={30}
+                onChange={(e) => setSlug(e.target.value.toLowerCase())}
+              />
+            </div>
+          </label>
+          <label className="block">
+            <span className="text-xs text-muted">{t("Name shown to visitors")}</span>
+            <input
+              className="mt-1 w-full rounded-ogc border border-border bg-surface px-3 py-2"
+              value={name}
+              maxLength={80}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={() => save.mutate()} disabled={save.isPending || slug.length < 3 || name.trim().length < 2}>
+            {t("Set the public address")}
+          </Button>
+          {save.data && !save.data.ok ? (
+            <span role="alert" className="text-danger">
+              {t(ADDRESS_ERRORS[save.data.reason] ?? save.data.reason)}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </ToneCard>
+  );
+}
+
 export function BrandPage() {
   const t = useT();
   const s = useSignedIn();
@@ -474,6 +556,7 @@ export function BrandPage() {
           </Link>
         ) : null}
       </div>
+      {!a.org.slug && a.canManage ? <PublicAddressCard /> : null}
       {!a.canManage ? (
         <p role="note" className="text-sm text-muted">
           {t("Read-only: your access policy does not include brand:manage.")}
