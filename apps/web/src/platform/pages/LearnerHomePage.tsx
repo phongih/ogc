@@ -12,6 +12,7 @@ import { Link } from "react-router-dom";
 import { DueReminder } from "../../features/learner/due";
 import { WordsDueCard } from "./WordsPage";
 import { LiveNowBanner } from "../live/ask";
+import { ClassReports } from "../live/reports";
 import { MyLetters } from "./LettersPage";
 import { useQuery } from "@tanstack/react-query";
 import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
@@ -85,6 +86,7 @@ export function LearnerHomePage() {
       />
 
       <LiveNowBanner />
+      <ClassReports limit={2} />
       <DueReminder courses={list} />
       <MyLetters compact />
       <WordsDueCard />

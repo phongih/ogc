@@ -21,6 +21,7 @@ const EVENT_LABEL: Record<NotifyEvent, string> = {
   course_due: "A course due soon or overdue",
   tuition_due: "Tuition due soon",
   schedule_change: "Schedule changes and make-ups",
+  class_report: "After each live lesson: attendance, stars and answers",
 };
 const METHOD_LABEL: Record<string, string> = {
   self: "Agreed in OGC",

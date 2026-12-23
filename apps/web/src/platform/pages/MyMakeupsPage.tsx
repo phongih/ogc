@@ -5,6 +5,7 @@ import { useSignedIn } from "../App";
 import { PlatformMakeupApi } from "../makeup";
 import { useT } from "../../i18n";
 import { RecentAbsences } from "./AttendancePage";
+import { ClassReports } from "../live/reports";
 import { useChildren } from "../children";
 
 export function MyMakeupsPage() {
@@ -20,6 +21,7 @@ export function MyMakeupsPage() {
       />
       {/* AT-1: the family sees recent absences on its home */}
       <RecentAbsences className="mb-4" />
+      <ClassReports limit={3} className="mb-4" />
       <PlatformMakeupApi>
         <MyMakeupsView readOnly={guardian} learnerId={guardian ? active || undefined : undefined} />
       </PlatformMakeupApi>

@@ -2,6 +2,7 @@
 //  - Staff (their centers) and teachers (their classes): what to mark today and what was missed,
 //    marked right here; rates by class and by learner; a learner's month; an Excel export.
 //  - Learners and parents: their own month and the absences of the last 14 days.
+import { ClassReports } from "../live/reports";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -388,6 +389,7 @@ export function LearnerMonth({ learnerId }: { learnerId: string }) {
   });
   return (
     <div className="space-y-3">
+      <ClassReports learnerId={learnerId} limit={5} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <MonthPicker month={month} setMonth={setMonth} />
         {q.data ? (
@@ -1159,6 +1161,7 @@ export function MyAttendancePage() {
         )}
       />
       <RecentAbsences />
+      <ClassReports />
       {learners.length > 1 && !active ? (
         <div role="group" aria-label={t("Child")} className="flex flex-wrap gap-2">
           {learners.map((l) => (

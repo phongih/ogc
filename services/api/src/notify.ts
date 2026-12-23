@@ -10,7 +10,13 @@ import { sql } from "kysely";
 import type { NotifyEvent, TenantTx } from "./db.js";
 import { learnerCourses } from "./domains/classCourses.js";
 
-export const EVENTS: NotifyEvent[] = ["letter", "course_due", "tuition_due", "schedule_change"];
+export const EVENTS: NotifyEvent[] = [
+  "letter",
+  "course_due",
+  "tuition_due",
+  "schedule_change",
+  "class_report",
+];
 
 /** "0912 345 678", "+84 912345678", "84912345678" → "84912345678"; null if not a VN mobile. */
 export function normalizePhone(raw: unknown): string | null {

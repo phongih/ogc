@@ -520,6 +520,12 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       expect(tp2.stars[self]).toBe(2);
       await tara("POST", `/v1/live/${id}/end`, {});
       expect((await linh("GET", "/v1/me/live")).json()).toEqual([]);
+      // TR-1: the lesson's report — the learner (and family), the teacher; not another teacher
+      const mineR = (await linh("GET", "/v1/me/class-reports")).json();
+      expect(mineR[0]).toMatchObject({ liveId: id, learnerId: self, stars: 2, answered: 2, scored: 2, right: 2 });
+      const theirs = (await tara("GET", `/v1/learners/${other}/class-reports`)).json();
+      expect(theirs[0]).toMatchObject({ liveId: id, answered: 2, scored: 2, right: 0, stars: 0 });
+      expect((await (await as(BEN_P))("GET", `/v1/learners/${other}/class-reports`)).statusCode).toBe(404);
     });
 
     it("TM-3: another screen pairs with a code, follows the lesson, and is removed", async () => {

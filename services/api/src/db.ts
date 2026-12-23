@@ -682,7 +682,7 @@ export interface WordReviewEventTable {
   remembered: boolean;
   at: Date;
 }
-export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change";
+export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change" | "class_report";
 export interface NotifyContactTable {
   org_id: string;
   principal_id: string;

@@ -136,6 +136,24 @@ export interface DisplayPulse extends LivePulse {
   removed?: boolean;
 }
 
+/** TR-1: one learner's report of one live lesson (for the family, the teacher and staff). */
+export interface ClassReport {
+  liveId: string;
+  learnerId: string;
+  learnerName: string;
+  className: string;
+  /** when the lesson ended */
+  at: string;
+  lessonTitle: string;
+  attendance: "present" | "late" | "absent" | null;
+  stars: number;
+  /** answers given on the class devices / own devices */
+  answered: number;
+  /** of the scored ones (polls and free answers are not scored) */
+  scored: number;
+  right: number;
+}
+
 /** GET /v1/me/live — live lessons running now in the learner's classes. */
 export interface MyLiveClass {
   id: string;

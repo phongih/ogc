@@ -1030,12 +1030,18 @@ export interface TeachingOverview {
 }
 
 /** Z-1 (OGC-ADR-067): reminders by Zalo, sent from OGC's Official Account by phone number. */
-export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change";
+export type NotifyEvent =
+  | "letter"
+  | "course_due"
+  | "tuition_due"
+  | "schedule_change"
+  | "class_report";
 export const NOTIFY_EVENTS: NotifyEvent[] = [
   "letter",
   "course_due",
   "tuition_due",
   "schedule_change",
+  "class_report",
 ];
 export type NotifyConsentMethod = "self" | "paper" | "zalo" | "in_person" | "phone";
 export interface NotifyContact {
