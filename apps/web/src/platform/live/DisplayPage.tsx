@@ -108,18 +108,26 @@ function Follow({ displayKey, onGone }: { displayKey: string; onGone: () => void
   const t = useT();
   const [view, setView] = useState<DisplayView | null>(null);
   const [p, setP] = useState<DisplayPulse | null>(null);
+  const [offline, setOffline] = useState(false);
   const gone = useRef(onGone);
   gone.current = onGone;
   useEffect(() => {
     let live = true;
     (async () => {
+      // TM-4: a dropped network never costs the pairing — only a 404 (ended, removed) does
       let v: DisplayView | null = null;
-      try {
-        v = await platformApi.displayView(displayKey);
-      } catch {
-        /* below */
+      for (;;) {
+        try {
+          v = await platformApi.displayView(displayKey);
+          break;
+        } catch {
+          if (!live) return;
+          setOffline(true);
+          await new Promise((r) => setTimeout(r, 3000));
+        }
       }
       if (!live) return;
+      setOffline(false);
       if (!v) return gone.current();
       setView(v);
       let version = -1;
@@ -127,6 +135,7 @@ function Follow({ displayKey, onGone }: { displayKey: string; onGone: () => void
         try {
           const n = await platformApi.displayPulse(displayKey, version);
           if (!live) return;
+          setOffline(false);
           if (!n || n.removed) return gone.current();
           if (n.version > version || n.ended) {
             version = n.version;
@@ -138,6 +147,7 @@ function Follow({ displayKey, onGone }: { displayKey: string; onGone: () => void
             return gone.current();
           }
         } catch {
+          if (live) setOffline(true);
           await new Promise((r) => setTimeout(r, 2000));
         }
       }
@@ -156,6 +166,7 @@ function Follow({ displayKey, onGone }: { displayKey: string; onGone: () => void
       tally={p ? p.tally : view.tally}
       stars={p?.stars ?? view.stars}
       role={p?.role ?? view.role}
+      offline={offline}
     />
   );
 }

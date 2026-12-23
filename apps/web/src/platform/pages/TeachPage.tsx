@@ -15,15 +15,18 @@ import { Avatar } from "../avatars";
 import { askFromSlide, liveSlides, teacherNote } from "../live/slides";
 import { AnswerPad, AskBoard, AskControls, joinUrl } from "../live/ask";
 import { LiveIcon } from "../live/icons";
+import { chime, saveSoundPref, soundPref, tick, timerSound, unlockSound } from "../live/sound";
 import { SlideView } from "../live/SlideView";
 import { MarkSheet } from "./AttendancePage";
 
 // ── the shared live state ──────────────────────────────────────────────────────────────────
 /** Follow a live lesson by long poll from `from` (null = not yet loaded). */
-export function usePulse(id: string, from: number | null, on: (p: LivePulse) => void) {
+export function usePulse(id: string, from: number | null, on: (p: LivePulse) => void): boolean {
   const s = useSignedIn();
   const cb = useRef(on);
   cb.current = on;
+  // TM-4: a dropped network is retried quietly; the screens say "reconnecting" meanwhile
+  const [offline, setOffline] = useState(false);
   useEffect(() => {
     if (from === null) return;
     let live = true;
@@ -33,12 +36,14 @@ export function usePulse(id: string, from: number | null, on: (p: LivePulse) => 
         try {
           const p = await platformApi.livePulse(s, id, version);
           if (!live) return;
+          setOffline(false);
           if (p.version > version || p.ended) {
             version = p.version;
             cb.current(p);
           }
           if (p.ended) return;
         } catch {
+          if (live) setOffline(true);
           await new Promise((r) => setTimeout(r, 2000));
         }
       }
@@ -47,6 +52,7 @@ export function usePulse(id: string, from: number | null, on: (p: LivePulse) => 
       live = false;
     };
   }, [from, id, s]);
+  return offline;
 }
 
 function useLive(id: string) {
@@ -67,7 +73,7 @@ function useLive(id: string) {
     setEnded(!!base.data.endedAt);
   }, [base.data]);
   // the first pulse comes at once (after=-1): it carries the tally
-  usePulse(id, base.data ? -1 : null, (p) => {
+  const offline = usePulse(id, base.data ? -1 : null, (p) => {
     setState(p.state);
     setStars(p.stars);
     setTally(p.tally ?? null);
@@ -80,7 +86,7 @@ function useLive(id: string) {
     },
     [id, s],
   );
-  return { base, view: base.data ?? null, state, stars, ended, send, tally };
+  return { base, view: base.data ?? null, state, stars, ended, send, tally, offline };
 }
 
 function leftOf(timer: LiveState["timer"], now: number): number | null {
@@ -280,7 +286,7 @@ export function LiveLaunchPage() {
 // ── /live/:id/screen — the projector ───────────────────────────────────────────────────────
 export function LiveScreenPage() {
   const id = useParams().id ?? "";
-  const { view, state, ended, tally, send, stars } = useLive(id);
+  const { view, state, ended, tally, send, stars, offline } = useLive(id);
   if (!view || !state) return <Spinner label="Loading" />;
   return (
     <LiveStage
@@ -291,6 +297,7 @@ export function LiveScreenPage() {
       tally={tally}
       send={send}
       stars={stars}
+      offline={offline}
     />
   );
 }
@@ -309,8 +316,11 @@ export function LiveStage({
   role = "slides",
   label,
   stars,
+  offline = false,
 }: {
   stars?: Record<string, number>;
+  /** TM-4: the screen lost the server for a moment and is retrying */
+  offline?: boolean;
   id: string;
   view: Pick<LiveView, "className" | "lessons" | "roster">;
   state: LiveState;
@@ -323,6 +333,17 @@ export function LiveStage({
   const t = useT();
   const now = useNow(250);
   const drive = send ?? (() => undefined);
+  // TM-4: the timer's sound — on by default on the projector, off on other screens until tapped
+  const [sound, setSound] = useState(() => soundPref(!!send));
+  const prevLeft = useRef<number | null>(null);
+  const leftNow = leftOf(state.timer, now);
+  useEffect(() => {
+    const what = timerSound(prevLeft.current, leftNow);
+    prevLeft.current = leftNow;
+    if (!sound || !what) return;
+    if (what === "tick") tick();
+    else chime();
+  }, [leftNow, sound]);
   const box = useRef<HTMLDivElement>(null);
   const [spin, setSpin] = useState<string | null>(null);
   // TM-1b: the projector can be driven from the computer itself — keyboard, presenter clicker
@@ -388,6 +409,27 @@ export function LiveStage({
         ) : null}
         <span className="truncate text-muted">{lesson?.title ?? ""}</span>
         <span className="flex-1" />
+        {offline ? (
+          <span
+            role="status"
+            className="rounded-full bg-amber-weak px-3 py-1 text-xs font-semibold text-amber-ink"
+          >
+            {t("Reconnecting…")}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          aria-pressed={sound}
+          aria-label={t(sound ? "Sound on" : "Sound off")}
+          className="rounded-full border border-border px-2.5 py-1 text-xs hover:bg-surface-2"
+          onClick={() => {
+            unlockSound();
+            setSound(!sound);
+            saveSoundPref(!sound);
+          }}
+        >
+          {sound ? "🔊" : "🔇"}
+        </button>
         <span className="text-muted">
           {Math.min(state.slide, slides.length - 1) + 1}/{slides.length}
         </span>
@@ -928,7 +970,7 @@ export function LiveRemotePage() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const id = useParams().id ?? "";
-  const { view, state, stars, ended, send, tally } = useLive(id);
+  const { view, state, stars, ended, send, tally, offline } = useLive(id);
   const now = useNow(500);
   const [tool, setTool] = useState<Tool>("ask");
   const [sel, setSel] = useState<string[]>([]);
@@ -983,6 +1025,14 @@ export function LiveRemotePage() {
             <span className="rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold text-white">
               ● {t("Live")}
             </span>
+            {offline ? (
+              <span
+                role="status"
+                className="rounded-full bg-amber-weak px-2 py-0.5 text-[11px] font-semibold text-amber-ink"
+              >
+                {t("Reconnecting…")}
+              </span>
+            ) : null}
           </p>
           <p className="truncate text-xs text-muted">{view.course?.title ?? t("Teaching mode")}</p>
         </div>
@@ -1372,7 +1422,26 @@ export function LiveJoinPage() {
       ) : (
         <AnswerPad ask={p?.state.ask} mine={p?.mine} onAnswer={(a) => void answer(a)} busy={busy} />
       )}
+      {p?.state.blank && !p.ended ? <LookAtBoard /> : null}
     </section>
+  );
+}
+
+/** TM-4 (Nearpod's lock): the teacher hid the screen — every learner device looks up too. */
+function LookAtBoard() {
+  const t = useT();
+  return (
+    <div
+      role="alertdialog"
+      aria-label={t("Look at the board")}
+      className="fixed inset-0 z-[220] flex flex-col items-center justify-center gap-3 bg-[#0b1f4b]/95 p-6 text-center text-white backdrop-blur"
+    >
+      <span className="text-7xl" aria-hidden="true">
+        👀
+      </span>
+      <p className="font-brand text-3xl font-bold">{t("Look at the board")}</p>
+      <p className="text-white/70">{t("Your teacher is talking to the whole class.")}</p>
+    </div>
   );
 }
 
@@ -1385,6 +1454,13 @@ export function LiveDevicePage() {
   const [who, setWho] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  // TM-4 (Kahoot's guard): after an answer, a short confirmation blocks taps, then the names return
+  const [confirm, setConfirm] = useState<{ name: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!confirm) return;
+    const h = setTimeout(() => setConfirm(null), 1600);
+    return () => clearTimeout(h);
+  }, [confirm]);
   if (!view || !state) return <Spinner label="Loading" />;
   if (ended) return <EmptyState title="Lesson ended — thank you!" />;
   const ask = state.ask;
@@ -1392,6 +1468,7 @@ export function LiveDevicePage() {
   if (who && ask) {
     return (
       <section className="mx-auto max-w-md space-y-4">
+        {state.blank ? <LookAtBoard /> : null}
         <div className="flex items-center gap-3">
           <Avatar session={s} id={who.id} name={who.name} size={40} />
           <p className="flex-1 text-lg font-semibold">{who.name}</p>
@@ -1405,11 +1482,16 @@ export function LiveDevicePage() {
           busy={busy}
           onAnswer={async (a) => {
             setBusy(true);
+            let ok = false;
             try {
-              await platformApi.liveAnswer(s, id, { askId: ask.id, learnerId: who.id, ...a });
+              ok = (await platformApi.liveAnswer(s, id, { askId: ask.id, learnerId: who.id, ...a }))
+                .ok;
+            } catch {
+              ok = false;
             } finally {
               setBusy(false);
-              setSent(who.name);
+              setSent(ok ? who.name : null);
+              setConfirm({ name: who.name, ok });
               setWho(null);
             }
           }}
@@ -1419,6 +1501,23 @@ export function LiveDevicePage() {
   }
   return (
     <section className="space-y-4">
+      {state.blank ? <LookAtBoard /> : null}
+      {confirm ? (
+        <div
+          role="status"
+          className={`fixed inset-0 z-[210] flex flex-col items-center justify-center gap-3 p-6 text-center text-white ${confirm.ok ? "bg-success" : "bg-danger"}`}
+        >
+          <span className="text-7xl" aria-hidden="true">
+            {confirm.ok ? "✅" : "⚠️"}
+          </span>
+          <p className="font-brand text-3xl font-bold">
+            {confirm.ok
+              ? t("Sent for {name}", { name: confirm.name })
+              : t("Not sent for {name} — try again", { name: confirm.name })}
+          </p>
+          <p className="text-white/80">{t("Next learner, get ready…")}</p>
+        </div>
+      ) : null}
       <div className="flex items-center gap-2">
         <p className="flex-1 font-semibold">{view.className}</p>
         {sent ? (
