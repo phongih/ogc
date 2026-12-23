@@ -32,6 +32,7 @@ import { IiosConsolePage } from "./pages/IiosConsolePage";
 import { MakeupsPage } from "./pages/MakeupsPage";
 import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
 import { MySchedulePage } from "./pages/MySchedulePage";
+import { PublicLearnPage, PublicLessonPage } from "./publicLearn";
 import {
   LiveDevicePage,
   LiveJoinPage,
@@ -138,6 +139,8 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
               <Route path="/showcase/:org" element={<ShowcaseOrgPage />} />
               <Route path="/showcase/:org/about" element={<ShowcaseBrandPage />} />
               <Route path="/showcase/:org/:ref" element={<ShowcaseCoursePage />} />
+              <Route path="/showcase/:org/:ref/learn" element={<PublicLearnPage />} />
+              <Route path="/showcase/:org/:ref/learn/:lessonId" element={<PublicLessonPage />} />
               <Route
                 path="/home"
                 element={

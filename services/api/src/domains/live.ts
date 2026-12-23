@@ -620,7 +620,6 @@ export function registerLive(app: Api): void {
             .where("id", "=", id)
             .returning("version")
             .executeTakeFirstOrThrow();
-          setImmediate(() => wake(id));
           return {
             status: 200,
             body: { ok: true, version },
@@ -632,6 +631,8 @@ export function registerLive(app: Api): void {
           };
         },
       );
+      // wake the screens only once the change is committed
+      wake(id);
     });
 
   change("/v1/live/:id/state", async (_tx, _caller, _row, body) => {
@@ -818,7 +819,6 @@ export function registerLive(app: Api): void {
         .set({ version: sql<number>`version + 1` })
         .where("id", "=", id)
         .execute();
-      setImmediate(() => wake(id));
       return {
         status: 200,
         body: { ok: true },
@@ -829,6 +829,8 @@ export function registerLive(app: Api): void {
         },
       };
     });
+    // wake the screens only once the answer is committed
+    wake(id);
   });
 
   app.secured("GET", "/v1/live/:id/seat", async (caller, req, reply) => {
@@ -904,7 +906,6 @@ export function registerLive(app: Api): void {
           })
           .where("id", "=", id)
           .execute();
-        setImmediate(() => wake(id));
         return {
           status: 200,
           body: { ok: true },
@@ -917,5 +918,7 @@ export function registerLive(app: Api): void {
         };
       },
     );
+    // wake the screens only once the change is committed
+    wake(id);
   });
 }

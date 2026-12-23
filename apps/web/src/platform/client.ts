@@ -36,6 +36,7 @@ import type {
   PublicBrand,
   ShowcaseDetail,
   ShowcaseEnquiry,
+  PublicLearnCourse,
   ShowcaseOrg,
   ShowcasePage,
   ShowcaseSettings,
@@ -1434,11 +1435,21 @@ export const platformApi = {
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as ShowcaseDetail;
   },
+  /** PB-4: a free course opened with the visitor's study pass (null: the pass no longer opens it) */
+  publicLearn: async (slug: string, ref: string, pass: string): Promise<PublicLearnCourse | null> => {
+    const res = await fetch(
+      `${BASE}/v1/public/showcase/${encodeURIComponent(slug)}/courses/${encodeURIComponent(ref)}/learn`,
+      { headers: { accept: "application/json", "x-study-pass": pass } },
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+    return (await res.json()) as PublicLearnCourse;
+  },
   showcaseEnquire: async (
     slug: string,
     ref: string,
     body: ShowcaseEnquiry,
-  ): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }> => {
+  ): Promise<{ ok: true; pass?: string } | { ok: false; reason: string; detail?: string }> => {
     const r = await send(
       null,
       "POST",
@@ -1446,7 +1457,7 @@ export const platformApi = {
       body,
     );
     const b = r.body as { ok?: boolean } | null;
-    if (b && typeof b === "object" && "ok" in b) return b as { ok: true };
+    if (b && typeof b === "object" && "ok" in b) return b as { ok: true; pass?: string };
     throw new ApiError(r.status, r.body);
   },
   joinInfo: async (code: string) => {

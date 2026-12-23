@@ -82,6 +82,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0040_live_answer.sql",
       "0041_catalog_course.sql",
       "0042_public_address.sql",
+      "0043_study_pass.sql",
         ],
       });
     });
