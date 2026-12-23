@@ -736,6 +736,21 @@ export interface SchoolMascotTable {
   updated_at: Date;
 }
 /** AV-1: a member's avatar — a drawn character (preset) or, for adults, a small photo. */
+/** EX-1: a request to be excused from one session (OGC-ADR-075). */
+export interface AbsenceExcuseTable {
+  org_id: string;
+  id: string;
+  session_id: string;
+  learner_id: string;
+  reason: string;
+  submitted_by: string;
+  submitted_role: "guardian" | "learner";
+  submitted_at: Date;
+  state: Generated<"pending" | "accepted" | "declined" | "withdrawn">;
+  decided_by: string | null;
+  decided_at: Date | null;
+  decided_note: string | null;
+}
 export interface MemberAvatarTable {
   org_id: string;
   principal_id: string;
@@ -995,6 +1010,7 @@ export interface DB {
   appearance_image: AppearanceImageTable;
   media_image: MediaImageTable;
   member_avatar: MemberAvatarTable;
+  absence_excuse: AbsenceExcuseTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;

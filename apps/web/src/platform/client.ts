@@ -67,6 +67,7 @@ import type {
   AttendanceOverview,
   AttendanceHistory,
   MyAttendance,
+  ExcuseResult,
   AvatarPreset,
   ChildCourses,
   LibraryImage,
@@ -1781,6 +1782,16 @@ export const platformApi = {
       `/v1/attendance/learners/${encodeURIComponent(learnerId)}?month=${encodeURIComponent(month)}`,
     ),
   myAttendance: (s: PlatformSession) => read<MyAttendance>(s, "/v1/me/attendance"),
+  // EX-1: requests to be excused
+  askExcuse: (s: PlatformSession, b: { sessionId: string; learnerId: string; reason: string }) =>
+    result<ExcuseResult>(s, "POST", "/v1/me/excuses", b),
+  withdrawExcuse: (s: PlatformSession, id: string) =>
+    result<ExcuseResult>(s, "POST", `/v1/me/excuses/${encodeURIComponent(id)}/withdraw`, {}),
+  decideExcuse: (s: PlatformSession, id: string, accept: boolean, note?: string) =>
+    result<ExcuseResult>(s, "POST", `/v1/excuses/${encodeURIComponent(id)}/decide`, {
+      accept,
+      ...(note ? { note } : {}),
+    }),
   sessionAttendance: (s: PlatformSession, sessionId: string) =>
     read<SessionAttendance>(s, `/v1/sessions/${encodeURIComponent(sessionId)}/attendance`),
   recordAttendance: (

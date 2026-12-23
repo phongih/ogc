@@ -56,6 +56,8 @@ export interface Ledger {
     }
   >;
   marks: Map<string, "present" | "late" | "absent">; // `${sessionId}|${learnerId}`
+  /** EX-1: accepted requests to be excused, `${sessionId}|${learnerId}` */
+  excused: Set<string>;
   bookings: Map<string, string>; // itemId → sessionId
   selfStudies: Map<
     string,
@@ -72,7 +74,7 @@ export const itemId = (missedSessionId: string, learnerId: string) =>
   `${missedSessionId}::${learnerId}`;
 
 export async function loadLedger(tx: TenantTx): Promise<Ledger> {
-  const [classes, teachers, learners, roster, sessions, marks, bookings, selfs] = await Promise.all(
+  const [classes, teachers, learners, roster, sessions, marks, bookings, selfs, excuses] = await Promise.all(
     [
       tx
         .selectFrom("class")
@@ -88,6 +90,11 @@ export async function loadLedger(tx: TenantTx): Promise<Ledger> {
         .select(["missed_session_id", "learner_id", "session_id"])
         .execute(),
       tx.selectFrom("makeup_selfstudy").selectAll().execute(),
+      tx
+        .selectFrom("absence_excuse")
+        .select(["session_id", "learner_id"])
+        .where("state", "=", "accepted")
+        .execute(),
     ],
   );
   return {
@@ -118,6 +125,7 @@ export async function loadLedger(tx: TenantTx): Promise<Ledger> {
       ]),
     ),
     marks: new Map(marks.map((m) => [`${m.session_id}|${m.learner_id}`, m.mark])),
+    excused: new Set(excuses.map((x) => `${x.session_id}|${x.learner_id}`)),
     bookings: new Map(
       bookings.map((b) => [itemId(b.missed_session_id, b.learner_id), b.session_id]),
     ),
@@ -146,6 +154,7 @@ function itemFor(l: Ledger, missed: LSession, learnerId: string, now: number): M
   const cls = l.classes.get(missed.classId)!;
   const base = {
     id,
+    excused: l.excused.has(`${missed.id}|${learnerId}`),
     learnerId,
     learnerName: l.learners.get(learnerId)?.name ?? "Learner",
     classId: missed.classId,
@@ -209,15 +218,26 @@ function itemFor(l: Ledger, missed: LSession, learnerId: string, now: number): M
 const RANK = (i: MakeupItem) =>
   i.overdue ? 0 : i.status === "open" ? 1 : i.status === "booked" ? 2 : 3;
 
-/** Every live item in the organization: absent at a regular session of the learner's own class. */
+/**
+ * Is this a missed unit? Absent at a regular session of the learner's own class — or (EX-1) an
+ * accepted request to be excused from it, even before the session, unless they came after all.
+ */
+export function isMissed(l: Ledger, sessionId: string, learnerId: string): boolean {
+  const s = l.sessions.get(sessionId);
+  if (!s || s.kind !== "regular" || !l.roster.has(`${s.classId}|${learnerId}`)) return false;
+  const mark = l.marks.get(`${sessionId}|${learnerId}`);
+  if (mark === "absent") return true;
+  return !mark && s.state !== "cancelled" && l.excused.has(`${sessionId}|${learnerId}`);
+}
+
+/** Every live item in the organization (see isMissed). */
 export function makeupItems(l: Ledger, now: number): MakeupItem[] {
   const out: MakeupItem[] = [];
-  for (const [key, mark] of l.marks) {
-    if (mark !== "absent") continue;
-    const [sessionId, learnerId] = key.split("|");
-    const s = l.sessions.get(sessionId);
-    if (!s || s.kind !== "regular" || !l.roster.has(`${s.classId}|${learnerId}`)) continue;
-    out.push(itemFor(l, s, learnerId, now));
+  const keys = new Set([...l.marks.keys(), ...l.excused]);
+  for (const key of keys) {
+    const [sessionId, learnerId] = key.split("|") as [string, string];
+    if (!isMissed(l, sessionId, learnerId)) continue;
+    out.push(itemFor(l, l.sessions.get(sessionId)!, learnerId, now));
   }
   return out.sort((a, b) => RANK(a) - RANK(b) || Date.parse(a.dueAt) - Date.parse(b.dueAt));
 }
@@ -232,8 +252,7 @@ export function guestsOf(
     if (sid !== sessionId) continue;
     const [missed, learnerId] = id.split("::");
     const m = l.sessions.get(missed);
-    if (!m || m.kind !== "regular" || l.marks.get(`${missed}|${learnerId}`) !== "absent") continue;
-    if (!l.roster.has(`${m.classId}|${learnerId}`)) continue;
+    if (!m || !isMissed(l, missed, learnerId)) continue;
     out.push({ learnerId, fromClassId: m.classId });
   }
   return out;

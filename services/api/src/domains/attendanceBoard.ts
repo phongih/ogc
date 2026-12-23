@@ -21,6 +21,7 @@ import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { canMarkAs, markerOf, type Marker } from "./attendance.js";
 import { guestsOf, loadLedger } from "./makeup.js";
+import { excusesQuery, pendingFor, viewOf, type ExcuseRow } from "./excuses.js";
 
 const VN = 7 * 3_600_000;
 const vnDay = (ms: number) => new Date(ms + VN).toISOString().slice(0, 10);
@@ -42,16 +43,21 @@ type Sess = {
 };
 type Cls = { id: string; name: string; teacher_id: string | null; center_id: string; center: string };
 
-export function countsOf(marks: AttendanceMark[]): AttendanceCounts {
-  const n = (k: AttendanceMark) => marks.filter((m) => m === k).length;
+/** EX-1: an absence with an accepted excuse counts as "excused" — apart, not in the rate. */
+type Counted = AttendanceMark | "excused";
+export function countsOf(marks: Counted[]): AttendanceCounts {
+  const n = (k: Counted) => marks.filter((m) => m === k).length;
   const present = n("present");
   const late = n("late");
+  const excused = n("excused");
+  const base = marks.length - excused;
   return {
     present,
     late,
     absent: n("absent"),
+    excused,
     marked: marks.length,
-    pct: marks.length ? Math.round(((present + late) / marks.length) * 100) : null,
+    pct: base ? Math.round(((present + late) / base) * 100) : null,
   };
 }
 
@@ -149,10 +155,31 @@ export function registerAttendanceBoard(app: Api): void {
             .where("session_id", "in", ids)
             .execute()
         : [];
-      const bySession = new Map<string, AttendanceMark[]>();
+      const accepted = new Set(
+        (
+          await tx
+            .selectFrom("absence_excuse")
+            .select(["session_id", "learner_id"])
+            .where("state", "=", "accepted")
+            .execute()
+        ).map((x) => `${x.session_id}|${x.learner_id}`),
+      );
+      const counted = (x: { session_id: string; learner_id: string; mark: string }): Counted =>
+        x.mark === "absent" && accepted.has(`${x.session_id}|${x.learner_id}`)
+          ? "excused"
+          : (x.mark as AttendanceMark);
+      const pendingRows = ids.length
+        ? await tx
+            .selectFrom("absence_excuse")
+            .select("session_id")
+            .where("state", "=", "pending")
+            .where("session_id", "in", ids)
+            .execute()
+        : [];
+      const bySession = new Map<string, Counted[]>();
       for (const x of marks) {
         const a = bySession.get(x.session_id) ?? [];
-        a.push(x.mark as AttendanceMark);
+        a.push(counted(x));
         bySession.set(x.session_id, a);
       }
       const roster = await tx.selectFrom("roster").select(["class_id", "learner_id"]).execute();
@@ -176,7 +203,8 @@ export function registerAttendanceBoard(app: Api): void {
             s.kind === "makeup"
               ? (ledger ? guestsOf(ledger, s.id).length : 0)
               : roster.filter((r) => r.class_id === s.class_id).length,
-          counts: { present: c.present, late: c.late, absent: c.absent },
+          counts: { present: c.present, late: c.late, absent: c.absent, excused: c.excused },
+          excusesPending: pendingRows.filter((x) => x.session_id === s.id).length,
           canMark: canMarkAs(caller, sc.m, s, k),
         };
       };
@@ -214,7 +242,7 @@ export function registerAttendanceBoard(app: Api): void {
           className: k.name,
           centerName: k.center,
           sessions: ss.filter((s) => bySession.has(s.id)).length,
-          ...countsOf(periodMarks.filter((x) => set.has(x.session_id)).map((x) => x.mark as AttendanceMark)),
+          ...countsOf(periodMarks.filter((x) => set.has(x.session_id)).map(counted)),
         };
       });
       const inView = new Set(sc.classes.map((k) => k.id));
@@ -235,9 +263,10 @@ export function registerAttendanceBoard(app: Api): void {
           const mine = periodMarks
             .filter((x) => x.learner_id === id)
             .sort((a, b) => (sessionAt.get(a.session_id) ?? 0) - (sessionAt.get(b.session_id) ?? 0))
-            .map((x) => x.mark as AttendanceMark);
+            .map(counted);
           let streak = 0;
-          for (let i = mine.length - 1; i >= 0 && mine[i] === "absent"; i--) streak++;
+          for (let i = mine.length - 1; i >= 0 && mine[i] !== "present" && mine[i] !== "late"; i--)
+            if (mine[i] === "absent") streak++;
           return {
             learnerId: id,
             name: names.get(id) ?? "Learner",
@@ -262,9 +291,10 @@ export function registerAttendanceBoard(app: Api): void {
         classes,
         learners,
         totals: {
-          ...countsOf(periodMarks.map((x) => x.mark as AttendanceMark)),
+          ...countsOf(periodMarks.map(counted)),
           sessionsMarked: inPeriod.filter((s) => bySession.has(s.id)).length,
         },
+        excuses: await pendingFor(tx, caller),
       };
     });
     if (typeof out === "number")
@@ -319,6 +349,16 @@ export function registerAttendanceBoard(app: Api): void {
         .where("learner_id", "=", id)
         .execute();
       const marked = new Map(marks.map((m) => [m.session_id, m.mark as AttendanceMark]));
+      const excuseOf = new Map(
+        (
+          await tx
+            .selectFrom("absence_excuse")
+            .select(["session_id", "state", "submitted_at"])
+            .where("learner_id", "=", id)
+            .orderBy("submitted_at")
+            .execute()
+        ).map((x) => [x.session_id, x.state as AttendanceHistory["days"][number]["excuse"]]),
+      );
       const sessions = (await tx
         .selectFrom("session")
         .innerJoin("class", "class.id", "session.class_id")
@@ -348,6 +388,7 @@ export function registerAttendanceBoard(app: Api): void {
             title: s.title,
             kind: s.kind,
             mark,
+            excuse: excuseOf.get(s.id),
             status: (s.state === "cancelled"
               ? "cancelled"
               : !started
@@ -362,7 +403,9 @@ export function registerAttendanceBoard(app: Api): void {
         month,
         days,
         counts: countsOf(
-          days.filter((d) => d.kind === "regular" && d.mark).map((d) => d.mark as AttendanceMark),
+          days
+            .filter((d) => d.kind === "regular" && d.mark)
+            .map((d) => (d.mark === "absent" && d.excuse === "accepted" ? "excused" : (d.mark as AttendanceMark))),
         ),
       };
     });
@@ -405,6 +448,33 @@ export function registerAttendanceBoard(app: Api): void {
           .where("session.at", ">=", since)
           .orderBy("session.at", "desc")
           .execute();
+        const upcoming = await tx
+          .selectFrom("session")
+          .innerJoin("roster", "roster.class_id", "session.class_id")
+          .innerJoin("class", "class.id", "session.class_id")
+          .select([
+            "session.id as sessionId",
+            "session.at as at",
+            "session.title as title",
+            "class.name as className",
+          ])
+          .where("roster.learner_id", "=", l.id)
+          .where("session.kind", "=", "regular")
+          .where("session.state", "=", "scheduled")
+          .where("session.at", ">", new Date(caller.now()))
+          .where("session.at", "<", new Date(caller.now() + 14 * 86_400_000))
+          .orderBy("session.at")
+          .execute();
+        const ok = new Set(
+          (
+            await tx
+              .selectFrom("absence_excuse")
+              .select("session_id")
+              .where("learner_id", "=", l.id)
+              .where("state", "=", "accepted")
+              .execute()
+          ).map((x) => x.session_id),
+        );
         out.push({
           id: l.id,
           name: l.display_name,
@@ -413,10 +483,28 @@ export function registerAttendanceBoard(app: Api): void {
             at: new Date(a.at).toISOString(),
             title: a.title,
             className: a.className,
+            excused: ok.has(a.sessionId),
+          })),
+          upcoming: upcoming.map((u) => ({
+            sessionId: u.sessionId,
+            at: new Date(u.at).toISOString(),
+            title: u.title,
+            className: u.className,
           })),
         });
       }
-      return { learners: out };
+      const ids = out.map((l) => l.id);
+      const excuses = ids.length
+        ? await viewOf(
+            tx,
+            (await excusesQuery(tx)
+              .where("x.learner_id", "in", ids)
+              .where("s.at", ">", new Date(caller.now() - 60 * 86_400_000))
+              .orderBy("x.submitted_at", "desc")
+              .execute()) as ExcuseRow[],
+          )
+        : [];
+      return { learners: out, excuses };
     });
   });
 }

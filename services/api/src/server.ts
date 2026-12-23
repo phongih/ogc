@@ -58,6 +58,7 @@ import { registerRewards } from "./domains/rewards.js";
 import { fakeCredly } from "./credentials.js";
 import { registerAttendance } from "./domains/attendance.js";
 import { registerAttendanceBoard } from "./domains/attendanceBoard.js";
+import { registerExcuses } from "./domains/excuses.js";
 import { registerMakeup } from "./domains/makeup.js";
 import { registerWorkforce } from "./domains/workforce.js";
 import { registerSchedule } from "./domains/schedule.js";
@@ -552,6 +553,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerSchedule(app);
   registerAttendance(app);
   registerAttendanceBoard(app);
+  registerExcuses(app);
   registerMakeup(app);
   registerWorkforce(app);
   registerAdmissions(app);

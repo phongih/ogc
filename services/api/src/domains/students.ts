@@ -117,11 +117,17 @@ export async function placements(
 
 /** Marks of a learner's regular, marked sessions in the given classes, oldest first. */
 export function marksOf(l: Ledger, learnerId: string, classIds: readonly string[]) {
-  const out: { classId: string; at: number; mark: AttendanceMark }[] = [];
+  const out: { classId: string; at: number; mark: AttendanceMark; excused: boolean }[] = [];
   for (const s of l.sessions.values()) {
     if (s.kind !== "regular" || !classIds.includes(s.classId)) continue;
     const m = l.marks.get(`${s.id}|${learnerId}`);
-    if (m) out.push({ classId: s.classId, at: s.at.getTime(), mark: m });
+    if (m)
+      out.push({
+        classId: s.classId,
+        at: s.at.getTime(),
+        mark: m,
+        excused: m === "absent" && l.excused.has(`${s.id}|${learnerId}`),
+      });
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -131,7 +137,9 @@ export function absenceStreak(l: Ledger, learnerId: string, classIds: readonly s
   let best = 0;
   for (const c of classIds) {
     let run = 0;
-    for (const m of marksOf(l, learnerId, [c])) run = m.mark === "absent" ? run + 1 : 0;
+    // EX-1: an excused absence neither counts nor breaks the run
+    for (const m of marksOf(l, learnerId, [c]))
+      if (!m.excused) run = m.mark === "absent" ? run + 1 : 0;
     best = Math.max(best, run);
   }
   return best;

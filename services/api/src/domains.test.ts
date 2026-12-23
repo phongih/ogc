@@ -348,6 +348,52 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       expect(od.classes.map((c: { classId: string }) => c.classId).sort()).toEqual([A2M, A2E].sort());
     });
 
+    it("EX-1: a parent asks to be excused before the session; staff accept; it is a make-up at once", async () => {
+      const mai = await as("iios-principal-guardian-1");
+      const me = (await mai("GET", "/v1/me/attendance")).json();
+      const child = me.learners[0];
+      expect(child.upcoming.length).toBeGreaterThan(0);
+      const next = child.upcoming[0];
+      const ask = (body: object) => mai("POST", "/v1/me/excuses", body);
+      expect((await ask({ sessionId: next.sessionId, learnerId: child.id, reason: "" })).json().reason).toBe("invalid");
+      const r = (await ask({ sessionId: next.sessionId, learnerId: child.id, reason: "Sick" })).json();
+      expect(r).toMatchObject({ ok: true, excuse: { state: "pending", reason: "Sick", learnerName: child.name } });
+      expect((await ask({ sessionId: next.sessionId, learnerId: child.id, reason: "Again" })).json().reason).toBe(
+        "already_requested",
+      );
+      // not before a session that has started; not for someone else's child
+      expect((await ask({ sessionId: sid("k1", -1), learnerId: child.id, reason: "Late" })).json().reason).toMatch(
+        /started|not_on_roster/,
+      );
+      const other = [1, 2, 3, 4, 5, 6].map((i) => L(i)).find((x) => x !== child.id)!;
+      expect((await ask({ sessionId: next.sessionId, learnerId: other, reason: "x" })).statusCode).toBe(403);
+      // staff see it waiting and decide once
+      const sam = await as(SAM);
+      const waiting = (await sam("GET", "/v1/excuses")).json();
+      expect(waiting.map((x: { id: string }) => x.id)).toEqual([r.excuse.id]);
+      expect((await sam("GET", "/v1/attendance/overview")).json().excuses).toHaveLength(1);
+      expect((await (await as(BEN_P))("POST", `/v1/excuses/${r.excuse.id}/decide`, { accept: true })).statusCode).toBe(
+        404,
+      );
+      expect((await sam("POST", `/v1/excuses/${r.excuse.id}/decide`, { accept: true, note: "Get well" })).json())
+        .toMatchObject({ ok: true, excuse: { state: "accepted", decidedNote: "Get well" } });
+      expect((await sam("POST", `/v1/excuses/${r.excuse.id}/decide`, { accept: false })).json().reason).toBe("decided");
+      // the make-up queue has it before the session happens
+      const board = (await sam("GET", "/v1/makeups")).json();
+      const item = board.items.find(
+        (i: { missedSessionId: string; learnerId: string }) =>
+          i.missedSessionId === next.sessionId && i.learnerId === child.id,
+      );
+      expect(item).toMatchObject({ excused: true, status: "open" });
+      // the family sees the answer; withdrawing (before the session) takes it out of the queue
+      expect((await mai("GET", "/v1/me/attendance")).json().excuses[0]).toMatchObject({ state: "accepted" });
+      expect((await mai("POST", `/v1/me/excuses/${r.excuse.id}/withdraw`)).json().excuse.state).toBe("withdrawn");
+      const after = (await sam("GET", "/v1/makeups")).json();
+      expect(
+        after.items.some((i: { missedSessionId: string; learnerId: string }) => i.missedSessionId === next.sessionId && i.learnerId === child.id),
+      ).toBe(false);
+    });
+
     it("a substitute marks that one session; the 'own classes only' policy stops it", async () => {
       // Ben (free in the morning) substitutes for A2 Morning's session that is still to mark.
       const sam = await as(SAM);

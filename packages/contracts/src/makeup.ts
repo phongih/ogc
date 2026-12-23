@@ -54,6 +54,7 @@ export const MakeupItem = z.object({
   status: MakeupStatus,
   overdue: z.boolean(), // not done and past dueAt
   missedMakeup: z.boolean(), // was absent from the last booked make-up too
+  excused: z.boolean().optional(), // EX-1: an accepted request to be excused (may be ahead of the session)
   booking: MakeupBooking.nullable(),
 });
 export type MakeupItem = z.infer<typeof MakeupItem>;
