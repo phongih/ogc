@@ -71,6 +71,10 @@ import type {
   MySchedule,
   TeachClass,
   LiveSeat,
+  LiveDisplay,
+  DisplayRole,
+  DisplayView,
+  DisplayPulse,
   MyLiveClass,
   LiveView,
   LivePulse,
@@ -1846,6 +1850,53 @@ export const platformApi = {
     result<{ ok: true } | { ok: false; reason: string }>(s, "POST", `/v1/live/${encodeURIComponent(id)}/end`, {
       ...(notes.trim() ? { notes: notes.trim() } : {}),
     }),
+  /** TM-3: other screens of a live lesson */
+  liveDisplays: (s: PlatformSession, id: string) =>
+    read<LiveDisplay[]>(s, `/v1/live/${encodeURIComponent(id)}/displays`),
+  pairDisplay: (s: PlatformSession, id: string, code: string, role: DisplayRole, label: string) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/live/${encodeURIComponent(id)}/displays`,
+      { code, role, ...(label.trim() ? { label: label.trim() } : {}) },
+    ),
+  removeDisplay: (s: PlatformSession, id: string, did: string) =>
+    result<{ ok: boolean }>(
+      s,
+      "POST",
+      `/v1/live/${encodeURIComponent(id)}/displays/${encodeURIComponent(did)}/remove`,
+      {},
+    ),
+  /** TM-3: a screen asks for a pairing code, then collects its key (no sign-in) */
+  newDisplay: async (): Promise<{ code: string; token: string }> => {
+    const r = await send(null, "POST", "/v1/public/displays", {});
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { code: string; token: string };
+  },
+  claimDisplay: async (
+    token: string,
+  ): Promise<{ paired: false } | { paired: true; key: string; role: DisplayRole } | null> => {
+    const r = await send(null, "GET", `/v1/public/displays/claim?token=${encodeURIComponent(token)}`);
+    if (r.status === 404) return null;
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { paired: false };
+  },
+  displayView: async (key: string): Promise<DisplayView | null> => {
+    const res = await fetch(`${BASE}/v1/public/displays/view`, {
+      headers: { accept: "application/json", "x-display-key": key },
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ApiError(res.status, null);
+    return (await res.json()) as DisplayView;
+  },
+  displayPulse: async (key: string, after: number): Promise<DisplayPulse | null> => {
+    const res = await fetch(`${BASE}/v1/public/displays/pulse?after=${after}`, {
+      headers: { accept: "application/json", "x-display-key": key },
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ApiError(res.status, null);
+    return (await res.json()) as DisplayPulse;
+  },
   /** LQ-1: questions the class answers on their devices */
   liveAsk: (
     s: PlatformSession,

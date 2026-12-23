@@ -522,6 +522,39 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       expect((await linh("GET", "/v1/me/live")).json()).toEqual([]);
     });
 
+    it("TM-3: another screen pairs with a code, follows the lesson, and is removed", async () => {
+      const tara = await as(TARA_P);
+      const pub = (method: "GET" | "POST", url: string, headers: Record<string, string> = {}) =>
+        api.inject({ method, url, headers, remoteAddress: "127.0.0.1" });
+      const id = (await tara("POST", "/v1/live", { classId: A2M })).json().id as string;
+      const { code, token } = (await pub("POST", "/v1/public/displays")).json();
+      expect(code).toMatch(/^\d{6}$/);
+      expect((await pub("GET", `/v1/public/displays/claim?token=${token}`)).json()).toEqual({ paired: false });
+      // a wrong code, someone else's class, a learner: refused
+      expect((await tara("POST", `/v1/live/${id}/displays`, { code: code === "000000" ? "000001" : "000000", role: "board" })).json().reason).toBe("wrong_code");
+      expect((await (await as(BEN_P))("POST", `/v1/live/${id}/displays`, { code, role: "board" })).json().reason).toBe("not_found");
+      expect((await tara("POST", `/v1/live/${id}/displays`, { code, role: "board", label: "TV cuối lớp" })).json().ok).toBe(true);
+      const claim = (await pub("GET", `/v1/public/displays/claim?token=${token}`)).json();
+      expect(claim).toMatchObject({ paired: true, role: "board" });
+      expect((await pub("GET", `/v1/public/displays/claim?token=${token}`)).statusCode).toBe(404); // handed over once
+      const k = { "x-display-key": claim.key as string };
+      const v = (await pub("GET", "/v1/public/displays/view", k)).json();
+      expect(v).toMatchObject({ id, role: "board" });
+      expect(v.roster.length).toBeGreaterThan(0);
+      expect((await tara("GET", `/v1/live/${id}/displays`)).json()).toMatchObject([{ role: "board", label: "TV cuối lớp" }]);
+      // the screen follows the remote; it never gets the answer key before the results
+      await tara("POST", `/v1/live/${id}/ask`, { action: "open", kind: "choice", prompt: "x", options: ["a", "b"], correct: 1, answers: [], image: null });
+      const p = (await pub("GET", `/v1/public/displays/pulse?after=${v.version}`, k)).json();
+      expect(p.state.ask).toMatchObject({ open: true, correct: null });
+      // a forged key, then removal
+      expect((await pub("GET", "/v1/public/displays/view", { "x-display-key": `${claim.key}x` })).statusCode).toBe(404);
+      const did = (await tara("GET", `/v1/live/${id}/displays`)).json()[0].id;
+      expect((await tara("POST", `/v1/live/${id}/displays/${did}/remove`, {})).json().ok).toBe(true);
+      expect((await pub("GET", "/v1/public/displays/pulse?after=0", k)).json().removed).toBe(true);
+      expect((await pub("GET", "/v1/public/displays/view", k)).statusCode).toBe(404);
+      await tara("POST", `/v1/live/${id}/end`, {});
+    });
+
     it("a substitute marks that one session; the 'own classes only' policy stops it", async () => {
       // Ben (free in the morning) substitutes for A2 Morning's session that is still to mark.
       const sam = await as(SAM);

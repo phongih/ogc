@@ -34,6 +34,7 @@ import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
 import { MySchedulePage } from "./pages/MySchedulePage";
 import { PublicLearnPage, PublicLessonPage } from "./publicLearn";
 import { ShowcaseOrgRouter } from "./public/modes";
+import { DisplayPage } from "./live/DisplayPage";
 import {
   LiveDevicePage,
   LiveJoinPage,
@@ -136,6 +137,7 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/zalo-oa" element={<ZaloOaCallbackPage />} />
               <Route path="/join" element={<PlatformJoinPage />} />
+              <Route path="/display" element={<DisplayPage />} />
               <Route path="/showcase" element={<ShowcaseHomePage />} />
               <Route path="/showcase/:org" element={<ShowcaseOrgRouter />} />
               <Route path="/showcase/:org/about" element={<ShowcaseBrandPage />} />

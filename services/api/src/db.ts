@@ -776,6 +776,17 @@ export interface LiveStarTable {
   given_by: string;
   at: Date;
 }
+export interface LiveDisplayTable {
+  org_id: string;
+  id: string;
+  live_id: string;
+  key_hash: string;
+  role: "slides" | "board" | "answers";
+  label: Generated<string>;
+  created_by: string;
+  created_at: Date;
+  revoked_at: Date | null;
+}
 export interface StudyPassTable {
   org_id: string;
   id: string;
@@ -1062,6 +1073,7 @@ export interface DB {
   live_star: LiveStarTable;
   live_answer: LiveAnswerTable;
   study_pass: StudyPassTable;
+  live_display: LiveDisplayTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;

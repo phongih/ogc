@@ -97,10 +97,10 @@ describe("projector — picked name", () => {
         tally: null,
       }),
     );
-    // the spin ends: the dice gives way to the learner (here the mocked avatar shows the name)
+    // the spin ends: the dice gives way to the learner's initial and name
     await waitFor(() => expect(screen.queryByText("🎲")).toBeNull(), { timeout: 3000 });
-    expect(screen.getAllByText("Monica").length).toBeGreaterThan(1);
-    await userEvent.click(screen.getAllByText("Monica").at(-1)!);
+    expect(screen.getByText("M")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Monica"));
     expect(sent).toHaveBeenCalledWith(session, "x", { pick: null });
     await waitFor(() => expect(screen.queryAllByText("Monica")).toHaveLength(0));
   });

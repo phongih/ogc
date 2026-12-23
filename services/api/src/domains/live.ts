@@ -10,14 +10,18 @@
  *  - Ending saves where the lesson stopped and the teacher's notes; the next start resumes there.
  * Content goes only to people allowed to run the class (the teacher sees answers).
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
 import { authorize, normalizeLesson } from "@ogc/contracts";
 import type {
   CourseContent,
   CourseLesson,
+  DisplayPulse,
+  DisplayRole,
+  DisplayView,
   LiveAsk,
+  LiveDisplay,
   LiveMine,
   LivePulse,
   LiveSeat,
@@ -27,7 +31,7 @@ import type {
   MyLiveClass,
   TeachClass,
 } from "@ogc/contracts";
-import type { TenantTx } from "../db.js";
+import { withTenant, type Db, type TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 
 const VN = 7 * 3_600_000;
@@ -288,7 +292,7 @@ const State = z
   .partial()
   .strict();
 
-export function registerLive(app: Api): void {
+export function registerLive(app: Api, db?: Db, clock: () => number = Date.now): void {
   app.secured("GET", "/v1/live/classes", async (caller, _req, reply) => {
     const out = await caller.tenant(async (tx): Promise<TeachClass[] | null> => {
       const now = caller.now();
@@ -920,5 +924,227 @@ export function registerLive(app: Api): void {
     );
     // wake the screens only once the change is committed
     wake(id);
+  });
+
+  // ── TM-3: more screens (paired with a 6-digit code) ──────────────────────────────────────
+  // A code waits in this process for 15 minutes; once the teacher pairs it, the screen collects
+  // a durable key "<org>.<display id>.<secret>" (only its SHA-256 is stored).
+  const pending = new Map<string, { secret: string; expires: number; key?: string; role?: DisplayRole }>();
+  const codeOf = (secret: string) => [...pending].find(([, v]) => v.secret === secret);
+  const sweep = () => {
+    const t = clock();
+    for (const [c, v] of pending) if (v.expires < t) pending.delete(c);
+  };
+  const hits = new Map<string, { start: number; n: number }>();
+  const allowIp = (ip: string, n: number) => {
+    const t = clock();
+    const h = hits.get(ip);
+    if (!h || t - h.start > 600_000) {
+      if (hits.size > 5000) hits.clear();
+      hits.set(ip, { start: t, n: 1 });
+      return true;
+    }
+    return ++h.n <= n;
+  };
+  const sha = (x: string) => createHash("sha256").update(`ogc-display:${x}`).digest("hex");
+
+  app.post("/v1/public/displays", { config: { public: true } }, async (req, reply) => {
+    if (!allowIp(`new|${req.ip}`, 30)) return reply.code(429).send({ error: "too_many_requests" });
+    sweep();
+    if (pending.size > 2000) return reply.code(503).send({ error: "busy" });
+    let code = "";
+    do code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    while (pending.has(code));
+    const secret = randomBytes(18).toString("base64url");
+    pending.set(code, { secret, expires: clock() + 15 * 60_000 });
+    reply.header("cache-control", "no-store");
+    return { code, token: secret };
+  });
+
+  app.get("/v1/public/displays/claim", { config: { public: true } }, async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    sweep();
+    const token = String((req.query as { token?: string }).token ?? "");
+    const hit = token.length >= 20 ? codeOf(token) : undefined;
+    if (!hit) return reply.code(404).send({ error: "expired" });
+    const [code, v] = hit;
+    if (!v.key) return { paired: false };
+    pending.delete(code); // the key is handed over once
+    return { paired: true, key: v.key, role: v.role };
+  });
+
+  app.secured("GET", "/v1/live/:id/displays", async (caller, req, reply) => {
+    const id = String((req.params as { id?: string }).id ?? "");
+    const out = await caller.tenant(async (tx): Promise<LiveDisplay[] | null> => {
+      if (!(await mine(tx, caller, id))) return null;
+      const rows = await tx
+        .selectFrom("live_display")
+        .select(["id", "role", "label", "created_at"])
+        .where("live_id", "=", id)
+        .where("revoked_at", "is", null)
+        .orderBy("created_at")
+        .execute();
+      return rows.map((r) => ({ id: r.id, role: r.role, label: r.label, createdAt: new Date(r.created_at).toISOString() }));
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  app.secured("POST", "/v1/live/:id/displays", async (caller, req) => {
+    const id = String((req.params as { id?: string }).id ?? "");
+    const b = z
+      .object({
+        code: z.string().regex(/^\d{6}$/),
+        role: z.enum(["slides", "board", "answers"]),
+        label: z.string().trim().max(40).optional(),
+      })
+      .strict()
+      .safeParse(req.body ?? null);
+    type R = { ok: true; id: string } | { ok: false; reason: string };
+    await caller.write<R>("POST /v1/live/:id/displays", { id, body: req.body ?? null }, async (tx) => {
+      const deny = (status: number, reason: string) => ({
+        status,
+        body: { ok: false as const, reason },
+        audit: { action: "live:display", resource: { id }, outcome: "denied" as const, reason },
+      });
+      if (!b.success) return deny(422, "invalid");
+      const m = await mine(tx, caller, id);
+      if (!m) return deny(404, "not_found");
+      if (m.row.ended_at) return deny(409, "ended");
+      sweep();
+      const p = pending.get(b.data.code);
+      if (!p || p.key) return deny(404, "wrong_code");
+      const did = randomUUID();
+      const key = `${caller.ctx.orgId}.${did}.${randomBytes(24).toString("base64url")}`;
+      await tx
+        .insertInto("live_display")
+        .values({
+          org_id: caller.ctx.orgId,
+          id: did,
+          live_id: id,
+          key_hash: sha(key),
+          role: b.data.role,
+          label: b.data.label ?? "",
+          created_by: caller.ctx.principalId,
+          created_at: new Date(caller.now()),
+        })
+        .execute();
+      p.key = key;
+      p.role = b.data.role;
+      return {
+        status: 200,
+        body: { ok: true as const, id: did },
+        audit: { action: "live:display", resource: { id, display: did, role: b.data.role }, outcome: "allowed" as const },
+      };
+    });
+  });
+
+  app.secured("POST", "/v1/live/:id/displays/:did/remove", async (caller, req) => {
+    const { id = "", did = "" } = req.params as { id?: string; did?: string };
+    await caller.write<{ ok: boolean; reason?: string }>(
+      "POST /v1/live/:id/displays/:did/remove",
+      { id, did },
+      async (tx) => {
+        const m = await mine(tx, caller, id);
+        if (!m || !/^[0-9a-f-]{36}$/.test(did))
+          return {
+            status: 404,
+            body: { ok: false, reason: "not_found" },
+            audit: { action: "live:display", resource: { id }, outcome: "denied" as const, reason: "not_found" },
+          };
+        await tx
+          .updateTable("live_display")
+          .set({ revoked_at: new Date(caller.now()) })
+          .where("id", "=", did)
+          .where("live_id", "=", id)
+          .where("revoked_at", "is", null)
+          .execute();
+        return {
+          status: 200,
+          body: { ok: true },
+          audit: { action: "live:display", resource: { id, display: did, step: "remove" }, outcome: "allowed" as const },
+        };
+      },
+    );
+    wake(id);
+  });
+
+  /** A paired screen's key → its organization, display and live lesson (or null). */
+  const screenOf = async (raw: unknown, requestId: string) => {
+    if (!db || typeof raw !== "string") return null;
+    const m = /^([0-9a-f-]{36})\.([0-9a-f-]{36})\.[A-Za-z0-9_-]{20,64}$/.exec(raw);
+    if (!m) return null;
+    const [, org, did] = m as unknown as [string, string, string];
+    return withTenant(db, { orgId: org, principalId: "display", requestId }, async (tx) => {
+      const d = await tx
+        .selectFrom("live_display")
+        .selectAll()
+        .where("id", "=", did)
+        .where("key_hash", "=", sha(raw))
+        .executeTakeFirst();
+      return d ? { org, d } : null;
+    });
+  };
+
+  const displayPulse = async (tx: TenantTx, liveId: string, role: DisplayRole, removed: boolean): Promise<DisplayPulse | null> => {
+    const row = await tx.selectFrom("live_class").selectAll().where("id", "=", liveId).executeTakeFirst();
+    if (!row) return null;
+    const state = forLearner({ ...EMPTY, ...(row.state as Partial<LiveState>) });
+    return {
+      version: row.version,
+      state,
+      stars: await starsOf(tx, liveId),
+      ended: !!row.ended_at,
+      role,
+      removed,
+      tally: state.ask ? await tallyOf(tx, liveId, state.ask, await rosterOf(tx, row.class_id)) : null,
+    };
+  };
+
+  app.get("/v1/public/displays/view", { config: { public: true } }, async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    const sc = await screenOf(req.headers["x-display-key"], req.id);
+    if (!sc || sc.d.revoked_at) return reply.code(404).send({ error: "not_found" });
+    const out = await withTenant(db!, { orgId: sc.org, principalId: "display", requestId: req.id }, async (tx): Promise<DisplayView | null> => {
+      const row = await tx.selectFrom("live_class").selectAll().where("id", "=", sc.d.live_id).executeTakeFirst();
+      if (!row) return null;
+      const k = await tx.selectFrom("class").select("name").where("id", "=", row.class_id).executeTakeFirst();
+      const content = row.course_ref && row.course_version ? await contentAt(tx, row.course_ref, row.course_version) : null;
+      const p = await displayPulse(tx, row.id, sc.d.role, false);
+      return {
+        id: row.id,
+        classId: row.class_id,
+        className: k?.name ?? "",
+        startedAt: new Date(row.started_at).toISOString(),
+        endedAt: row.ended_at ? new Date(row.ended_at).toISOString() : null,
+        lessons: (content?.lessons ?? []).map((l) => normalizeLesson(l as CourseLesson)),
+        roster: await rosterOf(tx, row.class_id),
+        state: p!.state,
+        version: row.version,
+        stars: p!.stars,
+        role: sc.d.role,
+        tally: p!.tally ?? null,
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  app.get("/v1/public/displays/pulse", { config: { public: true } }, async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    const after = Number((req.query as { after?: string }).after ?? -1);
+    const sc = await screenOf(req.headers["x-display-key"], req.id);
+    if (!sc) return reply.code(404).send({ error: "not_found" });
+    const read = () =>
+      withTenant(db!, { orgId: sc.org, principalId: "display", requestId: req.id }, async (tx) => {
+        const d = await tx.selectFrom("live_display").select(["role", "revoked_at"]).where("id", "=", sc.d.id).executeTakeFirst();
+        return displayPulse(tx, sc.d.live_id, d?.role ?? sc.d.role, !d || !!d.revoked_at);
+      });
+    let p = await read();
+    if (!p) return reply.code(404).send({ error: "not_found" });
+    if (p.version <= after && !p.ended && !p.removed) {
+      await waitFor(sc.d.live_id, 25_000);
+      p = await read();
+      if (!p) return reply.code(404).send({ error: "not_found" });
+    }
+    return p;
   });
 }
