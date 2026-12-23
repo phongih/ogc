@@ -286,7 +286,6 @@ export function LiveScreenPage() {
   const now = useNow(250);
   const box = useRef<HTMLDivElement>(null);
   const [spin, setSpin] = useState<string | null>(null);
-  const lastPick = useRef<string | null>(null);
   // TM-1b: the projector can be driven from the computer itself — keyboard, presenter clicker
   // (it sends PageDown/PageUp/arrows/B) or the mouse bar — when the phone is not at hand.
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -315,14 +314,14 @@ export function LiveScreenPage() {
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   }, []);
-  // the name picker: run through names, land on the pick
+  // the name picker: run through names, land on the pick. Keyed by the pick's time: every
+  // pulse brings a new state object, and the spin must not restart or freeze on it.
+  const pickAt = state?.pick?.at ?? null;
+  const names = useMemo(() => view?.roster.map((r) => r.name) ?? [], [view]);
   useEffect(() => {
-    const p = state?.pick;
-    if (!p || p.at === lastPick.current || !view) return;
-    lastPick.current = p.at;
-    if (Date.now() - Date.parse(p.at) > 8000) return;
+    if (!pickAt) return;
+    if (Date.now() - Date.parse(pickAt) > 8000) return;
     let i = 0;
-    const names = view.roster.map((r) => r.name);
     const tick = setInterval(() => {
       setSpin(names[i++ % Math.max(1, names.length)] ?? null);
       if (i > 14) {
@@ -330,8 +329,11 @@ export function LiveScreenPage() {
         setSpin(null);
       }
     }, 90);
-    return () => clearInterval(tick);
-  }, [state?.pick, view]);
+    return () => {
+      clearInterval(tick);
+      setSpin(null);
+    };
+  }, [pickAt, names]);
   if (!view || !state) return <Spinner label="Loading" />;
   const lesson = view.lessons[state.lesson];
   const slides = liveSlides(lesson);
@@ -400,7 +402,7 @@ export function LiveScreenPage() {
             {left === 0 ? "⏰" : mmss(left)}
           </div>
         ) : null}
-        {spin || pickShown ? (
+        {state.pick && (spin || pickShown) ? (
           <div
             className="absolute inset-0 flex items-center justify-center bg-black/40"
             onClick={() => send({ pick: null })}
