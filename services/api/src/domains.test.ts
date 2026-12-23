@@ -497,6 +497,11 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       expect(tp.stars[other]).toBeUndefined();
       // before the results the learner sees no verdict; after "show" they do
       expect((await linh("GET", `/v1/live/${id}/pulse?after=0`)).json().mine).toMatchObject({ choice: 1, correct: null });
+      // closed answers can be reopened (results hidden again)
+      await tara("POST", `/v1/live/${id}/ask`, { action: "close" });
+      expect((await tara("POST", `/v1/live/${id}/answer`, { askId, choice: 1, learnerId: L(3) === other ? L(2) : L(3) })).json().reason).toBe("closed");
+      await tara("POST", `/v1/live/${id}/ask`, { action: "reopen" });
+      expect((await linh("GET", `/v1/live/${id}/pulse?after=0`)).json().state.ask).toMatchObject({ open: true, show: false });
       await tara("POST", `/v1/live/${id}/ask`, { action: "show", show: true });
       const shown = (await linh("GET", `/v1/live/${id}/pulse?after=0`)).json();
       expect(shown.mine.correct).toBe(true);

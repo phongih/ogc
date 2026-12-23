@@ -1834,6 +1834,7 @@ export const platformApi = {
           image: string | null;
         }
       | { action: "close" }
+      | { action: "reopen" }
       | { action: "show"; show: boolean }
       | { action: "clear" },
   ) =>
