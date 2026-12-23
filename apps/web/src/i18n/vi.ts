@@ -2893,7 +2893,6 @@ export const VI: Record<string, string> = {
   "— the catalog is empty —": "— danh mục đang trống —",
   "Your public address": "Đường dẫn công khai của trường",
   "Your school has no public page yet, so its courses cannot be shown to visitors. Choose the address once — it cannot be changed later, so links you share keep working.": "Trường chưa có trang công khai, nên khách chưa xem được khoá học nào. Chọn đường dẫn một lần — sau này không đổi được, để các link bạn đã chia sẻ luôn dùng được.",
-  "Address": "Đường dẫn",
   "Name shown to visitors": "Tên hiển thị cho khách",
   "Set the public address": "Lưu đường dẫn công khai",
   "Use 3–30 lowercase letters, digits and single dashes.": "Dùng 3–30 chữ thường, số và dấu - (không liền nhau).",

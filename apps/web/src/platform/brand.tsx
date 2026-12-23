@@ -468,7 +468,7 @@ function PublicAddressCard() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="text-xs text-muted">{t("Address")}</span>
+            <span className="text-xs text-muted">{t("Public link")}</span>
             <div className="mt-1 flex items-center rounded-ogc border border-border bg-surface">
               <span className="pl-3 text-muted">{origin}/showcase/</span>
               <input
