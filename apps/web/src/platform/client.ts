@@ -68,6 +68,7 @@ import type {
   AttendanceHistory,
   MyAttendance,
   MySchedule,
+  MyChild,
   ExcuseResult,
   AvatarPreset,
   ChildCourses,
@@ -1783,6 +1784,8 @@ export const platformApi = {
       `/v1/attendance/learners/${encodeURIComponent(learnerId)}?month=${encodeURIComponent(month)}`,
     ),
   myAttendance: (s: PlatformSession) => read<MyAttendance>(s, "/v1/me/attendance"),
+  /** GU-2: the parent's children (a learner: themselves) */
+  myChildren: (s: PlatformSession) => read<MyChild[]>(s, "/v1/me/children"),
   /** MS-1: a learner's (or a parent's children's) week; null = this week */
   mySchedule: (s: PlatformSession, week: string | null) =>
     read<MySchedule>(s, `/v1/me/schedule${week ? `?week=${encodeURIComponent(week)}` : ""}`),

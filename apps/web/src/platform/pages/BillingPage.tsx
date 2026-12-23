@@ -4,6 +4,8 @@ import { BillingView } from "../../features/billing/BillingView";
 import { TuitionView } from "../../features/billing/TuitionView";
 import { PlatformBillingApi, PlatformTuitionApi } from "../billing";
 import { TuitionAutopay } from "../tuitionAutopay";
+import { useSignedIn } from "../App";
+import { useChildren } from "../children";
 
 export function PlatformBillingPage() {
   return (
@@ -15,9 +17,11 @@ export function PlatformBillingPage() {
 }
 
 export function PlatformTuitionPage() {
+  const s = useSignedIn();
+  const { active } = useChildren(s); // GU-2
   return (
     <PlatformTuitionApi>
-      <TuitionView />
+      <TuitionView learnerId={s.role === "guardian" ? active || undefined : undefined} />
     </PlatformTuitionApi>
   );
 }

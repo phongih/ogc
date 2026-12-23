@@ -6,6 +6,7 @@ import { useT } from "../../i18n";
 import { DueChip, DueReminder } from "../../features/learner/due";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
+import { useChildren } from "../children";
 
 export function ChildCoursesPage() {
   const t = useT();
@@ -17,7 +18,8 @@ export function ChildCoursesPage() {
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError)
     return <ErrorState message="Could not load the courses." onRetry={() => q.refetch()} />;
-  const kids = q.data ?? [];
+  const { active } = useChildren(s); // GU-2
+  const kids = (q.data ?? []).filter((k) => !active || k.learnerId === active);
   return (
     <section className="space-y-5">
       <PageHeader

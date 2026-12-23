@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { useI18n, useT } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
-import { Avatar } from "../avatars";
+import { useChildren } from "../children";
 
 const VN = 7 * 3_600_000;
 const DAY = 86_400_000;
@@ -143,7 +143,7 @@ export function MySchedulePage() {
   const { t, locale } = useI18n();
   const s = useSignedIn();
   const [week, setWeek] = useState<string | null>(null);
-  const [child, setChild] = useState("");
+  const { active: child } = useChildren(s); // GU-2: the header's child switcher
   const q = useQuery({
     queryKey: ["my-schedule", s.principalId, week],
     queryFn: () => platformApi.mySchedule(s, week),
@@ -170,26 +170,6 @@ export function MySchedulePage() {
         )}
       />
       {!v.learners.length ? <EmptyState title="No learner linked yet" /> : null}
-      {many ? (
-        <div role="group" aria-label={t("Child")} className="flex flex-wrap gap-2">
-          {[{ id: "", name: t("All") }, ...v.learners].map((l) => (
-            <button
-              key={l.id || "all"}
-              type="button"
-              aria-pressed={child === l.id}
-              onClick={() => setChild(l.id)}
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${
-                child === l.id
-                  ? "border-brand bg-brand-weak font-semibold"
-                  : "border-border bg-surface"
-              }`}
-            >
-              {l.id ? <Avatar session={s} id={l.id} name={l.name} size={22} /> : null}
-              {l.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
       {next.map((n) => (
         <NextCard
           key={`${n.learnerId}-${n.sessionId}`}

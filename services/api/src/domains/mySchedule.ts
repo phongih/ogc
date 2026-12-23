@@ -3,7 +3,7 @@
  * (their classes' regular sessions and the make-ups they are booked into), with the teacher, room
  * and center, the mark once taken, and any request to be excused. Read-only. Viet Nam weeks.
  */
-import type { MySchedule, MyScheduleSession } from "@ogc/contracts";
+import type { MyChild, MySchedule, MyScheduleSession } from "@ogc/contracts";
 import type { Api } from "../server.js";
 import type { TenantTx } from "../db.js";
 import { familyLearners } from "./excuses.js";
@@ -116,6 +116,33 @@ async function sessionsOf(
 }
 
 export function registerMySchedule(app: Api): void {
+  // GU-2: the parent's child switcher (a learner gets themselves)
+  app.secured("GET", "/v1/me/children", async (caller, _req, reply) => {
+    const role = caller.ctx.role;
+    if (role !== "learner" && role !== "guardian") return reply.code(403).send({ error: "not_family" });
+    return caller.tenant(async (tx): Promise<MyChild[]> => {
+      const ids = await familyLearners(tx, caller);
+      if (!ids.length) return [];
+      const [names, rows] = await Promise.all([
+        tx.selectFrom("learner").select(["id", "display_name"]).where("id", "in", ids).orderBy("display_name").execute(),
+        tx
+          .selectFrom("roster as r")
+          .innerJoin("class as k", "k.id", "r.class_id")
+          .innerJoin("center as c", "c.id", "k.center_id")
+          .select(["r.learner_id as learner", "k.name as cls", "c.name as center"])
+          .where("r.learner_id", "in", ids)
+          .orderBy("k.name")
+          .execute(),
+      ]);
+      return names.map((n) => ({
+        id: n.id,
+        name: n.display_name,
+        classes: rows.filter((r) => r.learner === n.id).map((r) => r.cls),
+        centers: [...new Set(rows.filter((r) => r.learner === n.id).map((r) => r.center))],
+      }));
+    });
+  });
+
   app.secured("GET", "/v1/me/schedule", async (caller, req, reply) => {
     const role = caller.ctx.role;
     if (role !== "learner" && role !== "guardian") return reply.code(403).send({ error: "not_family" });

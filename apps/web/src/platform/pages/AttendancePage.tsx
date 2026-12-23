@@ -17,6 +17,7 @@ import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
 import { Avatar } from "../avatars";
+import { useChildren } from "../children";
 import { xlsxOf } from "../../features/studio/importKit";
 
 const MARKS: AttendanceMark[] = ["present", "late", "absent"];
@@ -1102,9 +1103,10 @@ export function RecentAbsences({ className = "" }: { className?: string }) {
     queryKey: ["attendance", "me"],
     queryFn: () => platformApi.myAttendance(s),
   });
-  const list = (q.data?.learners ?? []).flatMap((l) =>
-    l.recentAbsences.map((a) => ({ ...a, name: l.name })),
-  );
+  const { active } = useChildren(s);
+  const list = (q.data?.learners ?? [])
+    .filter((l) => !active || l.id === active)
+    .flatMap((l) => l.recentAbsences.map((a) => ({ ...a, name: l.name })));
   if (!list.length) return null;
   return (
     <section
@@ -1140,11 +1142,12 @@ export function MyAttendancePage() {
     queryFn: () => platformApi.myAttendance(s),
   });
   const [child, setChild] = useState("");
+  const { active } = useChildren(s); // GU-2: the header's child switcher
   if (q.isLoading) return <Spinner label="Loading attendance" />;
   if (q.isError || !q.data)
     return <ErrorState message="Could not load attendance." onRetry={() => void q.refetch()} />;
   const learners = q.data.learners;
-  const pick = child || learners[0]?.id || "";
+  const pick = active || child || learners[0]?.id || "";
   return (
     <section className="space-y-5">
       <PageHeader
@@ -1156,7 +1159,7 @@ export function MyAttendancePage() {
         )}
       />
       <RecentAbsences />
-      {learners.length > 1 ? (
+      {learners.length > 1 && !active ? (
         <div role="group" aria-label={t("Child")} className="flex flex-wrap gap-2">
           {learners.map((l) => (
             <button

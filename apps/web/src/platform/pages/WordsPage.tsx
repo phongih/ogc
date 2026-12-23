@@ -14,6 +14,7 @@ import { useT } from "../../i18n";
 import { Mascot } from "../../features/learner/Mascot";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
+import { useChildren } from "../children";
 import { PlatformClassCoursePlayerApi } from "../courses";
 
 const httpsImage = (u: string) => /^https:\/\//.test(u);
@@ -233,6 +234,7 @@ function OneLearner({ w }: { w: MyWords }) {
 
 export function WordsPage() {
   const s = useSignedIn();
+  const { active } = useChildren(s); // GU-2
   const q = useQuery({
     queryKey: ["my-words", s.principalId],
     queryFn: () => platformApi.myWords(s),
@@ -240,7 +242,9 @@ export function WordsPage() {
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError)
     return <ErrorState message="Could not load your words." onRetry={() => q.refetch()} />;
-  const list = q.data ?? [];
+  const list = (q.data ?? []).filter(
+    (w) => s.role !== "guardian" || !active || w.learnerId === active,
+  );
   return (
     <PlatformClassCoursePlayerApi>
       <section className="ogc-learn-sky space-y-6 rounded-[2rem] p-4 sm:p-6">

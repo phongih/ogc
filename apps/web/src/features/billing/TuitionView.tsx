@@ -19,9 +19,15 @@ function PayByTransfer({ inv, payTo }: { inv: Invoice; payTo: NonNullable<MyBill
   const t = useT();
   return (
     <div className="grid items-center gap-4 rounded-ogc border border-border p-3 sm:grid-cols-[auto_1fr]">
-      <VietQr payload={inv.vietqr!} label={t("VietQR code to pay {number}", { number: inv.no })} className="h-48 w-48" />
+      <VietQr
+        payload={inv.vietqr!}
+        label={t("VietQR code to pay {number}", { number: inv.no })}
+        className="h-48 w-48"
+      />
       <dl className="space-y-1 text-sm">
-        <dd className="text-muted">{t("Scan with any banking app; the amount and the invoice number are filled in.")}</dd>
+        <dd className="text-muted">
+          {t("Scan with any banking app; the amount and the invoice number are filled in.")}
+        </dd>
         <dd>
           {t("Account number")}: <b className="tabular-nums">{payTo.accountNo}</b>
           {payTo.accountName ? <> · {payTo.accountName}</> : null}
@@ -40,7 +46,8 @@ function PayByTransfer({ inv, payTo }: { inv: Invoice; payTo: NonNullable<MyBill
   );
 }
 
-export function TuitionView() {
+/** GU-2: `learnerId` narrows a parent's invoices to the child chosen in the header. */
+export function TuitionView({ learnerId }: { learnerId?: string } = {}) {
   const t = useT();
   const api = useTuitionApi();
   const [paying, setPaying] = useState<string | null>(null);
@@ -60,7 +67,12 @@ export function TuitionView() {
         hint="Invoices go to the guardian of a learner under 18."
       />
     );
-  const d = q.data;
+  const d = {
+    ...q.data,
+    invoices: q.data.invoices.filter(
+      (i) => !learnerId || i.billTo.kind !== "learner" || i.billTo.learnerId === learnerId,
+    ),
+  };
   return (
     <section className="space-y-4">
       <PageHeader title="Tuition" subtitle={api.subtitle} />
@@ -92,7 +104,9 @@ export function TuitionView() {
                   </p>
                   <span className="flex items-center gap-3">
                     {i.daysOverdue > 0 ? (
-                      <span className="text-xs text-danger">{t("{n} days overdue", { n: i.daysOverdue })}</span>
+                      <span className="text-xs text-danger">
+                        {t("{n} days overdue", { n: i.daysOverdue })}
+                      </span>
                     ) : null}
                     <span className="rounded-full border border-border px-2 py-0.5 text-xs">
                       {t(INVOICE_STATUS[i.status])}
@@ -104,13 +118,21 @@ export function TuitionView() {
                   paying === i.id ? (
                     <PayByTransfer inv={i} payTo={d.payTo} />
                   ) : (
-                    <Button variant="ghost" type="button" className="!px-4 !py-1.5" onClick={() => setPaying(i.id)}>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="!px-4 !py-1.5"
+                      onClick={() => setPaying(i.id)}
+                    >
                       {t("Pay by bank transfer")}
                     </Button>
                   )
                 ) : null}
                 {paying === i.id && i.balanceVnd === 0 ? (
-                  <p role="status" className="rounded-ogc bg-success-weak p-2 text-sm text-success-ink">
+                  <p
+                    role="status"
+                    className="rounded-ogc bg-success-weak p-2 text-sm text-success-ink"
+                  >
                     {t("Payment received — thank you.")}
                   </p>
                 ) : null}
