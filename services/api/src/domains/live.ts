@@ -16,6 +16,7 @@ import { z } from "zod";
 import { authorize, normalizeLesson } from "@ogc/contracts";
 import type {
   CourseContent,
+  ClassReport,
   CourseLesson,
   DisplayPulse,
   DisplayRole,
@@ -33,6 +34,8 @@ import type {
 } from "@ogc/contracts";
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
+import { notifyLearner } from "../notify.js";
+import { familyLearners } from "./excuses.js";
 
 const VN = 7 * 3_600_000;
 const vnDay = (ms: number) => new Date(ms + VN).toISOString().slice(0, 10);
@@ -291,6 +294,80 @@ const State = z
   })
   .partial()
   .strict();
+
+/** TR-1: the reports of the last `limit` ended live lessons of each learner's classes. */
+export async function classReports(
+  tx: TenantTx,
+  learnerIds: string[],
+  limit = 12,
+): Promise<ClassReport[]> {
+  if (!learnerIds.length) return [];
+  const rows = await tx
+    .selectFrom("live_class as v")
+    .innerJoin("roster as r", "r.class_id", "v.class_id")
+    .innerJoin("learner as l", "l.id", "r.learner_id")
+    .innerJoin("class as k", "k.id", "v.class_id")
+    .select([
+      "v.id as liveId",
+      "v.session_id as sessionId",
+      "v.ended_at as endedAt",
+      "v.reached as reached",
+      "l.id as learnerId",
+      "l.display_name as learnerName",
+      "k.name as className",
+    ])
+    .where("r.learner_id", "in", learnerIds)
+    .where("v.ended_at", "is not", null)
+    .orderBy("v.ended_at", "desc")
+    .limit(limit * learnerIds.length)
+    .execute();
+  if (!rows.length) return [];
+  const liveIds = [...new Set(rows.map((r) => r.liveId))];
+  const [stars, answers, marks] = await Promise.all([
+    tx
+      .selectFrom("live_star")
+      .select(["live_id", "learner_id", "points"])
+      .where("live_id", "in", liveIds)
+      .where("learner_id", "in", learnerIds)
+      .execute(),
+    tx
+      .selectFrom("live_answer")
+      .select(["live_id", "learner_id", "correct"])
+      .where("live_id", "in", liveIds)
+      .where("learner_id", "in", learnerIds)
+      .execute(),
+    tx
+      .selectFrom("attendance")
+      .select(["session_id", "learner_id", "mark"])
+      .where("learner_id", "in", learnerIds)
+      .where(
+        "session_id",
+        "in",
+        [...new Set(rows.map((r) => r.sessionId).filter((x): x is string => !!x))].concat(["-"]),
+      )
+      .execute(),
+  ]);
+  return rows.map((r) => {
+    const mine = answers.filter((a) => a.live_id === r.liveId && a.learner_id === r.learnerId);
+    const scored = mine.filter((a) => a.correct !== null);
+    const mark = marks.find((m) => m.session_id === r.sessionId && m.learner_id === r.learnerId);
+    return {
+      liveId: r.liveId,
+      learnerId: r.learnerId,
+      learnerName: r.learnerName,
+      className: r.className,
+      at: new Date(r.endedAt!).toISOString(),
+      lessonTitle: ((r.reached ?? {}) as { lessonTitle?: string }).lessonTitle ?? "",
+      attendance: (mark?.mark as ClassReport["attendance"]) ?? null,
+      stars: stars
+        .filter((x) => x.live_id === r.liveId && x.learner_id === r.learnerId)
+        .reduce((t, x) => t + x.points, 0),
+      answered: mine.length,
+      scored: scored.length,
+      right: scored.filter((a) => a.correct === true).length,
+    };
+  });
+}
 
 export function registerLive(app: Api, db?: Db, clock: () => number = Date.now): void {
   app.secured("GET", "/v1/live/classes", async (caller, _req, reply) => {
@@ -910,6 +987,20 @@ export function registerLive(app: Api, db?: Db, clock: () => number = Date.now):
           })
           .where("id", "=", id)
           .execute();
+        // TR-1: each learner's report goes to the family (Zalo, for those who chose it)
+        const roster = (await rosterOf(tx, m.k.id)).map((r) => r.id);
+        const now = new Date(caller.now());
+        for (const r of (await classReports(tx, roster, 1)).filter((x) => x.liveId === id)) {
+          if (r.attendance === "absent") continue; // an absence has its own path (excuses, make-ups)
+          await notifyLearner(tx, now, r.learnerId, "class_report", `report:${id}:${r.learnerId}`, (name, school) => ({
+            learner_name: name,
+            class_name: m.k.name,
+            attendance: r.attendance === "late" ? "Đi muộn" : r.attendance === "present" ? "Có mặt" : "Đã học",
+            stars: `${r.stars} sao`,
+            answers: r.scored ? `${r.right}/${r.scored} câu đúng` : `${r.answered} câu trả lời`,
+            school,
+          }));
+        }
         return {
           status: 200,
           body: { ok: true },
@@ -1146,5 +1237,25 @@ export function registerLive(app: Api, db?: Db, clock: () => number = Date.now):
       if (!p) return reply.code(404).send({ error: "not_found" });
     }
     return p;
+  });
+
+  // ── TR-1: lesson reports ─────────────────────────────────────────────────────────────────
+  app.secured("GET", "/v1/me/class-reports", async (caller) =>
+    caller.tenant(async (tx) => classReports(tx, await familyLearners(tx, caller))),
+  );
+  app.secured("GET", "/v1/learners/:id/class-reports", async (caller, req, reply) => {
+    const id = String((req.params as { id?: string }).id ?? "");
+    const out = await caller.tenant(async (tx) => {
+      const cls = await classesOf(tx, caller, caller.now());
+      if (!cls || !/^[\w.:-]{1,64}$/.test(id)) return null;
+      const inMine = await tx
+        .selectFrom("roster")
+        .select("class_id")
+        .where("learner_id", "=", id)
+        .where("class_id", "in", cls.map((k) => k.id).concat(["-"]))
+        .executeTakeFirst();
+      return inMine ? classReports(tx, [id], 20) : null;
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
   });
 }

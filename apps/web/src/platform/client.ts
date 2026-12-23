@@ -72,6 +72,7 @@ import type {
   TeachClass,
   LiveSeat,
   LiveDisplay,
+  ClassReport,
   DisplayRole,
   DisplayView,
   DisplayPulse,
@@ -1850,6 +1851,10 @@ export const platformApi = {
     result<{ ok: true } | { ok: false; reason: string }>(s, "POST", `/v1/live/${encodeURIComponent(id)}/end`, {
       ...(notes.trim() ? { notes: notes.trim() } : {}),
     }),
+  /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */
+  myClassReports: (s: PlatformSession) => read<ClassReport[]>(s, "/v1/me/class-reports"),
+  learnerClassReports: (s: PlatformSession, id: string) =>
+    read<ClassReport[]>(s, `/v1/learners/${encodeURIComponent(id)}/class-reports`),
   /** TM-3: other screens of a live lesson */
   liveDisplays: (s: PlatformSession, id: string) =>
     read<LiveDisplay[]>(s, `/v1/live/${encodeURIComponent(id)}/displays`),

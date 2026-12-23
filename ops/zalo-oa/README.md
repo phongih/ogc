@@ -18,6 +18,7 @@ as **ZBS template messages by phone number**, 06:00–22:00 Viet Nam time.
 | `course_due` | Khoá học `<course_name>` của `<learner_name>` `<status>` (hạn `<due_date>`). | learner_name, course_name, status, due_date, school |
 | `tuition_due` | Học phí của `<learner_name>` tại `<school>`: hoá đơn `<invoice_no>`, còn `<amount>`, hạn `<due_date>`. | learner_name, invoice_no, amount, due_date, school |
 | `schedule_change` | `<change>` lớp `<class_name>` của `<learner_name>`: `<time>`. | learner_name, class_name, change, time, school |
+| `class_report` (TR-1, optional fifth) | `<learner_name>` vừa học lớp `<class_name>` tại `<school>`: `<attendance>`, `<stars>`, `<answers>`. | learner_name, class_name, attendance, stars, answers, school |
 
    `status` is "sắp đến hạn" or "đã quá hạn"; `change` is "Đổi lịch" or "Học bù"; `sender` is
    "Thầy cô", "Gia đình" or "Trung tâm". No letter text is ever sent.

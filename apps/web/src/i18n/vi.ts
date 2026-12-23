@@ -3025,4 +3025,9 @@ export const VI: Record<string, string> = {
   "Your teacher is talking to the whole class.": "Thầy cô đang nói với cả lớp.",
   "Not sent for {name} — try again": "Chưa gửi được cho {name} — thử lại nhé",
   "Next learner, get ready…": "Bạn tiếp theo chuẩn bị nhé…",
+  "In class": "Trên lớp",
+  "{n} stars": "{n} sao",
+  "{right}/{total} right": "Đúng {right}/{total}",
+  "{n} answers in class": "{n} câu trả lời trên lớp",
+  "After each live lesson: attendance, stars and answers": "Sau mỗi buổi học trên lớp: chuyên cần, sao và câu trả lời",
 };
