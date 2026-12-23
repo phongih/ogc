@@ -229,17 +229,14 @@ describe("course studio — review and immutable publication", () => {
     expect(await A.submit(as(TARA), "CS-B1-SPEAK")).toMatchObject({ reason: "invalid" });
   });
 
-  it("the submitter, an editor, or a teacher cannot approve; another staff member can", async () => {
+  it("the submitter or a teacher cannot approve; another staff member can, editor or not", async () => {
     // Ben submitted Phonics: Ben (teacher) cannot approve; Sam and Olivia may.
     expect(await A.approve(as(BEN), "CS-A2-PHONICS", "")).toMatchObject({ reason: "not_allowed" });
     expect((await get(SAM, "CS-A2-PHONICS")).canReview).toBe(true);
-    // Sam edits Tara's B1 draft, Tara submits: Sam may not approve, Olivia may.
+    // Sam edits Tara's B1 draft, Tara submits: Sam may approve (owner 23/12), so may Olivia.
     await edit(SAM, "CS-B1-SPEAK", (c) => ({ ...c, summary: "tightened" }));
     expect(await A.submit(as(TARA), "CS-B1-SPEAK")).toEqual({ ok: true });
-    expect(await A.approve(as(SAM), "CS-B1-SPEAK", "")).toMatchObject({
-      reason: "own_step",
-      detail: expect.stringMatching(/edited/),
-    });
+    expect((await get(SAM, "CS-B1-SPEAK")).canReview).toBe(true);
     expect(await A.approve(as(TARA), "CS-B1-SPEAK", "")).toMatchObject({ reason: "not_allowed" });
     expect(await A.approve(as(OLIVIA), "CS-B1-SPEAK", "Looks good")).toEqual({ ok: true });
     const c = await get(SAM, "CS-B1-SPEAK");

@@ -438,8 +438,8 @@ function reviewBlock(v: IiosGrantedContext, c: StoredCourse): string | null {
   if (!staffOrgOf(v) || c.orgId !== v.orgId) return "Org Admin or center staff approve";
   if (!allows(v, "courses:author")) return "your access policy does not allow reviewing courses";
   if (c.pending.submittedBy.id === v.principalId) return "you submitted it — someone else approves";
-  if (c.editors.some((e) => e.id === v.principalId))
-    return "you edited this draft — someone else approves";
+  // owner 23/12: only the submitter is kept out — a school of two who both edited a draft can
+  // still publish it (the other person approves). Editors stay listed for the reviewer.
   return null;
 }
 

@@ -327,20 +327,16 @@ describe.skipIf(!hasPg)("course studio — API", () => {
     ]);
   });
 
-  it("never your own step: the submitter and anyone who edited the draft cannot approve", async () => {
+  it("never your own step: the submitter cannot approve; another editor can (owner 23/12)", async () => {
     const sam = await as(SAM);
     const olivia = await as(OLIVIA);
-    // Sam edits Tara's draft; Tara submits; Sam may not approve, Olivia may.
+    // Sam edits Tara's draft; Tara submits; Sam (who only edited) may approve, so may Olivia.
     const s = await detail(sam, "CS-B1-SPEAK");
     await save(sam, "CS-B1-SPEAK", withLesson(s.draft, "b1-sam"), s.draftRevision);
     await step(await as(TARA), "CS-B1-SPEAK", "submit");
-    const r = await step(sam, "CS-B1-SPEAK", "approve");
-    expect([r.statusCode, r.json().reason, r.json().detail]).toEqual([
-      403,
-      "own_step",
-      "you edited this draft — someone else approves",
-    ]);
-    expect((await detail(sam, "CS-B1-SPEAK")).canReview).toBe(false);
+    const sd = await detail(sam, "CS-B1-SPEAK");
+    expect([sd.canReview, sd.reviewBlockedReason]).toEqual([true, null]);
+    expect(sd.editorsSinceLastPublication).toContain("Sam (Org Staff)");
     expect((await detail(olivia, "CS-B1-SPEAK")).canReview).toBe(true);
     // Sam's own course: Sam submits, Sam may not approve (nor return).
     const i = await detail(sam, "CS-IELTS-W1");
