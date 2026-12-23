@@ -65,6 +65,15 @@ export interface IiosClient {
    * when the person picks an organization), links with a center's one-time code, and issues.
    */
   signInZalo?(b: { code?: string; codeVerifier?: string; accessToken?: string; invite?: string; orgId?: string; ticket?: string }): Promise<ZaloSignInOutcome>;
+  /**
+   * SI-1 (OGC-ADR-086): sign in with Microsoft 365 (a PKCE code, or a ticket after choosing) or with
+   * an e-mail code (or a ticket); IIOS decides. Same outcomes as Zalo's.
+   */
+  signInVia?(kind: "microsoft" | "email", b: Record<string, string>): Promise<ZaloSignInOutcome>;
+  /** SI-1: ask IIOS to send a sign-in code (always the same answer); null when IIOS is down. */
+  emailStart?(email: string): Promise<boolean | null>;
+  /** SI-1: the Microsoft 365 tenants of the org (org admin's grant): list, add a domain, remove a tenant. */
+  msTenants?(grant: string, orgId: string, op: { add?: string; remove?: string }): Promise<{ status: number; body: unknown } | null>;
   /** A one-time code linking a Zalo account to a person (staff/admin; anyone for themselves). */
   zaloCode?(grant: string, orgId: string, principalId: string): Promise<{ status: number; body: unknown } | null>;
   /** User management (OGC-ADR-049), with the caller's grant; IIOS checks who the caller is. */
@@ -123,6 +132,7 @@ export type ZaloSignInOutcome =
   | Exclude<SignInOutcome, { kind: "choose" } | { kind: "refused" }>
   | { kind: "choose"; orgIds: string[]; ticket: string }
   | { kind: "refused"; status: number; reason: string };
+const VIA_REFUSALS = new Set(["not_signed_in", "not_invited", "not_a_member", "consent_required", "code_invalid", "tenant_not_registered"]);
 const ZALO_REFUSALS = new Set(["not_signed_in", "not_linked", "not_a_member", "consent_required", "invite_invalid", "invite_expired", "invite_used", "zalo_taken"]);
 
 export function httpIiosClient(opts: {
@@ -256,6 +266,35 @@ export function httpIiosClient(opts: {
       const e = typeof b?.error === "string" ? b.error : "";
       if ((res.status === 401 || res.status === 403) && ZALO_REFUSALS.has(e)) return { kind: "refused", status: res.status, reason: e };
       return { kind: "unavailable" };
+    },
+    async signInVia(kind, body) {
+      const r = await post(kind === "microsoft" ? "/v1/signin/microsoft" : "/v1/signin/email/verify", body, Math.max(opts.timeoutMs ?? 2000, 15000));
+      if (!r) return { kind: "unavailable" };
+      const b = (r.body ?? null) as Record<string, unknown> | null;
+      if (r.status === 200 && b && Array.isArray(b.choose) && typeof b.ticket === "string") {
+        const orgIds = b.choose.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);
+        return orgIds.length ? { kind: "choose", orgIds, ticket: b.ticket } : { kind: "unavailable" };
+      }
+      if (r.status === 200 && b && typeof b.grant === "string" && typeof b.expiresAt === "string" && typeof b.principalId === "string")
+        return {
+          kind: "ok",
+          grant: b.grant,
+          expiresAt: b.expiresAt,
+          ...(typeof b.orgId === "string" ? { orgId: b.orgId } : {}),
+          principalId: b.principalId,
+          displayName: typeof b.displayName === "string" ? b.displayName : "",
+        };
+      const e = typeof b?.error === "string" ? b.error : "";
+      if ((r.status === 401 || r.status === 403) && VIA_REFUSALS.has(e)) return { kind: "refused", status: r.status, reason: e };
+      return { kind: "unavailable" };
+    },
+    async emailStart(email) {
+      const r = await post("/v1/signin/email/start", { email }, Math.max(opts.timeoutMs ?? 2000, 12000));
+      if (!r) return null;
+      return r.status === 200 ? true : r.status === 400 ? false : null;
+    },
+    async msTenants(grant, orgId, op) {
+      return post("/v1/identity/microsoft-tenants", { grant, orgId, ...op }, 8000);
     },
     async zaloCode(grant, orgId, principalId) {
       try {

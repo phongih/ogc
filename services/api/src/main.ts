@@ -90,6 +90,12 @@ const app = buildApi({
           ...(/^[0-9]{5,30}$/.test(process.env.OGC_ZALO_APP_ID ?? "")
             ? { zaloAppId: process.env.OGC_ZALO_APP_ID }
             : {}),
+          // SI-1 (OGC-ADR-086): the Microsoft app's client id (public; its secret is IIOS's) and the
+          // e-mail code sign-in (IIOS sends the mail) — the login page shows what is on
+          ...(/^[0-9a-f-]{36}$/i.test(process.env.OGC_MS_CLIENT_ID ?? "")
+            ? { microsoftClientId: process.env.OGC_MS_CLIENT_ID }
+            : {}),
+          ...(process.env.OGC_SIGNIN_EMAIL === "1" ? { emailCode: true } : {}),
         },
       }
     : {}),

@@ -135,6 +135,7 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/login/zalo" element={<LoginPage />} />
+              <Route path="/login/microsoft" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/zalo-oa" element={<ZaloOaCallbackPage />} />
               <Route path="/join" element={<PlatformJoinPage />} />

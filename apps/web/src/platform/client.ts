@@ -264,6 +264,8 @@ export interface PlatformHealth {
     orgId: string;
     orgName: string;
     /** OGC-ADR-059: Zalo app id */ zalo?: string;
+    /** SI-1 (OGC-ADR-086): the Microsoft 365 app's client id */ microsoft?: string;
+    /** SI-1: sign-in with a code by e-mail is on */ emailCode?: boolean;
   };
   /** The public trial sign-up is open (OGC-ADR-057). */
   signup?: boolean;
@@ -773,6 +775,28 @@ export const platformApi = {
     return r.body as SignedIn | { choose: OrgChoice[] };
   },
   /** Sign-in with Zalo (OGC-ADR-059): Zalo's code + PKCE verifier (and a center's invite), or IIOS's ticket + the organization picked. */
+  /** SI-1 (OGC-ADR-086): Microsoft 365 — a PKCE code, or the ticket after choosing an organization. */
+  microsoftLogin: async (b: { code?: string; codeVerifier?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
+    const r = await send(null, "POST", "/v1/auth/microsoft", b);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as SignedIn | { choose: OrgChoice[]; ticket: string };
+  },
+  /** SI-1: ask for a sign-in code by e-mail (the same answer for every address). */
+  emailStart: async (email: string): Promise<void> => {
+    const r = await send(null, "POST", "/v1/auth/email/start", { email });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+  },
+  emailLogin: async (b: { email?: string; code?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
+    const r = await send(null, "POST", "/v1/auth/email/verify", b);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as SignedIn | { choose: OrgChoice[]; ticket: string };
+  },
+  /** SI-1: the Microsoft 365 tenants of the org (org admin): list, add a domain, remove a tenant. */
+  msTenants: async (s: PlatformSession, op: { add?: string; remove?: string } = {}) => {
+    const r = await send(s, "POST", "/v1/identity/microsoft-tenants", op);
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { tenants: { tenantId: string; domain: string; addedAt: string }[] };
+  },
   zaloLogin: async (b: {
     code?: string;
     codeVerifier?: string;

@@ -6,6 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PolicyResult } from "@ogc/contracts";
 import { buildIiosMock } from "./server.js";
 import { pgIdentityStore } from "./identity.js";
+import { pgMsTenants } from "./microsoft.js";
+import { pgEmailCodes } from "./emailCode.js";
 import { pgRevocationStore } from "./revocations.js";
 import { migrate, pgStore, seedIfMissing } from "./pgStore.js";
 import { CENTER_D1, CENTER_HAI_CHAU, ORG_LUMEN, ORG_NOVA, seedPolicies } from "./seed.js";
@@ -242,7 +244,7 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
   });
 
   it("migrates once, seeds once, survives a restart, keeps history append-only, serialises writes", async () => {
-    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql", "0003_revocation.sql", "0004_consent_text.sql", "0005_directory_queue.sql", "0006_consent_record.sql", "0007_open_center.sql", "0008_provision_org.sql", "0009_zalo.sql", "0010_claim_guardian.sql"]);
+    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql", "0003_revocation.sql", "0004_consent_text.sql", "0005_directory_queue.sql", "0006_consent_record.sql", "0007_open_center.sql", "0008_provision_org.sql", "0009_zalo.sql", "0010_claim_guardian.sql", "0011_signin_microsoft_email.sql"]);
     expect(await migrate(pool)).toEqual([]);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(2);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(0);
@@ -306,6 +308,35 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
     });
   });
 
+  it("SI-1 on PostgreSQL: Microsoft and e-mail-code links, tenants, codes (ADR-086)", async () => {
+    const ids = pgIdentityStore(pool);
+    const N = "00000000-0000-4000-8000-000000000001";
+    const L = "00000000-0000-4000-8000-000000000002";
+    await ids.invite({ orgId: N, principalId: "p-m", email: "m@sna.edu.vn", invitedBy: "t" });
+    await ids.invite({ orgId: L, principalId: "p-l", email: "m@sna.edu.vn", invitedBy: "t" });
+    expect((await ids.orgsForAs!("microsoft", "tid:oid", "m@sna.edu.vn")).sort()).toEqual([N, L].sort());
+    expect(await ids.signInAs!("microsoft", N, "tid:oid", "m@sna.edu.vn")).toMatchObject({ provider: "microsoft", principalId: "p-m" });
+    expect((await ids.signInAs!("microsoft", N, "tid:oid", "renamed@sna.edu.vn"))?.principalId).toBe("p-m");
+    expect(await ids.signInAs!("microsoft", N, "tid:other", "m@sna.edu.vn")).toBeNull(); // invite used
+    // an e-mail code reaches the principal linked with that e-mail, by any provider
+    expect((await ids.signInAs!("email", N, "m@sna.edu.vn", "m@sna.edu.vn"))?.principalId).toBe("p-m");
+    expect(await ids.signInAs!("email", L, "m@sna.edu.vn", "m@sna.edu.vn")).toMatchObject({ provider: "email", principalId: "p-l" });
+    // two principals invited with one e-mail in one org: no sign-in by code
+    await ids.invite({ orgId: N, principalId: "p-x", email: "dup@x.vn", invitedBy: "t" });
+    await ids.invite({ orgId: N, principalId: "p-y", email: "dup@x.vn", invitedBy: "t" });
+    expect(await ids.signInAs!("email", N, "dup@x.vn", "dup@x.vn")).toBeNull();
+    const tenants = pgMsTenants(pool);
+    await tenants.add(N, "11111111-1111-4111-8111-111111111111", "sna.edu.vn", "t");
+    expect(await tenants.allows(N, "11111111-1111-4111-8111-111111111111")).toBe(true);
+    expect(await tenants.orgsOf("11111111-1111-4111-8111-111111111111")).toEqual([N]);
+    await tenants.remove(N, "11111111-1111-4111-8111-111111111111");
+    expect(await tenants.list(N)).toEqual([]);
+    const codes = pgEmailCodes(pool);
+    const at = new Date("2026-12-24T00:00:00Z");
+    await codes.put({ email: "c@x.vn", code_mac: "a".repeat(64), expires_at: at, attempts: 0, sent_at: at, window_start: at, sends: 1 });
+    await codes.tried("c@x.vn");
+    expect((await codes.get("c@x.vn"))?.attempts).toBe(1);
+  });
 
   it("revoked grants on PostgreSQL survive a new store instance (A2b-1b)", async () => {
     const a = pgRevocationStore(pool);

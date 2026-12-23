@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { finishZalo, startZalo } from "../zaloAuth";
+import { finishMicrosoft, startMicrosoft } from "../microsoftAuth";
 import { useMiniApp } from "../miniapp";
 import { Button, Card, ErrorState, Spinner } from "../../ui";
 import { ApiError, platformApi, type OrgChoice, type Persona, type SignedIn } from "../client";
@@ -57,7 +58,140 @@ const REFUSAL: Record<string, string> = {
   zalo_taken: "This Zalo account is already linked to someone else at this center.",
   zalo_mismatch: "The Zalo sign-in did not complete in this tab. Please try again.",
   zalo_not_signed_in: "Zalo did not confirm this sign-in. Please try again.",
+  // SI-1 (OGC-ADR-086)
+  ms_not_invited:
+    "This Microsoft account has not been invited. Ask your school to invite your e-mail.",
+  ms_not_signed_in: "Microsoft did not confirm this sign-in. Please try again.",
+  tenant_not_registered:
+    "Your school has not turned on Microsoft sign-in for this account's organization yet. Ask the school's admin.",
+  microsoft_mismatch: "The Microsoft sign-in did not complete in this tab. Please try again.",
+  microsoft_refused: "Microsoft sign-in was cancelled.",
+  email_not_invited: "This e-mail has not been invited. Ask your center to invite it.",
+  code_invalid: "That code is wrong or has expired. Ask for a new code.",
 };
+
+function MicrosoftButton({ clientId }: { clientId: string }) {
+  const { t } = useI18n();
+  const [going, setGoing] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={going}
+      onClick={() => {
+        setGoing(true);
+        void startMicrosoft(clientId).catch(() => setGoing(false));
+      }}
+      className="flex w-full items-center justify-center gap-2 rounded-ogc border border-border bg-surface px-4 py-2.5 text-sm font-semibold hover:bg-surface-2 disabled:opacity-60"
+    >
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 21 21">
+        <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+        <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+        <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+        <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+      </svg>
+      {going ? t("Opening Microsoft…") : t("Continue with Microsoft")}
+    </button>
+  );
+}
+
+/** SI-1: a one-time code by e-mail — the address, then the 6 digits. */
+export function EmailCodeForm({
+  busy,
+  onCode,
+}: {
+  busy: boolean;
+  onCode: (email: string, code: string) => void;
+}) {
+  const { t } = useI18n();
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+  const start = useMutation({
+    mutationFn: (e: string) => platformApi.emailStart(e),
+    onSuccess: (_r, e) => {
+      setSentTo(e);
+      setCode("");
+      setWait(60);
+    },
+  });
+  const okEmail = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email.trim());
+  if (!sentTo)
+    return (
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (okEmail) start.mutate(email.trim().toLowerCase());
+        }}
+      >
+        <label className="block text-sm">
+          <span className="mb-1 block text-muted">{t("Your e-mail")}</span>
+          <input
+            type="email"
+            autoComplete="email"
+            className="w-full rounded-ogc border border-border bg-surface px-3 py-2"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <Button type="submit" disabled={!okEmail || start.isPending} className="w-full">
+          {start.isPending ? t("Sending…") : t("Send me a code")}
+        </Button>
+        {start.isError ? (
+          <p role="alert" className="text-sm text-danger">
+            {t("Could not send the code. Please try again in a minute.")}
+          </p>
+        ) : null}
+      </form>
+    );
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (/^[0-9]{6}$/.test(code)) onCode(sentTo, code);
+      }}
+    >
+      <p className="text-sm text-muted">
+        {t(
+          "If {email} was invited by your center, a 6-digit code is on its way. It is valid for 10 minutes.",
+          { email: sentTo },
+        )}
+      </p>
+      <input
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        aria-label={t("Code")}
+        maxLength={6}
+        className="w-full rounded-ogc border border-border bg-surface px-3 py-2 text-center text-2xl tracking-[0.5em]"
+        value={code}
+        onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+      />
+      <Button type="submit" disabled={code.length !== 6 || busy} className="w-full">
+        {busy ? t("Signing in") : t("Sign in")}
+      </Button>
+      <div className="flex justify-between text-xs">
+        <button type="button" className="text-muted underline" onClick={() => setSentTo(null)}>
+          {t("Use another e-mail")}
+        </button>
+        <button
+          type="button"
+          className="text-brand underline disabled:text-muted disabled:no-underline"
+          disabled={wait > 0 || start.isPending}
+          onClick={() => start.mutate(sentTo)}
+        >
+          {wait > 0 ? t("Send again in {n} s", { n: wait }) : t("Send a new code")}
+        </button>
+      </div>
+    </form>
+  );
+}
 
 function ZaloButton({ appId, invite, label }: { appId: string; invite?: string; label: string }) {
   const { t } = useI18n();
@@ -219,6 +353,7 @@ export function LoginPage() {
   const [choice, setChoice] = useState<{
     idToken?: string;
     ticket?: string;
+    via?: "zalo" | "microsoft" | "email";
     orgs: OrgChoice[];
   } | null>(null);
   const loc = useLocation();
@@ -279,11 +414,47 @@ export function LoginPage() {
         const last = lastOrg();
         setChoice({
           ticket: r.ticket,
+          via: "zalo",
           orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)),
         });
       } else signedIn(r);
     },
   });
+  // SI-1 (OGC-ADR-086): Microsoft 365 and e-mail codes end like Zalo (a ticket to choose)
+  const viaDone =
+    (via: "microsoft" | "email") => (r: SignedIn | { choose: OrgChoice[]; ticket: string }) => {
+      if ("choose" in r) {
+        const last = lastOrg();
+        setChoice({
+          ticket: r.ticket,
+          via,
+          orgs: [...r.choose].sort((a, b) => Number(b.orgId === last) - Number(a.orgId === last)),
+        });
+      } else signedIn(r);
+    };
+  const microsoft = useMutation({
+    mutationFn: (v: { code?: string; codeVerifier?: string; ticket?: string; orgId?: string }) =>
+      platformApi.microsoftLogin(v),
+    onSuccess: viaDone("microsoft"),
+  });
+  const emailCode = useMutation({
+    mutationFn: (v: { email?: string; code?: string; ticket?: string; orgId?: string }) =>
+      platformApi.emailLogin(v),
+    onSuccess: viaDone("email"),
+  });
+  const [msBack, setMsBack] = useState<"mismatch" | "refused" | null>(null);
+  const [byEmail, setByEmail] = useState(false);
+  const msHandled = useRef(false);
+  const { mutate: msMutate } = microsoft;
+  useEffect(() => {
+    if (msHandled.current || loc.pathname !== "/login/microsoft") return;
+    const back = finishMicrosoft(new URLSearchParams(loc.search));
+    if (!back) return;
+    msHandled.current = true;
+    nav("/login", { replace: true });
+    if (back === "mismatch" || back === "refused") setMsBack(back);
+    else msMutate(back);
+  }, [loc.pathname, loc.search, nav, msMutate]);
   const [zaloMismatch, setZaloMismatch] = useState(false);
   const handled = useRef(false);
   const { mutate: zaloMutate } = zalo;
@@ -348,7 +519,19 @@ export function LoginPage() {
     zalo.error instanceof ApiError
       ? String((zalo.error.body as { error?: unknown } | null)?.error)
       : "";
+  const codeOf = (e: unknown) =>
+    e instanceof ApiError ? String((e.body as { error?: unknown } | null)?.error) : "";
+  const viaError = (e: unknown, isError: boolean, prefix: "ms" | "email") => {
+    const c = codeOf(e);
+    if (prefix === "ms" && (c === "not_invited" || c === "not_signed_in"))
+      return REFUSAL[`ms_${c}`]!;
+    if (prefix === "email" && c === "not_invited") return REFUSAL.email_not_invited!;
+    return why(e, isError);
+  };
   const googleError =
+    viaError(microsoft.error, microsoft.isError, "ms") ??
+    viaError(emailCode.error, emailCode.isError, "email") ??
+    (msBack ? REFUSAL[`microsoft_${msBack}`]! : null) ??
     why(google.error, google.isError) ??
     (zaloCode === "not_signed_in" ? REFUSAL.zalo_not_signed_in! : why(zalo.error, zalo.isError)) ??
     (zaloMismatch ? REFUSAL.zalo_mismatch! : null);
@@ -398,9 +581,11 @@ export function LoginPage() {
         </h1>
         <p className="mt-1 text-sm text-muted">
           {signIn
-            ? signIn.zalo
-              ? t("Sign in with the Google or Zalo account your center invited.")
-              : t("Sign in with the Google account your center invited.")
+            ? signIn.microsoft || signIn.emailCode
+              ? t("Sign in with the account or e-mail your center invited.")
+              : signIn.zalo
+                ? t("Sign in with the Google or Zalo account your center invited.")
+                : t("Sign in with the Google account your center invited.")
             : t(
                 "Synthetic personas from the mock IIOS. The grant is issued by IIOS, not by this page.",
               )}
@@ -411,16 +596,24 @@ export function LoginPage() {
           {choice ? (
             <OrgChooser
               orgs={choice.orgs}
-              busy={google.isPending || zalo.isPending}
+              busy={
+                google.isPending || zalo.isPending || microsoft.isPending || emailCode.isPending
+              }
               onPick={(orgId) =>
-                choice.ticket
-                  ? zalo.mutate({ ticket: choice.ticket, orgId })
-                  : google.mutate({ idToken: choice.idToken!, orgId })
+                choice.via === "microsoft"
+                  ? microsoft.mutate({ ticket: choice.ticket!, orgId })
+                  : choice.via === "email"
+                    ? emailCode.mutate({ ticket: choice.ticket!, orgId })
+                    : choice.ticket
+                      ? zalo.mutate({ ticket: choice.ticket, orgId })
+                      : google.mutate({ idToken: choice.idToken!, orgId })
               }
               onCancel={() => {
                 setChoice(null);
                 google.reset();
                 zalo.reset();
+                microsoft.reset();
+                emailCode.reset();
               }}
             />
           ) : invite && signIn.zalo ? (
@@ -438,16 +631,41 @@ export function LoginPage() {
           ) : (
             <>
               <h2 className="mb-3 text-center font-brand text-lg font-semibold">
-                {t("Sign in with Google")}
+                {signIn.microsoft || signIn.emailCode
+                  ? t("Choose how to sign in")
+                  : t("Sign in with Google")}
               </h2>
-              {google.isPending || zalo.isPending ? (
+              {google.isPending || zalo.isPending || microsoft.isPending ? (
                 <Spinner label="Signing in" />
               ) : (
                 <GoogleButton clientId={signIn.google} onToken={onToken} />
               )}
+              {signIn.microsoft && !google.isPending && !zalo.isPending && !microsoft.isPending ? (
+                <div className="mt-3">
+                  <MicrosoftButton clientId={signIn.microsoft} />
+                </div>
+              ) : null}
               {signIn.zalo && !google.isPending && !zalo.isPending ? (
                 <div className="mt-4 border-t border-border pt-4">
                   <ZaloButton appId={signIn.zalo} label="Sign in with Zalo" />
+                </div>
+              ) : null}
+              {signIn.emailCode ? (
+                <div className="mt-4 border-t border-border pt-4">
+                  {byEmail ? (
+                    <EmailCodeForm
+                      busy={emailCode.isPending}
+                      onCode={(email, code) => emailCode.mutate({ email, code })}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="w-full text-center text-sm font-semibold text-brand underline"
+                      onClick={() => setByEmail(true)}
+                    >
+                      {t("Sign in with a code sent to your e-mail")}
+                    </button>
+                  )}
                 </div>
               ) : null}
             </>
@@ -461,7 +679,7 @@ export function LoginPage() {
             </p>
           ) : null}
           <p className="mt-4 text-center text-xs text-muted">
-            {signIn.zalo
+            {signIn.zalo || signIn.microsoft || signIn.emailCode
               ? t("Only accounts your center has invited or linked can sign in.")
               : t("Only Google accounts your center has invited can sign in.")}
           </p>

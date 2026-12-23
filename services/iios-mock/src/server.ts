@@ -9,7 +9,7 @@
  * Every endpoint requires the client secret (Authorization: Bearer <secret>). It refuses to start
  * without a key of at least 32 bytes and refuses NODE_ENV=production (see main.ts).
  */
-import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { IiosGrantedContext, type IiosContextResolution } from "@ogc/contracts";
 import {
@@ -27,6 +27,8 @@ import { open, sign } from "./token.js";
 import type { KernelResolver } from "./kernel/client.js";
 import type { GoogleVerifier } from "./google.js";
 import type { IdentityStore } from "./identity.js";
+import type { MicrosoftIdentity, MicrosoftVerifier, MsTenantStore } from "./microsoft.js";
+import { emailCodes, emailTicket, openEmailTicket, type EmailCodeStore, type Mailer } from "./emailCode.js";
 import { openZaloTicket, zaloTicket, type ZaloIdentity, type ZaloLinks, type ZaloVerifier } from "./zalo.js";
 import type { DirectoryQueue, RequestKind } from "./directoryQueue.js";
 import { KINDS } from "./directoryQueue.js";
@@ -58,6 +60,10 @@ export interface IiosMockOptions {
    * linked by one-time codes the center creates (POST /v1/identity/zalo-code).
    */
   zalo?: { verifier: ZaloVerifier; links: ZaloLinks; codeTtlMs?: number };
+  /** SI-1 (OGC-ADR-086): sign in with Microsoft 365 — only accounts of the tenants an org registered. */
+  microsoft?: { verifier: MicrosoftVerifier; tenants: MsTenantStore };
+  /** SI-1 (OGC-ADR-086): sign in with a one-time code by e-mail. */
+  emailCode?: { store: EmailCodeStore; mailer: Mailer; hourlyCap?: number };
   /**
    * Revoked grant ids. Default: in memory (`state.revoked`); main.ts passes the PostgreSQL store
    * so a sign-out survives a restart.
@@ -258,6 +264,141 @@ export function buildIiosMock(opts: IiosMockOptions): {
     });
   }
 
+  // ── SI-1 (OGC-ADR-086): Microsoft 365 and e-mail codes ──────────────────────────────────────
+  // Both end like Google's: an identity link (invite first), membership in the directory, a
+  // learner only with a guardian's consent, then the sealed grant.
+  const finish = async (
+    reply: import("fastify").FastifyReply,
+    orgId: string,
+    principalId: string,
+    displayName: string,
+  ) => {
+    const member = opts.kernel
+      ? await kernelMember(orgId, principalId)
+      : (() => {
+          const m = memberOf(principalId, orgId);
+          return m && m.role !== null ? m : null;
+        })();
+    if (!member) return reply.code(403).send({ error: "not_a_member" });
+    if (
+      opts.consent &&
+      member.role === "learner" &&
+      !(await opts.consent.kernel.hasConsent(orgId, principalId, CONSENT_PURPOSE)) &&
+      !(await opts.consent.center?.has(orgId, principalId))
+    )
+      return reply.code(403).send({ error: "consent_required" });
+    const iat = Math.floor(now() / 1000);
+    const { token, payload } = sign(opts.key, {
+      cid: opts.clientId,
+      org: orgId,
+      sub: principalId,
+      purpose: "ogc.platform",
+      iat,
+      exp: iat + DEFAULT_TTL,
+    });
+    return { grant: token, expiresAt: new Date(payload.exp * 1000).toISOString(), orgId, principalId, displayName };
+  };
+  const servedOrgs = () => (opts.kernel?.orgIds ? new Set(opts.kernel.orgIds()) : null);
+  const seal = (label: string, v: object, ttlMs = 5 * 60_000) => {
+    const body = Buffer.from(JSON.stringify({ ...v, exp: now() + ttlMs })).toString("base64url");
+    return `${body}.${createHmac("sha256", opts.key).update(`${label}.${body}`).digest("base64url")}`;
+  };
+  const unseal = <T>(label: string, t: string): T | null => {
+    const [body = "", sig = ""] = t.split(".");
+    const want = createHmac("sha256", opts.key).update(`${label}.${body}`).digest();
+    const got = Buffer.from(sig, "base64url");
+    if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+    try {
+      const v = JSON.parse(Buffer.from(body, "base64url").toString()) as T & { exp?: unknown };
+      return typeof v.exp === "number" && v.exp > now() ? v : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const ms = opts.microsoft;
+  if (ms && identities?.signInAs && identities.orgsForAs) {
+    const ids = identities;
+    app.post("/v1/signin/microsoft", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const orgId = typeof b.orgId === "string" ? b.orgId : "";
+      if (orgId && !UUID_RE.test(orgId)) return reply.code(400).send({ error: "bad_request" });
+      let who: MicrosoftIdentity | null = null;
+      if (typeof b.ticket === "string" && b.ticket) who = unseal<MicrosoftIdentity>("ms-ticket", b.ticket);
+      else {
+        const code = typeof b.code === "string" ? b.code : "";
+        const verifier = typeof b.codeVerifier === "string" ? b.codeVerifier : "";
+        if (!code || code.length > 4096 || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return reply.code(400).send({ error: "bad_request" });
+        try {
+          who = await ms.verifier.exchange(code, verifier);
+        } catch {
+          return reply.code(503).send({ error: "microsoft_unavailable" });
+        }
+      }
+      if (!who) return reply.code(401).send({ error: "not_signed_in" });
+      const subject = `${who.tid}:${who.oid}`;
+      const allowed = new Set(await ms.tenants.orgsOf(who.tid));
+      if (allowed.size === 0) return reply.code(403).send({ error: "tenant_not_registered" });
+      const served = servedOrgs();
+      const orgs = (await ids.orgsForAs!("microsoft", subject, who.email))
+        .filter((o) => allowed.has(o) && (!served || served.has(o)))
+        .sort();
+      if (orgs.length === 0 || (orgId && !orgs.includes(orgId))) return reply.code(403).send({ error: "not_invited" });
+      if (!orgId && orgs.length > 1) return { choose: orgs, ticket: seal("ms-ticket", who) };
+      const org = orgId || orgs[0]!;
+      const link = await ids.signInAs!("microsoft", org, subject, who.email);
+      if (!link) return reply.code(403).send({ error: "not_invited" });
+      return finish(reply, org, link.principalId, who.name ?? who.email);
+    });
+  }
+
+  const ec = opts.emailCode;
+  if (ec && identities?.signInAs && identities.orgsForAs) {
+    const ids = identities;
+    const EMAIL = /^[^@\s]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/;
+    const codes = emailCodes({
+      key: opts.key,
+      store: ec.store,
+      mailer: ec.mailer,
+      now,
+      ...(ec.hourlyCap ? { hourlyCap: ec.hourlyCap } : {}),
+      known: async (email) => {
+        const served = servedOrgs();
+        return (await ids.orgsForAs!("email", email, email)).some((o) => !served || served.has(o));
+      },
+    });
+    // Always the same answer: nobody learns from it whether an address belongs to a member.
+    app.post("/v1/signin/email/start", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
+      if (!EMAIL.test(email)) return reply.code(400).send({ error: "bad_request" });
+      await codes.start(email);
+      return { sent: true };
+    });
+    app.post("/v1/signin/email/verify", async (req, reply) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const orgId = typeof b.orgId === "string" ? b.orgId : "";
+      if (orgId && !UUID_RE.test(orgId)) return reply.code(400).send({ error: "bad_request" });
+      let email: string | null = null;
+      if (typeof b.ticket === "string" && b.ticket) email = openEmailTicket(opts.key, b.ticket, now());
+      else {
+        const e = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
+        const code = typeof b.code === "string" ? b.code.trim() : "";
+        if (!EMAIL.test(e)) return reply.code(400).send({ error: "bad_request" });
+        email = (await codes.check(e, code)) ? e : null;
+      }
+      if (!email) return reply.code(401).send({ error: "code_invalid" });
+      const served = servedOrgs();
+      const orgs = (await ids.orgsForAs!("email", email, email)).filter((o) => !served || served.has(o)).sort();
+      if (orgs.length === 0 || (orgId && !orgs.includes(orgId))) return reply.code(403).send({ error: "not_invited" });
+      if (!orgId && orgs.length > 1) return { choose: orgs, ticket: emailTicket(opts.key, email, now()) };
+      const org = orgId || orgs[0]!;
+      const link = await ids.signInAs!("email", org, email, email);
+      if (!link) return reply.code(403).send({ error: "not_invited" });
+      return finish(reply, org, link.principalId, email);
+    });
+  }
+
   // ── sign-in with Zalo (OGC-ADR-059) ─────────────────────────────────────────────────────────
   const zalo = opts.zalo;
   if (zalo) {
@@ -419,6 +560,33 @@ export function buildIiosMock(opts: IiosMockOptions): {
         if (!exists) return reply.code(404).send({ error: "unknown_person" });
         const r = await zl.createCode(c.org, pid, c.sub, opts.zalo!.codeTtlMs ?? 7 * 86400_000);
         return { code: r.code, expiresAt: r.expiresAt.toISOString() };
+      });
+    }
+    // SI-1 (OGC-ADR-086): the Microsoft 365 tenants whose accounts may sign in — the org admin's.
+    if (opts.microsoft) {
+      const tenants = opts.microsoft.tenants;
+      const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/;
+      app.post("/v1/identity/microsoft-tenants", async (req, reply) => {
+        const b = (req.body ?? {}) as Record<string, unknown>;
+        const c = await callerOfGrant(b);
+        if (!c?.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
+        if (b.add !== undefined) {
+          const domain = typeof b.add === "string" ? b.add.trim().toLowerCase() : "";
+          if (!DOMAIN.test(domain) || domain.length > 190) return reply.code(400).send({ error: "bad_request" });
+          let tid: string | null = null;
+          try {
+            tid = await opts.microsoft!.verifier.tenantOf(domain);
+          } catch {
+            return reply.code(503).send({ error: "microsoft_unavailable" });
+          }
+          if (!tid) return reply.code(404).send({ error: "tenant_not_found" });
+          await tenants.add(c.org, tid, domain, c.sub);
+        } else if (b.remove !== undefined) {
+          const tid = typeof b.remove === "string" ? b.remove.toLowerCase() : "";
+          if (!UUID_RE.test(tid)) return reply.code(400).send({ error: "bad_request" });
+          await tenants.remove(c.org, tid);
+        }
+        return { tenants: await tenants.list(c.org) };
       });
     }
     const PREFIX: Record<string, string> = { admin: "adm", staff: "stf", teacher: "tch", learner: "lrn", guardian: "gdn" };

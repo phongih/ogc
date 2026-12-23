@@ -12,6 +12,8 @@ import { watchKernelOrgs } from "./kernel/dynamic.js";
 import { googleVerifier } from "./google.js";
 import { httpZaloVerifier, memoryZaloLinks, pgZaloLinks } from "./zalo.js";
 import { relayFetch } from "./relay.js";
+import { httpMicrosoftVerifier, memoryMsTenants, pgMsTenants } from "./microsoft.js";
+import { httpMailer, memoryEmailCodes, pgEmailCodes } from "./emailCode.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 import { pgRevocationStore } from "./revocations.js";
 import { pgCenterConsents, pgConsentTexts, type CenterConsentStore, type ConsentTextStore } from "./consent.js";
@@ -99,6 +101,37 @@ console.log(
     : "iios-mock: Zalo sign-in off (OGC_ZALO_APP_ID / OGC_ZALO_APP_SECRET not set)",
 );
 
+// SI-1 (OGC-ADR-086): sign in with Microsoft 365 — on when the app (client id, secret, redirect URI)
+// is set. The secret stays here; IIOS redeems the code. Tenants are registered per organization.
+const msClientId = process.env.OGC_MS_CLIENT_ID;
+const msSecret = process.env.OGC_MS_CLIENT_SECRET;
+const msRedirect = process.env.OGC_MS_REDIRECT_URI;
+if (msClientId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(msClientId))
+  throw new Error("iios: OGC_MS_CLIENT_ID must be the application (client) id, a UUID");
+if (msRedirect && !/^https:\/\/[^/]+\/login\/microsoft$/.test(msRedirect))
+  throw new Error("iios: OGC_MS_REDIRECT_URI must be https://<host>/login/microsoft");
+const microsoft =
+  msClientId && msSecret && msRedirect
+    ? {
+        verifier: httpMicrosoftVerifier({ clientId: msClientId, clientSecret: msSecret, redirectUri: msRedirect }),
+        tenants: pool ? pgMsTenants(pool) : memoryMsTenants(),
+      }
+    : undefined;
+console.log(microsoft ? "iios-mock: Microsoft sign-in on" : "iios-mock: Microsoft sign-in off (OGC_MS_CLIENT_ID / _SECRET / _REDIRECT_URI not set)");
+
+// SI-1: sign in with a code by e-mail — on when OGC's sending service is set (resend | brevo).
+const mailProvider = process.env.OGC_MAIL_PROVIDER;
+const mailKey = process.env.OGC_MAIL_API_KEY;
+const mailFrom = process.env.OGC_MAIL_FROM;
+if (mailProvider && mailProvider !== "resend" && mailProvider !== "brevo")
+  throw new Error("iios: OGC_MAIL_PROVIDER must be resend or brevo");
+const emailCode =
+  (mailProvider === "resend" || mailProvider === "brevo") && mailKey && mailFrom
+    ? { store: pool ? pgEmailCodes(pool) : memoryEmailCodes(), mailer: httpMailer(mailProvider, mailKey, mailFrom) }
+    : undefined;
+console.log(emailCode ? `iios-mock: e-mail code sign-in on (${mailProvider})` : "iios-mock: e-mail code sign-in off (OGC_MAIL_* not set)");
+if ((microsoft || emailCode) && !identities) identities = memoryIdentityStore();
+
 const { app } = buildIiosMock({
   key,
   clientId: process.env.IIOS_MOCK_CLIENT_ID ?? "ogc",
@@ -107,6 +140,9 @@ const { app } = buildIiosMock({
   ...(kernel ? { kernel } : {}),
   ...(google && identities ? { google, identities } : {}),
   ...(zalo ? { zalo } : {}),
+  ...(identities ? { identities } : {}),
+  ...(microsoft ? { microsoft } : {}),
+  ...(emailCode ? { emailCode } : {}),
   ...(revocations ? { revocations } : {}),
   // Guardian consent (A2b-3): needs the kernel (decides, stores) and the IIOS database (texts).
   ...(kernel && consentTexts
