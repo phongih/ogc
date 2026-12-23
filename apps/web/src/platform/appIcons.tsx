@@ -30,6 +30,7 @@ const PATHS: Record<string, ReactNode> = {
       {P("M4 9.5h16M8.5 2.5v3M15.5 2.5v3M8 13h2M12 13h2M8 16.5h2")}
     </>
   ),
+  "/teach": <>{P("M3.5 5h17v10.5h-17zM8 19.5h8M12 15.5v4M10 8.5v4l3.5-2z")}</>,
   "/attendance": <>{P("M8 3.5v3M16 3.5v3M4.5 9h15M5.5 5.5h13a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1zM9 14.5l2 2 4-4")}</>,
   "/my-attendance": <>{P("M8 3.5v3M16 3.5v3M4.5 9h15M5.5 5.5h13a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1zM9 14.5l2 2 4-4")}</>,
   "/makeups": <>{P("M4.5 12a7.5 7.5 0 0 1 13-5.1L19.5 9M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-13 5.1L4.5 15M4.5 19.5V15H9")}</>,
@@ -153,6 +154,7 @@ const PATHS: Record<string, ReactNode> = {
 export const TONE: Record<string, Tone> = {
   "/schedule": "brand",
   "/my-schedule": "brand",
+  "/teach": "practice",
   "/attendance": "adapt",
   "/my-attendance": "adapt",
   "/makeups": "amber",

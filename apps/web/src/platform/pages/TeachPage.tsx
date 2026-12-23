@@ -1,0 +1,690 @@
+// TM-1 (owner 23/12, OGC-ADR-077): Teaching Mode. /teach picks the class and lesson;
+// /live/:id/screen is the projector (full screen, no app chrome); /live/:id/remote is the
+// teacher's phone. Both follow one state through a long poll.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { LiveState, LiveView } from "@ogc/contracts";
+import { Button, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
+import { VietQr } from "../../ui/VietQr";
+import { useI18n, useT } from "../../i18n";
+import { formatCenterDateTime } from "../../lib/centerTime";
+import { useSignedIn } from "../App";
+import { platformApi } from "../client";
+import { Avatar } from "../avatars";
+import { liveSlides, teacherNote } from "../live/slides";
+import { SlideView } from "../live/SlideView";
+import { MarkSheet } from "./AttendancePage";
+
+// ── the shared live state ──────────────────────────────────────────────────────────────────
+function useLive(id: string) {
+  const s = useSignedIn();
+  const base = useQuery({
+    queryKey: ["live", id],
+    queryFn: () => platformApi.live(s, id),
+    staleTime: Infinity,
+  });
+  const [state, setState] = useState<LiveState | null>(null);
+  const [stars, setStars] = useState<Record<string, number>>({});
+  const [ended, setEnded] = useState(false);
+  const version = useRef(0);
+  useEffect(() => {
+    if (!base.data) return;
+    setState(base.data.state);
+    setStars(base.data.stars);
+    setEnded(!!base.data.endedAt);
+    version.current = base.data.version;
+  }, [base.data]);
+  // the long poll loop
+  useEffect(() => {
+    if (!base.data) return;
+    let live = true;
+    (async () => {
+      while (live) {
+        try {
+          const p = await platformApi.livePulse(s, id, version.current);
+          if (!live) return;
+          if (p.version > version.current) {
+            version.current = p.version;
+            setState(p.state);
+            setStars(p.stars);
+          }
+          if (p.ended) {
+            setEnded(true);
+            return;
+          }
+        } catch {
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [base.data, id, s]);
+  const send = useCallback(
+    (patch: Partial<LiveState>) => {
+      setState((x) => (x ? { ...x, ...patch } : x)); // at once on this screen
+      void platformApi.liveState(s, id, patch);
+    },
+    [id, s],
+  );
+  return { base, view: base.data ?? null, state, stars, ended, send };
+}
+
+function leftOf(timer: LiveState["timer"], now: number): number | null {
+  if (!timer) return null;
+  if (timer.pausedLeft !== null) return timer.pausedLeft;
+  if (!timer.endsAt) return null;
+  return Math.max(0, Math.round((Date.parse(timer.endsAt) - now) / 1000));
+}
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+function useNow(ms = 500) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+// ── /teach ─────────────────────────────────────────────────────────────────────────────────
+export function TeachPage() {
+  const { t, locale } = useI18n();
+  const s = useSignedIn();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["live-classes"], queryFn: () => platformApi.liveClasses(s) });
+  const [lesson, setLesson] = useState<Record<string, number>>({});
+  const start = useMutation({
+    mutationFn: (x: { classId: string; lesson?: number }) =>
+      platformApi.startLive(s, x.classId, x.lesson),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ["live-classes"] });
+      if (r.ok) nav(`/live/${r.id}`);
+    },
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load your classes." onRetry={() => void q.refetch()} />;
+  return (
+    <section className="space-y-5">
+      <PageHeader
+        title="Teaching mode"
+        subtitle={t(
+          "Teach a lesson in class: the projector shows the slide, your phone is the remote.",
+        )}
+      />
+      {!q.data.length ? <EmptyState title="No class to teach yet" /> : null}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {q.data.map((c, i) => {
+          const pick = lesson[c.classId] ?? c.last?.lesson ?? 0;
+          return (
+            <article
+              key={c.classId}
+              data-tone={i % 4}
+              className="ogc-tone overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm"
+            >
+              <header className="ogc-tone-head relative isolate flex items-center gap-3 p-4">
+                <span
+                  className="ogc-tone-solid inline-flex h-11 w-11 items-center justify-center rounded-xl text-xl"
+                  aria-hidden="true"
+                >
+                  🎓
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-semibold">{c.className}</p>
+                  <p className="truncate text-xs text-muted">
+                    {c.centerName} · {t("{n} learners", { n: c.learners })}
+                    {c.session
+                      ? ` · ${t("today")} ${formatCenterDateTime(c.session.at, locale)}`
+                      : ""}
+                  </p>
+                </div>
+                {c.open ? (
+                  <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold text-white">
+                    ● {t("Live")}
+                  </span>
+                ) : null}
+              </header>
+              <div className="space-y-3 p-4 pt-3 text-sm">
+                {c.course ? (
+                  <>
+                    <p>
+                      📘 <span className="font-semibold">{c.course.title}</span>
+                    </p>
+                    <label className="block">
+                      <span className="text-xs text-muted">{t("Lesson")}</span>
+                      <select
+                        className="mt-1 w-full rounded-ogc border border-border bg-surface px-3 py-2"
+                        value={pick}
+                        onChange={(e) =>
+                          setLesson((x) => ({ ...x, [c.classId]: Number(e.target.value) }))
+                        }
+                        disabled={!!c.open}
+                      >
+                        {c.course.lessons.map((l, n) => (
+                          <option key={l.id} value={n}>
+                            {n + 1}. {l.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                ) : (
+                  <p className="text-muted">
+                    {t("No course linked to this class — the class tools still work.")}
+                  </p>
+                )}
+                {c.last ? (
+                  <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs">
+                    ⏮{" "}
+                    {t("Last time: {lesson}, slide {n}", {
+                      lesson: c.last.lessonTitle || "—",
+                      n: c.last.slide + 1,
+                    })}
+                    {c.last.notes ? (
+                      <span className="block text-muted">“{c.last.notes}”</span>
+                    ) : null}
+                  </p>
+                ) : null}
+                <Button
+                  disabled={start.isPending}
+                  onClick={() =>
+                    c.open
+                      ? nav(`/live/${c.open}`)
+                      : start.mutate({ classId: c.classId, ...(c.course ? { lesson: pick } : {}) })
+                  }
+                >
+                  {t(c.open ? "Continue the live lesson" : "Start teaching")}
+                </Button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// ── /live/:id — choose this device's role ──────────────────────────────────────────────────
+export function LiveLaunchPage() {
+  const t = useT();
+  const id = useParams().id ?? "";
+  const { view } = useLive(id);
+  const remote = `${window.location.origin}/live/${id}/remote`;
+  if (!view) return <Spinner label="Loading" />;
+  return (
+    <section className="space-y-5">
+      <PageHeader title={view.className} subtitle={view.course?.title ?? t("Teaching mode")} />
+      <div className="grid gap-4 md:grid-cols-2">
+        <Link
+          to={`/live/${id}/screen`}
+          className="flex flex-col items-center gap-3 rounded-ogc-lg border border-border bg-surface p-6 text-center shadow-sm hover:bg-surface-2"
+        >
+          <span className="text-5xl">📽️</span>
+          <span className="text-lg font-semibold">{t("This is the projector")}</span>
+          <span className="text-sm text-muted">
+            {t("Full screen for the class. Press F or the button to go full screen.")}
+          </span>
+        </Link>
+        <div className="flex flex-col items-center gap-3 rounded-ogc-lg border border-border bg-surface p-6 text-center shadow-sm">
+          <span className="text-lg font-semibold">📱 {t("Your phone is the remote")}</span>
+          <VietQr
+            payload={remote}
+            label={t("Open the remote on your phone")}
+            className="h-44 w-44"
+          />
+          <span className="text-sm text-muted">
+            {t("Scan with your phone (signed in with your account), or open the remote here.")}
+          </span>
+          <Link
+            to={`/live/${id}/remote`}
+            className="rounded-full border border-border px-4 py-1.5 text-sm font-semibold hover:bg-surface-2"
+          >
+            {t("Open the remote here")}
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── /live/:id/screen — the projector ───────────────────────────────────────────────────────
+export function LiveScreenPage() {
+  const t = useT();
+  const s = useSignedIn();
+  const id = useParams().id ?? "";
+  const { view, state, ended } = useLive(id);
+  const now = useNow(250);
+  const box = useRef<HTMLDivElement>(null);
+  const [spin, setSpin] = useState<string | null>(null);
+  const lastPick = useRef<string | null>(null);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "f")
+        void box.current?.requestFullscreen?.().catch(() => undefined);
+    };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, []);
+  // the name picker: run through names, land on the pick
+  useEffect(() => {
+    const p = state?.pick;
+    if (!p || p.at === lastPick.current || !view) return;
+    lastPick.current = p.at;
+    if (now - Date.parse(p.at) > 8000) return;
+    let i = 0;
+    const names = view.roster.map((r) => r.name);
+    const tick = setInterval(() => {
+      setSpin(names[i++ % Math.max(1, names.length)] ?? null);
+      if (i > 14) {
+        clearInterval(tick);
+        setSpin(null);
+      }
+    }, 90);
+    return () => clearInterval(tick);
+  }, [state?.pick, view, now]);
+  if (!view || !state) return <Spinner label="Loading" />;
+  const lesson = view.lessons[state.lesson];
+  const slides = liveSlides(lesson);
+  const slide = slides[Math.min(state.slide, slides.length - 1)]!;
+  const left = leftOf(state.timer, now);
+  const pickShown = state.pick && now - Date.parse(state.pick.at) < 15000;
+  const cheerShown = state.cheer && now - Date.parse(state.cheer.at) < 5000;
+  return (
+    <div ref={box} className="fixed inset-0 z-[200] flex flex-col bg-bg text-fg">
+      <header className="flex items-center gap-3 border-b border-border bg-surface px-[2vw] py-2 text-sm">
+        <span className="font-semibold">{view.className}</span>
+        <span className="truncate text-muted">{lesson?.title ?? ""}</span>
+        <span className="flex-1" />
+        <span className="text-muted">
+          {Math.min(state.slide, slides.length - 1) + 1}/{slides.length}
+        </span>
+        <button
+          type="button"
+          className="rounded-full border border-border px-3 py-1 text-xs hover:bg-surface-2"
+          onClick={() => void box.current?.requestFullscreen?.().catch(() => undefined)}
+        >
+          ⛶ {t("Full screen")}
+        </button>
+      </header>
+      <main className="relative min-h-0 flex-1 overflow-hidden">
+        {ended ? (
+          <div className="flex h-full items-center justify-center text-[clamp(1.5rem,4vw,3rem)] font-brand font-bold">
+            {t("Lesson ended — thank you!")} 👋
+          </div>
+        ) : state.blank ? (
+          <div className="flex h-full items-center justify-center text-[clamp(1.5rem,5vw,4rem)] font-brand font-bold text-muted">
+            {view.className}
+          </div>
+        ) : (
+          <SlideView slide={slide} reveal={state.reveal} className="mx-auto max-w-[92vw]" />
+        )}
+        {left !== null ? (
+          <div
+            className={`absolute right-[2vw] top-[2vh] rounded-3xl px-6 py-3 font-brand text-[clamp(2rem,6vw,5rem)] font-bold tabular-nums shadow-xl ${
+              left <= 10 ? "bg-danger text-white" : "bg-surface"
+            }`}
+            aria-label={t("Timer")}
+          >
+            {left === 0 ? "⏰" : mmss(left)}
+          </div>
+        ) : null}
+        {spin || pickShown ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+            <div className="flex flex-col items-center gap-4 rounded-[2rem] bg-surface px-[6vw] py-[5vh] shadow-2xl">
+              {!spin && state.pick ? (
+                <Avatar session={s} id={state.pick.learnerId} name={state.pick.name} size={140} />
+              ) : (
+                <span className="text-7xl">🎲</span>
+              )}
+              <p className="font-brand text-[clamp(2.4rem,7vw,6rem)] font-bold">
+                {spin ?? state.pick?.name}
+              </p>
+            </div>
+          </div>
+        ) : null}
+        {cheerShown && state.cheer ? (
+          <div className="absolute bottom-[4vh] left-1/2 -translate-x-1/2 rounded-full bg-amber px-8 py-4 text-center font-brand text-[clamp(1.4rem,3.5vw,3rem)] font-bold text-white shadow-2xl">
+            {"⭐".repeat(state.cheer.points)} {state.cheer.names.join(", ")}
+          </div>
+        ) : null}
+      </main>
+    </div>
+  );
+}
+
+// ── /live/:id/remote — the teacher's phone ─────────────────────────────────────────────────
+const TOOLS = [
+  { id: "stars", label: "Stars", icon: "⭐" },
+  { id: "pick", label: "Pick", icon: "🎲" },
+  { id: "timer", label: "Timer", icon: "⏱️" },
+  { id: "attendance", label: "Attendance", icon: "✅" },
+  { id: "end", label: "End", icon: "🏁" },
+] as const;
+type Tool = (typeof TOOLS)[number]["id"];
+
+export function LiveRemotePage() {
+  const { t } = useI18n();
+  const s = useSignedIn();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const id = useParams().id ?? "";
+  const { view, state, stars, ended, send } = useLive(id);
+  const now = useNow(500);
+  const [tool, setTool] = useState<Tool>("stars");
+  const [sel, setSel] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [notes, setNotes] = useState("");
+  const lessonSlides = useMemo(
+    () => (view && state ? liveSlides(view.lessons[state.lesson]) : []),
+    [view, state],
+  );
+  if (!view || !state) return <Spinner label="Loading" />;
+  if (ended)
+    return (
+      <section className="space-y-4">
+        <PageHeader title={view.className} subtitle={t("This lesson has ended.")} />
+        <Link to="/teach" className="text-brand hover:underline">
+          ← {t("Teaching mode")}
+        </Link>
+      </section>
+    );
+  const n = lessonSlides.length;
+  const cur = Math.min(state.slide, n - 1);
+  const slide = lessonSlides[cur]!;
+  const note = teacherNote(slide);
+  const go = (to: number) => send({ slide: Math.max(0, Math.min(n - 1, to)), reveal: false });
+  const left = leftOf(state.timer, now);
+  const award = async (points: number) => {
+    if (!sel.length) return;
+    await platformApi.liveStars(s, id, sel, points);
+    setSel([]);
+  };
+  const pickOne = () => {
+    const pool = view.roster.filter((r) => !picked.includes(r.id));
+    const from = pool.length ? pool : view.roster;
+    const who = from[Math.floor(Math.random() * from.length)];
+    if (!who) return;
+    setPicked((p) => (pool.length ? [...p, who.id] : [who.id]));
+    send({ pick: { learnerId: who.id, name: who.name, at: new Date().toISOString() } });
+  };
+  return (
+    <section className="mx-auto max-w-xl space-y-4">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{view.className}</p>
+          <p className="truncate text-xs text-muted">{view.course?.title ?? t("Teaching mode")}</p>
+        </div>
+        <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold text-white">
+          ● {t("Live")}
+        </span>
+      </div>
+      {view.lessons.length > 1 ? (
+        <select
+          aria-label={t("Lesson")}
+          className="w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm"
+          value={state.lesson}
+          onChange={(e) => send({ lesson: Number(e.target.value), slide: 0, reveal: false })}
+        >
+          {view.lessons.map((l, i) => (
+            <option key={l.id} value={i}>
+              {i + 1}. {l.title}
+            </option>
+          ))}
+        </select>
+      ) : null}
+      <div className="overflow-hidden rounded-ogc-lg border border-border bg-surface shadow-sm">
+        <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-xs text-muted">
+          <span>{t("Slide {n} of {total}", { n: cur + 1, total: n })}</span>
+          {state.blank ? (
+            <span className="font-semibold text-danger">{t("Screen hidden")}</span>
+          ) : null}
+        </div>
+        <div className="aspect-video overflow-hidden">
+          <SlideView slide={slide} reveal={state.reveal} compact />
+        </div>
+        {note ? (
+          <p className="border-t border-border bg-success-weak px-3 py-2 text-xs">🔑 {note}</p>
+        ) : null}
+      </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2">
+        <Button
+          variant="ghost"
+          className="!py-4 text-lg"
+          disabled={cur === 0}
+          onClick={() => go(cur - 1)}
+        >
+          ◀ {t("Back")}
+        </Button>
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            aria-pressed={state.reveal}
+            onClick={() => send({ reveal: !state.reveal })}
+            className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${state.reveal ? "border-success bg-success-weak" : "border-border bg-surface"}`}
+          >
+            {t(state.reveal ? "Hide answer" : "Show answer")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={state.blank}
+            onClick={() => send({ blank: !state.blank })}
+            className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${state.blank ? "border-danger bg-danger-weak" : "border-border bg-surface"}`}
+          >
+            {t(state.blank ? "Show screen" : "Hide screen")}
+          </button>
+        </div>
+        <Button className="!py-4 text-lg" disabled={cur >= n - 1} onClick={() => go(cur + 1)}>
+          {t("Next")} ▶
+        </Button>
+      </div>
+
+      <div
+        role="tablist"
+        className="grid grid-cols-5 gap-1 rounded-full border border-border bg-surface p-1"
+      >
+        {TOOLS.map((x) => (
+          <button
+            key={x.id}
+            role="tab"
+            type="button"
+            aria-selected={tool === x.id}
+            onClick={() => setTool(x.id)}
+            className={`rounded-full px-1 py-1.5 text-xs ${tool === x.id ? "bg-brand-weak font-semibold" : "text-muted"}`}
+          >
+            <span className="block text-base">{x.icon}</span>
+            {t(x.label)}
+          </button>
+        ))}
+      </div>
+
+      {tool === "stars" ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {view.roster.map((r) => {
+              const on = sel.includes(r.id);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setSel((x) => (on ? x.filter((y) => y !== r.id) : [...x, r.id]))}
+                  className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-sm ${on ? "border-brand bg-brand-weak font-semibold" : "border-border bg-surface"}`}
+                >
+                  <Avatar session={s} id={r.id} name={r.name} size={26} />
+                  {r.name}
+                  {stars[r.id] ? <span className="text-amber-ink">⭐{stars[r.id]}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="text-xs font-semibold text-brand hover:underline"
+              onClick={() =>
+                setSel(sel.length === view.roster.length ? [] : view.roster.map((r) => r.id))
+              }
+            >
+              {t(sel.length === view.roster.length ? "Clear" : "Whole class")}
+            </button>
+            <span className="flex-1" />
+            {[1, 2, 3].map((p) => (
+              <Button
+                key={p}
+                variant={p === 1 ? "primary" : "ghost"}
+                disabled={!sel.length}
+                onClick={() => void award(p)}
+              >
+                +{p} ⭐
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted">{t("Each star is XP for the learner (Class star).")}</p>
+        </div>
+      ) : null}
+
+      {tool === "pick" ? (
+        <div className="space-y-3 text-center">
+          <Button className="!px-8 !py-4 text-lg" onClick={pickOne} disabled={!view.roster.length}>
+            🎲 {t("Pick a learner")}
+          </Button>
+          {state.pick ? (
+            <p className="text-sm">{t("On screen: {name}", { name: state.pick.name })}</p>
+          ) : null}
+          <p className="text-xs text-muted">
+            {t("Nobody is picked twice until everyone has had a turn.")}
+          </p>
+          {state.pick ? (
+            <button
+              type="button"
+              className="text-xs text-muted hover:underline"
+              onClick={() => send({ pick: null })}
+            >
+              {t("Hide the name")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {tool === "timer" ? (
+        <div className="space-y-3 text-center">
+          <p className="font-brand text-5xl font-bold tabular-nums">
+            {left === null ? "—" : mmss(left)}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {[30, 60, 120, 180, 300, 600].map((sec) => (
+              <Button
+                key={sec}
+                variant="ghost"
+                onClick={() =>
+                  send({
+                    timer: {
+                      seconds: sec,
+                      endsAt: new Date(Date.now() + sec * 1000).toISOString(),
+                      pausedLeft: null,
+                    },
+                  })
+                }
+              >
+                {sec < 60 ? `${sec}s` : `${sec / 60}′`}
+              </Button>
+            ))}
+          </div>
+          {state.timer ? (
+            <div className="flex justify-center gap-2">
+              {state.timer.pausedLeft !== null ? (
+                <Button
+                  onClick={() =>
+                    send({
+                      timer: {
+                        ...state.timer!,
+                        endsAt: new Date(
+                          Date.now() + state.timer!.pausedLeft! * 1000,
+                        ).toISOString(),
+                        pausedLeft: null,
+                      },
+                    })
+                  }
+                >
+                  ▶ {t("Resume")}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    send({ timer: { ...state.timer!, endsAt: null, pausedLeft: left ?? 0 } })
+                  }
+                >
+                  ⏸ {t("Pause")}
+                </Button>
+              )}
+              <Button variant="ghost" onClick={() => send({ timer: null })}>
+                ✕ {t("Stop")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {tool === "attendance" ? (
+        view.sessionId ? (
+          <MarkSheet
+            s={
+              {
+                id: view.sessionId,
+                classId: view.classId,
+                className: view.className,
+                centerName: view.centerName,
+                title: "",
+                at: view.startedAt,
+                status: "to_mark",
+                kind: "regular",
+                learners: view.roster.length,
+                counts: { present: 0, late: 0, absent: 0, excused: 0 },
+                excusesPending: 0,
+                canMark: true,
+              } as Parameters<typeof MarkSheet>[0]["s"]
+            }
+            onDone={() => setTool("stars")}
+          />
+        ) : (
+          <p className="text-sm text-muted">
+            {t("No session of this class today — attendance is taken on scheduled sessions.")}
+          </p>
+        )
+      ) : null}
+
+      {tool === "end" ? (
+        <div className="space-y-3">
+          <label className="block text-sm">
+            <span className="text-xs text-muted">
+              {t("Notes for next time (what was covered, homework…)")}
+            </span>
+            <textarea
+              className="mt-1 w-full rounded-ogc border border-border bg-surface px-3 py-2"
+              rows={4}
+              maxLength={2000}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </label>
+          <Button
+            onClick={async () => {
+              await platformApi.endLive(s, id, notes);
+              void qc.invalidateQueries({ queryKey: ["live-classes"] });
+              nav("/teach");
+            }}
+          >
+            🏁 {t("End the lesson")}
+          </Button>
+          <p className="text-xs text-muted">{t("Next time the lesson opens where you stopped.")}</p>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export type { LiveView };

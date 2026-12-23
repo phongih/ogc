@@ -421,6 +421,47 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       expect((await (await as(TARA_P))("GET", "/v1/me/children")).statusCode).toBe(403);
     });
 
+    it("TM-1: Teaching Mode — start, the projector follows the remote, stars become XP, end resumes", async () => {
+      const tara = await as(TARA_P);
+      const list = (await tara("GET", "/v1/live/classes")).json();
+      const a2 = list.find((c: { classId: string }) => c.classId === A2M);
+      expect(a2.course).toMatchObject({ ref: "CS-A2-EVERYDAY" });
+      expect(a2.course.lessons.length).toBeGreaterThan(0);
+      expect(a2.open).toBeNull();
+      expect((await (await as(BEN_P))("GET", "/v1/live/classes")).json().some((c: { classId: string }) => c.classId === A2M)).toBe(false);
+      expect((await (await as("iios-principal-learner-1"))("GET", "/v1/live/classes")).statusCode).toBe(403);
+      const id = (await tara("POST", "/v1/live", { classId: A2M })).json().id as string;
+      expect((await tara("POST", "/v1/live", { classId: A2M })).json().id).toBe(id); // one open per class
+      const v = (await tara("GET", `/v1/live/${id}`)).json();
+      expect(v.roster).toHaveLength(3);
+      expect(v.lessons.length).toBe(a2.course.lessons.length);
+      expect(v.state).toMatchObject({ lesson: 0, slide: 0, reveal: false });
+      expect((await (await as(BEN_P))("GET", `/v1/live/${id}`)).statusCode).toBe(404);
+      // the projector waits; the phone moves the slide; the projector wakes with the new state
+      const waiting = tara("GET", `/v1/live/${id}/pulse?after=${v.version}`);
+      await new Promise((r) => setTimeout(r, 50));
+      expect((await tara("POST", `/v1/live/${id}/state`, { slide: 2, reveal: true })).json()).toMatchObject({ ok: true });
+      const p = (await waiting).json();
+      expect(p.version).toBe(v.version + 1);
+      expect(p.state).toMatchObject({ slide: 2, reveal: true });
+      expect((await tara("POST", `/v1/live/${id}/state`, { slide: -1 })).json().reason).toBe("invalid");
+      // stars: on the roster only; the learner earns "Class star" XP
+      expect((await tara("POST", `/v1/live/${id}/stars`, { learnerIds: [L(6)], points: 1 })).json().reason).toBe("not_on_roster");
+      expect((await tara("POST", `/v1/live/${id}/stars`, { learnerIds: [L(1), L(2)], points: 2 })).json().ok).toBe(true);
+      const p2 = (await tara("GET", `/v1/live/${id}/pulse?after=0`)).json();
+      expect(p2.stars[L(1)]).toBe(2);
+      expect(p2.state.cheer.points).toBe(2);
+      // end: notes and where it stopped; the next start resumes there
+      expect((await tara("POST", `/v1/live/${id}/end`, { notes: "Unit 1 done, homework p.12" })).json().ok).toBe(true);
+      const after = (await tara("GET", "/v1/live/classes")).json().find((c: { classId: string }) => c.classId === A2M);
+      expect(after.open).toBeNull();
+      expect(after.last).toMatchObject({ lesson: 0, slide: 2, notes: "Unit 1 done, homework p.12" });
+      const id2 = (await tara("POST", "/v1/live", { classId: A2M })).json().id;
+      expect(id2).not.toBe(id);
+      expect((await tara("GET", `/v1/live/${id2}`)).json().state).toMatchObject({ lesson: 0, slide: 2 });
+      expect((await tara("POST", `/v1/live/${id}/state`, { slide: 3 })).json().reason).toBe("ended");
+    });
+
     it("a substitute marks that one session; the 'own classes only' policy stops it", async () => {
       // Ben (free in the morning) substitutes for A2 Morning's session that is still to mark.
       const sam = await as(SAM);

@@ -32,6 +32,7 @@ import { IiosConsolePage } from "./pages/IiosConsolePage";
 import { MakeupsPage } from "./pages/MakeupsPage";
 import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
 import { MySchedulePage } from "./pages/MySchedulePage";
+import { LiveLaunchPage, LiveRemotePage, LiveScreenPage, TeachPage } from "./pages/TeachPage";
 import { MyMakeupsPage } from "./pages/MyMakeupsPage";
 import { ChildCoursesPage } from "./pages/ChildCoursesPage";
 import { WordsPage } from "./pages/WordsPage";
@@ -213,6 +214,38 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <AttendancePage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/teach"
+                element={
+                  <Protected>
+                    <TeachPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/live/:id"
+                element={
+                  <Protected>
+                    <LiveLaunchPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/live/:id/screen"
+                element={
+                  <Protected>
+                    <LiveScreenPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/live/:id/remote"
+                element={
+                  <Protected>
+                    <LiveRemotePage />
                   </Protected>
                 }
               />

@@ -103,6 +103,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         items: [
           { to: "/schedule", label: "Schedule" },
           { to: "/attendance", label: "Attendance" },
+          { to: "/teach", label: "Teaching mode" },
           { to: "/makeups", label: "Make-ups" },
           { to: "/courses", label: "Courses" },
           { to: "/students", label: "Students" },
@@ -134,6 +135,7 @@ function schoolNav(s: NavSession): NavGroup[] {
       title: "Teaching",
       items: [
         { to: "/teaching", label: "Teaching" },
+        { to: "/teach", label: "Teaching mode" },
         { to: "/attendance", label: "Attendance" },
         { to: "/courses", label: "Courses" },
         { to: "/students", label: "Students" },

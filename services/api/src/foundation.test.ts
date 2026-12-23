@@ -78,6 +78,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0036_member_avatar.sql",
       "0037_engine_default_rules.sql",
       "0038_absence_excuse.sql",
+      "0039_live_class.sql",
         ],
       });
     });

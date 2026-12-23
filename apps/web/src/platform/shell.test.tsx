@@ -39,7 +39,7 @@ describe("navFor", () => {
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/business");
   });
   it("a teacher sees teaching only", () => {
-    expect(labels({ role: "teacher" })).toEqual(["/teaching", "/attendance", "/courses", "/students", "/letters", "/public-profile"]);
+    expect(labels({ role: "teacher" })).toEqual(["/teaching", "/teach", "/attendance", "/courses", "/students", "/letters", "/public-profile"]);
   });
   it("a parent sees consent; a learner does not", () => {
     expect(labels({ role: "guardian" })).toContain("/consent");

@@ -423,7 +423,7 @@ export interface RewardRuleTable {
     | "speaking_approved"
     | "makeup_done"
     | "mission_approved"
-    | "words_reviewed";
+    | "words_reviewed" | "class_star";
   enabled: boolean;
   xp: number;
 }
@@ -751,6 +751,31 @@ export interface AbsenceExcuseTable {
   decided_at: Date | null;
   decided_note: string | null;
 }
+/** TM-1: a lesson taught live in class (OGC-ADR-077). */
+export interface LiveClassTable {
+  org_id: string;
+  id: string;
+  class_id: string;
+  session_id: string | null;
+  teacher_principal: string;
+  course_ref: string | null;
+  course_version: number | null;
+  state: unknown;
+  version: Generated<number>;
+  started_at: Date;
+  ended_at: Date | null;
+  notes: string | null;
+  reached: unknown;
+}
+export interface LiveStarTable {
+  org_id: string;
+  id: string;
+  live_id: string;
+  learner_id: string;
+  points: number;
+  given_by: string;
+  at: Date;
+}
 export interface MemberAvatarTable {
   org_id: string;
   principal_id: string;
@@ -1011,6 +1036,8 @@ export interface DB {
   media_image: MediaImageTable;
   member_avatar: MemberAvatarTable;
   absence_excuse: AbsenceExcuseTable;
+  live_class: LiveClassTable;
+  live_star: LiveStarTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;

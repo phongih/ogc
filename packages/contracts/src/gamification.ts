@@ -21,6 +21,7 @@ export const RewardKind = z.enum([
   "makeup_done",
   "mission_approved",
   "words_reviewed",
+  "class_star",
 ]);
 export type RewardKind = z.infer<typeof RewardKind>;
 
@@ -227,6 +228,13 @@ export const DEFAULT_GAMIFICATION: GamificationSettings = {
       enabled: true,
       xp: 5,
     },
+    {
+      kind: "class_star",
+      name: "Class star",
+      description: "A star the teacher gave in class (Teaching Mode); XP for each star.",
+      enabled: true,
+      xp: 5,
+    },
   ],
   badges: [
     {
@@ -298,7 +306,9 @@ export type RewardEvidence =
   | { kind: "mission"; at: string; title: string } // approved by the class teacher (XP only)
   | { kind: "makeup"; at: string; dueAt: string; unitTitle: string; className: string }
   // W-1: a center day of word reviews (count = words reviewed that day)
-  | { kind: "words"; at: string; count: number };
+  | { kind: "words"; at: string; count: number }
+  // TM-1: stars the teacher gave in class
+  | { kind: "star"; at: string; points: number; title: string };
 
 export interface DerivedRewards {
   events: RewardEvent[]; // newest first
@@ -352,6 +362,15 @@ export function deriveRewards(
           kind: r.kind,
           xp: r.xp,
           evidence: `Mission: ${e.title} · approved by your teacher`,
+        });
+    } else if (e.kind === "star") {
+      const r = ruleOn(s, "class_star");
+      if (r)
+        events.push({
+          at: e.at,
+          kind: r.kind,
+          xp: r.xp * e.points,
+          evidence: `${e.points} ⭐ in class · ${e.title}`,
         });
     } else if (e.kind === "words") {
       const r = ruleOn(s, "words_reviewed");

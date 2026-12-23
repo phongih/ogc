@@ -96,7 +96,7 @@ function Pct({ pct }: { pct: number | null }) {
 }
 
 // ── marking a session in place ─────────────────────────────────────────────────────────────
-function MarkSheet({ s, onDone }: { s: BoardSession; onDone: () => void }) {
+export function MarkSheet({ s, onDone }: { s: BoardSession; onDone: () => void }) {
   const t = useT();
   const session = useSignedIn();
   const qc = useQueryClient();
