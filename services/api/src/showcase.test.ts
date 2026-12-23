@@ -405,9 +405,11 @@ describe.skipIf(!hasPg)("public course showcase — API", () => {
     const app = new pg.Client({ connectionString: t.appUrl });
     await app.connect();
     try {
+      // PB-3: the application may add only its own organization's address (row-level security)
       await expect(
         app.query("insert into public_org (slug, org_id, name) values ('x', $1, 'X')", [NOVA]),
-      ).rejects.toThrow(/permission denied/);
+      ).rejects.toThrow(/row-level security/);
+      await expect(app.query("delete from public_org")).rejects.toThrow(/permission denied/);
       await expect(app.query("delete from course_showcase")).rejects.toThrow(/permission denied/);
       await app.query("begin");
       await app.query("select set_config('app.org_id', $1, true)", [LUMEN]);

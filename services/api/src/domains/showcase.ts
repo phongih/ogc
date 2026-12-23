@@ -191,6 +191,14 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
         title: c.draft.title,
         level: c.draft.level,
         catalog: await tx.selectFrom("course").select(["code", "name"]).orderBy("code").execute(),
+        publicSlug:
+          (
+            await tx
+              .selectFrom("public_org")
+              .select("slug")
+              .where("org_id", "=", caller.ctx.orgId)
+              .executeTakeFirst()
+          )?.slug ?? null,
       };
     });
     return out ?? reply.code(404).send({ error: "not_found" });

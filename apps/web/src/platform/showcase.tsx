@@ -142,6 +142,14 @@ function SettingsForm({ v }: { v: ShowcaseSettings }) {
             {v.updatedBy ? ` ${t("Last set by {name}.", { name: v.updatedBy })}` : ""}
           </p>
         </div>
+        {v.publicSlug === null ? (
+          <p role="note" className="rounded-ogc border border-amber bg-amber-weak px-3 py-2">
+            {t("Your school has no public address yet, so nothing shows to visitors.")}{" "}
+            <Link className="font-semibold text-brand underline" to="/brand">
+              {t("Set it on the Brand page")}
+            </Link>
+          </p>
+        ) : null}
         <label className="flex items-center gap-2 font-medium">
           <input
             type="checkbox"
@@ -280,8 +288,8 @@ function SettingsForm({ v }: { v: ShowcaseSettings }) {
             </span>
           ) : null}
           {save.data?.ok ? <span className="text-success-ink">✔ {t("Saved")}</span> : null}
-          {d.isPublic && v.publishedVersion ? (
-            <Link className="text-brand underline" to="/showcase">
+          {d.isPublic && v.publishedVersion && v.publicSlug ? (
+            <Link className="text-brand underline" to={`/showcase/${v.publicSlug}`}>
               {t("Open the public page")}
             </Link>
           ) : null}

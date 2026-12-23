@@ -30,6 +30,7 @@ import type {
   PublicInstructor,
 } from "@ogc/contracts";
 import { sql } from "kysely";
+import { slugProblem } from "./setup.js";
 import type { Db, TenantTx } from "../db.js";
 import { withTenant } from "../db.js";
 import type { Api, Caller } from "../server.js";
@@ -234,6 +235,41 @@ export function registerBrand(
       .select(["id", "name"])
       .where("principal_id", "=", c.ctx.principalId)
       .executeTakeFirst();
+
+  // ── PB-3: the school's public address (set once by brand managers) ─────────────────────────
+  app.secured("POST", "/v1/brand/public-address", async (caller, req) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    type R = { ok: true; slug: string } | { ok: false; reason: string };
+    await caller.write<R>("POST /v1/brand/public-address", { body }, async (tx) => {
+      const deny = (status: number, reason: string) => ({
+        status,
+        body: { ok: false as const, reason },
+        audit: { action: "brand:manage", resource: { step: "public-address" }, outcome: "denied" as const, reason },
+      });
+      if (!mayManage(caller)) return deny(403, "not_allowed");
+      if (Object.keys(body).some((k) => k !== "slug" && k !== "name")) return deny(422, "invalid");
+      const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const problem = slugProblem(slug);
+      if (problem) return deny(422, problem === "reserved" ? "slug_reserved" : "slug_format");
+      if (name.length < 2 || name.length > 80) return deny(422, "name_length");
+      await lock(tx, caller.ctx.orgId);
+      if (await orgRow(tx, caller.ctx.orgId)) return deny(409, "already_set");
+      if (await tx.selectFrom("public_org").select("slug").where("slug", "=", slug).executeTakeFirst())
+        return deny(409, "slug_taken");
+      await tx.insertInto("public_org").values({ slug, org_id: caller.ctx.orgId, name }).execute();
+      return {
+        status: 200,
+        body: { ok: true as const, slug },
+        audit: {
+          action: "brand:manage",
+          resource: { step: "public-address", slug },
+          outcome: "allowed" as const,
+          after: { slug, name },
+        },
+      };
+    });
+  });
 
   // ── staff: the brand page ──────────────────────────────────────────────────────────────────
   app.secured("GET", "/v1/brand", async (caller, _req, reply) => {
