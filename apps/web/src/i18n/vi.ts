@@ -3019,4 +3019,10 @@ export const VI: Record<string, string> = {
   "The join QR, then the class's answers to each question": "Mã QR vào lớp, rồi câu trả lời của cả lớp cho từng câu hỏi",
   "The stars of the lesson, the timer and the picked name, big": "Bảng sao của buổi, đồng hồ và tên được gọi, chữ lớn",
   "What the projector shows": "Giống máy chiếu",
+  "Reconnecting…": "Đang kết nối lại…",
+  "Sound on": "Đang bật âm thanh",
+  "Sound off": "Đang tắt âm thanh",
+  "Your teacher is talking to the whole class.": "Thầy cô đang nói với cả lớp.",
+  "Not sent for {name} — try again": "Chưa gửi được cho {name} — thử lại nhé",
+  "Next learner, get ready…": "Bạn tiếp theo chuẩn bị nhé…",
 };
