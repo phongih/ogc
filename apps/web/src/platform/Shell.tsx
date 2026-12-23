@@ -145,6 +145,7 @@ function schoolNav(s: NavSession): NavGroup[] {
       title: "Learning",
       items: [
         { to: "/home", label: "Home" },
+        { to: "/my-schedule", label: "Schedule" },
         { to: "/my-courses", label: "My courses" },
         { to: "/my-words", label: "Words I know" },
         { to: "/letters", label: "Letters" },
@@ -158,6 +159,7 @@ function schoolNav(s: NavSession): NavGroup[] {
     g.push({
       title: "My child",
       items: [
+        { to: "/my-schedule", label: "Schedule" },
         { to: "/child-courses", label: "Courses" },
         { to: "/my-words", label: "Words I know" },
         { to: "/letters", label: "Letters" },

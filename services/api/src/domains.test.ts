@@ -394,6 +394,27 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       ).toBe(false);
     });
 
+    it("MS-1: a learner's week; a parent sees the same; others are refused", async () => {
+      const linh = await as("iios-principal-learner-1");
+      const w = (await linh("GET", "/v1/me/schedule")).json();
+      expect(w.learners).toHaveLength(1);
+      const me = w.learners[0].id;
+      expect(w.weekStart).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(new Date(`${w.weekStart}T00:00:00Z`).getUTCDay()).toBe(1); // a Monday
+      expect(w.sessions.length).toBeGreaterThan(0);
+      expect(w.sessions.every((x: { learnerId: string }) => x.learnerId === me)).toBe(true);
+      expect(w.sessions[0]).toMatchObject({ centerName: expect.any(String), kind: "regular" });
+      expect(w.next[0]).toMatchObject({ status: "upcoming", learnerId: me });
+      const mai = (await (await as("iios-principal-guardian-1"))("GET", "/v1/me/schedule")).json();
+      expect(mai.sessions.map((x: { sessionId: string }) => x.sessionId)).toEqual(
+        w.sessions.map((x: { sessionId: string }) => x.sessionId),
+      );
+      // another week
+      const later = (await linh("GET", `/v1/me/schedule?week=2027-01-04`)).json();
+      expect(later.weekStart).toBe("2027-01-04");
+      expect((await (await as(TARA_P))("GET", "/v1/me/schedule")).statusCode).toBe(403);
+    });
+
     it("a substitute marks that one session; the 'own classes only' policy stops it", async () => {
       // Ben (free in the morning) substitutes for A2 Morning's session that is still to mark.
       const sam = await as(SAM);
