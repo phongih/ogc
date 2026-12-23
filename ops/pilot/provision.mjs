@@ -12,6 +12,7 @@ import { uuid5 } from "../iios/gen-seed.mjs";
 
 export const ROLES = ["admin", "staff", "teacher", "learner", "guardian"];
 export const MAX_LEARNERS = 15; // ADR-046 pilot bound
+export const K12_MAX_LEARNERS = 400; // K12-1 (owner 23/12, ADR-084): a school with the K-12 package
 const LABEL = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PREFIX = { admin: "adm", staff: "stf", teacher: "tch", learner: "lrn", guardian: "gdn" };
 

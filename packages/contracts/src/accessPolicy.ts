@@ -39,6 +39,7 @@ export const PolicyAction = z.enum([
   "courses:link",
   "courses:author",
   "brand:manage",
+  "school:manage",
 ]);
 export type PolicyAction = z.infer<typeof PolicyAction>;
 
@@ -179,6 +180,14 @@ export const POLICY_CATALOG: CatalogEntry[] = [
     action: "brand:manage",
     description:
       "Brand profile: edit the organization's public profile, claim its badges, verify or withdraw badges claimed by someone else",
+    roles: ["staff"],
+    criteria: [],
+    readonlyFields: [],
+  },
+  {
+    action: "school:manage",
+    description:
+      "K-12 school: programmes and grades, school years, subjects, enrolment, homerooms and advisors, subject classes, year-end promotion",
     roles: ["staff"],
     criteria: [],
     readonlyFields: [],

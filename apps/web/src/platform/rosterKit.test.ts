@@ -92,6 +92,8 @@ describe("roster import", () => {
     const many = rowsOf(Array.from({ length: 16 }, (_, i) => [`L${i}`, "B1"]));
     const capped = planRoster(many, view());
     expect(capped.rows.filter((r) => r.skip === "learner_cap")).toHaveLength(2); // 1 existing + 14 new = 15
+    // K12-1 (ADR-084): a K-12 school's cap is 400
+    expect(planRoster(many, view(), 400).rows.filter((r) => r.skip === "learner_cap")).toHaveLength(0);
   });
 
   it("queues classes, then learners, then enrolments, then parents (one per e-mail)", async () => {

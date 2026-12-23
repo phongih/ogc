@@ -43,7 +43,7 @@ const REASON: Record<string, string> = {
   email_in_use: "This e-mail is already used by another member.",
   email_required: "An e-mail (Google account) is required for this role.",
   bad_email: "That is not a valid e-mail address.",
-  learner_cap: "The pilot allows at most 15 learners.",
+  learner_cap: "The school has reached the learner limit of its package (15; K-12 schools 400).",
   center_required: "Choose a center for a staff member.",
   unknown_center: "Unknown center.",
   unknown_class: "Unknown class.",

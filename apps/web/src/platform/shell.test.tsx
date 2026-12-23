@@ -38,6 +38,13 @@ describe("navFor", () => {
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/iios");
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/business");
   });
+  it("K12-1: a school with the K-12 package has the School pages (staff and teachers)", () => {
+    expect(labels({ role: "staff", orgAdmin: false })).not.toContain("/school");
+    expect(labels({ role: "staff", orgAdmin: false, k12: true })).toContain("/school");
+    expect(labels({ role: "teacher", k12: true })).toContain("/school");
+    expect(labels({ role: "learner", k12: true })).not.toContain("/school");
+    expect(labels({ role: "guardian", k12: true })).not.toContain("/school");
+  });
   it("a teacher sees teaching only", () => {
     expect(labels({ role: "teacher" })).toEqual(["/teaching", "/teach", "/attendance", "/courses", "/students", "/letters", "/public-profile"]);
   });

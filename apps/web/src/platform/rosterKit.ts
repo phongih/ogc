@@ -18,6 +18,7 @@ import {
 } from "../features/studio/importKit";
 
 export const ROSTER_LEARNER_CAP = 15; // ADR-046 pilot bound, enforced again by the directory worker
+// K12-1 (ADR-084): a school with the K-12 package passes its own cap (400), as the worker does
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const plain = (s: string) =>
@@ -143,12 +144,12 @@ export interface Plan {
 }
 
 /** What importing these rows would do, without doing anything. */
-export function planRoster(input: RosterRow[], v: MembersView): Plan {
+export function planRoster(input: RosterRow[], v: MembersView, cap = ROSTER_LEARNER_CAP): Plan {
   const learners = v.members.filter((m) => m.role === "learner");
   const teachers = v.members.filter((m) => m.role === "teacher");
   const byEmail = new Map(v.members.filter((m) => m.email).map((m) => [m.email!.toLowerCase(), m]));
   const classByName = new Map(v.classes.map((k) => [plain(k.name), k]));
-  let room = ROSTER_LEARNER_CAP - learners.length;
+  let room = cap - learners.length;
   const seen = new Set<string>();
   const newByName = new Map<string, string>(); // plain learner name → first line, for repeat rows in other classes
   const emails = new Map<string, number>();
