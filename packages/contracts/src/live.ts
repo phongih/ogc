@@ -112,6 +112,30 @@ export interface LivePulse {
   /** LQ-1: a learner's device gets their own answer (and only their own stars) */
   mine?: LiveMine | null;
 }
+/**
+ * TM-3 (OGC-ADR-081): another screen following a live lesson, paired with a 6-digit code.
+ *  - slides: what the projector shows;
+ *  - board: the timer, the stars of the lesson and the picked name, big;
+ *  - answers: the join QR and the class's answers to the current question.
+ */
+export type DisplayRole = "slides" | "board" | "answers";
+export interface LiveDisplay {
+  id: string;
+  role: DisplayRole;
+  label: string;
+  createdAt: string;
+}
+/** What a paired screen gets: the projector's view, without the right to change anything. */
+export interface DisplayView extends Omit<LiveView, "sessionId" | "centerName" | "course"> {
+  role: DisplayRole;
+  tally: LiveTally | null;
+}
+export interface DisplayPulse extends LivePulse {
+  role: DisplayRole;
+  /** the teacher removed this screen */
+  removed?: boolean;
+}
+
 /** GET /v1/me/live — live lessons running now in the learner's classes. */
 export interface MyLiveClass {
   id: string;

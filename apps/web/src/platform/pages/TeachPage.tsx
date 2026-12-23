@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LivePulse, LiveState, LiveTally, LiveView } from "@ogc/contracts";
+import type { DisplayRole, LivePulse, LiveState, LiveTally, LiveView } from "@ogc/contracts";
 import { Button, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { VietQr } from "../../ui/VietQr";
 import { useI18n, useT } from "../../i18n";
@@ -279,11 +279,50 @@ export function LiveLaunchPage() {
 
 // ── /live/:id/screen — the projector ───────────────────────────────────────────────────────
 export function LiveScreenPage() {
-  const t = useT();
-  const s = useSignedIn();
   const id = useParams().id ?? "";
-  const { view, state, ended, tally, send } = useLive(id);
+  const { view, state, ended, tally, send, stars } = useLive(id);
+  if (!view || !state) return <Spinner label="Loading" />;
+  return (
+    <LiveStage
+      id={id}
+      view={view}
+      state={state}
+      ended={ended}
+      tally={tally}
+      send={send}
+      stars={stars}
+    />
+  );
+}
+
+/**
+ * What a screen of the live lesson shows. The projector passes `send` (it may be driven from the
+ * computer); a paired screen (TM-3) passes none, and a `role` other than the slides.
+ */
+export function LiveStage({
+  id,
+  view,
+  state,
+  ended,
+  tally,
+  send,
+  role = "slides",
+  label,
+  stars,
+}: {
+  stars?: Record<string, number>;
+  id: string;
+  view: Pick<LiveView, "className" | "lessons" | "roster">;
+  state: LiveState;
+  ended: boolean;
+  tally: LiveTally | null | undefined;
+  send?: (patch: Partial<LiveState>) => void;
+  role?: DisplayRole;
+  label?: string;
+}) {
+  const t = useT();
   const now = useNow(250);
+  const drive = send ?? (() => undefined);
   const box = useRef<HTMLDivElement>(null);
   const [spin, setSpin] = useState<string | null>(null);
   // TM-1b: the projector can be driven from the computer itself — keyboard, presenter clicker
@@ -297,7 +336,7 @@ export function LiveScreenPage() {
       void box.current?.requestFullscreen?.().catch(() => undefined);
       return;
     }
-    if (!view || !state || ended) return;
+    if (!send || ended) return;
     const n = liveSlides(view.lessons[state.lesson]).length;
     const go = (to: number) => send({ slide: Math.max(0, Math.min(n - 1, to)), reveal: false });
     if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(k)) go(state.slide + 1);
@@ -334,7 +373,6 @@ export function LiveScreenPage() {
       setSpin(null);
     };
   }, [pickAt, names]);
-  if (!view || !state) return <Spinner label="Loading" />;
   const lesson = view.lessons[state.lesson];
   const slides = liveSlides(lesson);
   const slide = slides[Math.min(state.slide, slides.length - 1)]!;
@@ -345,6 +383,9 @@ export function LiveScreenPage() {
     <div ref={box} className="fixed inset-0 z-[200] flex flex-col bg-bg text-fg">
       <header className="flex items-center gap-3 border-b border-border bg-surface px-[2vw] py-2 text-sm">
         <span className="font-semibold">{view.className}</span>
+        {label ? (
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs">{label}</span>
+        ) : null}
         <span className="truncate text-muted">{lesson?.title ?? ""}</span>
         <span className="flex-1" />
         <span className="text-muted">
@@ -367,15 +408,23 @@ export function LiveScreenPage() {
           <div className="flex h-full items-center justify-center text-[clamp(1.5rem,5vw,4rem)] font-brand font-bold text-muted">
             {view.className}
           </div>
+        ) : role === "board" ? (
+          <BoardStage view={view} stars={stars ?? {}} left={left} />
+        ) : role === "answers" ? (
+          state.ask ? (
+            <AskBoard id={id} ask={state.ask} tally={tally} />
+          ) : (
+            <JoinStage id={id} />
+          )
         ) : state.ask ? (
           <AskBoard id={id} ask={state.ask} tally={tally} />
         ) : (
           <SlideView slide={slide} reveal={state.reveal} className="mx-auto max-w-[92vw]" />
         )}
-        {state.join && !ended ? (
+        {state.join && !ended && role !== "answers" ? (
           <div
             className="absolute inset-0 flex items-center justify-center bg-black/40"
-            onClick={() => send({ join: false })}
+            onClick={() => drive({ join: false })}
           >
             <div className="flex flex-col items-center gap-4 rounded-[2rem] bg-surface px-[5vw] py-[4vh] text-center shadow-2xl">
               <p className="font-brand text-[clamp(1.6rem,4vw,3.4rem)] font-bold">
@@ -392,7 +441,7 @@ export function LiveScreenPage() {
             </div>
           </div>
         ) : null}
-        {left !== null ? (
+        {left !== null && role !== "board" ? (
           <div
             className={`absolute right-[2vw] top-[2vh] rounded-3xl px-6 py-3 font-brand text-[clamp(2rem,6vw,5rem)] font-bold tabular-nums shadow-xl ${
               left <= 10 ? "bg-danger text-white" : "bg-surface"
@@ -405,11 +454,16 @@ export function LiveScreenPage() {
         {state.pick && (spin || pickShown) ? (
           <div
             className="absolute inset-0 flex items-center justify-center bg-black/40"
-            onClick={() => send({ pick: null })}
+            onClick={() => drive({ pick: null })}
           >
             <div className="flex flex-col items-center gap-4 rounded-[2rem] bg-surface px-[6vw] py-[5vh] shadow-2xl">
               {!spin && state.pick ? (
-                <Avatar session={s} id={state.pick.learnerId} name={state.pick.name} size={140} />
+                <span
+                  className="flex h-36 w-36 items-center justify-center rounded-full bg-brand-weak font-brand text-6xl font-bold text-brand-ink"
+                  aria-hidden="true"
+                >
+                  {state.pick.name.trim().charAt(0).toUpperCase()}
+                </span>
               ) : (
                 <span className="text-7xl">🎲</span>
               )}
@@ -419,8 +473,14 @@ export function LiveScreenPage() {
             </div>
           </div>
         ) : null}
-        {!ended ? (
-          <ScreenControls id={id} view={view} state={state} slides={slides.length} send={send} />
+        {!ended && send && "id" in view ? (
+          <ScreenControls
+            id={id}
+            view={view as LiveView}
+            state={state}
+            slides={slides.length}
+            send={send}
+          />
         ) : null}
         {cheerShown && state.cheer ? (
           <div className="absolute bottom-[4vh] left-1/2 -translate-x-1/2 rounded-full bg-amber px-8 py-4 text-center font-brand text-[clamp(1.4rem,3.5vw,3rem)] font-bold text-white shadow-2xl">
@@ -428,6 +488,220 @@ export function LiveScreenPage() {
           </div>
         ) : null}
       </main>
+    </div>
+  );
+}
+
+const ROLE_LABEL: Record<DisplayRole, { label: string; hint: string }> = {
+  slides: { label: "Slides", hint: "What the projector shows" },
+  board: {
+    label: "Stars & timer",
+    hint: "The stars of the lesson, the timer and the picked name, big",
+  },
+  answers: {
+    label: "QR & answers",
+    hint: "The join QR, then the class's answers to each question",
+  },
+};
+
+/** TM-3: pair another screen with its 6-digit code, and see / remove the screens paired. */
+function ScreensTool({ id }: { id: string }) {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ["live-displays", id],
+    queryFn: () => platformApi.liveDisplays(s, id),
+  });
+  const [code, setCode] = useState("");
+  const [role, setRole] = useState<DisplayRole>("slides");
+  const [label, setLabel] = useState("");
+  const pair = useMutation({
+    mutationFn: () => platformApi.pairDisplay(s, id, code.replace(/\D/g, ""), role, label),
+    onSuccess: (r) => {
+      if (r.ok) {
+        setCode("");
+        setLabel("");
+      }
+      void qc.invalidateQueries({ queryKey: ["live-displays", id] });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (did: string) => platformApi.removeDisplay(s, id, did),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["live-displays", id] }),
+  });
+  const origin = typeof window !== "undefined" ? window.location.host : "app.ogc.eduos.vn";
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        {t(
+          "On the other screen (a TV, a computer, a parent's laptop), open {url} — it shows a 6-digit code.",
+          {
+            url: `${origin}/display`,
+          },
+        )}
+      </p>
+      <form
+        className="space-y-3 rounded-ogc-lg border border-border bg-surface p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          pair.mutate();
+        }}
+      >
+        <input
+          aria-label={t("Pairing code")}
+          inputMode="numeric"
+          placeholder="123 456"
+          maxLength={7}
+          className="w-full rounded-2xl border border-border bg-surface px-4 py-3 text-center font-brand text-3xl tracking-[0.3em] tabular-nums"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <div className="grid gap-2">
+          {(Object.keys(ROLE_LABEL) as DisplayRole[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              aria-pressed={role === r}
+              onClick={() => setRole(r)}
+              className={`rounded-2xl border px-3 py-2 text-left text-sm ${role === r ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
+            >
+              <span className="block font-semibold">{t(ROLE_LABEL[r].label)}</span>
+              <span className="block text-xs text-muted">{t(ROLE_LABEL[r].hint)}</span>
+            </button>
+          ))}
+        </div>
+        <input
+          aria-label={t("Name of this screen (optional)")}
+          placeholder={t("Name of this screen (optional)")}
+          maxLength={40}
+          className="w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={pair.isPending || code.replace(/\D/g, "").length !== 6}
+        >
+          {t("Connect the screen")}
+        </Button>
+        {pair.data && !pair.data.ok ? (
+          <p role="alert" className="text-sm text-danger">
+            {t(
+              pair.data.reason === "wrong_code"
+                ? "This code is wrong or has expired."
+                : pair.data.reason,
+            )}
+          </p>
+        ) : null}
+        {pair.data?.ok ? <p className="text-sm text-success-ink">✔ {t("Connected")}</p> : null}
+      </form>
+      <div className="space-y-2">
+        <p className="text-sm font-semibold">{t("Screens following this lesson")}</p>
+        {!list.data?.length ? (
+          <p className="text-xs text-muted">{t("Only this phone and the projector so far.")}</p>
+        ) : (
+          list.data.map((d, i) => (
+            <div
+              key={d.id}
+              className="flex items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-sm"
+            >
+              <LiveIcon name="screen" className="h-4 w-4" />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-semibold">{d.label || t("Screen {n}", { n: i + 1 })}</span>
+                <span className="text-muted"> · {t(ROLE_LABEL[d.role].label)}</span>
+              </span>
+              <button
+                type="button"
+                className="rounded-full px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-weak"
+                onClick={() => remove.mutate(d.id)}
+              >
+                {t("Remove")}
+              </button>
+            </div>
+          ))
+        )}
+        <p className="text-xs text-muted">
+          {t(
+            "Screens stop following when the lesson ends. A screen shows what the projector shows, learners' names included — pair only screens you trust.",
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** TM-3 board: the stars of the lesson, biggest first (the timer and the name come on top). */
+function BoardStage({
+  view,
+  stars,
+  left,
+}: {
+  view: Pick<LiveView, "roster">;
+  stars: Record<string, number>;
+  left: number | null;
+}) {
+  const t = useT();
+  const rows = view.roster
+    .map((r) => ({ ...r, n: stars[r.id] ?? 0 }))
+    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const top = Math.max(1, ...rows.map((r) => r.n));
+  return (
+    <div className="flex h-full flex-col px-[4vw] py-[3vh]">
+      <div className="flex items-center gap-4">
+        <h2 className="flex-1 font-brand text-[clamp(1.6rem,3.5vw,3rem)] font-bold">
+          ⭐ {t("Stars this lesson")}
+        </h2>
+        {left !== null ? (
+          <span
+            className={`rounded-3xl px-6 py-2 font-brand text-[clamp(2rem,6vw,5rem)] font-bold tabular-nums shadow-xl ${left <= 10 ? "bg-danger text-white" : "bg-surface"}`}
+            aria-label={t("Timer")}
+          >
+            {left === 0 ? "⏰" : mmss(left)}
+          </span>
+        ) : null}
+      </div>
+      <ol className="mt-[2vh] grid flex-1 content-start gap-[1.2vh] md:grid-cols-2">
+        {rows.map((r, i) => (
+          <li
+            key={r.id}
+            className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-[1.2vh] shadow-sm"
+          >
+            <span className="w-8 text-center font-brand text-[clamp(1rem,2vw,1.8rem)] font-bold text-muted">
+              {i < 3 && r.n ? ["🥇", "🥈", "🥉"][i] : i + 1}
+            </span>
+            <span className="min-w-0 flex-1 truncate font-brand text-[clamp(1.1rem,2.4vw,2.2rem)] font-bold">
+              {r.name}
+            </span>
+            <span className="h-3 w-[22%] overflow-hidden rounded-full bg-surface-2">
+              <span
+                className="block h-full rounded-full bg-amber"
+                style={{ width: `${(r.n / top) * 100}%` }}
+              />
+            </span>
+            <span className="w-16 text-right font-brand text-[clamp(1.1rem,2.4vw,2.2rem)] font-bold tabular-nums">
+              {r.n}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** TM-3 answers screen with no question open: the join QR, big. */
+function JoinStage({ id }: { id: string }) {
+  const t = useT();
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+      <p className="font-brand text-[clamp(1.6rem,4vw,3.4rem)] font-bold">
+        📱 {t("Join the class")}
+      </p>
+      <VietQr payload={joinUrl(id)} label={t("Join the class")} className="h-[50vh] w-[50vh]" />
+      <p className="text-[clamp(1rem,1.8vw,1.5rem)] text-muted">
+        {t("Questions appear here when your teacher asks one.")}
+      </p>
     </div>
   );
 }
@@ -644,6 +918,7 @@ const TOOLS = [
   { id: "pick", label: "Pick", icon: "dice" },
   { id: "timer", label: "Timer", icon: "timer" },
   { id: "attendance", label: "Attendance", icon: "attendance" },
+  { id: "screens", label: "Screens", icon: "screen" },
 ] as const;
 type Tool = (typeof TOOLS)[number]["id"];
 
@@ -850,7 +1125,7 @@ export function LiveRemotePage() {
 
       <div
         role="tablist"
-        className="grid grid-cols-5 gap-0.5 rounded-2xl border border-border bg-surface p-1"
+        className="grid grid-cols-6 gap-0.5 rounded-2xl border border-border bg-surface p-1"
       >
         {TOOLS.map((x) => (
           <button
@@ -1016,6 +1291,8 @@ export function LiveRemotePage() {
           ) : null}
         </div>
       ) : null}
+
+      {tool === "screens" ? <ScreensTool id={id} /> : null}
 
       {tool === "attendance" ? (
         view.sessionId ? (

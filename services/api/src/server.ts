@@ -203,7 +203,7 @@ export function buildApi(deps: ApiDeps): Api {
     app.options("/v1/*", { config: { public: true } }, async (req, reply) => {
       if (!allow(req, reply)) return reply.code(403).send();
       reply.header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE");
-      reply.header("access-control-allow-headers", "authorization, content-type, x-ogc-org, idempotency-key, x-study-pass");
+      reply.header("access-control-allow-headers", "authorization, content-type, x-ogc-org, idempotency-key, x-study-pass, x-display-key");
       reply.header("access-control-max-age", "600");
       return reply.code(204).send();
     });
@@ -557,7 +557,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerAttendanceBoard(app);
   registerExcuses(app);
   registerMySchedule(app);
-  registerLive(app);
+  registerLive(app, deps.db, deps.now ?? Date.now);
   registerMakeup(app);
   registerWorkforce(app);
   registerAdmissions(app);
