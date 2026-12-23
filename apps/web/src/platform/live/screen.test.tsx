@@ -105,3 +105,59 @@ describe("projector — picked name", () => {
     await waitFor(() => expect(screen.queryAllByText("Monica")).toHaveLength(0));
   });
 });
+
+describe("projector — lesson ended", () => {
+  it("offers the way back to Teaching mode and OGC home", async () => {
+    const state: LiveState = {
+      lesson: 0,
+      slide: 0,
+      reveal: false,
+      blank: false,
+      timer: null,
+      pick: null,
+      cheer: null,
+      ask: null,
+    };
+    const view = {
+      id: "x",
+      classId: "k",
+      className: "B1",
+      centerName: "c",
+      sessionId: null,
+      startedAt: "",
+      endedAt: "2026-12-23T13:00:00Z",
+      course: null,
+      lessons: [],
+      roster: [],
+      state,
+      version: 1,
+      stars: {},
+    } as LiveView;
+    vi.spyOn(platformApi, "live").mockResolvedValue(view);
+    vi.spyOn(platformApi, "livePulse").mockResolvedValue({
+      version: 1,
+      state,
+      stars: {},
+      ended: true,
+      tally: null,
+    });
+    render(
+      <I18nProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={["/live/x/screen"]}>
+            <Routes>
+              <Route path="/live/:id/screen" element={<LiveScreenPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+    expect(
+      await screen.findByRole("link", { name: /Back to Teaching mode|Về Chế độ dạy/ }),
+    ).toHaveAttribute("href", "/teach");
+    expect(screen.getByRole("link", { name: /OGC home|Về trang chủ OGC/ })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+});

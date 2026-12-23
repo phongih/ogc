@@ -3030,4 +3030,6 @@ export const VI: Record<string, string> = {
   "{right}/{total} right": "Đúng {right}/{total}",
   "{n} answers in class": "{n} câu trả lời trên lớp",
   "After each live lesson: attendance, stars and answers": "Sau mỗi buổi học trên lớp: chuyên cần, sao và câu trả lời",
+  "Back to Teaching mode": "Về Chế độ dạy",
+  "OGC home": "Về trang chủ OGC",
 };
