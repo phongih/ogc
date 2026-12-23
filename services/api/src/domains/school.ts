@@ -1391,6 +1391,7 @@ export function registerSchool(
             .selectAll()
             .where((eb) => eb.or([eb("from_id", "in", ids), eb("to_id", "in", ids)]))
             .orderBy("proposed_at")
+            .orderBy("id")
             .execute()
         : [];
       const mine = new Set(ids);

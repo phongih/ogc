@@ -616,10 +616,14 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).reason,
     ).toBe("own_proposal");
     const v = json<StandardsView>(await sam("GET", `/v1/school/standards?subjectId=${toanEn.id}`));
-    expect(v.links.map((l) => [l.state, l.proposedBy, l.proposedByMe])).toEqual([
-      ["approved", "Tara", false],
-      ["proposed", expect.any(String), true],
-    ]);
+    // both proposed at the same (test) instant: compare without order
+    expect(v.links.map((l) => [l.state, l.proposedBy, l.proposedByMe])).toHaveLength(2);
+    expect(v.links.map((l) => [l.state, l.proposedBy, l.proposedByMe])).toEqual(
+      expect.arrayContaining([
+        ["approved", "Tara", false],
+        ["proposed", expect.any(String), true],
+      ]),
+    );
     expect(v.linked.map((x) => [x.code, x.subjectName, x.programmeName])).toEqual(
       expect.arrayContaining([["MOET2018-T6-SDS-01", "Toán", "THCS (GDPT 2018)"]]),
     );
