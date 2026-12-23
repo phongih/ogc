@@ -225,6 +225,19 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
     expect(await ogcRows("select count(*)::int n from guardian_link where guardian_principal_id = 'gdn-own2'")).toEqual([{ n: 0 }]);
   });
 
+  it("GU-1: an existing parent claims a sibling (a new learner); claims wait for D-14; refusals", async () => {
+    expect(await run("add_person", { id: "gdn-fam", role: "guardian", name: "Mẹ Bin", email: "me.bin@example.com", learners: ["learner-1"] }))
+      .toMatchObject({ state: "applied" });
+    expect(await run("add_person", { id: "lrn-sib", role: "learner", name: "Bin em" })).toMatchObject({ state: "applied" });
+    expect(await run("claim_guardian", { guardian: "gdn-fam", learners: ["lrn-sib", "learner-1"] })).toMatchObject({ state: "applied" });
+    const mine = (await queue.claims(O)).filter((c) => c.guardian === "gdn-fam");
+    expect(mine.map((c) => c.learner).sort()).toEqual(["learner-1", "lrn-sib"]);
+    expect(mine.every((c) => c.verifiedAt === null)).toBe(true);
+    expect(await run("claim_guardian", { guardian: "learner-1", learners: ["lrn-sib"] })).toMatchObject({ error: "unknown_guardian" });
+    expect(await run("claim_guardian", { guardian: "gdn-fam", learners: ["nobody"] })).toMatchObject({ error: "unknown_learner" });
+    expect(await run("claim_guardian", { guardian: "gdn-fam", learners: [] })).toMatchObject({ error: "guardian_needs_learner" });
+  });
+
   it("at most 15 learners (ADR-046)", async () => {
     const have = Number((await k1("select count(*)::int n from app.learners where org_id = $1", [O])).n);
     for (let i = have; i < 15; i++)

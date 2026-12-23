@@ -5,6 +5,7 @@ import type pg from "pg";
 
 export const KINDS = [
   "add_person",
+  "claim_guardian", // GU-1: an existing parent claims more children (verified as usual, D-14)
   "add_class",
   "set_class_teacher",
   "add_to_class",

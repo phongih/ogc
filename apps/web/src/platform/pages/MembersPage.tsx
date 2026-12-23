@@ -49,6 +49,7 @@ const REASON: Record<string, string> = {
   unknown_class: "Unknown class.",
   unknown_teacher: "Unknown teacher.",
   unknown_learner: "Unknown learner.",
+  unknown_guardian: "Unknown parent.",
   unknown_person: "Unknown member.",
   guardian_needs_learner: "Choose at least one child for a parent.",
   cannot_deactivate_self: "You cannot remove your own access.",
@@ -156,9 +157,39 @@ function AddMember({
   const [center, setCenter] = useState(v.centers[0]?.id ?? "");
   const [same, setSame] = useState("");
   const [children, setChildren] = useState<string[]>([]);
+  // GU-1: a learner comes with a parent (one already here, or a new one) in the same step
+  const [parentMode, setParentMode] = useState<"none" | "existing" | "new">("none");
+  const [parentIds, setParentIds] = useState<string[]>([]);
+  const [parentName, setParentName] = useState("");
+  const [parentEmail, setParentEmail] = useState("");
+  const fam = useFamily();
   const learners = v.members.filter((m) => m.role === "learner");
+  const guardians = v.members.filter((m) => m.role === "guardian");
   const others = v.members.filter((m) => m.role !== "learner");
+  const reset = () => {
+    setName("");
+    setEmail("");
+    setSame("");
+    setChildren([]);
+    setParentMode("none");
+    setParentIds([]);
+    setParentName("");
+    setParentEmail("");
+  };
   const submit = () => {
+    if (role === "learner" && parentMode !== "none") {
+      fam.mutate(
+        {
+          learner: { name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}) },
+          ...(parentMode === "existing" ? { existingGuardians: parentIds } : {}),
+          ...(parentMode === "new"
+            ? { newGuardian: { name: parentName.trim(), email: parentEmail.trim() } }
+            : {}),
+        },
+        { onSuccess: reset },
+      );
+      return;
+    }
     onAdd({
       role,
       name: name.trim(),
@@ -249,6 +280,86 @@ function AddMember({
           </div>
         </fieldset>
       ) : null}
+      {role === "learner" ? (
+        <fieldset className="mt-3 space-y-2 text-sm">
+          <legend className="mb-1 text-muted">{t("Parent / guardian")}</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {(["none", "existing", "new"] as const)
+              .filter((x) => x !== "existing" || guardians.length)
+              .map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  aria-pressed={parentMode === x}
+                  onClick={() => setParentMode(x)}
+                  className={`rounded-full border px-3 py-1 text-xs ${
+                    parentMode === x
+                      ? "border-brand bg-brand-weak font-semibold"
+                      : "border-border bg-surface"
+                  }`}
+                >
+                  {t(
+                    x === "none"
+                      ? "Later"
+                      : x === "existing"
+                        ? "A parent already here (a sibling's)"
+                        : "A new parent",
+                  )}
+                </button>
+              ))}
+          </div>
+          {parentMode === "existing" ? (
+            <div className="flex flex-wrap gap-1.5">
+              {guardians.map((g) => {
+                const on = parentIds.includes(g.id);
+                return (
+                  <label
+                    key={g.id}
+                    className={`relative cursor-pointer rounded-full border px-3 py-1 text-xs ${
+                      on ? "border-brand bg-brand-weak font-semibold" : "border-border bg-surface"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="absolute inset-0 cursor-pointer opacity-0"
+                      checked={on}
+                      onChange={() =>
+                        setParentIds((p) => (on ? p.filter((x) => x !== g.id) : [...p, g.id]))
+                      }
+                    />
+                    {g.name}
+                    {g.children?.length ? ` · ${g.children.map((c) => c.name).join(", ")}` : ""}
+                  </label>
+                );
+              })}
+            </div>
+          ) : null}
+          {parentMode === "new" ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Field label="Parent's full name">
+                <input
+                  className={input}
+                  value={parentName}
+                  onChange={(e) => setParentName(e.target.value)}
+                />
+              </Field>
+              <Field label="Parent's Google e-mail">
+                <input
+                  className={input}
+                  type="email"
+                  value={parentEmail}
+                  onChange={(e) => setParentEmail(e.target.value)}
+                />
+              </Field>
+            </div>
+          ) : null}
+        </fieldset>
+      ) : null}
+      {fam.isError ? (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {reasonOf(t, fam.error)}
+        </p>
+      ) : null}
       <p className="mt-3 text-xs text-muted">
         {t(
           "Use another Google account if this person already has a role here (for example an owner who is also a parent): one Google account signs in as one member.",
@@ -256,7 +367,16 @@ function AddMember({
       </p>
       <Button
         className="mt-3"
-        disabled={busy || !name.trim() || (role !== "learner" && !email.trim())}
+        disabled={
+          busy ||
+          fam.isPending ||
+          !name.trim() ||
+          (role !== "learner" && !email.trim()) ||
+          (role === "learner" && parentMode === "existing" && !parentIds.length) ||
+          (role === "learner" &&
+            parentMode === "new" &&
+            (!parentName.trim() || !/.+@.+\..+/.test(parentEmail.trim())))
+        }
         onClick={submit}
       >
         {t("Add")}
@@ -394,14 +514,26 @@ function ConsentLine({ m }: { m: Member }) {
   );
 }
 
-function VerifyButton({ guardian, learner }: { guardian: string; learner: string }) {
+function VerifyButton({
+  guardian,
+  learner,
+  learners,
+}: {
+  guardian: string;
+  learner: string;
+  /** GU-1: verify several children of one parent with the same check */
+  learners?: string[];
+}) {
   const t = useT();
   const { session } = useSession();
   const qc = useQueryClient();
   const [evidence, setEvidence] = useState("");
   const [open, setOpen] = useState(false);
   const verify = useMutation({
-    mutationFn: () => platformApi.verifyGuardian(session!, guardian, learner, evidence.trim()),
+    mutationFn: async () => {
+      for (const l of learners?.length ? learners : [learner])
+        await platformApi.verifyGuardian(session!, guardian, l, evidence.trim());
+    },
     onSuccess: () => {
       setOpen(false);
       void qc.invalidateQueries({ queryKey: ["members"] });
@@ -432,8 +564,221 @@ function VerifyButton({ guardian, learner }: { guardian: string; learner: string
     </span>
   ) : (
     <Button variant="ghost" onClick={() => setOpen(true)}>
-      {t("Verify")}
+      {learners && learners.length > 1
+        ? t("Verify all ({n})", { n: learners.length })
+        : t("Verify")}
     </Button>
+  );
+}
+
+/* GU-1 (owner 23/12): families with several children. A parent already here claims more
+   children; a learner gets an existing or a new parent; links still wait for another staff
+   member to verify them (D-14), and each child still needs a parent's consent (ADR-050). */
+async function addFamily(
+  s: NonNullable<ReturnType<typeof useSession>["session"]>,
+  f: {
+    learner?: { name: string; email?: string };
+    learnerIds?: string[];
+    existingGuardians?: string[];
+    newGuardian?: { name: string; email: string };
+    guardian?: string;
+  },
+) {
+  const ids = [...(f.learnerIds ?? [])];
+  if (f.learner) {
+    const r = await platformApi.directoryChange(s, "add_person", {
+      role: "learner",
+      name: f.learner.name,
+      ...(f.learner.email ? { email: f.learner.email } : {}),
+    });
+    if (r.id) ids.push(r.id);
+  }
+  if (!ids.length) return;
+  for (const g of [...(f.existingGuardians ?? []), ...(f.guardian ? [f.guardian] : [])])
+    await platformApi.directoryChange(s, "claim_guardian", { guardian: g, learners: ids });
+  if (f.newGuardian)
+    await platformApi.directoryChange(s, "add_person", {
+      role: "guardian",
+      name: f.newGuardian.name,
+      email: f.newGuardian.email,
+      learners: ids,
+    });
+}
+
+function useFamily() {
+  const { session } = useSession();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (f: Parameters<typeof addFamily>[1]) => addFamily(session!, f),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["members"] }),
+  });
+}
+
+/** On a parent's card: claim more children — existing learners, or a new one. */
+function AddChildren({ g, v, onDone }: { g: Member; v: MembersView; onDone: () => void }) {
+  const t = useT();
+  const fam = useFamily();
+  const have = new Set((g.children ?? []).map((c) => c.learner));
+  const options = v.members.filter((m) => m.role === "learner" && !have.has(m.id));
+  const [pick, setPick] = useState<string[]>([]);
+  const [newName, setNewName] = useState("");
+  const ready = pick.length > 0 || newName.trim().length > 0;
+  return (
+    <div className="space-y-3 rounded-xl bg-surface-2 p-3 text-sm">
+      {options.length ? (
+        <fieldset>
+          <legend className="mb-1 text-xs text-muted">{t("Children already at the center")}</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {options.map((l) => {
+              const on = pick.includes(l.id);
+              return (
+                <label
+                  key={l.id}
+                  className={`relative cursor-pointer rounded-full border px-3 py-1 text-xs ${
+                    on ? "border-brand bg-brand-weak font-semibold" : "border-border bg-surface"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                    checked={on}
+                    onChange={() =>
+                      setPick((p) => (on ? p.filter((x) => x !== l.id) : [...p, l.id]))
+                    }
+                  />
+                  {l.name}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : null}
+      <label className="block">
+        <span className="text-xs text-muted">{t("Or a new child (name)")}</span>
+        <input className={input} value={newName} onChange={(e) => setNewName(e.target.value)} />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={!ready || fam.isPending}
+          onClick={() =>
+            fam.mutate(
+              {
+                guardian: g.id,
+                learnerIds: pick,
+                ...(newName.trim() ? { learner: { name: newName.trim() } } : {}),
+              },
+              { onSuccess: onDone },
+            )
+          }
+        >
+          {t("Add to the family")}
+        </Button>
+        <button type="button" className="text-xs text-muted hover:underline" onClick={onDone}>
+          {t("Close")}
+        </button>
+        {fam.isError ? (
+          <span role="alert" className="text-danger">
+            {reasonOf(t, fam.error)}
+          </span>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted">
+        {t(
+          "Each new link is verified by another staff member, and each child needs a parent's consent.",
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** On a learner's card: link a parent — one already here (e.g. a sibling's), or a new one. */
+function LinkParent({ l, v, onDone }: { l: Member; v: MembersView; onDone: () => void }) {
+  const t = useT();
+  const fam = useFamily();
+  const linked = new Set(
+    v.members.filter((g) => g.children?.some((c) => c.learner === l.id)).map((g) => g.id),
+  );
+  const parents = v.members.filter((m) => m.role === "guardian" && !linked.has(m.id));
+  const [mode, setMode] = useState<"existing" | "new">(parents.length ? "existing" : "new");
+  const [pick, setPick] = useState(parents[0]?.id ?? "");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const ready =
+    mode === "existing" ? !!pick : name.trim().length > 0 && /.+@.+\..+/.test(email.trim());
+  return (
+    <div className="space-y-3 rounded-xl bg-surface-2 p-3 text-sm">
+      <div role="group" className="flex flex-wrap gap-1.5">
+        {(parents.length ? (["existing", "new"] as const) : (["new"] as const)).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            onClick={() => setMode(m)}
+            className={`rounded-full border px-3 py-1 text-xs ${
+              mode === m ? "border-brand bg-brand-weak font-semibold" : "border-border bg-surface"
+            }`}
+          >
+            {t(m === "existing" ? "A parent already here" : "A new parent")}
+          </button>
+        ))}
+      </div>
+      {mode === "existing" ? (
+        <select
+          aria-label={t("Parent")}
+          className={input}
+          value={pick}
+          onChange={(e) => setPick(e.target.value)}
+        >
+          {parents.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+              {g.children?.length
+                ? ` — ${t("parent of {names}", { names: g.children.map((c) => c.name).join(", ") })}`
+                : ""}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label>
+            <span className="text-xs text-muted">{t("Full name")}</span>
+            <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            <span className="text-xs text-muted">{t("Google e-mail")}</span>
+            <input
+              className={input}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={!ready || fam.isPending}
+          onClick={() =>
+            fam.mutate(
+              mode === "existing"
+                ? { guardian: pick, learnerIds: [l.id] }
+                : { learnerIds: [l.id], newGuardian: { name: name.trim(), email: email.trim() } },
+              { onSuccess: onDone },
+            )
+          }
+        >
+          {t("Link the parent")}
+        </Button>
+        <button type="button" className="text-xs text-muted hover:underline" onClick={onDone}>
+          {t("Close")}
+        </button>
+        {fam.isError ? (
+          <span role="alert" className="text-danger">
+            {reasonOf(t, fam.error)}
+          </span>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -575,21 +920,34 @@ export function MembersPage() {
                 </div>
               </li>
             ))}
-            {verifyTodo.map(({ g, c }) => (
-              <li key={`v-${g.id}-${c.learner}`} className="flex flex-wrap items-center gap-2 py-2.5">
-                <span className="min-w-0 flex-1">
-                  <strong>{g.name}</strong>{" "}
-                  <span className="text-muted">
-                    · {t("parent of {name} — link waiting for verification", { name: c.name })}
+            {/* GU-1: one line per parent — several children are verified with one check */}
+            {v.members
+              .filter((g) => unverified(g).length > 0)
+              .map((g) => ({ g, kids: unverified(g) }))
+              .map(({ g, kids }) => (
+                <li key={`v-${g.id}`} className="flex flex-wrap items-center gap-2 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <strong>{g.name}</strong>{" "}
+                    <span className="text-muted">
+                      ·{" "}
+                      {t("parent of {name} — link waiting for verification", {
+                        name: kids.map((c) => c.name).join(", "),
+                      })}
+                    </span>
                   </span>
-                </span>
-                {staffMe && g.id !== session?.principalId ? (
-                  <VerifyButton guardian={g.id} learner={c.learner} />
-                ) : (
-                  <span className="text-xs text-muted">{t("Another staff member verifies it")}</span>
-                )}
-              </li>
-            ))}
+                  {staffMe && g.id !== session?.principalId ? (
+                    <VerifyButton
+                      guardian={g.id}
+                      learner={kids[0]!.learner}
+                      learners={kids.map((c) => c.learner)}
+                    />
+                  ) : (
+                    <span className="text-xs text-muted">
+                      {t("Another staff member verifies it")}
+                    </span>
+                  )}
+                </li>
+              ))}
           </ul>
         </ToneCard>
       ) : null}
@@ -669,7 +1027,11 @@ export function MembersPage() {
                   : "Invited, not signed in",
             ),
           })}
-          <button type="button" className="font-medium text-brand hover:underline" onClick={() => setFocus("")}>
+          <button
+            type="button"
+            className="font-medium text-brand hover:underline"
+            onClick={() => setFocus("")}
+          >
             {t("Show everyone")}
           </button>
         </p>
@@ -711,7 +1073,24 @@ function MemberCard({
 }) {
   const t = useT();
   const { session } = useSession();
-  const parents = m.role === "learner" ? v.members.filter((g) => g.children?.some((c) => c.learner === m.id)) : [];
+  const parents =
+    m.role === "learner"
+      ? v.members.filter((g) => g.children?.some((c) => c.learner === m.id))
+      : [];
+  // GU-1: brothers and sisters — other children of the same parents
+  const siblings =
+    m.role === "learner"
+      ? [
+          ...new Map(
+            parents
+              .flatMap((g) => g.children ?? [])
+              .filter((c) => c.learner !== m.id)
+              .map((c) => [c.learner, c.name]),
+          ).values(),
+        ]
+      : [];
+  const [linking, setLinking] = useState(false);
+  const staffMe = session?.role === "staff" || session?.orgAdmin;
   return (
     <section
       aria-label={m.name}
@@ -733,11 +1112,19 @@ function MemberCard({
             <circle key={r} cx={70} cy={70} r={r} />
           ))}
         </svg>
-        <Avatar session={session} id={m.id} name={m.name} size={44} fallbackClassName="ogc-tone-solid" />
+        <Avatar
+          session={session}
+          id={m.id}
+          name={m.name}
+          size={44}
+          fallbackClassName="ogc-tone-solid"
+        />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-base font-semibold">
             {m.name}
-            {me ? <span className="ml-1.5 text-xs font-normal text-muted">({t("you")})</span> : null}
+            {me ? (
+              <span className="ml-1.5 text-xs font-normal text-muted">({t("you")})</span>
+            ) : null}
           </h3>
           <p className="truncate text-xs text-muted">
             {t(ROLE_LABEL[m.role])}
@@ -786,6 +1173,22 @@ function MemberCard({
                 {t("Parents: {names}", { names: parents.map((p) => p.name).join(", ") })}
               </p>
             ) : null}
+            {siblings.length ? (
+              <p className="text-xs text-muted">
+                👨‍👩‍👧 {t("Siblings: {names}", { names: siblings.join(", ") })}
+              </p>
+            ) : null}
+            {linking ? (
+              <LinkParent l={m} v={v} onDone={() => setLinking(false)} />
+            ) : staffMe ? (
+              <button
+                type="button"
+                className="self-start text-xs font-semibold text-brand hover:underline"
+                onClick={() => setLinking(true)}
+              >
+                + {t(parents.length ? "Link another parent" : "Link a parent")}
+              </button>
+            ) : null}
             <ConsentLine m={m} />
           </>
         ) : null}
@@ -805,6 +1208,19 @@ function MemberCard({
               </li>
             ))}
           </ul>
+        ) : null}
+        {m.role === "guardian" ? (
+          linking ? (
+            <AddChildren g={m} v={v} onDone={() => setLinking(false)} />
+          ) : staffMe ? (
+            <button
+              type="button"
+              className="self-start text-xs font-semibold text-brand hover:underline"
+              onClick={() => setLinking(true)}
+            >
+              + {t("Add a child")}
+            </button>
+          ) : null
         ) : null}
         <div className="mt-auto pt-1">
           <ZaloLink m={m} />
