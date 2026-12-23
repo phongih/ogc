@@ -104,6 +104,31 @@ export function Refused({ r }: { r: AnyResult | undefined }) {
     </p>
   );
 }
+/** AD-1: the server explains a score in English; say it in the reader's language. */
+export function whyText(
+  why: string,
+  t: (k: string, v?: Record<string, string | number>) => string,
+  locale: string,
+): string {
+  if (!locale.startsWith("vi")) return why;
+  const rules: [RegExp, string][] = [
+    [/^Came from (?:a |an |the )?(.+)$/, "Came from {x}"],
+    [/^(.+) has a class at this center$/, "{x} has a class at this center"],
+    [/^Already learning (.+) for free$/, "Already learning {x} for free"],
+    [/^(.+) runs at another center only$/, "{x} runs at another center only"],
+    [/^(.+) is a free self-study course$/, "{x} is a free self-study course"],
+    [/^No (.+) class yet$/, "No {x} class yet"],
+    [/^(\d+) logged activit(?:y|ies)$/, "{x} logged activities"],
+    [/^Last touched (\d+) days? ago$/, "Last touched {x} days ago"],
+    [/^Stage: (.+)$/, "Stage: {x}"],
+  ];
+  if (why === "Touched today") return t(why);
+  for (const [re, key] of rules) {
+    const m = re.exec(why);
+    if (m) return t(key, { x: t(m[1]!) });
+  }
+  return why;
+}
 const pctText = (r: Ratio) => (r.pct === null ? "—" : `${r.pct}%`);
 const tabClass = (on: boolean) =>
   `whitespace-nowrap px-3 py-2 text-sm ${on ? "border-b-2 border-brand font-medium text-brand" : "text-muted"}`;
@@ -126,7 +151,7 @@ export function AdmissionsView() {
       <PageHeader title="Admissions" subtitle={api.subtitle} />
       <p className="text-xs text-muted">
         {tr(
-          "One pipeline for every lead, referrals included. Minimal profile — no phone numbers, e-mail addresses or family finances. Every rate shows what it is counted from.",
+          "One pipeline for every lead, referrals included. Minimal profile — a phone number only when the family leaves it with consent on the public form; no e-mail addresses or family finances. Every rate shows what it is counted from.",
         )}
       </p>
       {api.Banner ? <api.Banner /> : null}
@@ -308,83 +333,322 @@ function Dashboard() {
 
 // ── Pipeline ────────────────────────────────────────────────────────────────────────────────
 
-function Pipeline() {
+const STAGE_TONE: Record<LeadStage, string> = {
+  new: "#7c5cff",
+  assigned: "#3b6cff",
+  contacted: "#f59e0b",
+  placement: "#0ea5e9",
+  offer: "#14b8a6",
+  enrolled: "#22c55e",
+  lost: "#94a3b8",
+};
+const BAND_CHIP = {
+  hot: "bg-danger-weak text-danger",
+  warm: "bg-amber-weak text-amber-ink",
+  cold: "bg-surface-2 text-muted",
+} as const;
+const DAY_MS = 86_400_000;
+/** Drop targets: the stages a person sets (Billing sets "first invoice" and "enrolled"). */
+const droppable = (s: LeadStage) => MANUAL_STAGES.includes(s);
+
+/** AD-1: what the toolbar filters on (search: name, course, phone digits). */
+export function matchLead(
+  l: Lead,
+  f: { q: string; band: string; course: string; who: string; source: string },
+): boolean {
+  if (f.band !== "all" && l.score.band !== f.band) return false;
+  if (f.course && l.courseCode !== f.course) return false;
+  if (f.source && l.source !== f.source) return false;
+  if (f.who === "none" ? !!l.assignedTo : f.who && l.assignedTo?.principalId !== f.who)
+    return false;
+  const q = f.q.trim().toLowerCase();
+  if (!q) return true;
+  const digits = q.replace(/\D/g, "");
+  return (
+    l.learnerName.toLowerCase().includes(q) ||
+    l.courseCode.toLowerCase().includes(q) ||
+    (digits.length >= 3 && !!l.contact && `0${l.contact.phone.slice(2)}`.includes(digits))
+  );
+}
+
+export function Pipeline() {
   const t = useT();
   const api = useAdmissionsApi();
+  const act = useAction();
   const q = useQuery({
     queryKey: [...api.key, "adm-leads"],
     queryFn: () => api.listLeads(),
   });
   const [open, setOpen] = useState<string | null>(null);
-  const [band, setBand] = useState<"all" | "hot" | "warm" | "cold">("all");
+  const [f, setF] = useState({ q: "", band: "all", course: "", who: "", source: "" });
   const [adding, setAdding] = useState(false);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<LeadStage | null>(null);
   if (!q.data) return <Spinner label="Loading leads" />;
-  const list = q.data.filter((l) => band === "all" || l.score.band === band);
-  const selected = q.data.find((l) => l.id === open) ?? null;
+  const all = q.data;
+  const list = all.filter((l) => matchLead(l, f));
+  const selected = all.find((l) => l.id === open) ?? null;
+  const courses = [...new Set(all.map((l) => l.courseCode))].sort();
+  const sources = [...new Set(all.map((l) => l.source))];
+  const people = [
+    ...new Map(
+      all.filter((l) => l.assignedTo).map((l) => [l.assignedTo!.principalId, l.assignedTo!.name]),
+    ),
+  ];
+  const bandCount = (b: string) =>
+    all.filter((l) => l.score.band === b && l.stage !== "lost").length;
+  const now = Date.now();
+  const drop = (stage: LeadStage) => {
+    const l = all.find((x) => x.id === drag);
+    setDrag(null);
+    setOver(null);
+    if (
+      !l ||
+      l.stage === stage ||
+      !droppable(stage) ||
+      l.stage === "offer" ||
+      l.stage === "enrolled"
+    )
+      return;
+    if (stage === "lost") {
+      setOpen(l.id); // a reason is needed: the drawer asks for it
+      return;
+    }
+    act.mutate(() => api.moveStage(l.id, stage));
+  };
+  const sel = "rounded-full border border-border bg-surface px-3 py-2 text-sm";
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-ogc-lg border border-border bg-surface p-3 shadow-sm">
+        <input
+          type="search"
+          aria-label={t("Search leads")}
+          placeholder={t("Search name, course or phone…")}
+          className="min-w-[12rem] flex-1 rounded-full border border-border bg-surface px-4 py-2 text-sm"
+          value={f.q}
+          onChange={(e) => setF({ ...f, q: e.target.value })}
+        />
+        <select
+          aria-label="Course"
+          className={sel}
+          value={f.course}
+          onChange={(e) => setF({ ...f, course: e.target.value })}
+        >
+          <option value="">{t("All courses")}</option>
+          {courses.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Counselor"
+          className={sel}
+          value={f.who}
+          onChange={(e) => setF({ ...f, who: e.target.value })}
+        >
+          <option value="">{t("All counselors")}</option>
+          <option value="none">{t("Not assigned")}</option>
+          {people.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        {sources.length > 1 ? (
+          <select
+            aria-label="Source"
+            className={sel}
+            value={f.source}
+            onChange={(e) => setF({ ...f, source: e.target.value })}
+          >
+            <option value="">{t("All sources")}</option>
+            {sources.map((s) => (
+              <option key={s} value={s}>
+                {t(SOURCE_LABEL[s] ?? s)}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <select
+          aria-label="Score band"
+          className={sel}
+          value={f.band}
+          onChange={(e) => setF({ ...f, band: e.target.value })}
+        >
+          <option value="all">{t("All scores")}</option>
+          <option value="hot">
+            {t("Hot")} ({bandCount("hot")})
+          </option>
+          <option value="warm">
+            {t("Warm")} ({bandCount("warm")})
+          </option>
+          <option value="cold">
+            {t("Cold")} ({bandCount("cold")})
+          </option>
+        </select>
+        <span className="flex-1" />
         <Button onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
           {t("+ New lead")}
         </Button>
-        <label className="text-sm">
-          <span className="sr-only">{t("Score band")}</span>
-          <select
-            aria-label="Score band"
-            className="rounded-ogc border border-border bg-surface p-1"
-            value={band}
-            onChange={(e) => setBand(e.target.value as typeof band)}
-          >
-            <option value="all">{t("All scores")}</option>
-            <option value="hot">{t("Hot")}</option>
-            <option value="warm">{t("Warm")}</option>
-            <option value="cold">{t("Cold")}</option>
-          </select>
-        </label>
       </div>
       {adding ? <NewLead onDone={() => setAdding(false)} /> : null}
+      <p className="text-xs text-muted">
+        {t("Drag a card to another stage. First invoice and Enrolled are set by Billing.")}
+      </p>
+      <Refused r={act.data} />
       <div className="flex gap-3 overflow-x-auto pb-2" aria-label="Pipeline board">
         {[...FUNNEL, "lost" as LeadStage].map((stage) => {
           const col = list.filter((l) => l.stage === stage);
+          const canDrop = drag !== null && droppable(stage);
+          const tone = STAGE_TONE[stage];
+          if (!col.length && drag === null)
+            return (
+              <section
+                key={stage}
+                aria-label={STAGE_LABEL[stage]}
+                className="flex w-11 shrink-0 flex-col items-center gap-2 rounded-2xl border border-border bg-surface/70 py-3"
+                title={t(STAGE_LABEL[stage])}
+              >
+                <span
+                  className="flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white"
+                  style={{ background: tone }}
+                >
+                  0
+                </span>
+                <span
+                  className="text-xs font-semibold [writing-mode:vertical-rl]"
+                  style={{ color: tone }}
+                >
+                  {t(STAGE_LABEL[stage])}
+                </span>
+              </section>
+            );
           return (
             <section
               key={stage}
               aria-label={STAGE_LABEL[stage]}
-              className="w-56 shrink-0 space-y-2"
+              onDragOver={(e) => {
+                if (canDrop) {
+                  e.preventDefault();
+                  setOver(stage);
+                }
+              }}
+              onDragLeave={() => setOver((o) => (o === stage ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault();
+                drop(stage);
+              }}
+              className={`w-72 shrink-0 space-y-2 rounded-2xl border p-2 transition ${
+                over === stage
+                  ? "border-brand bg-brand-weak"
+                  : drag && !canDrop
+                    ? "border-border bg-surface-2/60 opacity-60"
+                    : "border-transparent"
+              }`}
             >
-              <h3 className="flex justify-between text-sm font-medium">
-                <span>{t(STAGE_LABEL[stage])}</span>
-                <span className="text-muted">{col.length}</span>
-              </h3>
-              {col.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  aria-label={`Open ${l.learnerName}`}
-                  aria-pressed={open === l.id}
-                  onClick={() => setOpen(open === l.id ? null : l.id)}
-                  className={`block w-full rounded-ogc border bg-surface p-2 text-left text-sm ${open === l.id ? "border-brand" : "border-border"}`}
+              <h3
+                className="flex items-center justify-between rounded-xl bg-surface px-3 py-2 text-sm font-semibold shadow-sm"
+                style={{ borderBottom: `2px solid ${tone}` }}
+              >
+                <span style={{ color: tone }}>{t(STAGE_LABEL[stage])}</span>
+                <span
+                  className="rounded-full px-2 py-0.5 text-xs font-bold text-white"
+                  style={{ background: tone }}
                 >
-                  <span className="flex justify-between gap-1">
-                    <span className="font-medium">{l.learnerName}</span>
-                    <span className={BAND_STYLE[l.score.band]}>
-                      {l.score.total} {t(BAND_LABEL[l.score.band])}
+                  {col.length}
+                </span>
+              </h3>
+              {col.map((l) => {
+                const days = Math.max(0, Math.floor((now - Date.parse(l.lastTouchAt)) / DAY_MS));
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    draggable={droppable(l.stage) && l.stage !== "lost"}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", l.id);
+                      setDrag(l.id);
+                    }}
+                    onDragEnd={() => {
+                      setDrag(null);
+                      setOver(null);
+                    }}
+                    aria-label={`Open ${l.learnerName}`}
+                    aria-pressed={open === l.id}
+                    onClick={() => setOpen(open === l.id ? null : l.id)}
+                    className={`block w-full rounded-2xl border-l-4 bg-surface p-3 text-left text-sm shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${open === l.id ? "ring-2 ring-brand" : ""} ${drag === l.id ? "opacity-50" : ""}`}
+                    style={{ borderLeftColor: l.score.band === "hot" ? "var(--ogc-danger)" : tone }}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                        style={{ background: `${tone}22`, color: tone }}
+                        aria-hidden="true"
+                      >
+                        {l.learnerName.trim().charAt(0).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-semibold">{l.learnerName}</span>
+                      <span className="text-xs font-bold tabular-nums">{l.score.total}</span>
                     </span>
-                  </span>
-                  <span className="block text-xs text-muted">
-                    {l.courseCode} · {t(SOURCE_LABEL[l.source] ?? l.source)}
-                    {l.assignedTo ? ` · ${l.assignedTo.name.split(" ")[0]}` : ""}
-                  </span>
-                  {l.stale ? (
-                    <span className="text-xs text-danger">{t("No activity for a while")}</span>
-                  ) : null}
-                </button>
-              ))}
+                    <span className="mt-2 flex flex-wrap gap-1 text-[11px] font-semibold">
+                      <span className="rounded-full bg-brand-weak px-2 py-0.5 text-brand-ink">
+                        {l.courseCode}
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 ${BAND_CHIP[l.score.band]}`}>
+                        {l.score.band === "hot" ? "🔥 " : ""}
+                        {t(BAND_LABEL[l.score.band])}
+                      </span>
+                      {l.freeStudy ? (
+                        <span className="rounded-full bg-success-weak px-2 py-0.5 text-success-ink">
+                          📖 {t("Learning for free")}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-2">
+                      <span
+                        className="block h-full rounded-full"
+                        style={{
+                          width: `${l.score.total}%`,
+                          background: l.score.band === "hot" ? "var(--ogc-danger)" : tone,
+                        }}
+                      />
+                    </span>
+                    <span className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
+                      <span className="truncate">👤 {l.assignedTo?.name ?? t("Not assigned")}</span>
+                      <span className="shrink-0">
+                        {days === 0 ? t("today") : t("{n} days ago", { n: days })}
+                      </span>
+                    </span>
+                    <span className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
+                      <span>
+                        {t(SOURCE_LABEL[l.source] ?? l.source)} ·{" "}
+                        {t("{n} activities", { n: l.activities.length })}
+                      </span>
+                      {l.stale ? (
+                        <span className="text-danger">{t("No activity for a while")}</span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
             </section>
           );
         })}
       </div>
-      {selected ? <LeadDetail key={selected.id} lead={selected} /> : null}
+      {selected ? (
+        <div
+          className="fixed inset-0 z-[150] flex justify-end bg-black/30"
+          onClick={(e) => e.target === e.currentTarget && setOpen(null)}
+        >
+          <div className="h-full w-full max-w-2xl overflow-y-auto bg-bg p-3 shadow-2xl sm:p-4">
+            <div className="mb-2 flex justify-end">
+              <Button variant="ghost" onClick={() => setOpen(null)}>
+                ✕ {t("Close")}
+              </Button>
+            </div>
+            <LeadDetail key={selected.id} lead={selected} />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -576,6 +840,11 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
           {l.needs.length ? ` · ${l.needs.map((n) => t(NEED_LABEL[n])).join(", ")}` : ""}
           {l.note ? ` · “${l.note}”` : ""}
         </p>
+        {l.freeStudy ? (
+          <p className="inline-flex rounded-full bg-success-weak px-3 py-1 text-sm font-semibold text-success-ink">
+            📖 {t("Learning this course for free on the public page")}
+          </p>
+        ) : null}
         {l.origin ? (
           <p className="text-sm" data-testid={`origin-${l.learnerName}`}>
             {t("Origin: {what}", { what: l.origin })}
@@ -619,7 +888,7 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
                 {l.score.parts.map((p) => (
                   <tr key={p.key} className="border-t border-border first:border-0">
                     <td className="py-0.5">{t(PART_LABEL[p.key])}</td>
-                    <td className="text-muted">{p.why}</td>
+                    <td className="text-muted">{whyText(p.why, t, locale)}</td>
                     <td className="text-right">
                       {p.points}/{p.max}
                     </td>
@@ -683,9 +952,10 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
             <Button
               variant="ghost"
               disabled={!who}
+              aria-label={t("Assign · {name}", { name: l.learnerName })}
               onClick={() => act.mutate(() => api.assign(l.id, who))}
             >
-              {t("Assign · {name}", { name: l.learnerName })}
+              {t("Assign")}
             </Button>
             {l.stage !== "offer" ? (
               <>
@@ -715,9 +985,10 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
                 ) : null}
                 <Button
                   variant="ghost"
+                  aria-label={t("Move · {name}", { name: l.learnerName })}
                   onClick={() => act.mutate(() => api.moveStage(l.id, stage, reason))}
                 >
-                  {t("Move · {name}", { name: l.learnerName })}
+                  {t("Move to this stage")}
                 </Button>
               </>
             ) : null}
@@ -746,13 +1017,14 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
           />
           <Button
             variant="ghost"
+            aria-label={t("Log · {name}", { name: l.learnerName })}
             onClick={() =>
               act.mutate(() => api.logActivity(l.id, kind, text), {
                 onSuccess: (r) => (r.ok ? setText("") : undefined),
               })
             }
           >
-            {t("Log · {name}", { name: l.learnerName })}
+            {t("Log activity")}
           </Button>
         </div>
         <Refused r={act.data} />

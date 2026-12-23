@@ -119,6 +119,8 @@ export interface Lead {
   firstResponseHours: number | null;
   stale: boolean;
   score: { total: number; band: ScoreBand; parts: ScorePart[] };
+  /** AD-1: the lead took a free-study pass on the public page and is learning the course */
+  freeStudy?: boolean;
 }
 
 export interface LeadDraft {
