@@ -1334,6 +1334,14 @@ export const platformApi = {
   // Public course showcase (owner 23/11): staff settings + the public page (no sign-in).
   showcaseSettings: (s: PlatformSession, ref: string) =>
     staffRead<ShowcaseSettings>(s, `/v1/courses/${encodeURIComponent(ref)}/showcase`),
+  /** PB-2: add a course to the school's catalog */
+  addCatalogCourse: (s: PlatformSession, code: string, name: string) =>
+    result<{ ok: true; code: string } | { ok: false; reason: string; detail?: string }>(
+      s,
+      "POST",
+      "/v1/catalog/courses",
+      { code, name },
+    ),
   saveShowcase: (
     s: PlatformSession,
     ref: string,

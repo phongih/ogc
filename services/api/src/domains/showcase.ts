@@ -19,6 +19,7 @@ import type {
   ShowcasePage,
   ShowcaseSettings,
 } from "@ogc/contracts";
+import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import { audit } from "../audit.js";
@@ -129,7 +130,14 @@ async function cardsOf(tx: TenantTx, now: number) {
 function publicCover(c: CourseCover | null | undefined): PublicCover | null {
   if (!c) return null;
   if (c.kind === "image") return { kind: "image" };
-  return { kind: "unsplash", url: c.url, color: c.color, alt: c.alt, author: c.author, photoUrl: c.photoUrl };
+  return {
+    kind: "unsplash",
+    url: c.url,
+    color: c.color,
+    alt: c.alt,
+    author: c.author,
+    photoUrl: c.photoUrl,
+  };
 }
 
 /** How many courses the organization in scope shows (the brand page). */
@@ -180,9 +188,55 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
         updatedBy: s?.updatedBy ?? null,
         updatedAt: s?.updatedAt ?? null,
         publishedVersion: latest(c)?.version ?? null,
+        title: c.draft.title,
+        level: c.draft.level,
+        catalog: await tx.selectFrom("course").select(["code", "name"]).orderBy("code").execute(),
       };
     });
     return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  // PB-2: add a course to the school's catalog (enquiries, fees and leads name it by its code)
+  app.secured("POST", "/v1/catalog/courses", async (caller, req) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    type R = { ok: true; code: string } | { ok: false; reason: string; detail?: string };
+    await caller.write<R>("POST /v1/catalog/courses", { body }, async (tx) => {
+      const deny = (status: number, reason: string, detail?: string) => ({
+        status,
+        body: { ok: false as const, reason, ...(detail ? { detail } : {}) },
+        audit: { action: "catalog:add", resource: {}, outcome: "denied" as const, reason },
+      });
+      if (caller.ctx.role !== "staff") return deny(403, "not_staff");
+      if (!mayAuthor(caller)) return deny(403, "access_policy");
+      const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (Object.keys(body).some((k) => k !== "code" && k !== "name"))
+        return deny(422, "invalid", "unknown field");
+      if (!/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(code))
+        return deny(422, "invalid", "a code of letters, digits and -, up to 32");
+      if (name.length < 2 || name.length > 120)
+        return deny(422, "invalid", "a name of 2–120 characters");
+      const taken = await tx
+        .selectFrom("course")
+        .select("id")
+        .where("code", "=", code)
+        .executeTakeFirst();
+      if (taken) return deny(409, "code_taken", "this code is already in the catalog");
+      await tx
+        .insertInto("course")
+        .values({ org_id: caller.ctx.orgId, id: `course-${randomUUID()}`, code, name })
+        .execute();
+      return {
+        status: 200,
+        body: { ok: true as const, code },
+        audit: {
+          action: "catalog:add",
+          resource: { code },
+          outcome: "allowed" as const,
+          after: { code, name },
+        },
+      };
+    });
   });
 
   type Result = { ok: true } | { ok: false; reason: string; detail?: string };
@@ -335,7 +389,12 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
       const b = await publicBrandBlock(tx, centerToday(now()));
       return {
         org: { slug: o.slug, name: o.name },
-        brand: { tagline: b.tagline, primaryColor: b.primaryColor, accentColor: b.accentColor, hasLogo: b.hasLogo },
+        brand: {
+          tagline: b.tagline,
+          primaryColor: b.primaryColor,
+          accentColor: b.accentColor,
+          hasLogo: b.hasLogo,
+        },
         levels: [...new Set(cards.map((c) => c.level))].sort(),
         centers,
         needs: [...new Set(cards.flatMap((c) => c.needs))].sort(
@@ -377,26 +436,34 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
   );
 
   // PB-1: a public course's cover when it is one of the school's own images
-  app.get("/v1/public/showcase/:slug/courses/:ref/cover", { config: { public: true } }, async (req, reply) => {
-    const p = req.params as { slug: string; ref: string };
-    const o = await orgOf(p.slug);
-    if (!o) return reply.code(404).send({ error: "not_found" });
-    const img = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
-      const { cards } = await cardsOf(tx, now());
-      if (!cards.some((c) => c.ref === p.ref)) return null;
-      const c = (await loadCourses(tx)).find((x) => x.ref === p.ref);
-      const cover = c?.cover as CourseCover | null | undefined;
-      if (cover?.kind !== "image") return null;
-      return tx.selectFrom("media_image").select(["content_type", "bytes"]).where("id", "=", cover.imageId).executeTakeFirst();
-    });
-    if (!img) return reply.code(404).send({ error: "not_found" });
-    reply
-      .header("content-type", img.content_type)
-      .header("x-content-type-options", "nosniff")
-      .header("content-security-policy", "default-src 'none'")
-      .header("cache-control", "public, max-age=3600");
-    return reply.send(img.bytes);
-  });
+  app.get(
+    "/v1/public/showcase/:slug/courses/:ref/cover",
+    { config: { public: true } },
+    async (req, reply) => {
+      const p = req.params as { slug: string; ref: string };
+      const o = await orgOf(p.slug);
+      if (!o) return reply.code(404).send({ error: "not_found" });
+      const img = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
+        const { cards } = await cardsOf(tx, now());
+        if (!cards.some((c) => c.ref === p.ref)) return null;
+        const c = (await loadCourses(tx)).find((x) => x.ref === p.ref);
+        const cover = c?.cover as CourseCover | null | undefined;
+        if (cover?.kind !== "image") return null;
+        return tx
+          .selectFrom("media_image")
+          .select(["content_type", "bytes"])
+          .where("id", "=", cover.imageId)
+          .executeTakeFirst();
+      });
+      if (!img) return reply.code(404).send({ error: "not_found" });
+      reply
+        .header("content-type", img.content_type)
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", "default-src 'none'")
+        .header("cache-control", "public, max-age=3600");
+      return reply.send(img.bytes);
+    },
+  );
 
   app.post(
     "/v1/public/showcase/:slug/courses/:ref/enquiries",
