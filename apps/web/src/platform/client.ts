@@ -68,6 +68,10 @@ import type {
   AttendanceHistory,
   MyAttendance,
   MySchedule,
+  TeachClass,
+  LiveView,
+  LivePulse,
+  LiveState,
   MyChild,
   ExcuseResult,
   AvatarPreset,
@@ -1784,6 +1788,35 @@ export const platformApi = {
       `/v1/attendance/learners/${encodeURIComponent(learnerId)}?month=${encodeURIComponent(month)}`,
     ),
   myAttendance: (s: PlatformSession) => read<MyAttendance>(s, "/v1/me/attendance"),
+  // TM-1: Teaching Mode
+  liveClasses: (s: PlatformSession) => read<TeachClass[]>(s, "/v1/live/classes"),
+  startLive: (s: PlatformSession, classId: string, lesson?: number) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(s, "POST", "/v1/live", {
+      classId,
+      ...(lesson !== undefined ? { lesson } : {}),
+    }),
+  live: (s: PlatformSession, id: string) => read<LiveView>(s, `/v1/live/${encodeURIComponent(id)}`),
+  /** the long poll: answers when the state moved past `after` (or after ~25 s) */
+  livePulse: (s: PlatformSession, id: string, after: number) =>
+    read<LivePulse>(s, `/v1/live/${encodeURIComponent(id)}/pulse?after=${after}`),
+  liveState: (s: PlatformSession, id: string, patch: Partial<LiveState>) =>
+    result<{ ok: true; version: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/live/${encodeURIComponent(id)}/state`,
+      patch,
+    ),
+  liveStars: (s: PlatformSession, id: string, learnerIds: string[], points: number) =>
+    result<{ ok: true; version: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/live/${encodeURIComponent(id)}/stars`,
+      { learnerIds, points },
+    ),
+  endLive: (s: PlatformSession, id: string, notes: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(s, "POST", `/v1/live/${encodeURIComponent(id)}/end`, {
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    }),
   /** GU-2: the parent's children (a learner: themselves) */
   myChildren: (s: PlatformSession) => read<MyChild[]>(s, "/v1/me/children"),
   /** MS-1: a learner's (or a parent's children's) week; null = this week */

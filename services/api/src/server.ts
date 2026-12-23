@@ -60,6 +60,7 @@ import { registerAttendance } from "./domains/attendance.js";
 import { registerAttendanceBoard } from "./domains/attendanceBoard.js";
 import { registerExcuses } from "./domains/excuses.js";
 import { registerMySchedule } from "./domains/mySchedule.js";
+import { registerLive } from "./domains/live.js";
 import { registerMakeup } from "./domains/makeup.js";
 import { registerWorkforce } from "./domains/workforce.js";
 import { registerSchedule } from "./domains/schedule.js";
@@ -556,6 +557,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerAttendanceBoard(app);
   registerExcuses(app);
   registerMySchedule(app);
+  registerLive(app);
   registerMakeup(app);
   registerWorkforce(app);
   registerAdmissions(app);
