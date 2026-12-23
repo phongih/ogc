@@ -1,6 +1,7 @@
 // Platform shell (UI-1): a grouped menu on the left on a wide screen, a drawer on a phone, a top bar
 // with the signed-in member, the language switch and sign-out. Which links a member sees is display
 // only: the API and IIOS decide every request.
+import { usePackageTerms } from "./packages";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TrialBanner } from "./TrialBanner";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -506,6 +507,7 @@ function useSchoolLogo(session: PlatformSession | null) {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { session, setSession } = useSession();
+  usePackageTerms(session);
   const t = useT();
   const nav = useNavigate();
   const location = useLocation();

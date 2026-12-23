@@ -73,6 +73,8 @@ import type {
   LiveSeat,
   LiveDisplay,
   ClassReport,
+  MyPackages,
+  EduPackage,
   DisplayRole,
   DisplayView,
   DisplayPulse,
@@ -598,6 +600,8 @@ export interface PlatformOrg {
   overview: PlatformOrgOverview | null;
 }
 export interface PlatformOrgDetail extends PlatformOrg {
+  /** PK-0 */
+  packages?: EduPackage[];
   centers: {
     id: string;
     name: string;
@@ -1851,6 +1855,15 @@ export const platformApi = {
     result<{ ok: true } | { ok: false; reason: string }>(s, "POST", `/v1/live/${encodeURIComponent(id)}/end`, {
       ...(notes.trim() ? { notes: notes.trim() } : {}),
     }),
+  /** PK-0: the school's education packages; a super admin sets them for a school */
+  myPackages: (s: PlatformSession) => read<MyPackages>(s, "/v1/me/packages"),
+  setOrgPackages: (s: PlatformSession, orgId: string, packages: EduPackage[]) =>
+    result<{ ok: true; packages: EduPackage[] } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/platform/orgs/${encodeURIComponent(orgId)}/packages`,
+      { packages },
+    ),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */
   myClassReports: (s: PlatformSession) => read<ClassReport[]>(s, "/v1/me/class-reports"),
   learnerClassReports: (s: PlatformSession, id: string) =>

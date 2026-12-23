@@ -3032,4 +3032,10 @@ export const VI: Record<string, string> = {
   "After each live lesson: attendance, stars and answers": "Sau mỗi buổi học trên lớp: chuyên cần, sao và câu trả lời",
   "Back to Teaching mode": "Về Chế độ dạy",
   "OGC home": "Về trang chủ OGC",
+  "Education packages": "Gói giáo dục",
+  "Save packages": "Lưu gói",
+  "Language School": "Trường ngoại ngữ",
+  "K-12 School": "Trường phổ thông K-12",
+  "Courses and classes all year, enrolment any time, tuition per course, Teaching mode.": "Khoá học và lớp quanh năm, nhập học bất cứ lúc nào, học phí theo khoá, Chế độ dạy.",
+  "School years and terms, grades and homerooms, subjects, report cards (coming step by step).": "Năm học và học kỳ, khối và lớp chủ nhiệm, môn học, học bạ (ra mắt dần từng phần).",
 };

@@ -10,6 +10,7 @@ import { useSession } from "../App";
 import { ApiError, platformApi, type PlatformOrg, type PlatformSystem, type SignupRequest, type SignupState } from "../client";
 import { STATUS, Pill } from "../business/shared";
 import { dayLabel } from "../business/format";
+import { EDU_PACKAGES, PACKAGE_INFO, type EduPackage } from "@ogc/contracts";
 
 const when = (iso: string | null, locale: string) =>
   iso ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(iso)) : "—";
@@ -23,6 +24,7 @@ function OrgDetail({ id }: { id: string }) {
   const d = q.data;
   return (
     <div className="mt-4 space-y-3 border-t border-border pt-4">
+      <PackagesEditor orgId={id} current={d.packages ?? ["language_school"]} />
       <h3 className="text-sm font-semibold">{t("Centers")}</h3>
       {d.centers.length === 0 ? <p className="text-sm text-muted">{t("No centers yet.")}</p> : null}
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -39,6 +41,53 @@ function OrgDetail({ id }: { id: string }) {
       </ul>
       <p className="text-xs text-muted">{t("Read-only: OGC staff see counts and centers, never learners, parents or payments.")}</p>
     </div>
+  );
+}
+
+/** PK-0: the school's education packages (OGC's commercial record; the school's words follow). */
+function PackagesEditor({ orgId, current }: { orgId: string; current: EduPackage[] }) {
+  const t = useT();
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const [pick, setPick] = useState<EduPackage[]>(current);
+  const save = useMutation({
+    mutationFn: () => platformApi.setOrgPackages(session!, orgId, pick),
+    onSuccess: (r) => {
+      if (r.ok) void qc.invalidateQueries({ queryKey: ["platform-org", orgId] });
+    },
+  });
+  const changed = pick.slice().sort().join() !== current.slice().sort().join();
+  return (
+    <section aria-label={t("Education packages")} className="space-y-2">
+      <h3 className="text-sm font-semibold">{t("Education packages")}</h3>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {EDU_PACKAGES.map((p) => {
+          const on = pick.includes(p);
+          return (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setPick(on ? pick.filter((x) => x !== p) : [...pick, p])}
+              className={`rounded-ogc border p-3 text-left text-sm ${on ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
+            >
+              <span className="block font-semibold">
+                {on ? "✓ " : ""}
+                {t(PACKAGE_INFO[p].name)}
+              </span>
+              <span className="block text-xs text-muted">{t(PACKAGE_INFO[p].blurb)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center gap-3">
+        <Button disabled={!changed || !pick.length || save.isPending} onClick={() => save.mutate()}>
+          {t("Save packages")}
+        </Button>
+        {save.data?.ok ? <span className="text-sm text-success-ink">✔ {t("Saved")}</span> : null}
+        {save.data && !save.data.ok ? <span className="text-sm text-danger">{t(save.data.reason)}</span> : null}
+      </div>
+    </section>
   );
 }
 

@@ -776,6 +776,13 @@ export interface LiveStarTable {
   given_by: string;
   at: Date;
 }
+export interface OrgPackageTable {
+  org_id: string;
+  customer_org: string;
+  packages: string[];
+  updated_by: string;
+  updated_at: Date;
+}
 export interface LiveDisplayTable {
   org_id: string;
   id: string;
@@ -1074,6 +1081,7 @@ export interface DB {
   live_answer: LiveAnswerTable;
   study_pass: StudyPassTable;
   live_display: LiveDisplayTable;
+  org_package: OrgPackageTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;
