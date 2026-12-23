@@ -3,7 +3,7 @@
  * dev sign-in (persona picker), Schedule for center staff, Attendance for teachers.
  */
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { MiniAppCtx, type MiniAppHost } from "./miniapp";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { ApiError } from "./client";
@@ -32,7 +32,14 @@ import { IiosConsolePage } from "./pages/IiosConsolePage";
 import { MakeupsPage } from "./pages/MakeupsPage";
 import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
 import { MySchedulePage } from "./pages/MySchedulePage";
-import { LiveLaunchPage, LiveRemotePage, LiveScreenPage, TeachPage } from "./pages/TeachPage";
+import {
+  LiveDevicePage,
+  LiveJoinPage,
+  LiveLaunchPage,
+  LiveRemotePage,
+  LiveScreenPage,
+  TeachPage,
+} from "./pages/TeachPage";
 import { MyMakeupsPage } from "./pages/MyMakeupsPage";
 import { ChildCoursesPage } from "./pages/ChildCoursesPage";
 import { WordsPage } from "./pages/WordsPage";
@@ -81,8 +88,18 @@ export const homeFor = (role: string) =>
           ? "/my-makeups"
           : "/none";
 
+/** LQ-1: where to go after signing in (a learner scanning the class QR lands back on it). */
+export const NEXT_KEY = "ogc.next";
 function Protected({ children }: { children: ReactNode }) {
-  return useSession().session ? <>{children}</> : <Navigate to="/login" replace />;
+  const loc = useLocation();
+  const signed = !!useSession().session;
+  if (signed) return <>{children}</>;
+  try {
+    sessionStorage.setItem(NEXT_KEY, loc.pathname + loc.search);
+  } catch {
+    /* storage may be unavailable */
+  }
+  return <Navigate to="/login" replace />;
 }
 
 export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost } = {}) {
@@ -246,6 +263,22 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <LiveRemotePage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/live/:id/join"
+                element={
+                  <Protected>
+                    <LiveJoinPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/live/:id/device"
+                element={
+                  <Protected>
+                    <LiveDevicePage />
                   </Protected>
                 }
               />

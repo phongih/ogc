@@ -11,6 +11,7 @@
 import { Link } from "react-router-dom";
 import { DueReminder } from "../../features/learner/due";
 import { WordsDueCard } from "./WordsPage";
+import { LiveNowBanner } from "../live/ask";
 import { MyLetters } from "./LettersPage";
 import { useQuery } from "@tanstack/react-query";
 import { ALL_SKILLS, skillLabel } from "@ogc/contracts";
@@ -83,6 +84,7 @@ export function LearnerHomePage() {
         subtitle={skills.data ? `CEFR ${skills.data.cefrBand}` : undefined}
       />
 
+      <LiveNowBanner />
       <DueReminder courses={list} />
       <MyLetters compact />
       <WordsDueCard />

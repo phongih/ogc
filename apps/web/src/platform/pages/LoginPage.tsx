@@ -8,7 +8,7 @@ import { finishZalo, startZalo } from "../zaloAuth";
 import { useMiniApp } from "../miniapp";
 import { Button, Card, ErrorState, Spinner } from "../../ui";
 import { ApiError, platformApi, type OrgChoice, type Persona, type SignedIn } from "../client";
-import { homeFor, useSession } from "../App";
+import { NEXT_KEY, homeFor, useSession } from "../App";
 import { useI18n } from "../../i18n";
 
 interface GsiId {
@@ -240,7 +240,14 @@ export function LoginPage() {
       role: s.role,
       orgAdmin: s.orgAdmin,
     });
-    nav(homeFor(s.role));
+    let next: string | null = null;
+    try {
+      next = sessionStorage.getItem(NEXT_KEY);
+      sessionStorage.removeItem(NEXT_KEY);
+    } catch {
+      /* storage may be unavailable */
+    }
+    nav(next && /^\/(?!\/)/.test(next) && !next.startsWith("/login") ? next : homeFor(s.role));
   };
   const google = useMutation({
     mutationFn: (v: { idToken: string; orgId?: string }) =>

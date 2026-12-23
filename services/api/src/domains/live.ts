@@ -11,14 +11,20 @@
  * Content goes only to people allowed to run the class (the teacher sees answers).
  */
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import { z } from "zod";
 import { authorize, normalizeLesson } from "@ogc/contracts";
 import type {
   CourseContent,
   CourseLesson,
+  LiveAsk,
+  LiveMine,
   LivePulse,
+  LiveSeat,
   LiveState,
+  LiveTally,
   LiveView,
+  MyLiveClass,
   TeachClass,
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
@@ -36,7 +42,80 @@ const EMPTY: LiveState = {
   timer: null,
   pick: null,
   cheer: null,
+  ask: null,
 };
+
+// ── LQ-1: answers ──────────────────────────────────────────────────────────────────────────
+/** How a typed answer is compared: case, spaces, quotes and end punctuation do not count. */
+export function normAnswer(s: string): string {
+  return s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/[.,!?;:"“”()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function scoreOf(ask: LiveAsk, choice: number | null, text: string | null): boolean | null {
+  if (ask.kind === "choice") return ask.correct === null ? null : choice === ask.correct;
+  if (!ask.answers.length || text === null) return null;
+  const t = normAnswer(text);
+  return ask.answers.some((a) => normAnswer(a) === t);
+}
+type Roster = { id: string; name: string }[];
+async function rosterOf(tx: TenantTx, classId: string): Promise<Roster> {
+  return tx
+    .selectFrom("roster")
+    .innerJoin("learner", "learner.id", "roster.learner_id")
+    .select(["learner.id as id", "learner.display_name as name"])
+    .where("roster.class_id", "=", classId)
+    .orderBy("learner.display_name")
+    .execute();
+}
+async function tallyOf(tx: TenantTx, liveId: string, ask: LiveAsk, roster: Roster): Promise<LiveTally> {
+  const rows = await tx
+    .selectFrom("live_answer")
+    .select(["learner_id", "choice", "text", "correct", "ms"])
+    .where("live_id", "=", liveId)
+    .where("ask_id", "=", ask.id)
+    .orderBy("ms")
+    .execute();
+  const name = new Map(roster.map((r) => [r.id, r.name]));
+  const counts = ask.options.map((_, i) => rows.filter((r) => r.choice === i).length);
+  const groups = new Map<string, { text: string; count: number; correct: boolean | null }>();
+  for (const r of rows)
+    if (r.text !== null) {
+      const k = normAnswer(r.text);
+      const g = groups.get(k);
+      if (g) g.count++;
+      else groups.set(k, { text: r.text.trim(), count: 1, correct: r.correct });
+    }
+  return {
+    askId: ask.id,
+    total: roster.length,
+    answered: rows.length,
+    counts,
+    texts: [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 12),
+    correctCount: rows.filter((r) => r.correct === true).length,
+    fastest: rows
+      .filter((r) => r.correct === true)
+      .slice(0, 5)
+      .map((r) => ({
+        learnerId: r.learner_id,
+        name: name.get(r.learner_id) ?? "",
+        seconds: Math.round(r.ms / 100) / 10,
+      })),
+    done: rows.map((r) => r.learner_id),
+  };
+}
+/** What a learner's device may see of the state: no answer key before the results. */
+function forLearner(st: LiveState): LiveState {
+  const a = st.ask;
+  return {
+    ...st,
+    ask: a ? { ...a, correct: a.show ? a.correct : null, answers: a.show ? a.answers : [] } : null,
+  };
+}
 
 // ── waiters (long poll) ────────────────────────────────────────────────────────────────────
 const waiters = new Map<string, Set<() => void>>();
@@ -180,6 +259,7 @@ const State = z
     slide: z.number().int().min(0).max(2000),
     reveal: z.boolean(),
     blank: z.boolean(),
+    join: z.boolean(),
     timer: z
       .object({
         endsAt: z.string().datetime().nullable(),
@@ -407,18 +487,68 @@ export function registerLive(app: Api): void {
     return out ?? reply.code(404).send({ error: "not_found" });
   });
 
+  /** A learner of the class, on their own device. */
+  async function seatOf(tx: TenantTx, caller: Caller, id: string) {
+    if (caller.ctx.role !== "learner" || !/^[0-9a-f-]{36}$/.test(id)) return null;
+    const row = await tx
+      .selectFrom("live_class")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirst();
+    if (!row) return null;
+    const me = await tx
+      .selectFrom("learner")
+      .innerJoin("roster", "roster.learner_id", "learner.id")
+      .select(["learner.id as id", "learner.display_name as name"])
+      .where("learner.principal_id", "=", caller.ctx.principalId)
+      .where("roster.class_id", "=", row.class_id)
+      .executeTakeFirst();
+    return me ? { row, me } : null;
+  }
+
   const pulseOf = async (tx: TenantTx, caller: Caller, id: string): Promise<LivePulse | null> => {
     const m = await mine(tx, caller, id);
-    if (!m) return null;
+    if (m) {
+      const state = { ...EMPTY, ...(m.row.state as Partial<LiveState>) };
+      return {
+        version: m.row.version,
+        state,
+        stars: await starsOf(tx, id),
+        ended: !!m.row.ended_at,
+        tally: state.ask ? await tallyOf(tx, id, state.ask, await rosterOf(tx, m.k.id)) : null,
+      };
+    }
+    const seat = await seatOf(tx, caller, id);
+    if (!seat) return null;
+    const state = forLearner({ ...EMPTY, ...(seat.row.state as Partial<LiveState>) });
+    const stars = await starsOf(tx, id);
+    let mineAns: LiveMine | null = null;
+    if (state.ask) {
+      const a = await tx
+        .selectFrom("live_answer")
+        .select(["choice", "text", "correct"])
+        .where("live_id", "=", id)
+        .where("ask_id", "=", state.ask.id)
+        .where("learner_id", "=", seat.me.id)
+        .executeTakeFirst();
+      if (a)
+        mineAns = {
+          askId: state.ask.id,
+          choice: a.choice,
+          text: a.text,
+          correct: state.ask.show ? a.correct : null,
+        };
+    }
     return {
-      version: m.row.version,
-      state: { ...EMPTY, ...(m.row.state as Partial<LiveState>) },
-      stars: await starsOf(tx, id),
-      ended: !!m.row.ended_at,
+      version: seat.row.version,
+      state,
+      stars: { [seat.me.id]: stars[seat.me.id] ?? 0 },
+      ended: !!seat.row.ended_at,
+      mine: mineAns,
     };
   };
 
-  // the projector's long poll: answers at once when the state moved past `after`, otherwise waits
+  // the long poll of every screen: answers at once when the state moved past `after`, else waits
   app.secured("GET", "/v1/live/:id/pulse", async (caller, req, reply) => {
     const id = String((req.params as { id?: string }).id ?? "");
     const after = Number((req.query as { after?: string }).after ?? -1);
@@ -484,12 +614,12 @@ export function registerLive(app: Api): void {
               },
             };
           const next = { ...EMPTY, ...(m.row.state as Partial<LiveState>), ...(r.patch ?? {}) };
-          const version = m.row.version + 1;
-          await tx
+          const { version } = await tx
             .updateTable("live_class")
-            .set({ state: JSON.stringify(next), version })
+            .set({ state: JSON.stringify(next), version: sql<number>`version + 1` })
             .where("id", "=", id)
-            .execute();
+            .returning("version")
+            .executeTakeFirstOrThrow();
           setImmediate(() => wake(id));
           return {
             status: 200,
@@ -551,6 +681,184 @@ export function registerLive(app: Api): void {
     };
   });
 
+  // ── LQ-1: the class answers on their devices ─────────────────────────────────────────────
+  const Ask = z.discriminatedUnion("action", [
+    z
+      .object({
+        action: z.literal("open"),
+        kind: z.enum(["choice", "text"]),
+        prompt: z.string().trim().max(300),
+        options: z.array(z.string().trim().min(1).max(120)).max(6),
+        correct: z.number().int().min(0).max(5).nullable(),
+        answers: z.array(z.string().trim().min(1).max(80)).max(10),
+        image: z.string().url().max(500).nullable(),
+      })
+      .strict(),
+    z.object({ action: z.literal("close") }).strict(),
+    z.object({ action: z.literal("show"), show: z.boolean() }).strict(),
+    z.object({ action: z.literal("clear") }).strict(),
+  ]);
+  change("/v1/live/:id/ask", async (_tx, caller, row, body) => {
+    const b = Ask.safeParse(body);
+    if (!b.success) return { error: "invalid" };
+    const cur = ((row.state as Partial<LiveState>).ask ?? null) as LiveAsk | null;
+    const d = b.data;
+    if (d.action === "open") {
+      if (d.kind === "choice" && (d.options.length < 2 || (d.correct !== null && d.correct >= d.options.length)))
+        return { error: "invalid" };
+      if (d.kind === "text" && (d.options.length || d.correct !== null)) return { error: "invalid" };
+      const ask: LiveAsk = {
+        id: randomUUID(),
+        kind: d.kind,
+        prompt: d.prompt,
+        options: d.options,
+        correct: d.correct,
+        answers: d.kind === "text" ? d.answers : [],
+        image: d.image,
+        open: true,
+        show: false,
+        at: new Date(caller.now()).toISOString(),
+      };
+      return { patch: { ask, pick: null }, audit: { ask: ask.id, kind: ask.kind } };
+    }
+    if (d.action === "clear") return { patch: { ask: null } };
+    if (!cur) return { error: "no_question" };
+    if (d.action === "close") return { patch: { ask: { ...cur, open: false } } };
+    return { patch: { ask: { ...cur, show: d.show, open: d.show ? false : cur.open } } };
+  });
+
+  app.secured("POST", "/v1/live/:id/answer", async (caller, req) => {
+    const id = String((req.params as { id?: string }).id ?? "");
+    const b = z
+      .object({
+        askId: z.string().min(1).max(64),
+        learnerId: z.string().min(1).max(64).optional(),
+        choice: z.number().int().min(0).max(9).optional(),
+        text: z.string().trim().min(1).max(200).optional(),
+      })
+      .strict()
+      .safeParse(req.body ?? null);
+    type Res = { ok: true } | { ok: false; reason: string };
+    await caller.write<Res>("POST /v1/live/:id/answer", { id, body: req.body ?? null }, async (tx) => {
+      const deny = (status: number, reason: string) => ({
+        status,
+        body: { ok: false as const, reason },
+        audit: { action: "live:answer", resource: { id }, outcome: "denied" as const, reason },
+      });
+      if (!b.success) return deny(422, "invalid");
+      // the learner on their device, or the teacher's class device answering for a learner
+      let row: { id: string; state: unknown; ended_at: Date | null; class_id: string } | null = null;
+      let learnerId: string | null = null;
+      const seat = await seatOf(tx, caller, id);
+      if (seat) {
+        row = seat.row;
+        learnerId = seat.me.id;
+        if (b.data.learnerId && b.data.learnerId !== learnerId) return deny(403, "not_allowed");
+      } else {
+        const m = await mine(tx, caller, id);
+        if (!m) return deny(404, "not_found");
+        row = m.row;
+        if (!b.data.learnerId) return deny(422, "invalid");
+        if (!(await rosterOf(tx, m.k.id)).some((r) => r.id === b.data.learnerId))
+          return deny(422, "not_on_roster");
+        learnerId = b.data.learnerId;
+      }
+      if (row.ended_at) return deny(409, "ended");
+      const ask = ((row.state as Partial<LiveState>).ask ?? null) as LiveAsk | null;
+      if (!ask || ask.id !== b.data.askId || !ask.open) return deny(409, "closed");
+      const choice = ask.kind === "choice" ? (b.data.choice ?? null) : null;
+      const text = ask.kind === "text" ? (b.data.text ?? null) : null;
+      if (ask.kind === "choice" && (choice === null || choice >= ask.options.length))
+        return deny(422, "invalid");
+      if (ask.kind === "text" && text === null) return deny(422, "invalid");
+      const done = await tx
+        .selectFrom("live_answer")
+        .select("id")
+        .where("live_id", "=", id)
+        .where("ask_id", "=", ask.id)
+        .where("learner_id", "=", learnerId)
+        .executeTakeFirst();
+      if (done) return deny(409, "already");
+      const now = caller.now();
+      const correct = scoreOf(ask, choice, text);
+      await tx
+        .insertInto("live_answer")
+        .values({
+          org_id: caller.ctx.orgId,
+          id: randomUUID(),
+          live_id: id,
+          ask_id: ask.id,
+          learner_id: learnerId,
+          choice,
+          text,
+          correct,
+          ms: Math.max(0, now - Date.parse(ask.at)),
+          sent_by: caller.ctx.principalId,
+          at: new Date(now),
+        })
+        .execute();
+      // a right answer is one "Class star" (XP)
+      if (correct === true)
+        await tx
+          .insertInto("live_star")
+          .values({
+            org_id: caller.ctx.orgId,
+            id: randomUUID(),
+            live_id: id,
+            learner_id: learnerId,
+            points: 1,
+            given_by: caller.ctx.principalId,
+            at: new Date(now),
+          })
+          .execute();
+      await tx
+        .updateTable("live_class")
+        .set({ version: sql<number>`version + 1` })
+        .where("id", "=", id)
+        .execute();
+      setImmediate(() => wake(id));
+      return {
+        status: 200,
+        body: { ok: true },
+        audit: {
+          action: "live:answer",
+          resource: { id, ask: ask.id, learnerId },
+          outcome: "allowed",
+        },
+      };
+    });
+  });
+
+  app.secured("GET", "/v1/live/:id/seat", async (caller, req, reply) => {
+    const id = String((req.params as { id?: string }).id ?? "");
+    const out = await caller.tenant(async (tx): Promise<LiveSeat | null> => {
+      const seat = await seatOf(tx, caller, id);
+      if (!seat) return null;
+      const k = await tx
+        .selectFrom("class")
+        .select("name")
+        .where("id", "=", seat.row.class_id)
+        .executeTakeFirst();
+      return { id, className: k?.name ?? "", learner: seat.me };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  app.secured("GET", "/v1/me/live", async (caller) =>
+    caller.tenant(async (tx): Promise<MyLiveClass[]> => {
+      if (caller.ctx.role !== "learner") return [];
+      return tx
+        .selectFrom("live_class as v")
+        .innerJoin("class as k", "k.id", "v.class_id")
+        .innerJoin("roster as r", "r.class_id", "v.class_id")
+        .innerJoin("learner as l", "l.id", "r.learner_id")
+        .select(["v.id as id", "k.name as className"])
+        .where("l.principal_id", "=", caller.ctx.principalId)
+        .where("v.ended_at", "is", null)
+        .execute();
+    }),
+  );
+
   app.secured("POST", "/v1/live/:id/end", async (caller, req) => {
     const id = String((req.params as { id?: string }).id ?? "");
     const b = z
@@ -590,7 +898,7 @@ export function registerLive(app: Api): void {
             ended_at: new Date(caller.now()),
             notes: b.data.notes || null,
             reached: JSON.stringify(reached),
-            version: m.row.version + 1,
+            version: sql<number>`version + 1`,
           })
           .where("id", "=", id)
           .execute();

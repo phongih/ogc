@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LiveState, LiveView } from "@ogc/contracts";
+import type { LivePulse, LiveState, LiveTally, LiveView } from "@ogc/contracts";
 import { Button, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { VietQr } from "../../ui/VietQr";
 import { useI18n, useT } from "../../i18n";
@@ -12,11 +12,42 @@ import { formatCenterDateTime } from "../../lib/centerTime";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
 import { Avatar } from "../avatars";
-import { liveSlides, teacherNote } from "../live/slides";
+import { askFromSlide, liveSlides, teacherNote } from "../live/slides";
+import { AnswerPad, AskBoard, AskControls, joinUrl } from "../live/ask";
 import { SlideView } from "../live/SlideView";
 import { MarkSheet } from "./AttendancePage";
 
 // ── the shared live state ──────────────────────────────────────────────────────────────────
+/** Follow a live lesson by long poll from `from` (null = not yet loaded). */
+export function usePulse(id: string, from: number | null, on: (p: LivePulse) => void) {
+  const s = useSignedIn();
+  const cb = useRef(on);
+  cb.current = on;
+  useEffect(() => {
+    if (from === null) return;
+    let live = true;
+    let version = from;
+    (async () => {
+      while (live) {
+        try {
+          const p = await platformApi.livePulse(s, id, version);
+          if (!live) return;
+          if (p.version > version || p.ended) {
+            version = p.version;
+            cb.current(p);
+          }
+          if (p.ended) return;
+        } catch {
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [from, id, s]);
+}
+
 function useLive(id: string) {
   const s = useSignedIn();
   const base = useQuery({
@@ -27,41 +58,20 @@ function useLive(id: string) {
   const [state, setState] = useState<LiveState | null>(null);
   const [stars, setStars] = useState<Record<string, number>>({});
   const [ended, setEnded] = useState(false);
-  const version = useRef(0);
+  const [tally, setTally] = useState<LiveTally | null>(null);
   useEffect(() => {
     if (!base.data) return;
     setState(base.data.state);
     setStars(base.data.stars);
     setEnded(!!base.data.endedAt);
-    version.current = base.data.version;
   }, [base.data]);
-  // the long poll loop
-  useEffect(() => {
-    if (!base.data) return;
-    let live = true;
-    (async () => {
-      while (live) {
-        try {
-          const p = await platformApi.livePulse(s, id, version.current);
-          if (!live) return;
-          if (p.version > version.current) {
-            version.current = p.version;
-            setState(p.state);
-            setStars(p.stars);
-          }
-          if (p.ended) {
-            setEnded(true);
-            return;
-          }
-        } catch {
-          await new Promise((r) => setTimeout(r, 2000));
-        }
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [base.data, id, s]);
+  // the first pulse comes at once (after=-1): it carries the tally
+  usePulse(id, base.data ? -1 : null, (p) => {
+    setState(p.state);
+    setStars(p.stars);
+    setTally(p.tally ?? null);
+    if (p.ended) setEnded(true);
+  });
   const send = useCallback(
     (patch: Partial<LiveState>) => {
       setState((x) => (x ? { ...x, ...patch } : x)); // at once on this screen
@@ -69,7 +79,7 @@ function useLive(id: string) {
     },
     [id, s],
   );
-  return { base, view: base.data ?? null, state, stars, ended, send };
+  return { base, view: base.data ?? null, state, stars, ended, send, tally };
 }
 
 function leftOf(timer: LiveState["timer"], now: number): number | null {
@@ -245,6 +255,20 @@ export function LiveLaunchPage() {
             {t("Open the remote here")}
           </Link>
         </div>
+        <Link
+          to={`/live/${id}/device`}
+          className="flex items-center gap-4 rounded-ogc-lg border border-border bg-surface p-5 shadow-sm hover:bg-surface-2 md:col-span-2"
+        >
+          <span className="text-4xl">📲</span>
+          <span>
+            <span className="block font-semibold">{t("This is the class device")}</span>
+            <span className="block text-sm text-muted">
+              {t(
+                "A shared tablet: learners tap their name and answer. Learners with their own account scan the QR on the board instead.",
+              )}
+            </span>
+          </span>
+        </Link>
       </div>
     </section>
   );
@@ -255,7 +279,7 @@ export function LiveScreenPage() {
   const t = useT();
   const s = useSignedIn();
   const id = useParams().id ?? "";
-  const { view, state, ended } = useLive(id);
+  const { view, state, ended, tally } = useLive(id);
   const now = useNow(250);
   const box = useRef<HTMLDivElement>(null);
   const [spin, setSpin] = useState<string | null>(null);
@@ -318,9 +342,28 @@ export function LiveScreenPage() {
           <div className="flex h-full items-center justify-center text-[clamp(1.5rem,5vw,4rem)] font-brand font-bold text-muted">
             {view.className}
           </div>
+        ) : state.ask ? (
+          <AskBoard id={id} ask={state.ask} tally={tally} />
         ) : (
           <SlideView slide={slide} reveal={state.reveal} className="mx-auto max-w-[92vw]" />
         )}
+        {state.join && !ended ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+            <div className="flex flex-col items-center gap-4 rounded-[2rem] bg-surface px-[5vw] py-[4vh] text-center shadow-2xl">
+              <p className="font-brand text-[clamp(1.6rem,4vw,3.4rem)] font-bold">
+                📱 {t("Join the class")}
+              </p>
+              <VietQr
+                payload={joinUrl(id)}
+                label={t("Join the class")}
+                className="h-[46vh] w-[46vh]"
+              />
+              <p className="text-[clamp(1rem,1.8vw,1.5rem)] text-muted">
+                {t("Scan with your phone and sign in with your own account.")}
+              </p>
+            </div>
+          </div>
+        ) : null}
         {left !== null ? (
           <div
             className={`absolute right-[2vw] top-[2vh] rounded-3xl px-6 py-3 font-brand text-[clamp(2rem,6vw,5rem)] font-bold tabular-nums shadow-xl ${
@@ -357,6 +400,7 @@ export function LiveScreenPage() {
 
 // ── /live/:id/remote — the teacher's phone ─────────────────────────────────────────────────
 const TOOLS = [
+  { id: "ask", label: "Ask", icon: "🙋" },
   { id: "stars", label: "Stars", icon: "⭐" },
   { id: "pick", label: "Pick", icon: "🎲" },
   { id: "timer", label: "Timer", icon: "⏱️" },
@@ -371,9 +415,9 @@ export function LiveRemotePage() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const id = useParams().id ?? "";
-  const { view, state, stars, ended, send } = useLive(id);
+  const { view, state, stars, ended, send, tally } = useLive(id);
   const now = useNow(500);
-  const [tool, setTool] = useState<Tool>("stars");
+  const [tool, setTool] = useState<Tool>("ask");
   const [sel, setSel] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
@@ -483,7 +527,7 @@ export function LiveRemotePage() {
 
       <div
         role="tablist"
-        className="grid grid-cols-5 gap-1 rounded-full border border-border bg-surface p-1"
+        className="grid grid-cols-6 gap-0.5 rounded-full border border-border bg-surface p-1"
       >
         {TOOLS.map((x) => (
           <button
@@ -543,6 +587,26 @@ export function LiveRemotePage() {
             ))}
           </div>
           <p className="text-xs text-muted">{t("Each star is XP for the learner (Class star).")}</p>
+        </div>
+      ) : null}
+
+      {tool === "ask" ? (
+        <div className="space-y-3">
+          <AskControls
+            id={id}
+            ask={state.ask}
+            tally={tally}
+            fromSlide={askFromSlide(slide)}
+            roster={view.roster}
+          />
+          <button
+            type="button"
+            aria-pressed={!!state.join}
+            onClick={() => send({ join: !state.join })}
+            className={`w-full rounded-full border px-3 py-2 text-sm font-semibold ${state.join ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
+          >
+            📱 {t(state.join ? "Hide the join QR" : "Show the join QR on the board")}
+          </button>
         </div>
       ) : null}
 
@@ -683,6 +747,140 @@ export function LiveRemotePage() {
           <p className="text-xs text-muted">{t("Next time the lesson opens where you stopped.")}</p>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+// ── /live/:id/join — a learner's own device ────────────────────────────────────────────────
+export function LiveJoinPage() {
+  const s = useSignedIn();
+  const id = useParams().id ?? "";
+  const seat = useQuery({
+    queryKey: ["live-seat", id],
+    queryFn: () => platformApi.liveSeat(s, id),
+    retry: false,
+  });
+  const [p, setP] = useState<LivePulse | null>(null);
+  const [busy, setBusy] = useState(false);
+  usePulse(id, seat.data ? -1 : null, setP);
+  if (seat.isLoading) return <Spinner label="Loading" />;
+  if (!seat.data)
+    return (
+      <EmptyState
+        title="This class is not yours"
+        hint="Sign in with your own learner account to answer in this class."
+      />
+    );
+  const me = seat.data.learner;
+  const answer = async (a: { choice?: number; text?: string }) => {
+    if (!p?.state.ask) return;
+    setBusy(true);
+    try {
+      await platformApi.liveAnswer(s, id, { askId: p.state.ask.id, ...a });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="mx-auto max-w-md space-y-4">
+      <div className="flex items-center gap-3 rounded-ogc-lg border border-border bg-surface p-3 shadow-sm">
+        <Avatar session={s} id={me.id} name={me.name} size={40} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{me.name}</p>
+          <p className="truncate text-xs text-muted">{seat.data.className}</p>
+        </div>
+        <span className="rounded-full bg-amber-weak px-3 py-1 text-sm font-semibold">
+          ⭐ {p?.stars[me.id] ?? 0}
+        </span>
+      </div>
+      {p?.ended ? (
+        <EmptyState title="Lesson ended — thank you!" />
+      ) : (
+        <AnswerPad ask={p?.state.ask} mine={p?.mine} onAnswer={(a) => void answer(a)} busy={busy} />
+      )}
+    </section>
+  );
+}
+
+// ── /live/:id/device — the class device (teacher's account): a learner taps their name ─────
+export function LiveDevicePage() {
+  const t = useT();
+  const s = useSignedIn();
+  const id = useParams().id ?? "";
+  const { view, state, ended, tally } = useLive(id);
+  const [who, setWho] = useState<{ id: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  if (!view || !state) return <Spinner label="Loading" />;
+  if (ended) return <EmptyState title="Lesson ended — thank you!" />;
+  const ask = state.ask;
+  const done = new Set(ask && tally?.askId === ask.id ? tally.done : []);
+  if (who && ask) {
+    return (
+      <section className="mx-auto max-w-md space-y-4">
+        <div className="flex items-center gap-3">
+          <Avatar session={s} id={who.id} name={who.name} size={40} />
+          <p className="flex-1 text-lg font-semibold">{who.name}</p>
+          <Button variant="ghost" onClick={() => setWho(null)}>
+            {t("Back")}
+          </Button>
+        </div>
+        <AnswerPad
+          ask={{ ...ask, correct: null, answers: [], show: false }}
+          mine={null}
+          busy={busy}
+          onAnswer={async (a) => {
+            setBusy(true);
+            try {
+              await platformApi.liveAnswer(s, id, { askId: ask.id, learnerId: who.id, ...a });
+            } finally {
+              setBusy(false);
+              setSent(who.name);
+              setWho(null);
+            }
+          }}
+        />
+      </section>
+    );
+  }
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center gap-2">
+        <p className="flex-1 font-semibold">{view.className}</p>
+        {sent ? (
+          <span className="text-sm text-success">✔ {t("Sent for {name}", { name: sent })}</span>
+        ) : null}
+      </div>
+      {!ask ? (
+        <AnswerPad ask={null} mine={null} onAnswer={() => undefined} />
+      ) : !ask.open ? (
+        <AnswerPad ask={ask} mine={null} onAnswer={() => undefined} />
+      ) : (
+        <>
+          <p className="text-center text-lg font-semibold">{t("Tap your name to answer")}</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {view.roster.map((r) => {
+              const has = done.has(r.id);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  disabled={has}
+                  onClick={() => {
+                    setSent(null);
+                    setWho(r);
+                  }}
+                  className={`flex flex-col items-center gap-2 rounded-ogc-lg border p-4 ${has ? "border-success bg-success-weak opacity-70" : "border-border bg-surface hover:bg-surface-2"}`}
+                >
+                  <Avatar session={s} id={r.id} name={r.name} size={56} />
+                  <span className="font-semibold">{r.name}</span>
+                  {has ? <span className="text-xs">✔ {t("Answered")}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </section>
   );
 }
