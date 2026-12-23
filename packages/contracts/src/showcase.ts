@@ -14,6 +14,7 @@
  */
 import type { LearningNeed } from "./admissions.js";
 import type { PublicBadge, PublicInstructor } from "./brand.js";
+import type { CourseLesson } from "./authoring.js";
 
 export type ShowcaseOffer = "free" | "trial" | "paid";
 export const SHOWCASE_OFFERS: readonly ShowcaseOffer[] = ["free", "trial", "paid"];
@@ -96,6 +97,16 @@ export interface ShowcaseDetail extends ShowcaseCard {
 }
 
 export type ShowcaseEnquiryKind = "consult" | "trial";
+/** PB-4: a free course opened with a study pass (no account; progress stays in the browser). */
+export interface PublicLearnCourse {
+  ref: string;
+  title: string;
+  summary: string;
+  version: number;
+  cover: PublicCover | null;
+  lessons: CourseLesson[];
+}
+
 export interface ShowcaseEnquiry {
   learnerName: string;
   centerName: string;

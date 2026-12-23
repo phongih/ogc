@@ -302,6 +302,34 @@ describe.skipIf(!hasPg)("public course showcase — API", () => {
     expect((await page()).courses.some((c) => c.ref === A2)).toBe(true);
   });
 
+  it("PB-4: an enquiry about a free course opens it at once with a pass (no account)", async () => {
+    const learn = (ref: string, pass?: string) =>
+      api.inject({
+        method: "GET",
+        url: `${S}/courses/${ref}/learn`,
+        remoteAddress: "127.0.0.1",
+        headers: pass ? { "x-study-pass": pass } : {},
+      });
+    const paid = (await enquire(B1, {}, "198.51.100.90")).json();
+    expect(paid).toEqual({ ok: true }); // not free: no pass
+    const r = (await enquire(IELTS, {}, "198.51.100.91")).json();
+    expect(r.ok).toBe(true);
+    expect(r.pass).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    const c = await learn(IELTS, r.pass);
+    expect(c.statusCode).toBe(200);
+    expect(c.json()).toMatchObject({ ref: IELTS, version: 1 });
+    expect(c.json().lessons.length).toBeGreaterThan(0);
+    expect((await learn(IELTS)).statusCode).toBe(404);
+    expect((await learn(IELTS, "x".repeat(32))).statusCode).toBe(404);
+    expect((await learn(A2, r.pass)).statusCode).toBe(404); // one course per pass
+    // only the hash is stored
+    const stored = await ownerQuery("select token_hash from study_pass");
+    expect(stored.rows.map((x) => x.token_hash)).not.toContain(r.pass);
+    // no longer free → the pass no longer opens it
+    await setShow(await as(SAM), IELTS, { isPublic: true, offer: "trial", catalogCode: "IELTS-B2", needs: [] });
+    expect((await learn(IELTS, r.pass)).statusCode).toBe(404);
+  });
+
   it("an enquiry: name, center, needs and kind only → an Admissions lead with its origin", async () => {
     for (const [body, detail] of [
       [{ learnerName: "H" }, /2–60/],

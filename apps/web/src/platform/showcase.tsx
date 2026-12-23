@@ -5,7 +5,7 @@
  * the visitor chooses (never by price), a course's page and a minimal enquiry form. Synthetic data.
  */
 import { useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LEARNING_NEEDS,
@@ -28,6 +28,7 @@ import {
 } from "../features/growth/ContactFields";
 import { useSession, useSignedIn } from "./App";
 import { ProviderBlock } from "./brand";
+import { saveStudyPass, studyPass } from "./publicLearn";
 
 const NEED_LABEL: Record<LearningNeed, string> = {
   exam_prep: "Exam preparation",
@@ -723,6 +724,9 @@ function Enquiry(props: {
   );
   const [needs, setNeeds] = useState<LearningNeed[]>([]);
   const [contact, setContact] = useState<ContactValue>(EMPTY_CONTACT);
+  const nav = useNavigate();
+  const learnPath = `/showcase/${props.slug}/${props.courseRef}/learn`;
+  const [hasPass] = useState(() => !!studyPass(props.slug, props.courseRef));
   const send = useMutation({
     mutationFn: () =>
       platformApi.showcaseEnquire(props.slug, props.courseRef, {
@@ -732,7 +736,30 @@ function Enquiry(props: {
         needs,
         ...contactBody(contact),
       }),
+    onSuccess: (r) => {
+      // PB-4: a free course opens at once
+      if (r.ok && r.pass) {
+        saveStudyPass(props.slug, props.courseRef, r.pass);
+        nav(learnPath);
+      }
+    },
   });
+  if (hasPass && props.offer === "free" && !send.data)
+    return (
+      <section className="rounded-ogc-lg border border-border bg-success-weak p-6 text-center shadow-sm">
+        <p className="text-4xl" aria-hidden="true">
+          📖
+        </p>
+        <p className="mt-2 text-lg font-semibold">{t("You can study this course for free")}</p>
+        <Link
+          to={learnPath}
+          className="mt-3 inline-flex items-center gap-2 rounded-full bg-success px-6 py-2.5 font-semibold text-white shadow"
+        >
+          {t("Continue learning")} →
+        </Link>
+        <p className="mt-2 text-xs text-muted">{t("Your progress is kept on this device.")}</p>
+      </section>
+    );
   if (send.data?.ok)
     return (
       <section className="rounded-ogc-lg border border-border bg-success-weak p-6 text-center shadow-sm">
@@ -756,8 +783,19 @@ function Enquiry(props: {
     >
       <div className="ogc-tone-head p-4">
         <h2 className="text-base font-semibold">
-          {t(props.offer === "trial" ? "Book a trial lesson or ask us" : "Ask about this course")}
+          {t(
+            props.offer === "trial"
+              ? "Book a trial lesson or ask us"
+              : props.offer === "free"
+                ? "Sign up and start learning now"
+                : "Ask about this course",
+          )}
         </h2>
+        {props.offer === "free" ? (
+          <p className="mt-1 text-xs text-muted">
+            {t("Free: the lessons open right after you send this form — no account needed.")}
+          </p>
+        ) : null}
         <p className="text-xs text-muted">
           {t("The center calls you back to talk about the course.")}
         </p>
@@ -825,7 +863,7 @@ function Enquiry(props: {
           onClick={() => send.mutate()}
           disabled={send.isPending || !name.trim() || !contactReady(contact)}
         >
-          {t("Send")}
+          {t(props.offer === "free" ? "Send and start learning" : "Send")}
         </Button>
         {send.data && !send.data.ok ? (
           <p role="alert" className="text-danger">

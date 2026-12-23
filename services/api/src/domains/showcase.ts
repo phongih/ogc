@@ -18,8 +18,10 @@ import type {
   ShowcaseOrg,
   ShowcasePage,
   ShowcaseSettings,
+  PublicLearnCourse,
+  CourseLesson,
 } from "@ogc/contracts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import { audit } from "../audit.js";
@@ -39,6 +41,10 @@ const NEED_LABEL: Record<LearningNeed, string> = {
   young_learner: "Young learners",
 };
 const OFFER_LABEL: Record<ShowcaseOffer, string> = { free: "Free", trial: "Trial", paid: "Paid" };
+/** PB-4: a study pass is stored only as its SHA-256; it opens one free course for 180 days. */
+const PASS_DAYS = 180;
+const hashPass = (p: string) => createHash("sha256").update(`ogc-study-pass:${p}`).digest("hex");
+
 /** Fit points per thing the visitor chose (price and commission are never part of it). */
 export const FIT = { level: 40, needs: 30, center: 30 } as const;
 
@@ -247,7 +253,7 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
     });
   });
 
-  type Result = { ok: true } | { ok: false; reason: string; detail?: string };
+  type Result = { ok: true; pass?: string } | { ok: false; reason: string; detail?: string };
   const STATUS: Record<string, number> = {
     not_staff: 403,
     access_policy: 403,
@@ -516,7 +522,7 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
         else if (contact && "error" in contact)
           out = { ok: false, reason: "invalid", detail: contact.error };
         else {
-          await createWebsiteLead(
+          const leadId = await createWebsiteLead(
             tx,
             o.org_id,
             {
@@ -534,6 +540,23 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
             new Date(now()),
           );
           out = { ok: true };
+          // PB-4: a free course opens at once — a pass for this browser, valid 180 days
+          if (c.offer === "free") {
+            const pass = randomBytes(24).toString("base64url");
+            await tx
+              .insertInto("study_pass")
+              .values({
+                org_id: o.org_id,
+                id: randomUUID(),
+                token_hash: hashPass(pass),
+                course_ref: c.ref,
+                lead_id: leadId,
+                created_at: new Date(now()),
+                expires_at: new Date(now() + PASS_DAYS * 86_400_000),
+              })
+              .execute();
+            out = { ok: true, pass };
+          }
         }
         await audit(
           tx,
@@ -549,6 +572,51 @@ export function registerShowcase(app: Api, db: Db, now: () => number): void {
         return out;
       });
       return reply.code(r.ok ? 200 : (STATUS[r.reason] ?? 422)).send(r);
+    },
+  );
+
+  // PB-4: the free course for a visitor holding a study pass (sent in a header, never the URL)
+  app.get(
+    "/v1/public/showcase/:slug/courses/:ref/learn",
+    { config: { public: true } },
+    async (req, reply) => {
+      reply.header("cache-control", "no-store");
+      const p = req.params as { slug: string; ref: string };
+      const raw = req.headers["x-study-pass"];
+      const pass = typeof raw === "string" && /^[A-Za-z0-9_-]{20,64}$/.test(raw) ? raw : null;
+      const o = await orgOf(p.slug);
+      if (!o || !pass) return reply.code(404).send({ error: "not_found" });
+      if (!allow(`learn|${req.ip}`, { n: 120, ms: 10 * 60_000 }))
+        return reply.code(429).send({ error: "too_many_requests" });
+      const out = await withTenant(
+        db,
+        scope(o.org_id, req.id),
+        async (tx): Promise<PublicLearnCourse | null> => {
+          const ok = await tx
+            .selectFrom("study_pass")
+            .select("id")
+            .where("token_hash", "=", hashPass(pass))
+            .where("course_ref", "=", p.ref)
+            .where("expires_at", ">", new Date(now()))
+            .executeTakeFirst();
+          if (!ok) return null;
+          // still shown, and still free
+          const card = (await cardsOf(tx, now())).cards.find((x) => x.ref === p.ref);
+          if (!card || card.offer !== "free") return null;
+          const [c] = await loadCourses(tx, p.ref);
+          const v = c ? latest(c) : null;
+          if (!c || !v) return null;
+          return {
+            ref: c.ref,
+            title: v.content.title,
+            summary: v.content.summary,
+            version: v.version,
+            cover: publicCover(c.cover),
+            lessons: v.content.lessons as CourseLesson[],
+          };
+        },
+      );
+      return out ?? reply.code(404).send({ error: "not_found" });
     },
   );
 }

@@ -776,6 +776,15 @@ export interface LiveStarTable {
   given_by: string;
   at: Date;
 }
+export interface StudyPassTable {
+  org_id: string;
+  id: string;
+  token_hash: string;
+  course_ref: string;
+  lead_id: string;
+  created_at: Date;
+  expires_at: Date;
+}
 export interface LiveAnswerTable {
   org_id: string;
   id: string;
@@ -1052,6 +1061,7 @@ export interface DB {
   live_class: LiveClassTable;
   live_star: LiveStarTable;
   live_answer: LiveAnswerTable;
+  study_pass: StudyPassTable;
   school_mascot: SchoolMascotTable;
   learner_letter: LearnerLetterTable;
   notify_contact: NotifyContactTable;

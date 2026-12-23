@@ -76,7 +76,7 @@ function LessonStones({ c, current }: { c: MyClassCourse; current?: string }) {
   );
 }
 
-export function MyClassCoursesView() {
+export function MyClassCoursesView({ heading }: { heading?: string } = {}) {
   const t = useT();
   const api = useClassCoursePlayerApi();
   const q = useQuery({ queryKey: [...api.key, "mine"], queryFn: () => api.mine() });
@@ -84,7 +84,7 @@ export function MyClassCoursesView() {
   return (
     <section aria-label={t("Class courses")} className="space-y-4">
       <DueReminder courses={q.data} />
-      <h2 className="font-brand text-xl font-bold">{t(q.data.length > 1 ? "Your courses" : "Your class course")}</h2>
+      <h2 className="font-brand text-xl font-bold">{t(heading ?? (q.data.length > 1 ? "Your courses" : "Your class course"))}</h2>
       <div className="grid gap-5 lg:grid-cols-2">
         {q.data.map((c) => {
           const next = c.lessons.find((l) => !l.completedAt) ?? null;
