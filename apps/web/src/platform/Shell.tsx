@@ -15,6 +15,7 @@ import { AppIcon, TONE, TONE_CLASS } from "./appIcons";
 import { BackgroundLayer } from "./appearance/BackgroundLayer";
 import { AppearanceDialog } from "./appearance/AppearanceDialog";
 import { Avatar, AvatarDialog } from "./avatars";
+import { ChildSwitcher } from "./children";
 import { InstallPrompt } from "./pwa/InstallPrompt";
 import { promptInstall, useInstallState } from "./pwa/install";
 
@@ -637,6 +638,8 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             ) : null}
             <div className={session && expanded ? "lg:hidden" : ""}>{logo}</div>
+            {/* GU-2: a parent picks the child the pages show */}
+            {session?.role === "guardian" ? <ChildSwitcher session={session} /> : null}
             <div className="flex-1" />
             {session ? (
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">

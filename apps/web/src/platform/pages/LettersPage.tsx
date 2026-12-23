@@ -15,6 +15,7 @@ import { useI18n, useT } from "../../i18n";
 import { platformApi } from "../client";
 import { useSignedIn } from "../App";
 import { Avatar } from "../avatars";
+import { useChildren } from "../children";
 
 const ROLE: Record<Letter["fromRole"], string> = {
   teacher: "Your teacher",
@@ -192,7 +193,9 @@ function Compose({ v }: { v: LettersView }) {
   const qc = useQueryClient();
   const [params] = useSearchParams();
   // S-1: "Send encouragement" on a learner card opens this page with ?learner=
-  const asked = params.get("learner");
+  // GU-2: a parent writes to the child chosen in the header unless the link names one
+  const { active } = useChildren(s);
+  const asked = params.get("learner") ?? (s.role === "guardian" ? active || null : null);
   const [picked, setPicked] = useState<Set<string>>(
     () =>
       new Set(

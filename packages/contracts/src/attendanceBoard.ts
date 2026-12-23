@@ -162,3 +162,11 @@ export interface MySchedule {
   /** the next session to come (any week), per learner */
   next: MyScheduleSession[];
 }
+
+/** GU-2 (owner 23/12): the children a parent switches between (a learner: themselves). */
+export interface MyChild {
+  id: string;
+  name: string;
+  classes: string[];
+  centers: string[];
+}

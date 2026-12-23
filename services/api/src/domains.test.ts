@@ -413,6 +413,12 @@ describe.skipIf(!hasPg)("schedule & attendance — API", () => {
       const later = (await linh("GET", `/v1/me/schedule?week=2027-01-04`)).json();
       expect(later.weekStart).toBe("2027-01-04");
       expect((await (await as(TARA_P))("GET", "/v1/me/schedule")).statusCode).toBe(403);
+      // GU-2: the child switcher
+      const kids = (await (await as("iios-principal-guardian-1"))("GET", "/v1/me/children")).json();
+      expect(kids).toEqual([{ id: me, name: expect.any(String), classes: expect.any(Array), centers: expect.any(Array) }]);
+      expect(kids[0].classes.length).toBeGreaterThan(0);
+      expect((await linh("GET", "/v1/me/children")).json().map((k: { id: string }) => k.id)).toEqual([me]);
+      expect((await (await as(TARA_P))("GET", "/v1/me/children")).statusCode).toBe(403);
     });
 
     it("a substitute marks that one session; the 'own classes only' policy stops it", async () => {

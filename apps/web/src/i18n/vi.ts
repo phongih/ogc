@@ -2760,4 +2760,8 @@ export const VI: Record<string, string> = {
   "Parent's full name": "Họ tên phụ huynh",
   "Parent's Google e-mail": "E-mail Google của phụ huynh",
   "Unknown parent.": "Không tìm thấy phụ huynh.",
+  "All children": "Tất cả các con",
+  "Children ({n})": "Các con ({n})",
+  "No class yet": "Chưa có lớp",
+  "Everything for the whole family": "Xem chung cho cả gia đình",
 };
