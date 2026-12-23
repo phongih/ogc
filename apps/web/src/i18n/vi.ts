@@ -2770,8 +2770,7 @@ export const VI: Record<string, string> = {
   "End": "Kết thúc",
   "End the lesson": "Kết thúc buổi dạy",
   "Full screen": "Toàn màn hình",
-  "Full screen for the class. Press F or the button to go full screen.": "Hiện toàn màn hình cho cả lớp. Bấm phím F hoặc nút để vào chế độ toàn màn hình.",
-  "Hide answer": "Ẩn đáp án",
+    "Hide answer": "Ẩn đáp án",
   "Hide screen": "Tắt màn chiếu",
   "Hide the name": "Ẩn tên",
   "Last time: {lesson}, slide {n}": "Lần trước: {lesson}, trang {n}",
@@ -2854,4 +2853,8 @@ export const VI: Record<string, string> = {
   "{name} is live now": "{name} đang học trực tiếp",
   "{n} right": "{n} đúng",
   "{n}/{total} answered": "{n}/{total} đã trả lời",
+  "Full screen for the class (F). No phone? Move the mouse for the controls, or use the keyboard: ← → slides, R answer, B hide screen, Q join QR.": "Toàn màn hình cho cả lớp (phím F). Không có điện thoại? Di chuột để hiện thanh điều khiển, hoặc dùng bàn phím: ← → chuyển trang, R đáp án, B tắt màn chiếu, Q mã QR vào lớp.",
+  "Lesson controls": "Điều khiển bài học",
+  "Stars, attendance, quick questions and ending the lesson": "Chấm sao, điểm danh, câu hỏi nhanh và kết thúc buổi",
+  "All tools": "Tất cả công cụ",
 };

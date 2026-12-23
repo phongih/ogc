@@ -235,7 +235,7 @@ export function LiveLaunchPage() {
           <span className="text-5xl">📽️</span>
           <span className="text-lg font-semibold">{t("This is the projector")}</span>
           <span className="text-sm text-muted">
-            {t("Full screen for the class. Press F or the button to go full screen.")}
+            {t("Full screen for the class (F). No phone? Move the mouse for the controls, or use the keyboard: ← → slides, R answer, B hide screen, Q join QR.")}
           </span>
         </Link>
         <div className="flex flex-col items-center gap-3 rounded-ogc-lg border border-border bg-surface p-6 text-center shadow-sm">
@@ -279,16 +279,36 @@ export function LiveScreenPage() {
   const t = useT();
   const s = useSignedIn();
   const id = useParams().id ?? "";
-  const { view, state, ended, tally } = useLive(id);
+  const { view, state, ended, tally, send } = useLive(id);
   const now = useNow(250);
   const box = useRef<HTMLDivElement>(null);
   const [spin, setSpin] = useState<string | null>(null);
   const lastPick = useRef<string | null>(null);
+  // TM-1b: the projector can be driven from the computer itself — keyboard, presenter clicker
+  // (it sends PageDown/PageUp/arrows/B) or the mouse bar — when the phone is not at hand.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keys.current = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    const k = e.key;
+    if ((k === " " || k === "Enter") && e.target instanceof HTMLButtonElement) return;
+    if (k.toLowerCase() === "f") {
+      void box.current?.requestFullscreen?.().catch(() => undefined);
+      return;
+    }
+    if (!view || !state || ended) return;
+    const n = liveSlides(view.lessons[state.lesson]).length;
+    const go = (to: number) => send({ slide: Math.max(0, Math.min(n - 1, to)), reveal: false });
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(k)) go(state.slide + 1);
+    else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(k)) go(state.slide - 1);
+    else if (k.toLowerCase() === "r") send({ reveal: !state.reveal });
+    else if (k.toLowerCase() === "b" || k === ".") send({ blank: !state.blank });
+    else if (k.toLowerCase() === "q") send({ join: !state.join });
+    else if (k === "Escape" && (state.pick || state.join)) send({ pick: null, join: false });
+    else return;
+    e.preventDefault();
+  };
   useEffect(() => {
-    const f = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "f")
-        void box.current?.requestFullscreen?.().catch(() => undefined);
-    };
+    const f = (e: KeyboardEvent) => keys.current(e);
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   }, []);
@@ -348,7 +368,10 @@ export function LiveScreenPage() {
           <SlideView slide={slide} reveal={state.reveal} className="mx-auto max-w-[92vw]" />
         )}
         {state.join && !ended ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+          <div
+            className="absolute inset-0 flex items-center justify-center bg-black/40"
+            onClick={() => send({ join: false })}
+          >
             <div className="flex flex-col items-center gap-4 rounded-[2rem] bg-surface px-[5vw] py-[4vh] text-center shadow-2xl">
               <p className="font-brand text-[clamp(1.6rem,4vw,3.4rem)] font-bold">
                 📱 {t("Join the class")}
@@ -375,7 +398,10 @@ export function LiveScreenPage() {
           </div>
         ) : null}
         {spin || pickShown ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+          <div
+            className="absolute inset-0 flex items-center justify-center bg-black/40"
+            onClick={() => send({ pick: null })}
+          >
             <div className="flex flex-col items-center gap-4 rounded-[2rem] bg-surface px-[6vw] py-[5vh] shadow-2xl">
               {!spin && state.pick ? (
                 <Avatar session={s} id={state.pick.learnerId} name={state.pick.name} size={140} />
@@ -388,12 +414,213 @@ export function LiveScreenPage() {
             </div>
           </div>
         ) : null}
+        {!ended ? (
+          <ScreenControls id={id} view={view} state={state} slides={slides.length} send={send} />
+        ) : null}
         {cheerShown && state.cheer ? (
           <div className="absolute bottom-[4vh] left-1/2 -translate-x-1/2 rounded-full bg-amber px-8 py-4 text-center font-brand text-[clamp(1.4rem,3.5vw,3rem)] font-bold text-white shadow-2xl">
             {"⭐".repeat(state.cheer.points)} {state.cheer.names.join(", ")}
           </div>
         ) : null}
       </main>
+    </div>
+  );
+}
+
+/** TM-1b: a bar at the bottom of the projector for the mouse; it shows when the mouse moves. */
+function ScreenControls({
+  id,
+  view,
+  state,
+  slides,
+  send,
+}: {
+  id: string;
+  view: LiveView;
+  state: LiveState;
+  slides: number;
+  send: (patch: Partial<LiveState>) => void;
+}) {
+  const t = useT();
+  const s = useSignedIn();
+  const [shown, setShown] = useState(true);
+  const [hover, setHover] = useState(false);
+  const [menu, setMenu] = useState<"timer" | null>(null);
+  const picked = useRef<string[]>([]);
+  const idle = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    const wake = () => {
+      setShown(true);
+      clearTimeout(idle.current);
+      idle.current = setTimeout(() => setShown(false), 3000);
+    };
+    wake();
+    window.addEventListener("mousemove", wake);
+    return () => {
+      window.removeEventListener("mousemove", wake);
+      clearTimeout(idle.current);
+    };
+  }, []);
+  const cur = Math.min(state.slide, slides - 1);
+  const go = (to: number) => send({ slide: Math.max(0, Math.min(slides - 1, to)), reveal: false });
+  const ask = state.ask;
+  const slideAsk = askFromSlide(liveSlides(view.lessons[state.lesson])[cur]!);
+  const askApi = (body: Parameters<typeof platformApi.liveAsk>[2]) =>
+    void platformApi.liveAsk(s, id, body);
+  const pick = () => {
+    const pool = view.roster.filter((r) => !picked.current.includes(r.id));
+    const from = pool.length ? pool : view.roster;
+    const who = from[Math.floor(Math.random() * from.length)];
+    if (!who) return;
+    picked.current = pool.length ? [...picked.current, who.id] : [who.id];
+    send({ pick: { learnerId: who.id, name: who.name, at: new Date().toISOString() } });
+  };
+  const timer = (sec: number) => {
+    send({
+      timer: {
+        seconds: sec,
+        endsAt: new Date(Date.now() + sec * 1000).toISOString(),
+        pausedLeft: null,
+      },
+    });
+    setMenu(null);
+  };
+  const visible = shown || hover || menu !== null;
+  const btn = (on?: boolean) =>
+    `rounded-full px-3 py-2 text-sm font-semibold whitespace-nowrap ${on ? "bg-brand text-brand-fg" : "hover:bg-surface-2"}`;
+  return (
+    <div
+      role="toolbar"
+      aria-label={t("Lesson controls")}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      className={`absolute bottom-[2vh] left-1/2 z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-full border border-border bg-surface/95 px-2 py-1.5 shadow-2xl backdrop-blur transition-opacity duration-300 ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+    >
+      <button
+        type="button"
+        className={btn()}
+        disabled={cur === 0}
+        onClick={() => go(cur - 1)}
+        aria-label={t("Back")}
+      >
+        ◀
+      </button>
+      <span className="px-1 text-sm tabular-nums text-muted">
+        {cur + 1}/{slides}
+      </span>
+      <button
+        type="button"
+        className={btn()}
+        disabled={cur >= slides - 1}
+        onClick={() => go(cur + 1)}
+        aria-label={t("Next")}
+      >
+        ▶
+      </button>
+      <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
+      {!ask ? (
+        <>
+          <button
+            type="button"
+            className={btn(state.reveal)}
+            aria-pressed={state.reveal}
+            onClick={() => send({ reveal: !state.reveal })}
+          >
+            {t(state.reveal ? "Hide answer" : "Show answer")}
+          </button>
+          {slideAsk ? (
+            <button
+              type="button"
+              className={btn()}
+              onClick={() => askApi({ action: "open", ...slideAsk })}
+            >
+              🙋 {t("Ask the class")}
+            </button>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {ask.open ? (
+            <button type="button" className={btn()} onClick={() => askApi({ action: "close" })}>
+              ⏹ {t("Close answers")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={btn(ask.show)}
+            aria-pressed={ask.show}
+            onClick={() => askApi({ action: "show", show: !ask.show })}
+          >
+            {t(ask.show ? "Hide results" : "Show results")}
+          </button>
+          <button type="button" className={btn()} onClick={() => askApi({ action: "clear" })}>
+            ✕ {t("Back to the slide")}
+          </button>
+        </>
+      )}
+      <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
+      <button type="button" className={btn()} onClick={pick} disabled={!view.roster.length}>
+        🎲 {t("Pick")}
+      </button>
+      <span className="relative">
+        <button
+          type="button"
+          className={btn(!!state.timer)}
+          aria-expanded={menu === "timer"}
+          onClick={() => setMenu(menu ? null : "timer")}
+        >
+          ⏱️ {t("Timer")}
+        </button>
+        {menu === "timer" ? (
+          <span className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 gap-1 rounded-full border border-border bg-surface p-1 shadow-xl">
+            {[30, 60, 120, 180, 300, 600].map((sec) => (
+              <button key={sec} type="button" className={btn()} onClick={() => timer(sec)}>
+                {sec < 60 ? `${sec}s` : `${sec / 60}′`}
+              </button>
+            ))}
+            {state.timer ? (
+              <button
+                type="button"
+                className={btn()}
+                onClick={() => {
+                  send({ timer: null });
+                  setMenu(null);
+                }}
+              >
+                ✕
+              </button>
+            ) : null}
+          </span>
+        ) : null}
+      </span>
+      <button
+        type="button"
+        className={btn(!!state.join)}
+        aria-pressed={!!state.join}
+        onClick={() => send({ join: !state.join })}
+      >
+        📱 QR
+      </button>
+      <button
+        type="button"
+        className={btn(state.blank)}
+        aria-pressed={state.blank}
+        onClick={() => send({ blank: !state.blank })}
+      >
+        {t(state.blank ? "Show screen" : "Hide screen")}
+      </button>
+      <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
+      <button
+        type="button"
+        className={btn()}
+        title={t("Stars, attendance, quick questions and ending the lesson")}
+        onClick={() =>
+          window.open(`/live/${id}/remote`, `ogc-remote-${id}`, "popup,width=440,height=860") ??
+          window.location.assign(`/live/${id}/remote`)
+        }
+      >
+        🎛️ {t("All tools")}
+      </button>
     </div>
   );
 }
