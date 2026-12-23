@@ -443,8 +443,29 @@ export function LiveStage({
       </header>
       <main className="relative min-h-0 flex-1 overflow-hidden">
         {ended ? (
-          <div className="flex h-full items-center justify-center text-[clamp(1.5rem,4vw,3rem)] font-brand font-bold">
-            {t("Lesson ended — thank you!")} 👋
+          <div className="flex h-full flex-col items-center justify-center gap-8">
+            <p className="text-[clamp(1.5rem,4vw,3rem)] font-brand font-bold">
+              {t("Lesson ended — thank you!")} 👋
+            </p>
+            {send ? (
+              // the teacher's own projector: back to OGC (other screens wait for a new code)
+              <div className="flex flex-wrap justify-center gap-3">
+                <Link
+                  to="/teach"
+                  onClick={leaveFullscreen}
+                  className="rounded-full bg-brand px-6 py-3 font-semibold text-brand-fg shadow-lg hover:brightness-105"
+                >
+                  {t("Back to Teaching mode")}
+                </Link>
+                <Link
+                  to="/"
+                  onClick={leaveFullscreen}
+                  className="rounded-full border border-border bg-surface px-6 py-3 font-semibold hover:bg-surface-2"
+                >
+                  {t("OGC home")}
+                </Link>
+              </div>
+            ) : null}
           </div>
         ) : state.blank ? (
           <div className="flex h-full items-center justify-center text-[clamp(1.5rem,5vw,4rem)] font-brand font-bold text-muted">
@@ -672,6 +693,11 @@ function ScreensTool({ id }: { id: string }) {
       </div>
     </div>
   );
+}
+
+function leaveFullscreen() {
+  if (typeof document !== "undefined" && document.fullscreenElement)
+    void document.exitFullscreen?.().catch(() => undefined);
 }
 
 /** TM-3 board: the stars of the lesson, biggest first (the timer and the name come on top). */
