@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   PRESET_INFO,
   PRESET_PICKER,
+  PRESET_SUBJECTS,
   ENRICHMENT_PRESETS,
   type AdvisorRole,
   type ProgrammePreset,
@@ -548,78 +549,117 @@ function SubjectsTab({ o }: { o: SchoolOverview }) {
   const p = o.programmes.find((x) => x.id === programmeId);
   return (
     <div className="space-y-4">
-      {o.programmes.map((pr) => {
-        const list = o.subjects.filter((x) => x.programmeId === pr.id);
-        return (
-          <Card key={pr.id}>
-            <h2 className="mb-2 font-semibold">{pr.name}</h2>
-            {list.length === 0 ? (
-              <p className="text-sm text-muted">{t("No subject yet.")}</p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {list.map((x) => (
-                  <li
-                    key={x.id}
-                    className={`flex flex-wrap items-center gap-2 py-2 text-sm ${x.active ? "" : "opacity-60"}`}
+      {o.programmes.length > 1 ? (
+        <div role="tablist" aria-label={t("Programme")} className="flex flex-wrap gap-2">
+          {o.programmes.map((x) => (
+            <button
+              key={x.id}
+              role="tab"
+              type="button"
+              aria-selected={x.id === programmeId}
+              onClick={() => (setProgrammeId(x.id), setGrades([]))}
+              className={`rounded-full border px-3 py-1 text-xs transition ${
+                x.id === programmeId
+                  ? "border-brand bg-brand-weak font-semibold"
+                  : "border-border bg-surface text-muted hover:bg-surface-2"
+              }`}
+            >
+              {x.name} · {o.subjects.filter((y) => y.programmeId === x.id).length}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {o.programmes
+        .filter((x) => x.id === programmeId)
+        .map((pr) => {
+          const list = o.subjects.filter((x) => x.programmeId === pr.id);
+          const missing = (PRESET_SUBJECTS[pr.preset] ?? []).filter(
+            (x) => !list.some((y) => y.name === x.name),
+          ).length;
+          return (
+            <Card key={pr.id}>
+              <div className="mb-2 flex flex-wrap items-center gap-3">
+                <h2 className="font-semibold">{pr.name}</h2>
+                <span className="flex-1" />
+                {o.canManage && missing > 0 ? (
+                  <Button
+                    variant="ghost"
+                    disabled={w.isPending}
+                    onClick={() =>
+                      w.mutate({ path: `/programmes/${pr.id}/subjects/preset`, body: {} })
+                    }
                   >
-                    <span className="font-medium">{x.name}</span>
-                    {x.group ? <Chip>{x.group}</Chip> : null}
-                    {x.grades.length ? (
-                      <span className="text-muted">
-                        {t("grades")} {x.grades.join(", ")}
-                      </span>
-                    ) : null}
-                    {x.source === "gdpt2018" ? <Chip tone="info">GDPT 2018</Chip> : null}
-                    {!x.active ? <Chip tone="muted">{t("hidden")}</Chip> : null}
-                    {x.coreSubjectId ? (
-                      <Chip tone="accent">
-                        {t("extends {subject}", { subject: subjectLabel(o, x.coreSubjectId) })}
-                      </Chip>
-                    ) : null}
-                    <span className="flex-1" />
-                    {pr.kind === "enrichment" && o.canManage ? (
-                      <select
-                        aria-label={t("Extends")}
-                        className={INPUT}
-                        value={x.coreSubjectId ?? ""}
-                        onChange={(e) =>
-                          w.mutate({
-                            path: `/subjects/${x.id}`,
-                            body: { coreSubjectId: e.target.value || null },
-                          })
-                        }
-                      >
-                        <option value="">{t("extends no core subject")}</option>
-                        {coreSubjects(o).map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {subjectLabel(o, c.id)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : null}
-                    <Link
-                      to={`/school?tab=standards&subject=${x.id}`}
-                      className="rounded-full border border-border px-3 py-1 text-xs font-semibold hover:bg-surface-2"
+                    {t("Add the {n} usual subjects of this programme", { n: missing })}
+                  </Button>
+                ) : null}
+              </div>
+              {list.length === 0 ? (
+                <p className="text-sm text-muted">{t("No subject yet.")}</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {list.map((x) => (
+                    <li
+                      key={x.id}
+                      className={`flex flex-wrap items-center gap-2 py-2 text-sm ${x.active ? "" : "opacity-60"}`}
                     >
-                      {t("{n} standards", { n: x.standards })}
-                    </Link>
-                    {o.canManage ? (
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          w.mutate({ path: `/subjects/${x.id}`, body: { active: !x.active } })
-                        }
+                      <span className="font-medium">{x.name}</span>
+                      {x.group ? <Chip>{x.group}</Chip> : null}
+                      {x.grades.length ? (
+                        <span className="text-muted">
+                          {t("grades")} {x.grades.join(", ")}
+                        </span>
+                      ) : null}
+                      {x.source === "gdpt2018" ? <Chip tone="info">GDPT 2018</Chip> : null}
+                      {!x.active ? <Chip tone="muted">{t("hidden")}</Chip> : null}
+                      {x.coreSubjectId ? (
+                        <Chip tone="accent">
+                          {t("extends {subject}", { subject: subjectLabel(o, x.coreSubjectId) })}
+                        </Chip>
+                      ) : null}
+                      <span className="flex-1" />
+                      {pr.kind === "enrichment" && o.canManage ? (
+                        <select
+                          aria-label={t("Extends")}
+                          className={INPUT}
+                          value={x.coreSubjectId ?? ""}
+                          onChange={(e) =>
+                            w.mutate({
+                              path: `/subjects/${x.id}`,
+                              body: { coreSubjectId: e.target.value || null },
+                            })
+                          }
+                        >
+                          <option value="">{t("extends no core subject")}</option>
+                          {coreSubjects(o).map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {subjectLabel(o, c.id)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                      <Link
+                        to={`/school?tab=standards&subject=${x.id}`}
+                        className="rounded-full border border-border px-3 py-1 text-xs font-semibold hover:bg-surface-2"
                       >
-                        {x.active ? t("Hide") : t("Show")}
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        );
-      })}
+                        {t("{n} standards", { n: x.standards })}
+                      </Link>
+                      {o.canManage ? (
+                        <Button
+                          variant="ghost"
+                          onClick={() =>
+                            w.mutate({ path: `/subjects/${x.id}`, body: { active: !x.active } })
+                          }
+                        >
+                          {x.active ? t("Hide") : t("Show")}
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          );
+        })}
       {o.canManage && p ? (
         <Card>
           <h2 className="mb-3 font-semibold">{t("Add a subject")}</h2>

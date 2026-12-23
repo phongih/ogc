@@ -180,7 +180,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       json<{ ok: boolean }>(
         await sam("POST", "/v1/school/subjects", {
           programmeId: myp,
-          name: "Language and Literature",
+          name: "Vietnamese Language and Literature",
           group: "MYP",
           grades: [6, 7],
         }),
@@ -627,5 +627,31 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect(v.linked.map((x) => [x.code, x.subjectName, x.programmeName])).toEqual(
       expect.arrayContaining([["MOET2018-T6-SDS-01", "Toán", "THCS (GDPT 2018)"]]),
     );
+  });
+
+  it("subjects follow the programme document's order; IB programmes have their groups; missing usual subjects come back", async () => {
+    const sam = await as(SAM);
+    const prim = json<{ id: string }>(
+      await sam("POST", "/v1/school/programmes", { preset: "gdpt_primary" }),
+    ).id;
+    const o = await overview(sam);
+    expect(
+      o.subjects
+        .filter((x) => x.programmeId === prim)
+        .map((x) => x.name)
+        .slice(0, 3),
+    ).toEqual(["Tiếng Việt", "Toán", "Đạo đức"]);
+    expect(o.subjects.filter((x) => x.programmeId === myp).map((x) => x.name)).toContain(
+      "Personal Project",
+    );
+    await su.query(`delete from k12_subject where programme_id = '${myp}' and name = 'Design'`);
+    expect(
+      json<{ added: number }>(await sam("POST", `/v1/school/programmes/${myp}/subjects/preset`, {}))
+        .added,
+    ).toBe(1);
+    expect(
+      json<{ added: number }>(await sam("POST", `/v1/school/programmes/${myp}/subjects/preset`, {}))
+        .added,
+    ).toBe(0);
   });
 });

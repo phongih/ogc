@@ -312,7 +312,80 @@ export const PRESET_SUBJECTS: Partial<Record<ProgrammePreset, SubjectSeed[]>> = 
     { name: "Khoa học (tiếng Anh)", group: "Tích hợp", grades: range(1, 12) },
     { name: "Tiếng Anh tích hợp", group: "Tích hợp", grades: range(1, 12) },
   ],
+  // IB: the subject areas / groups and the core of each programme (names only)
+  ib_pyp: [
+    ...each(
+      [
+        "Language",
+        "Mathematics",
+        "Science",
+        "Social Studies",
+        "Arts",
+        "Personal, Social and Physical Education",
+      ],
+      "Subject areas",
+      range(0, 5),
+    ),
+    {
+      name: "Units of inquiry (transdisciplinary)",
+      group: "Programme of inquiry",
+      grades: range(0, 5),
+    },
+  ],
+  ib_myp: [
+    ...each(
+      [
+        "Language and Literature",
+        "Language Acquisition",
+        "Individuals and Societies",
+        "Sciences",
+        "Mathematics",
+        "Arts",
+        "Physical and Health Education",
+        "Design",
+      ],
+      "Subject groups",
+      range(6, 10),
+    ),
+    { name: "Community Project", group: "Core", grades: [8, 9] },
+    { name: "Personal Project", group: "Core", grades: [10] },
+  ],
+  ib_dp: [
+    ...each(
+      [
+        "Studies in Language and Literature",
+        "Language Acquisition",
+        "Individuals and Societies",
+        "Sciences",
+        "Mathematics",
+        "The Arts",
+      ],
+      "Subject groups",
+      [11, 12],
+    ),
+    ...each(
+      ["Theory of Knowledge", "Extended Essay", "Creativity, Activity, Service"],
+      "Core",
+      [11, 12],
+    ),
+  ],
 };
+
+/**
+ * The order subjects are shown in: the preset's own order (the programme document's), then the
+ * school's own subjects by name in Vietnamese order (Đ after D, not after Z).
+ */
+export function subjectOrder<T extends { name: string; group: string }>(
+  preset: ProgrammePreset,
+  list: T[],
+): T[] {
+  const seeds = PRESET_SUBJECTS[preset] ?? [];
+  const at = (x: T) => {
+    const i = seeds.findIndex((s) => s.name === x.name);
+    return i < 0 ? seeds.length : i;
+  };
+  return [...list].sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name, "vi"));
+}
 /** K12-1b: an integrated subject extends a core subject (by name, in the school's GDPT programmes). */
 export const INTEGRATED_CORE: Record<string, string[]> = {
   "Toán (tiếng Anh)": ["Toán"],
