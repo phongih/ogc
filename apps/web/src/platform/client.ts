@@ -78,6 +78,10 @@ import type {
   SchoolOverview,
   SchoolYearDetail,
   StandardsView,
+  ContentCourse,
+  ContentView,
+  CoverageView,
+  CrosswalkView,
   PromotionPlan,
   ProgrammePreset,
   AdvisorRole,
@@ -1901,6 +1905,12 @@ export const platformApi = {
   schoolYear: (s: PlatformSession, id: string) => read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
   schoolStandards: (s: PlatformSession, subjectId: string) =>
     read<StandardsView>(s, `/v1/school/standards?subjectId=${encodeURIComponent(subjectId)}`),
+  schoolContent: (s: PlatformSession) => read<{ courses: ContentCourse[] }>(s, "/v1/school/content"),
+  schoolContentOf: (s: PlatformSession, ref: string) => read<ContentView>(s, `/v1/school/content?course=${encodeURIComponent(ref)}`),
+  schoolCoverage: (s: PlatformSession, subject: string) =>
+    read<CoverageView>(s, `/v1/school/matrix/coverage?subject=${encodeURIComponent(subject)}`),
+  schoolCrosswalk: (s: PlatformSession, a: string, b: string) =>
+    read<CrosswalkView>(s, `/v1/school/matrix/crosswalk?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
   schoolWrite: (s: PlatformSession, path: string, body: object) =>
     result<SchoolWriteResult>(s, "POST", `/v1/school${path}`, body),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */

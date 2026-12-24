@@ -6,6 +6,10 @@ import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
+  ContentCourse,
+  ContentView,
+  CoverageView,
+  CrosswalkView,
   PromotionPlan,
   SchoolOverview,
   SchoolYearDetail,
@@ -653,5 +657,135 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       json<{ added: number }>(await sam("POST", `/v1/school/programmes/${myp}/subjects/preset`, {}))
         .added,
     ).toBe(0);
+  });
+
+  // ── K12-1c (ADR-087) ──────────────────────────────────────────────────────────────────────
+  it("K12-1c: lessons and questions of a course are linked to standards; only staff and the course's teacher", async () => {
+    const sam = await as(SAM);
+    const tara = await as(TARA_P);
+    const list = json<{ courses: ContentCourse[] }>(
+      await tara("GET", "/v1/school/content"),
+    ).courses;
+    expect(list.find((c) => c.ref === "CS-A2-EVERYDAY")).toMatchObject({ canEdit: true });
+    expect(list.find((c) => c.ref === "CS-A2-PHONICS")).toMatchObject({ canEdit: false }); // Ben's
+    const v = json<ContentView>(await tara("GET", "/v1/school/content?course=CS-A2-EVERYDAY"));
+    expect(v.from).toBe("published");
+    const lesson = v.lessons.find((l) => l.blocks.length > 0)!;
+    const block = lesson.blocks[0]!;
+    const o = await overview(sam);
+    const toan = o.subjects.find((x) => x.programmeId === lower && x.name === "Toán")!;
+    const moet = json<StandardsView>(
+      await sam("GET", `/v1/school/standards?subjectId=${toan.id}`),
+    ).standards;
+    expect(
+      json<{ ok: boolean }>(
+        await tara("POST", "/v1/school/content/link", {
+          course: "CS-A2-EVERYDAY",
+          lesson: lesson.id,
+          standard: moet[0]!.id,
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(
+      json<{ ok: boolean }>(
+        await tara("POST", "/v1/school/content/link", {
+          course: "CS-A2-EVERYDAY",
+          lesson: lesson.id,
+          block: block.id,
+          standard: moet[0]!.id,
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(
+      json<{ ok: boolean }>(
+        await sam("POST", "/v1/school/content/link", {
+          course: "CS-A2-PHONICS",
+          lesson: json<ContentView>(await sam("GET", "/v1/school/content?course=CS-A2-PHONICS"))
+            .lessons[0]!.id,
+          standard: moet[1]!.id,
+        }),
+      ).ok,
+    ).toBe(true);
+    // a teacher does not link another teacher's course; an unknown lesson or block is refused
+    const ben = json<ContentView>(await sam("GET", "/v1/school/content?course=CS-A2-PHONICS"));
+    expect(
+      json<{ reason: string }>(
+        await tara("POST", "/v1/school/content/link", {
+          course: "CS-A2-PHONICS",
+          lesson: ben.lessons[0]!.id,
+          standard: moet[0]!.id,
+        }),
+      ).reason,
+    ).toBe("not_allowed");
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/content/link", {
+          course: "CS-A2-EVERYDAY",
+          lesson: lesson.id,
+          block: "nope",
+          standard: moet[0]!.id,
+        }),
+      ).reason,
+    ).toBe("not_found");
+    const after = json<ContentView>(await tara("GET", "/v1/school/content?course=CS-A2-EVERYDAY"));
+    expect(after.links.map((l) => [l.lessonId, l.blockId, l.code])).toEqual(
+      expect.arrayContaining([
+        [lesson.id, null, moet[0]!.code],
+        [lesson.id, block.id, moet[0]!.code],
+      ]),
+    );
+    // learners never see this
+    expect((await (await as(LINH_P))("GET", "/v1/school/content")).statusCode).toBe(403);
+  });
+
+  it("K12-1c: the coverage matrix counts lessons and questions per standard", async () => {
+    const sam = await as(SAM);
+    const o = await overview(sam);
+    const toan = o.subjects.find((x) => x.programmeId === lower && x.name === "Toán")!;
+    const c = json<CoverageView>(await sam("GET", `/v1/school/matrix/coverage?subject=${toan.id}`));
+    expect(c).toMatchObject({ total: 290, covered: 2, repeated: 0 });
+    expect(c.grades.map((g) => g.number)).toEqual([6, 7, 8, 9]);
+    const first = c.rows[0]!;
+    expect(first).toMatchObject({ lessons: 1, questions: 1 });
+    expect(first.courses).toHaveLength(1);
+    expect(c.rows[1]).toMatchObject({ lessons: 1, questions: 0 });
+    // unlinking takes it out
+    const v = json<ContentView>(await sam("GET", "/v1/school/content?course=CS-A2-PHONICS"));
+    await sam("POST", "/v1/school/content/link", {
+      course: "CS-A2-PHONICS",
+      lesson: v.lessons[0]!.id,
+      standard: c.rows[1]!.standard.id,
+      remove: true,
+    });
+    expect(
+      json<CoverageView>(await sam("GET", `/v1/school/matrix/coverage?subject=${toan.id}`)).covered,
+    ).toBe(1);
+  });
+
+  it("K12-1c: the crosswalk matrix shows only approved links, from either side", async () => {
+    const sam = await as(SAM);
+    const o = await overview(sam);
+    const toan = o.subjects.find((x) => x.programmeId === lower && x.name === "Toán")!;
+    const toanEn = o.subjects.find(
+      (x) => x.programmeId === integrated && x.name === "Toán (tiếng Anh)",
+    )!;
+    const x = json<CrosswalkView>(
+      await sam("GET", `/v1/school/matrix/crosswalk?a=${toanEn.id}&b=${toan.id}`),
+    );
+    expect(x.a).toMatchObject({ subject: "Toán (tiếng Anh)", total: 1, linked: 1 });
+    expect(x.b).toMatchObject({ subject: "Toán", total: 290, linked: 1 });
+    expect(x.cells).toEqual([{ a: 6, b: 6, count: 1 }]); // the proposed (not approved) link does not count
+    expect(x.rows[0]!.links).toEqual([
+      expect.objectContaining({ code: "MOET2018-T6-SDS-01", relation: "equivalent" }),
+    ]);
+    const back = json<CrosswalkView>(
+      await sam("GET", `/v1/school/matrix/crosswalk?a=${toan.id}&b=${toanEn.id}`),
+    );
+    expect(
+      back.rows.find((r) => r.standard.code === "MOET2018-T6-SDS-01")!.links.map((l) => l.code),
+    ).toEqual(["INT-M6-01"]);
+    expect(
+      (await sam("GET", `/v1/school/matrix/crosswalk?a=${toan.id}&b=${toan.id}`)).statusCode,
+    ).toBe(404);
   });
 });

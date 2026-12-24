@@ -33,6 +33,7 @@ import { registerBusiness } from "./domains/business.js";
 import { registerPlatform } from "./domains/platform.js";
 import { registerPackages } from "./domains/packages.js";
 import { registerSchool } from "./domains/school.js";
+import { registerSchoolMatrix } from "./domains/schoolMatrix.js";
 import { registerSignup } from "./domains/signup.js";
 import { registerSubscription } from "./domains/subscription.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
@@ -709,6 +710,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerSubscription(app, deps.db, deps.platform);
   const { packagesOf } = registerPackages(app, deps.db, deps.platform, isPlatformAdmin);
   registerSchool(app, packagesOf);
+  registerSchoolMatrix(app, packagesOf);
   registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
     ...(deps.platform ? { platform: deps.platform } : {}),
     ...(deps.signIn ? { signIn: deps.signIn } : {}),

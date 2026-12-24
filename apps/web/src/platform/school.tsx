@@ -26,6 +26,7 @@ import { useT } from "../i18n";
 import { ApiError, platformApi } from "./client";
 import { useSignedIn } from "./App";
 import { StandardsTab } from "./schoolStandards";
+import { MatrixTab } from "./schoolMatrix";
 import { Field, INPUT, Problem, subjectLabel, useSchoolWrite } from "./schoolKit";
 
 const PRESET_LABEL: Record<ProgrammePreset, string> = {
@@ -64,6 +65,7 @@ type Tab =
   | "homerooms"
   | "subjects"
   | "standards"
+  | "matrix"
   | "classes"
   | "promotion";
 const TABS: { id: Tab; label: string; staff?: boolean }[] = [
@@ -73,6 +75,7 @@ const TABS: { id: Tab; label: string; staff?: boolean }[] = [
   { id: "homerooms", label: "Homerooms", staff: true },
   { id: "subjects", label: "Subjects" },
   { id: "standards", label: "Standards" },
+  { id: "matrix", label: "Matrix" },
   { id: "classes", label: "Subject classes", staff: true },
   { id: "promotion", label: "Year-end promotion", staff: true },
 ];
@@ -172,6 +175,8 @@ export function SchoolPage() {
         <YearsTab o={o} />
       ) : tab === "standards" ? (
         <StandardsTab o={o} />
+      ) : tab === "matrix" ? (
+        <MatrixTab o={o} />
       ) : (
         <SubjectsTab o={o} />
       )}
