@@ -29,6 +29,7 @@ import {
   MbError,
   mbClient,
   tokenCheck,
+  withAp,
   type MbHost,
   type MbStructure,
 } from "../managebac.js";
@@ -56,7 +57,8 @@ export interface OgcState {
 }
 
 /** What importing would do — and, with ids, how (pure: tested without a database). */
-export function planStructure(mb: MbStructure, s: OgcState, today: string) {
+export function planStructure(raw: MbStructure, s: OgcState, today: string) {
+  const mb = withAp(raw);
   const ext = (kind: string, id: string) =>
     s.ext.find((e) => e.kind === kind && e.ext_id === id)?.ogc_id ?? null;
   const ops: {
@@ -348,12 +350,10 @@ export function registerSchoolManagebac(
         check = await tokenCheck(mbClient(host, token, fetchFn, pauseMs));
       } catch (e) {
         const st = e instanceof MbError ? e.status : 0;
-        return reply
-          .code(422)
-          .send({
-            ok: false,
-            reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
-          });
+        return reply.code(422).send({
+          ok: false,
+          reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
+        });
       }
       if (check.writes > 0)
         return reply.code(422).send({ ok: false, reason: "token_can_write", writes: check.writes });
@@ -414,12 +414,10 @@ export function registerSchoolManagebac(
       mb = await fetchStructure(mbClient(conn.host as MbHost, token, fetchFn, pauseMs), today);
     } catch (e) {
       const st = e instanceof MbError ? e.status : 0;
-      return reply
-        .code(502)
-        .send({
-          ok: false,
-          reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
-        });
+      return reply.code(502).send({
+        ok: false,
+        reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
+      });
     }
     await caller.write<unknown>("POST /v1/school/managebac/structure", B.data, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtext('managebac:' || ${caller.ctx.orgId}))`.execute(

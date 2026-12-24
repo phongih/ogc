@@ -188,7 +188,7 @@ function Structure({ canImport, last }: { canImport: boolean; last: StructurePla
       <h2 className="mb-1 font-semibold">{t("Import the structure")}</h2>
       <p className="mb-3 text-sm text-muted">
         {t(
-          "The current and coming years of the programmes OGC has (IB PYP, MYP, DP; the MOET subjects ps / ms / hs as GDPT 2018): years and terms, holidays, subjects. OGC adds and links; it never deletes or renames. Importing again adds only what is new.",
+          "The current and coming years of the programmes OGC has (IB PYP, MYP, DP; the MOET subjects ps / ms / hs as GDPT 2018; the AP courses into the AP programme): years and terms, holidays, subjects. OGC adds and links; it never deletes or renames. Importing again adds only what is new.",
         )}
       </p>
       {canImport ? (

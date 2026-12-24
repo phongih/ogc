@@ -47,6 +47,7 @@ const PRESET_LABEL: Record<ProgrammePreset, string> = {
   cambridge_igcse: "Cambridge IGCSE",
   cambridge_alevel: "Cambridge AS & A Level",
   integrated: "Integrated Maths, Science, English (enrichment)",
+  us_ap: "AP — Advanced Placement (College Board, grades 9–12)",
 };
 const ADVISOR_LABEL: Record<AdvisorRole, string> = {
   homeroom: "Homeroom advisor",
