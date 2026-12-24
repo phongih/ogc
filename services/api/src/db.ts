@@ -913,6 +913,11 @@ export interface K12PromotionTable {
   done_by: string;
   done_at: Date;
 }
+export interface MemberRemovedTable {
+  org_id: string;
+  principal_id: string;
+  removed_at: Generated<Date>;
+}
 export interface OrgPackageTable {
   org_id: string;
   customer_org: string;
@@ -1219,6 +1224,7 @@ export interface DB {
   study_pass: StudyPassTable;
   live_display: LiveDisplayTable;
   org_package: OrgPackageTable;
+  member_removed: MemberRemovedTable;
   k12_programme: K12ProgrammeTable;
   k12_grade: K12GradeTable;
   k12_year: K12YearTable;

@@ -59,6 +59,7 @@ export function registerMembers(app: Api, iios: IiosClient): void {
       classes: await tx.selectFrom("class").select(["id", "name", "center_id", "teacher_id"]).orderBy("name").execute(),
       roster: await tx.selectFrom("roster").select(["class_id", "learner_id"]).execute(),
       links: await tx.selectFrom("guardian_link").select(["guardian_principal_id", "learner_id", "guardian_name"]).execute(),
+      removed: (await tx.selectFrom("member_removed").select("principal_id").execute()).map((r) => r.principal_id),
     }));
     const s = await d.state(grantOf(req), caller.ctx.orgId, ref.learners.map((l) => l.id));
     if (s === "denied") return reply.code(403).send({ error: "not_admin" });
@@ -106,9 +107,16 @@ export function registerMembers(app: Api, iios: IiosClient): void {
       })),
       ...[...guardians].map(([id, g]) => ({ id, name: g.name || claimName.get(id) || id, role: "guardian", classes: [] as string[], children: g.children, ...who(id) })),
     ];
+    // people whose access was removed stay in OGC's tables (classes, history) but not on this page
+    const gone = new Set(ref.removed);
+    const pidOf = new Map([
+      ...ref.teachers.map((t) => [t.id, t.principal_id ?? t.id] as const),
+      ...ref.learners.map((l) => [l.id, l.principal_id ?? l.id] as const),
+    ]);
+    const shown = members.filter((m) => !gone.has(m.id) && !gone.has(pidOf.get(m.id) ?? m.id));
     return {
       centers: ref.centers,
-      members,
+      members: shown,
       classes: ref.classes.map((c) => ({
         id: c.id, name: c.name, center: c.center_id, teacher: c.teacher_id,
         learners: ref.roster.filter((r) => r.class_id === c.id).map((r) => r.learner_id),

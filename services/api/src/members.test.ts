@@ -139,6 +139,21 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
     expect(c.json().id).toMatch(/^cls-[0-9a-f]{8}$/);
   });
 
+  it("a person whose access was removed is no longer listed (their rows stay)", async () => {
+    const g = await grantFor("iios-principal-admin-1");
+    const before = (await as(g, "GET", "/v1/admin/members")).json() as { members: { id: string }[] };
+    expect(before.members.map((m) => m.id)).toContain("t1");
+    const o = new pg.Client({ connectionString: t.ownerUrl });
+    await o.connect();
+    await o.query(`begin; select set_config('app.org_id', '${NOVA}', true);
+      insert into member_removed (org_id, principal_id) values ('${NOVA}', 'iios-principal-teacher-1'); commit;`);
+    const after = (await as(g, "GET", "/v1/admin/members")).json() as { members: { id: string }[]; classes: { teacher: string }[] };
+    expect(after.members.map((m) => m.id)).not.toContain("t1");
+    expect(after.classes[0]!.teacher).toBe("t1"); // the class keeps its history
+    await o.query(`begin; select set_config('app.org_id', '${NOVA}', true); delete from member_removed; commit;`);
+    await o.end();
+  });
+
   it("non-admins cannot see or change members", async () => {
     const s = await grantFor("iios-principal-teacher-1");
     expect((await as(s, "GET", "/v1/admin/members")).statusCode).toBe(403);
