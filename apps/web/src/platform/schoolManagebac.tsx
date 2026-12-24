@@ -8,7 +8,7 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PlanHow, StructurePlan } from "@ogc/contracts";
+import type { ManagebacView, PeoplePlan, PlanHow, StructurePlan } from "@ogc/contracts";
 import { Button, Card, Chip, ErrorState, Spinner, StatTile, type ChipTone } from "../ui";
 import { useT } from "../i18n";
 import { platformApi } from "./client";
@@ -49,16 +49,17 @@ export function ManagebacTab() {
     <div className="space-y-4">
       <Connection v={v} />
       {v.connected ? <Structure canImport={v.canImport} last={v.lastImport} /> : null}
+      {v.connected ? <People v={v} /> : null}
       <p className="text-xs text-muted">
         {t(
-          "Step 1 of 3: the structure only, no person. Next: teachers, classes and timetables; then students and parents, after the data processing agreement.",
+          "Steps: 1. the structure; 2. teachers, classes and homerooms (timetables next); 3. students and parents, after the data processing agreement.",
         )}
       </p>
     </div>
   );
 }
 
-function Connection({ v }: { v: import("@ogc/contracts").ManagebacView }) {
+function Connection({ v }: { v: ManagebacView }) {
   const t = useT();
   const s = useSignedIn();
   const qc = useQueryClient();
@@ -354,6 +355,191 @@ function PlanView({ p }: { p: StructurePlan }) {
           )}
         </p>
       </section>
+    </div>
+  );
+}
+
+// ── MB-2a: teachers, classes and homerooms ────────────────────────────────────────────────────
+const PRESET_SHORT: Record<string, string> = {
+  ib_pyp: "IB PYP",
+  ib_myp: "IB MYP",
+  ib_dp: "IB DP",
+  gdpt_primary: "Tiểu học",
+  gdpt_lower: "THCS",
+  gdpt_upper: "THPT",
+  us_ap: "AP",
+};
+
+function People({ v }: { v: ManagebacView }) {
+  const t = useT();
+  const [center, setCenter] = useState(v.centers[0]?.id ?? "");
+  const preview = useSchoolWrite();
+  const run = useSchoolWrite();
+  const shown =
+    (run.data?.ok ? run.data.people : undefined) ??
+    (preview.data?.ok ? preview.data.people : undefined) ??
+    v.lastPeople;
+  const problem = (r?: { ok: boolean; reason?: string }) =>
+    r && !r.ok ? (
+      <span role="alert" className="text-sm text-danger">
+        {t(CONNECT_PROBLEM[r.reason ?? ""] ?? r.reason ?? "")}
+      </span>
+    ) : null;
+  const body = (apply: boolean) => ({
+    path: "/managebac/people",
+    body: { apply, ...(center ? { center } : {}) },
+  });
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Teachers, classes and homerooms")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Teachers are matched to OGC people by e-mail; the others are invited (they can sign in with that e-mail; no e-mail is sent). The classes of the imported years are created by the directory queue, about 50 a minute; import again a few minutes later to attach them to their year, subject and grade, and add co-teachers. Year groups become homerooms with their homeroom advisor. No student or parent is read.",
+        )}
+      </p>
+      {v.canConnect ? (
+        <div className="mb-3 flex flex-wrap items-end gap-3">
+          {v.centers.length > 1 ? (
+            <Field label="Campus for the classes">
+              <select
+                className={INPUT}
+                value={center}
+                onChange={(e) => setCenter(e.target.value)}
+                aria-label={t("Campus for the classes")}
+              >
+                {v.centers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          <Button
+            variant="ghost"
+            disabled={preview.isPending}
+            onClick={() => {
+              run.reset();
+              preview.mutate(body(false));
+            }}
+          >
+            {preview.isPending ? t("Reading ManageBac…") : t("Preview")}
+          </Button>
+          <Button
+            disabled={!preview.data?.ok || run.isPending}
+            onClick={() => run.mutate(body(true), { onSuccess: () => preview.reset() })}
+          >
+            {run.isPending ? t("Importing…") : t("Import")}
+          </Button>
+          {problem(preview.data)}
+          {problem(run.data)}
+        </div>
+      ) : (
+        <p className="mb-3 text-sm text-muted">
+          {t("Only the school's org admin imports people.")}
+        </p>
+      )}
+      {shown ? <PeopleView p={shown} /> : null}
+    </Card>
+  );
+}
+
+function PeopleView({ p }: { p: PeoplePlan }) {
+  const t = useT();
+  return (
+    <div className="space-y-3">
+      <p role="status" className={`text-sm ${p.applied ? "text-success" : ""}`}>
+        {p.applied
+          ? t("Imported {at}: {q} requests queued{f}.", {
+              at: new Date(p.at).toLocaleString("vi-VN"),
+              q: p.queued,
+              f: p.failed ? ` · ${t("{n} refused", { n: p.failed })}` : "",
+            })
+          : t("Preview {at}: nothing is changed yet.", {
+              at: new Date(p.at).toLocaleString("vi-VN"),
+            })}
+      </p>
+      {p.pending ? (
+        <p className="rounded-ogc border border-amber bg-amber/10 px-3 py-2 text-sm">
+          {t(
+            "The directory queue is still creating people and classes. Import again in a few minutes to attach the rest.",
+          )}
+        </p>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatTile
+          label={t("Teachers")}
+          value={p.teachers.linked + p.teachers.matched + p.teachers.invite + p.teachers.waiting}
+          hint={t("{a} linked · {b} matched · {c} to invite · {d} waiting", {
+            a: p.teachers.linked,
+            b: p.teachers.matched,
+            c: p.teachers.invite,
+            d: p.teachers.waiting,
+          })}
+          icon="users"
+          tone="blue"
+        />
+        <StatTile
+          label={t("Subject classes")}
+          value={p.classes.linked + p.classes.waiting + p.classes.create}
+          hint={t("{a} new · {b} waiting · {c} attached now · {d} co-teachers", {
+            a: p.classes.create,
+            b: p.classes.waiting,
+            c: p.classes.attach,
+            d: p.classes.coTeachers,
+          })}
+          icon="book"
+          tone="green"
+        />
+        <StatTile
+          label={t("Homerooms")}
+          value={p.homerooms.create + p.homerooms.linked}
+          hint={t("{a} new · {b} with a homeroom advisor", {
+            a: p.homerooms.create,
+            b: p.homerooms.teacher,
+          })}
+          icon="building"
+          tone="purple"
+        />
+      </div>
+      <div className="flex flex-wrap gap-2 text-xs">
+        {p.center ? <Chip tone="muted">{t("Campus: {name}", { name: p.center.name })}</Chip> : null}
+        {p.classes.byProgramme.map((x) => (
+          <Chip key={x.programme} tone="info">
+            {PRESET_SHORT[x.programme] ?? x.programme}: {x.classes}
+          </Chip>
+        ))}
+        {p.classes.skipped.noSubject ? (
+          <Chip tone="warn">
+            {t("{n} classes without a subject", { n: p.classes.skipped.noSubject })}
+          </Chip>
+        ) : null}
+        {p.classes.skipped.pastYear ? (
+          <Chip tone="muted">
+            {t("{n} classes of other years", { n: p.classes.skipped.pastYear })}
+          </Chip>
+        ) : null}
+        {p.classes.skipped.noProgramme ? (
+          <Chip tone="warn">
+            {t("{n} classes of a subject not imported", { n: p.classes.skipped.noProgramme })}
+          </Chip>
+        ) : null}
+        {p.homerooms.skipped ? (
+          <Chip tone="warn">
+            {t("{n} year groups without an OGC year or grade", { n: p.homerooms.skipped })}
+          </Chip>
+        ) : null}
+      </div>
+      {p.teachers.staff.length ? (
+        <p className="text-xs text-muted">
+          {t(
+            "Their e-mail belongs to an admin or staff member of OGC, so they are not made teachers: {names}",
+            {
+              names: p.teachers.staff.join(", "),
+            },
+          )}
+        </p>
+      ) : null}
     </div>
   );
 }

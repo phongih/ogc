@@ -825,6 +825,9 @@ export interface ManagebacView {
   grants: number;
   setAt: string | null;
   lastImport: StructurePlan | null;
+  /** K12-MB-2a: the last teachers / classes / homerooms run, and the centers classes may go to */
+  lastPeople: PeoplePlan | null;
+  centers: { id: string; name: string }[];
   /** the org admin sets the token; staff with school:manage import */
   canConnect: boolean;
   canImport: boolean;
@@ -854,4 +857,41 @@ export interface StructurePlan {
     subjects: number;
     linked: number;
   };
+}
+
+// ── K12-MB-2a: teachers, classes, homerooms from ManageBac (ADR-091) ─────────────────────────
+export interface PeoplePlan {
+  at: string;
+  applied: boolean;
+  center: { id: string; name: string } | null;
+  teachers: {
+    /** already linked to an OGC teacher */
+    linked: number;
+    /** an OGC teacher with the same e-mail, linked now */
+    matched: number;
+    /** invited through the directory queue (no e-mail is sent) */
+    invite: number;
+    /** queued earlier, not created yet */
+    waiting: number;
+    /** the e-mail belongs to an OGC admin or staff member: not made a teacher */
+    staff: string[];
+  };
+  classes: {
+    linked: number;
+    /** queued earlier, not created yet */
+    waiting: number;
+    create: number;
+    /** attached now to their year, subject and grade */
+    attach: number;
+    coTeachers: number;
+    setTeacher: number;
+    /** classes not imported, and why */
+    skipped: { noSubject: number; pastYear: number; noProgramme: number };
+    byProgramme: { programme: string; classes: number }[];
+  };
+  homerooms: { create: number; linked: number; teacher: number; skipped: number };
+  /** the directory worker still has requests to apply: run again after it */
+  pending: boolean;
+  queued: number;
+  failed: number;
 }

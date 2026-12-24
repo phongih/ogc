@@ -718,7 +718,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerSchoolMatrix(app, packagesOf);
   registerSchoolTimetable(app, packagesOf);
   registerSchoolHomeroom(app, packagesOf);
-  registerSchoolManagebac(app, packagesOf, deps.secretsKey, deps.managebacFetch ?? fetch, deps.managebacFetch ? 0 : 250);
+  registerSchoolManagebac(app, packagesOf, deps.secretsKey, deps.managebacFetch ?? fetch, deps.managebacFetch ? 0 : 250, deps.iios);
   registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
     ...(deps.platform ? { platform: deps.platform } : {}),
     ...(deps.signIn ? { signIn: deps.signIn } : {}),

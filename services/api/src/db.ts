@@ -985,11 +985,12 @@ export interface K12MbConnectionTable {
   set_by: string;
   set_at: Date;
   last_import: unknown | null;
+  last_people: unknown | null;
 }
 export interface K12ExtTable {
   org_id: string;
   source: Generated<"managebac">;
-  kind: "programme" | "year" | "term" | "subject";
+  kind: "programme" | "year" | "term" | "subject" | "teacher" | "class" | "homeroom";
   ext_id: string;
   ogc_id: string;
 }
