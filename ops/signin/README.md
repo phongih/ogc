@@ -34,7 +34,7 @@ The app password opens the whole mailbox: it lives only in IIOS's env; change th
 password and it stops working (make a new one). Gmail caps a Workspace account at about 2,000
 mails a day — far above sign-in codes.
 ```
-sudo cp -a /etc/ogc/iios-mock.env /root/iios-mock.env.bak-$(date +%s); read -rsp "App password (16 letters): " AP; echo; printf 'OGC_MAIL_PROVIDER=smtp\nOGC_SMTP_PASSWORD=%s\nOGC_MAIL_FROM=OGC <ogc@eduos.vn>\n' "$AP" | sudo tee -a /etc/ogc/iios-mock.env >/dev/null; unset AP
+sudo cp -a /etc/ogc/iios-mock.env /root/iios-mock.env.bak-$(date +%s); read -rsp "App password (16 letters): " AP; echo; printf 'OGC_MAIL_PROVIDER=smtp\nOGC_SMTP_PASSWORD=%s\nOGC_MAIL_FROM="OGC <ogc@eduos.vn>"\n' "$AP" | sudo tee -a /etc/ogc/iios-mock.env >/dev/null; unset AP
 ```
 (`OGC_SMTP_HOST` defaults to smtp.gmail.com, `OGC_SMTP_PORT` to 465, `OGC_SMTP_USER` to the
 address in `OGC_MAIL_FROM`.)
@@ -44,7 +44,7 @@ address in `OGC_MAIL_FROM`.)
 IIOS (`/etc/ogc/iios-mock.env`) — back up, then add with hidden prompts:
 ```
 sudo cp -a /etc/ogc/iios-mock.env /root/iios-mock.env.bak-$(date +%s)
-read -rp "MS client id: " ID; read -rsp "MS client secret: " SEC; echo; read -rsp "Resend API key: " MK; echo; printf 'OGC_MS_CLIENT_ID=%s\nOGC_MS_CLIENT_SECRET=%s\nOGC_MS_REDIRECT_URI=https://app.ogc.eduos.vn/login/microsoft\nOGC_MAIL_PROVIDER=resend\nOGC_MAIL_API_KEY=%s\nOGC_MAIL_FROM=OGC <no-reply@ogc.eduos.vn>\n' "$ID" "$SEC" "$MK" | sudo tee -a /etc/ogc/iios-mock.env >/dev/null; unset SEC MK
+read -rp "MS client id: " ID; read -rsp "MS client secret: " SEC; echo; read -rsp "Resend API key: " MK; echo; printf 'OGC_MS_CLIENT_ID=%s\nOGC_MS_CLIENT_SECRET=%s\nOGC_MS_REDIRECT_URI=https://app.ogc.eduos.vn/login/microsoft\nOGC_MAIL_PROVIDER=resend\nOGC_MAIL_API_KEY=%s\nOGC_MAIL_FROM="OGC <no-reply@ogc.eduos.vn>"\n' "$ID" "$SEC" "$MK" | sudo tee -a /etc/ogc/iios-mock.env >/dev/null; unset SEC MK
 ```
 API (`/etc/ogc/api.env`) — the client id (public) and the e-mail switch:
 ```
@@ -53,6 +53,9 @@ sudo cp -a /etc/ogc/api.env /root/api.env.bak-$(date +%s); printf 'OGC_MS_CLIENT
 Then `sudo systemctl restart ogc-iios ogc-api` and check the IIOS log lines
 `Microsoft sign-in on` and `e-mail code sign-in on (resend)`:
 `sudo journalctl -u ogc-iios -n 30 --no-pager | grep -i "sign-in"`.
+
+The env files are read by systemd and also sourced by bash (`set -a; . /etc/ogc/iios-mock.env`)
+in ops commands: keep any value with spaces or `<` `>` in double quotes (systemd drops them).
 
 ## 4. Per school (the school's org admin, on OGC)
 
