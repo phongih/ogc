@@ -265,6 +265,8 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
       "select count(*)::int n from authz.class_assignments where org_id = $1 and teacher_id = $2 and (valid_to is null or valid_to > now())",
       [O, uuid5("tch-ann")])).toEqual({ n: 0 });
     expect((await w.iios.query("select count(*)::int n from iios_identity_invite where principal_id = 'tch-ann' and consumed_at is null")).rows[0].n).toBe(0);
+    // owner 24/12: the removal is recorded in OGC so the Members page leaves them out
+    expect(await ogcRows("select principal_id from member_removed where principal_id = 'tch-ann'")).toEqual([{ principal_id: "tch-ann" }]);
     expect(await run("deactivate_person", { id: "owner" }, "owner")).toMatchObject({ error: "cannot_deactivate_self" });
   });
 

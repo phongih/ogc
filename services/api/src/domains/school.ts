@@ -310,7 +310,10 @@ export function registerSchool(
       programmes: await programmes(tx),
       years: await years(tx),
       subjects: await subjects(tx),
-      teachers: await tx.selectFrom("teacher").select(["id", "name"]).orderBy("name").execute(),
+      teachers: (await sql<{ id: string; name: string }>`
+        select t.id, t.name from teacher t
+         where not exists (select 1 from member_removed r where r.principal_id in (t.id, coalesce(t.principal_id, t.id)))
+         order by t.name`.execute(tx)).rows,
       learnerCap: learnerCapFor(packages),
       learners: Number(
         (await sql<{ n: number }>`select count(*)::int n from learner`.execute(tx)).rows[0]?.n ?? 0,

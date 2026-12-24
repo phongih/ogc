@@ -166,6 +166,8 @@ export function ogcDeactivate(O, label) {
   return [
     `SELECT set_config('app.org_id', ${q(O)}, true);`,
     `DELETE FROM guardian_link WHERE org_id = ${q(O)} AND guardian_principal_id = ${q(label)};`,
+    // owner 24/12: the Members page leaves removed people out (their rows stay for history)
+    `INSERT INTO member_removed (org_id, principal_id) VALUES (${q(O)}, ${q(label)}) ON CONFLICT DO NOTHING;`,
   ].join("\n");
 }
 
