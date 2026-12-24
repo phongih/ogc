@@ -368,6 +368,11 @@ function PlanView({ p }: { p: StructurePlan }) {
 }
 
 // ── MB-2a: teachers, classes and homerooms ────────────────────────────────────────────────────
+const GROUP_REASON: Record<"no_programme" | "no_year" | "no_grade", string> = {
+  no_programme: "no OGC programme of this kind",
+  no_year: "the OGC programme has no current year",
+  no_grade: "no OGC grade with this number or name",
+};
 const PRESET_SHORT: Record<string, string> = {
   ib_pyp: "IB PYP",
   ib_myp: "IB MYP",
@@ -538,6 +543,27 @@ function PeopleView({ p }: { p: PeoplePlan }) {
           </Chip>
         ) : null}
       </div>
+      {(p.classes.unmatchedSubjects ?? []).map((u) => (
+        <p key={u.code} className="text-xs text-danger">
+          {t(
+            "{code}: classes of these ManageBac subjects match no OGC subject (add or import them, then import again): {names}",
+            {
+              code: u.code,
+              names: u.names.join(", "),
+            },
+          )}
+        </p>
+      ))}
+      {(p.homerooms.skippedGroups ?? []).length ? (
+        <ul className="text-xs text-muted">
+          {p.homerooms.skippedGroups!.map((g) => (
+            <li key={`${g.code}-${g.name}`}>
+              {g.name} ({g.code}
+              {g.grade ? ` · ${g.grade}` : ""}): {t(GROUP_REASON[g.reason])}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {p.teachers.staff.length ? (
         <p className="text-xs text-muted">
           {t(

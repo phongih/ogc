@@ -25,6 +25,14 @@ Status: accepted (owner, 2026-12-24: "tiếp MB-2").
   first homeroom advisor who is an OGC teacher as form teacher (filled in later if not yet).
 - Audited (`managebac-people`); the last run is kept for the page.
 
+## Amendment (24/12, first SNA run): subject ids and year groups
+On SNA every PYP class (66) was left out: their subject ids were not in the per-programme subject
+lists imported in MB-1. A class whose subject id has no link now takes ManageBac's school subject
+list (`/v2p3/school/subjects`) for its name and is matched to the OGC subject of that name in the
+class's programme (an AP course of hs → AP); the link is kept. Subjects still unmatched are listed by
+name. Year groups left out are listed with the reason (no programme, no current year, no grade), and
+a grade is also matched by its label.
+
 ## Next
 MB-2b: class timetables (one ManageBac call per class, run in chunks) into the timetable of each
 year. MB-3 after the data processing agreement: students, parents, advisors per student.

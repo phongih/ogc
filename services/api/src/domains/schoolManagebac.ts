@@ -26,6 +26,7 @@ import type { Api, Caller } from "../server.js";
 import type { IiosClient } from "../iios.js";
 import { open, seal } from "../secretBox.js";
 import {
+  AP_COURSE,
   fetchPeople,
   periodNumber,
   placeholderPeriods,
@@ -318,8 +319,8 @@ export interface PeopleState {
   programmes: { id: string; preset: string }[];
   years: { id: string; programme_id: string; is_current: boolean }[];
   terms: { id: string; year_id: string }[];
-  grades: { id: string; programme_id: string; number: number }[];
-  subjects: { id: string; programme_id: string }[];
+  grades: { id: string; programme_id: string; number: number; label: string }[];
+  subjects: { id: string; programme_id: string; name: string }[];
   homerooms: { id: string; year_id: string; name: string; teacher_id: string | null }[];
   ext: { kind: string; ext_id: string; ogc_id: string }[];
   pending: boolean;
@@ -335,7 +336,11 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
   const termYear = new Map(s.terms.map((t) => [t.id, t.year_id]));
   const ops = {
     invite: [] as { mbId: string; name: string; email: string }[],
-    links: [] as { kind: "teacher" | "class" | "homeroom"; extId: string; ogcId: string }[],
+    links: [] as {
+      kind: "teacher" | "class" | "homeroom" | "subject";
+      extId: string;
+      ogcId: string;
+    }[],
     create: [] as {
       mbId: string;
       name: string;
@@ -366,9 +371,45 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
       setTeacher: 0,
       skipped: { noSubject: 0, pastYear: 0, noProgramme: 0 },
       byProgramme: [],
+      unmatchedSubjects: [],
     },
-    homerooms: { create: 0, linked: 0, teacher: 0, skipped: 0 },
+    homerooms: { create: 0, linked: 0, teacher: 0, skipped: 0, skippedGroups: [] },
     pending: s.pending,
+  };
+
+  // the OGC programme of a ManageBac programme code (AP courses of hs → AP)
+  const programmeFor = (code: string, subjectName = "") => {
+    const c = code === "hs" && AP_COURSE.test(subjectName) ? "ap" : code;
+    const linked = ext("programme", c);
+    return (
+      s.programmes.find((x) => x.id === linked) ??
+      s.programmes.find((x) => x.preset === MB_PRESET[c]) ??
+      null
+    );
+  };
+  // a class's subject: the imported link, else the same name in the class's programme
+  const mbSubject = new Map(mb.subjects.map((x) => [x.id, x]));
+  const unmatched = new Map<string, Set<string>>();
+  const subjectFor = (k: MbPeople["classes"][number]): string | null => {
+    if (!k.subjectId) return null;
+    const linked = ext("subject", k.subjectId);
+    if (linked) return linked;
+    const named = mbSubject.get(k.subjectId);
+    const p = named ? programmeFor(k.code, named.name) : null;
+    const n = named ? norm(named.name) : "";
+    const hit =
+      p && n
+        ? (s.subjects.find((x) => x.programme_id === p.id && norm(x.name) === n) ??
+          s.subjects.find((x) => x.programme_id === p.id && norm(x.name).startsWith(`${n} (`)))
+        : undefined;
+    if (hit) {
+      ops.links.push({ kind: "subject", extId: k.subjectId, ogcId: hit.id });
+      s.ext.push({ kind: "subject", ext_id: k.subjectId, ogc_id: hit.id });
+      return hit.id;
+    }
+    if (!unmatched.has(k.code)) unmatched.set(k.code, new Set());
+    unmatched.get(k.code)!.add(named?.name || `#${k.subjectId}`);
+    return null;
   };
 
   // classes of the imported years with an imported subject
@@ -379,7 +420,7 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
     programmeId: string;
   }[] = [];
   for (const k of mb.classes) {
-    const subjectId = k.subjectId ? ext("subject", k.subjectId) : null;
+    const subjectId = subjectFor(k);
     const programmeId = subjectId ? subjectOf.get(subjectId) : undefined;
     if (!subjectId || !programmeId) {
       plan.classes.skipped[k.subjectId ? "noProgramme" : "noSubject"]++;
@@ -475,20 +516,29 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
     programme,
     classes,
   }));
+  plan.classes.unmatchedSubjects = [...unmatched].map(([code, names]) => ({
+    code,
+    names: [...names].slice(0, 20),
+  }));
 
   // year groups → homerooms of the programme's current year
   for (const g of groups) {
-    const preset = MB_PRESET[g.code];
-    const linkedProg = ext("programme", g.code);
-    const p =
-      s.programmes.find((x) => x.id === linkedProg) ??
-      s.programmes.find((x) => x.preset === preset);
+    const p = programmeFor(g.code);
     const year = p ? s.years.find((y) => y.programme_id === p.id && y.is_current) : undefined;
     const grade = p
-      ? s.grades.find((x) => x.programme_id === p.id && x.number === g.gradeNumber)
+      ? (s.grades.find((x) => x.programme_id === p.id && x.number === g.gradeNumber) ??
+        s.grades.find(
+          (x) => x.programme_id === p.id && !!g.gradeLabel && norm(x.label) === norm(g.gradeLabel),
+        ))
       : undefined;
     if (!year || !grade) {
       plan.homerooms.skipped++;
+      plan.homerooms.skippedGroups!.push({
+        name: g.name,
+        code: g.code,
+        grade: g.gradeLabel || (g.gradeNumber === null ? "" : String(g.gradeNumber)),
+        reason: !p ? "no_programme" : !year ? "no_year" : "no_grade",
+      });
       continue;
     }
     const adv = g.homeroom.map((m) => teacherId.get(m)).find((t) => t?.ready && t.id);
@@ -782,12 +832,10 @@ export function registerSchoolManagebac(
       mb = await fetchPeople(mbClient(conn.host as MbHost, token, fetchFn, pauseMs));
     } catch (e) {
       const st = e instanceof MbError ? e.status : 0;
-      return reply
-        .code(502)
-        .send({
-          ok: false,
-          reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
-        });
+      return reply.code(502).send({
+        ok: false,
+        reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
+      });
     }
     const dir = await d.state(grant, caller.ctx.orgId, []);
     if (dir === "denied") return reply.code(403).send({ ok: false, reason: "not_org_admin" });
@@ -822,8 +870,8 @@ export function registerSchoolManagebac(
           .execute(),
         tx.selectFrom("k12_year").select(["id", "programme_id", "is_current"]).execute(),
         tx.selectFrom("k12_term").select(["id", "year_id"]).execute(),
-        tx.selectFrom("k12_grade").select(["id", "programme_id", "number"]).execute(),
-        tx.selectFrom("k12_subject").select(["id", "programme_id"]).execute(),
+        tx.selectFrom("k12_grade").select(["id", "programme_id", "number", "label"]).execute(),
+        tx.selectFrom("k12_subject").select(["id", "programme_id", "name"]).execute(),
         tx.selectFrom("k12_homeroom").select(["id", "year_id", "name", "teacher_id"]).execute(),
         tx
           .selectFrom("k12_ext")
@@ -1020,12 +1068,10 @@ export function registerSchoolManagebac(
       }
     } catch (e) {
       const st = e instanceof MbError ? e.status : 0;
-      return reply
-        .code(502)
-        .send({
-          ok: false,
-          reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
-        });
+      return reply.code(502).send({
+        ok: false,
+        reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
+      });
     }
     await caller.write<unknown>("POST /v1/school/managebac/timetable", B.data, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtext('schedule:' || ${caller.ctx.orgId}))`.execute(

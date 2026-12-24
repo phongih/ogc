@@ -140,7 +140,7 @@ export const MB_PRESET: Record<string, string> = {
   cb_ap: "us_ap",
 };
 
-const AP_COURSE = /(^|[\s(])AP([\s):]|$)/;
+export const AP_COURSE = /(^|[\s(])AP([\s):]|$)/;
 /**
  * The AP courses ManageBac keeps under "hs" become a programme "ap" with the same years, terms and
  * holidays as hs (ids prefixed "ap:"), so they can be imported into the school's AP programme.
@@ -295,8 +295,11 @@ export interface MbPeople {
     name: string;
     code: string;
     gradeNumber: number | null;
+    gradeLabel: string;
     homeroom: string[];
   }[];
+  /** every subject of the school (id → name), to match classes whose subject id the per-programme lists lack */
+  subjects: { id: string; name: string; code: string }[];
 }
 
 const num = (v: any) =>
@@ -346,10 +349,19 @@ export async function fetchPeople(c: MbClient): Promise<MbPeople> {
         .trim(),
       code: String(g.program_code ?? g.program ?? ""),
       gradeNumber: num(g.grade_number),
+      gradeLabel: String(g.grade ?? g.grade_label ?? "").trim(),
       homeroom,
     });
   }
-  return { teachers, classes, yearGroups };
+  const s0 = await c.get("/v2p3/school/subjects?per_page=500&page=1");
+  const subjects = groupedOf(s0?.subjects, "subjects").map((x: any) => ({
+    id: String(x.id),
+    name: String(x.name ?? x.title ?? "")
+      .replace(/\s+/g, " ")
+      .trim(),
+    code: String(x.program_code ?? ""),
+  }));
+  return { teachers, classes, yearGroups, subjects };
 }
 
 // ── K12-MB-2b: a class's timetable ────────────────────────────────────────────────────────────
