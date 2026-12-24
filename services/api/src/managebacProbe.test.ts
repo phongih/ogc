@@ -197,14 +197,14 @@ describe("ManageBac probe (K12-MB-0)", () => {
           academic_years: [
             {
               id: 7,
-              program_code: "myp",
               name: "2026-2027",
-              starts_on: "2026-08-01",
-              ends_on: "2027-06-30",
+              starts_on: year(-100),
+              ends_on: year(150),
               academic_terms: [],
             },
           ],
         },
+        diploma: [{ id: 8, name: "2018-2019", starts_on: "2018-08-01", ends_on: "2019-06-30" }],
       },
       meta: { total_pages: 1 },
     };
@@ -212,15 +212,12 @@ describe("ManageBac probe (K12-MB-0)", () => {
     const c = client({ host: "api.managebac.com", token: "t", fetchFn: fakeFetch, pauseMs: 0 });
     const r = await probe(c.mbGet, { sample: 5, date: "2026-12-23" });
     Object.assign(routes, saved);
-    expect(r.years).toEqual([
-      {
-        programme: "myp",
-        name: "2026-2027",
-        startsOn: "2026-08-01",
-        endsOn: "2027-06-30",
-        terms: [],
-      },
+    // the programme comes from the group's key, so the calendar of the current year is read
+    expect(r.years.map((y: { programme: string; name: string }) => [y.programme, y.name])).toEqual([
+      ["myp", "2026-2027"],
+      ["diploma", "2018-2019"],
     ]);
+    expect(r.calendars).toEqual([expect.objectContaining({ programme: "myp", rotationCycle: 6 })]);
     expect(Object.keys(r.errors)).toEqual(["timetable"]);
     expect(r.errors.timetable.last.path).toBe("/v2p3/classes/:id/timetable");
     expect(r.people.students.total).toBe(312); // later sections still ran
