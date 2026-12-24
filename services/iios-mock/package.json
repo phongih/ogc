@@ -8,7 +8,8 @@
     ".": "./src/server.ts",
     "./directory": "./src/directoryQueue.ts",
     "./consent": "./src/consent.ts",
-    "./zalo": "./src/zalo.ts"
+    "./zalo": "./src/zalo.ts",
+    "./signin": "./src/signinExports.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

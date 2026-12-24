@@ -222,7 +222,7 @@ function AddMember({
         <Field label="Full name">
           <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label={role === "learner" ? "Google e-mail (optional)" : "Google e-mail"}>
+        <Field label={role === "learner" ? "Sign-in e-mail (optional)" : "Sign-in e-mail"}>
           <input
             className={input}
             type="email"
@@ -343,7 +343,7 @@ function AddMember({
                   onChange={(e) => setParentName(e.target.value)}
                 />
               </Field>
-              <Field label="Parent's Google e-mail">
+              <Field label="Parent's sign-in e-mail">
                 <input
                   className={input}
                   type="email"
@@ -745,7 +745,7 @@ function LinkParent({ l, v, onDone }: { l: Member; v: MembersView; onDone: () =>
             <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label>
-            <span className="text-xs text-muted">{t("Google e-mail")}</span>
+            <span className="text-xs text-muted">{t("Sign-in e-mail")}</span>
             <input
               className={input}
               type="email"
@@ -1052,6 +1052,7 @@ export function MembersPage() {
       </div>
       {!shown.length ? <p className="text-sm text-muted">{t("No member matches.")}</p> : null}
       <RequestLog v={v} />
+      {session?.orgAdmin ? <MicrosoftTenantsCard /> : null}
     </section>
   );
 }
@@ -1680,5 +1681,87 @@ export function ClassesPage() {
       )}
       <RequestLog v={v} />
     </section>
+  );
+}
+
+/**
+ * SI-1 (OGC-ADR-086): which Microsoft 365 organizations may sign in here. Only accounts of a tenant
+ * the school registered are accepted (another tenant could put any e-mail on its users), and still
+ * only people the school invited. The org admin adds the school's domain; IIOS finds the tenant.
+ */
+function MicrosoftTenantsCard() {
+  const t = useT();
+  const { session } = useSession();
+  const health = useQuery({ queryKey: ["health"], queryFn: platformApi.health });
+  const on = !!health.data?.signIn?.microsoft;
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ["ms-tenants", session?.orgId],
+    queryFn: () => platformApi.msTenants(session!),
+    enabled: on && !!session,
+    retry: false,
+  });
+  const [domain, setDomain] = useState("");
+  const change = useMutation({
+    mutationFn: (op: { add?: string; remove?: string }) => platformApi.msTenants(session!, op),
+    onSuccess: (r) => {
+      qc.setQueryData(["ms-tenants", session?.orgId], r);
+      setDomain("");
+    },
+  });
+  if (!on) return null;
+  const err = change.error instanceof ApiError ? String((change.error.body as { error?: unknown } | null)?.error) : "";
+  return (
+    <Card>
+      <h2 className="font-semibold">{t("Sign in with Microsoft 365")}</h2>
+      <p className="mt-1 text-sm text-muted">
+        {t(
+          "If your school uses Office 365, add its domain. Only accounts of that Microsoft organization can sign in with Microsoft — and only people you invited with that e-mail.",
+        )}
+      </p>
+      <ul className="mt-3 space-y-2">
+        {(list.data?.tenants ?? []).map((x) => (
+          <li key={x.tenantId} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">{x.domain}</span>
+            <code className="text-xs text-muted">{x.tenantId}</code>
+            <span className="flex-1" />
+            <button
+              type="button"
+              className="text-xs text-danger underline"
+              disabled={change.isPending}
+              onClick={() => {
+                if (window.confirm(t("Stop Microsoft sign-in for {domain}?", { domain: x.domain }))) change.mutate({ remove: x.tenantId });
+              }}
+            >
+              {t("Remove")}
+            </button>
+          </li>
+        ))}
+        {list.data && list.data.tenants.length === 0 ? <li className="text-sm text-muted">{t("No Microsoft organization yet.")}</li> : null}
+      </ul>
+      <form
+        className="mt-3 flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (domain.trim()) change.mutate({ add: domain.trim().toLowerCase() });
+        }}
+      >
+        <input
+          aria-label={t("School domain")}
+          placeholder="sna.edu.vn"
+          className="rounded-ogc border border-border bg-surface px-3 py-2 text-sm"
+          value={domain}
+          onChange={(e) => setDomain(e.target.value)}
+        />
+        <Button type="submit" disabled={change.isPending || !domain.trim()}>
+          {t("Add")}
+        </Button>
+        {err ? (
+          <span role="alert" className="text-sm text-danger">
+            {t(err === "tenant_not_found" ? "Microsoft has no organization with this domain." : "Could not save. Please try again.")}
+          </span>
+        ) : null}
+      </form>
+    </Card>
   );
 }

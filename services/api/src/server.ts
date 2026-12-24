@@ -106,7 +106,17 @@ export interface ApiDeps {
    * sign in to (the pilot has one). Served at GET /v1/health so the web shows the button; the
    * token goes to IIOS through POST /v1/auth/google. Unset → no Google sign-in.
    */
-  signIn?: { googleClientId: string; orgId: string; orgName: string; /** OGC-ADR-059: Zalo app id (public); IIOS holds its secret. */ zaloAppId?: string };
+  signIn?: {
+    googleClientId: string;
+    orgId: string;
+    orgName: string;
+    /** OGC-ADR-059: Zalo app id (public); IIOS holds its secret. */
+    zaloAppId?: string;
+    /** SI-1 (OGC-ADR-086): Microsoft 365 app's client id (public); IIOS holds its secret. */
+    microsoftClientId?: string;
+    /** SI-1: sign-in with a code by e-mail is on (IIOS sends the mail). */
+    emailCode?: boolean;
+  };
   /**
    * Platform admins (OGC-ADR-051): IIOS principal ids allowed to prepare NEW organizations with the
    * organization wizard. Each must also be an org admin of the organization they sign in to.
@@ -311,6 +321,8 @@ export function buildApi(deps: ApiDeps): Api {
                 orgId: deps.signIn.orgId,
                 orgName: deps.signIn.orgName,
                 ...(deps.signIn.zaloAppId && deps.iios.signInZalo ? { zalo: deps.signIn.zaloAppId } : {}),
+                ...(deps.signIn.microsoftClientId && deps.iios.signInVia ? { microsoft: deps.signIn.microsoftClientId } : {}),
+                ...(deps.signIn.emailCode && deps.iios.signInVia && deps.iios.emailStart ? { emailCode: true } : {}),
               },
             }
           : {}),
@@ -512,6 +524,110 @@ export function buildApi(deps: ApiDeps): Api {
       };
     });
   }
+  // SI-1 (OGC-ADR-086): sign in with Microsoft 365 and with an e-mail code. The browser did PKCE
+  // with Microsoft (or got a code by mail); IIOS redeems, checks the tenant, links by invite and
+  // issues. Same answer as Google's and Zalo's.
+  const signInVia = deps.iios.signInVia?.bind(deps.iios);
+  if (signIn && signInVia && (signIn.microsoftClientId || signIn.emailCode)) {
+    const viaNames = async (ids: string[]) => {
+      const m = new Map<string, string>();
+      if (ids.includes(signIn.orgId)) m.set(signIn.orgId, signIn.orgName);
+      const rest = ids.filter((i) => !m.has(i));
+      if (rest.length)
+        for (const r of await deps.db.selectFrom("public_org").select(["org_id", "name"]).where("org_id", "in", rest).execute()) m.set(r.org_id, r.name);
+      if (deps.platform && ids.includes(deps.platform.orgId)) m.set(deps.platform.orgId, deps.platform.orgName);
+      const left = ids.filter((i) => !m.has(i));
+      if (deps.platform && left.length)
+        for (const c of await withTenant(deps.db, { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" }, (tx) =>
+          tx.selectFrom("biz_customer").select(["customer_org", "name"]).where("customer_org", "in", left).execute(),
+        ))
+          m.set(c.customer_org, c.name);
+      return m;
+    };
+    const s = (v: unknown, max: number, re: RegExp) => (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
+    const finishVia = async (reqId: string, r: Awaited<ReturnType<typeof signInVia>>, orgId: string | undefined, reply: import("fastify").FastifyReply) => {
+      if (r.kind === "unavailable") return reply.code(503).send({ error: "iios_unavailable" });
+      if (r.kind === "refused") return reply.code(r.status).send({ error: r.reason });
+      if (r.kind === "choose") {
+        const n = await viaNames(r.orgIds);
+        return { choose: r.orgIds.map((id) => ({ orgId: id, orgName: n.get(id) ?? null })), ticket: r.ticket };
+      }
+      const org = r.orgId ?? orgId ?? signIn.orgId;
+      const d = await deps.iios.resolve(r.grant, org);
+      if (d.kind !== "valid") return reply.code(503).send({ error: "iios_unavailable" });
+      // the person's name as the center wrote it (an e-mail code knows only the address)
+      const pid = r.principalId;
+      const dirName = await withTenant(deps.db, { orgId: org, principalId: pid, requestId: reqId }, async (tx) =>
+        (await tx.selectFrom("staff_member").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
+        (await tx.selectFrom("teacher").select("name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
+        (await tx.selectFrom("learner").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
+        (await tx.selectFrom("guardian_link").select("guardian_name as n").where("guardian_principal_id", "=", pid).where("guardian_name", "is not", null).executeTakeFirst())?.n ??
+        null,
+      );
+      return {
+        grant: r.grant,
+        expiresAt: r.expiresAt,
+        orgId: org,
+        orgName: (await viaNames([org])).get(org) ?? null,
+        principalId: pid,
+        displayName: dirName || r.displayName || pid,
+        role: d.context.role,
+        orgAdmin: d.context.orgAdmin ?? false,
+      };
+    };
+    const TICKET = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+    if (signIn.microsoftClientId)
+      app.post("/v1/auth/microsoft", { config: { public: true } }, async (req, reply) => {
+        const b = (req.body ?? {}) as Record<string, unknown>;
+        const code = s(b.code, 4096, /^[\x21-\x7e]{8,}$/);
+        const codeVerifier = s(b.codeVerifier, 128, /^[A-Za-z0-9._~-]{43,128}$/);
+        const orgId = s(b.orgId, 36, UUID);
+        const ticket = s(b.ticket, 2048, TICKET);
+        if (b.orgId !== undefined && !orgId) return reply.code(400).send({ error: "bad_request" });
+        if (!ticket && !(code && codeVerifier)) return reply.code(400).send({ error: "bad_request" });
+        const r = await signInVia("microsoft", { ...(ticket ? { ticket } : { code: code!, codeVerifier: codeVerifier! }), ...(orgId ? { orgId } : {}) });
+        return finishVia(req.id, r, orgId, reply);
+      });
+    const emailStart = deps.iios.emailStart?.bind(deps.iios);
+    const EMAIL = /^[^@\s]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$/;
+    if (signIn.emailCode && emailStart) {
+      app.post("/v1/auth/email/start", { config: { public: true } }, async (req, reply) => {
+        const b = (req.body ?? {}) as Record<string, unknown>;
+        const email = typeof b.email === "string" ? b.email.trim() : "";
+        if (!EMAIL.test(email)) return reply.code(400).send({ error: "bad_request" });
+        const ok = await emailStart(email.toLowerCase());
+        if (ok === null) return reply.code(503).send({ error: "iios_unavailable" });
+        if (!ok) return reply.code(400).send({ error: "bad_request" });
+        return { sent: true };
+      });
+      app.post("/v1/auth/email/verify", { config: { public: true } }, async (req, reply) => {
+        const b = (req.body ?? {}) as Record<string, unknown>;
+        const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
+        const code = s(b.code, 6, /^[0-9]{6}$/);
+        const orgId = s(b.orgId, 36, UUID);
+        const ticket = s(b.ticket, 2048, TICKET);
+        if (b.orgId !== undefined && !orgId) return reply.code(400).send({ error: "bad_request" });
+        if (!ticket && !(EMAIL.test(email) && code)) return reply.code(400).send({ error: "bad_request" });
+        const r = await signInVia("email", { ...(ticket ? { ticket } : { email, code: code! }), ...(orgId ? { orgId } : {}) });
+        return finishVia(req.id, r, orgId, reply);
+      });
+    }
+  }
+  // SI-1: the Microsoft 365 tenants whose accounts may sign in to this org (the org admin's).
+  const msTenants = deps.iios.msTenants?.bind(deps.iios);
+  if (signIn?.microsoftClientId && msTenants)
+    app.secured("POST", "/v1/identity/microsoft-tenants", async (caller, req, reply) => {
+      if (!caller.ctx.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
+      const b = (req.body ?? {}) as { add?: unknown; remove?: unknown };
+      const add = typeof b.add === "string" ? b.add.trim().toLowerCase() : undefined;
+      const remove = typeof b.remove === "string" ? b.remove : undefined;
+      if ((b.add !== undefined && !add) || (b.remove !== undefined && !remove)) return reply.code(400).send({ error: "bad_request" });
+      const grant = (req.headers.authorization ?? "").slice(7).trim();
+      const r = await msTenants(grant, caller.ctx.orgId, { ...(add ? { add } : {}), ...(remove ? { remove } : {}) });
+      if (!r) return reply.code(503).send({ error: "iios_unavailable" });
+      return reply.code(r.status).send(r.body);
+    });
+
   // A one-time link for signing in with Zalo: staff and the org admin for anyone; anyone for
   // themselves. IIOS checks who may.
   const zaloCode = deps.iios.zaloCode?.bind(deps.iios);
