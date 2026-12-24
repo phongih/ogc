@@ -240,4 +240,101 @@ describe("School page", () => {
     );
     expect(write).toHaveBeenCalledWith(session, "/programmes/p3/subjects/preset", {});
   });
+
+  it("K12-1c: the coverage matrix shows one square per standard and the gaps; a lesson gets a standard", async () => {
+    const withStd: SchoolOverview = {
+      ...overview,
+      subjects: [{ ...overview.subjects[0]!, standards: 2 }],
+    };
+    vi.spyOn(platformApi, "school").mockResolvedValue(withStd);
+    const std = (id: string, code: string) => ({
+      id,
+      subjectId: "s1",
+      grade: 6,
+      code,
+      description: `desc ${code}`,
+      topic: "",
+      framework: "moet2018" as const,
+      source: "moet2018" as const,
+      active: true,
+    });
+    vi.spyOn(platformApi, "schoolCoverage").mockResolvedValue({
+      subjectId: "s1",
+      grades: [{ number: 6, label: "Lớp 6" }],
+      rows: [
+        { standard: std("a", "T6-01"), lessons: 1, questions: 2, courses: ["A2 Everyday"] },
+        { standard: std("b", "T6-02"), lessons: 0, questions: 0, courses: [] },
+      ],
+      total: 2,
+      covered: 1,
+      repeated: 0,
+    });
+    renderAt("/school?tab=matrix&m=coverage");
+    const squares = await screen.findAllByRole("listitem");
+    expect(squares.map((x) => x.getAttribute("title"))).toEqual([
+      expect.stringContaining("T6-01"),
+      expect.stringContaining("T6-02"),
+    ]);
+    await userEvent.click(screen.getByRole("checkbox", { name: /not taught yet|chưa dạy/i }));
+    expect(screen.queryByText("desc T6-01")).toBeNull();
+    expect(screen.getByText("desc T6-02")).toBeTruthy();
+  });
+
+  it("K12-1c: linking a standard to a question of a course", async () => {
+    const withStd: SchoolOverview = {
+      ...overview,
+      subjects: [{ ...overview.subjects[0]!, standards: 1 }],
+    };
+    vi.spyOn(platformApi, "school").mockResolvedValue(withStd);
+    vi.spyOn(platformApi, "schoolContent").mockResolvedValue({
+      courses: [
+        { ref: "CS-A2", title: "A2 Everyday", level: "A2", lessons: 1, links: 0, canEdit: true },
+      ],
+    });
+    vi.spyOn(platformApi, "schoolContentOf").mockResolvedValue({
+      course: { ref: "CS-A2", title: "A2 Everyday", level: "A2" },
+      from: "published",
+      lessons: [
+        { id: "l1", title: "Sets", blocks: [{ id: "q1", kind: "quiz", label: "Which is a set?" }] },
+      ],
+      links: [],
+      canEdit: true,
+    });
+    vi.spyOn(platformApi, "schoolStandards").mockResolvedValue({
+      subjectId: "s1",
+      standards: [
+        {
+          id: "a",
+          subjectId: "s1",
+          grade: 6,
+          code: "T6-01",
+          description: "Tập hợp",
+          topic: "",
+          framework: "moet2018",
+          source: "moet2018",
+          active: true,
+        },
+      ],
+      links: [],
+      linked: [],
+      canManage: true,
+      canPropose: true,
+      canLoadMoet: true,
+    });
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true });
+    renderAt("/school?tab=matrix&m=link");
+    expect(await screen.findByText("Which is a set?")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^(Link…|Gắn…)$/ }));
+    await userEvent.selectOptions(
+      await screen.findByRole("listbox", { name: /Standard|Chuẩn/ }),
+      "a",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^(Link|Gắn|Liên kết)$/ }));
+    expect(write).toHaveBeenCalledWith(session, "/content/link", {
+      course: "CS-A2",
+      lesson: "l1",
+      block: "q1",
+      standard: "a",
+    });
+  });
 });

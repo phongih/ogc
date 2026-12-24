@@ -552,3 +552,91 @@ export interface StandardsView {
   /** MOET lower-secondary requirements can be loaded into this subject */
   canLoadMoet: boolean;
 }
+
+// ── K12-1c: Course Studio content linked to standards; the matrices ──────────────────────────
+/** The blocks a standard can be linked to (questions and tasks; not headings, text, pictures). */
+export const LINKABLE_BLOCKS = [
+  "quiz",
+  "practice",
+  "speaking",
+  "eagle_match",
+  "time_detective",
+  "mission_box",
+  "reflection",
+  "vocab",
+] as const;
+export interface ContentCourse {
+  ref: string;
+  title: string;
+  level: string;
+  lessons: number;
+  links: number;
+  canEdit: boolean;
+}
+export interface ContentLesson {
+  id: string;
+  title: string;
+  blocks: { id: string; kind: string; label: string }[];
+}
+export interface ContentLink {
+  lessonId: string;
+  /** null: the whole lesson */
+  blockId: string | null;
+  standardId: string;
+  code: string;
+  description: string;
+  subjectId: string;
+}
+/** GET /v1/school/content?course=… — a course's lessons and questions with their standards. */
+export interface ContentView {
+  course: { ref: string; title: string; level: string };
+  /** the latest published version's content, or the draft before the first publication */
+  from: "published" | "draft";
+  lessons: ContentLesson[];
+  links: ContentLink[];
+  canEdit: boolean;
+}
+
+export interface CoverageRow {
+  standard: SchoolStandard;
+  lessons: number;
+  questions: number;
+  courses: string[];
+}
+/** GET /v1/school/matrix/coverage?subject=… — which standards the courses teach, by grade. */
+export interface CoverageView {
+  subjectId: string;
+  grades: { number: number; label: string }[];
+  rows: CoverageRow[];
+  total: number;
+  covered: number;
+  /** taught in 3 lessons or more */
+  repeated: number;
+}
+
+export interface CrosswalkSide {
+  subjectId: string;
+  subject: string;
+  programme: string;
+  grades: { number: number; label: string }[];
+  total: number;
+  /** standards with at least one approved link to the other side */
+  linked: number;
+}
+/** GET /v1/school/matrix/crosswalk?a=…&b=… — approved links between two subjects' standards. */
+export interface CrosswalkView {
+  a: CrosswalkSide;
+  b: CrosswalkSide;
+  /** grade of A × grade of B → number of approved links (null grade = no grade) */
+  cells: { a: number | null; b: number | null; count: number }[];
+  rows: {
+    standard: SchoolStandard;
+    links: {
+      standardId: string;
+      code: string;
+      description: string;
+      grade: number | null;
+      relation: LinkRelation;
+    }[];
+  }[];
+}
