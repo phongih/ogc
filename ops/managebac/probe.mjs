@@ -44,6 +44,26 @@ export function client({ host, token, fetchFn = fetch, pauseMs = 250 }) {
   return { mbGet, calls: () => calls };
 }
 
+/** A list however ManageBac shapes it: an array, or an object of arrays / items (e.g. by programme). */
+export function listOf(v) {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === "object")
+    return Object.values(v).flatMap((x) =>
+      Array.isArray(x) ? x : x && typeof x === "object" && !("id" in x) ? listOf(x) : [x],
+    );
+  return [];
+}
+
+/** The shape of a response — keys and types, two levels, never a value. */
+export function shapeOf(v, depth = 2) {
+  if (Array.isArray(v)) return v.length ? [shapeOf(v[0], depth)] : [];
+  if (v && typeof v === "object")
+    return depth
+      ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shapeOf(x, depth - 1)]))
+      : "object";
+  return v === null ? "null" : typeof v;
+}
+
 /** Every page of a list endpoint (meta.total_pages), capped. */
 export async function all(mbGet, path, key, maxPages = 40) {
   const out = [];
@@ -51,7 +71,7 @@ export async function all(mbGet, path, key, maxPages = 40) {
   for (let page = 1; page <= maxPages; page++) {
     const d = await mbGet(`${path}${sep}per_page=100&page=${page}`);
     if (d.__status) return { list: out, status: d.__status };
-    out.push(...(d[key] ?? []));
+    out.push(...listOf(d[key]));
     if (page >= (d.meta?.total_pages ?? 1)) break;
   }
   return { list: out, status: 200 };
@@ -115,8 +135,26 @@ const lastWeekday = (now = Date.now()) => {
   return new Date(t).toISOString().slice(0, 10);
 };
 
-export async function probe(mbGet, { sample = 20, date = lastWeekday() } = {}) {
-  const r = { at: new Date().toISOString(), notes: [] };
+export async function probe(rawGet, { sample = 20, date = lastWeekday() } = {}) {
+  const r = { at: new Date().toISOString(), notes: [], errors: {} };
+  // remember the shape of the last answer, to report it if a section fails (no values)
+  let last = null;
+  const mbGet = async (path) => {
+    const d = await rawGet(path);
+    last = { path: path.split("?")[0].replace(/\/\d[\d-]*/g, "/:id"), shape: shapeOf(d) };
+    return d;
+  };
+  const section = async (name, fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      r.errors[name] = { message: String(e?.message ?? e).slice(0, 200), last };
+    }
+  };
+  let flat = [];
+  let yg = [];
+  let classes = [];
+  const today = new Date().toISOString().slice(0, 10);
 
   // permissions of this token: write actions should be off for a probe
   const perms = await mbGet("/v2p3/auth/permissions");
@@ -124,9 +162,27 @@ export async function probe(mbGet, { sample = 20, date = lastWeekday() } = {}) {
     r.token = { status: perms.__status };
     return r;
   }
-  const grants = Object.entries(perms.permissions ?? perms ?? {}).flatMap(([res, acts]) =>
-    (Array.isArray(acts) ? acts : Object.keys(acts ?? {})).map((a) => `${res}.${a}`),
-  );
+  const P = perms.permissions ?? perms.data ?? perms;
+  const actsOf = (acts) =>
+    Array.isArray(acts)
+      ? acts.map((a) => (typeof a === "string" ? a : (a?.action ?? a?.name ?? "?")))
+      : acts && typeof acts === "object"
+        ? Object.entries(acts)
+            .filter(([, v]) => v !== false)
+            .map(([k]) => k)
+        : typeof acts === "string"
+          ? [acts]
+          : acts === true
+            ? ["*"]
+            : [];
+  const grants = Array.isArray(P)
+    ? P.map((x) =>
+        typeof x === "string" ? x : `${x?.resource ?? x?.name ?? "?"}.${x?.action ?? "*"}`,
+      )
+    : Object.entries(P && typeof P === "object" ? P : {}).flatMap(([res, acts]) =>
+        actsOf(acts).map((a) => `${res}.${a}`),
+      );
+  r.token = { status: 200, shape: shapeOf(perms, 1) };
   const writes = grants.filter((g) =>
     /\.(create|update|destroy|archive|unarchive|add|remove|bulk|upsert|set|send)/.test(g),
   );
@@ -137,162 +193,183 @@ export async function probe(mbGet, { sample = 20, date = lastWeekday() } = {}) {
     );
 
   // the school and its programmes, grades, years and terms
-  const school = (await mbGet("/v2p3/school")).school ?? {};
-  r.school = { name: school.name ?? null, country: school.country ?? null, fields: keysOf(school) };
-  const g0 = await mbGet("/v2p3/school/grades");
-  const grades = g0.school?.programs ?? g0.programs ?? g0.grades ?? [];
-  r.programmes = (Array.isArray(grades) ? grades : []).map((p) => ({
-    code: p.code ?? p.program_code ?? p.name,
-    name: p.name,
-    ogcPreset: PRESET[p.code ?? p.program_code] ?? "other",
-    grades: (p.grades ?? []).map((g) => ({
-      label: g.label ?? g.name,
-      number: g.grade_number ?? g.number ?? null,
-    })),
-  }));
-  const years = (await all(mbGet, "/v2p3/school/academic-years", "academic_years")).list;
-  const flat = Array.isArray(years) ? years : Object.values(years ?? {}).flat();
-  r.years = flat.map((y) => ({
-    programme: y.program ?? y.program_code ?? null,
-    name: y.name,
-    startsOn: y.starts_on ?? y.start_date,
-    endsOn: y.ends_on ?? y.end_date,
-    terms: (y.academic_terms ?? []).map((t) => ({
-      name: t.name,
-      startsOn: t.starts_on,
-      endsOn: t.ends_on,
-    })),
-  }));
-
-  // the calendar of each programme's current year: rotation and holidays
-  const today = new Date().toISOString().slice(0, 10);
-  r.calendars = [];
-  for (const y of flat) {
-    const s = y.starts_on ?? y.start_date;
-    const e = y.ends_on ?? y.end_date;
-    if (!(s <= today && today <= e)) continue;
-    const code = y.program_code ?? y.program;
-    const c = await mbGet(
-      `/v2p3/school/programs/${encodeURIComponent(code)}/academic-years/${y.id}/calendar`,
-    );
-    if (c.__status) {
-      r.calendars.push({ programme: code, year: y.name, status: c.__status });
-      continue;
-    }
-    const cal = c.calendar ?? c;
-    const hol = holidaysOf(cal);
-    r.calendars.push({
-      programme: code,
-      year: y.name,
-      type: cal.calendar_type ?? null,
-      rotationCycle: cal.rotation_cycle ?? null,
-      ignoreHolidays: cal.ignore_holidays ?? null,
-      daysOff: cal.days_off ?? null,
-      schoolDays: (cal.dates ?? []).length,
-      rotationDays: range((cal.dates ?? []).map((d) => d.rotation_day).filter(Number.isFinite)),
-      holidays: hol,
-    });
-    // attendance categories of that year (labels, not people)
-    const cats = await mbGet(`/v2p3/school/academic-years/${y.id}/attendance_categories`);
-    r.calendars.at(-1).attendanceCategories = (cats.attendance_categories ?? []).map((x) => ({
-      status: x.status,
-      label: x.label,
-      abbreviation: x.abbreviation,
-      enabled: x.enabled,
+  await section("school", async () => {
+    const school = (await mbGet("/v2p3/school")).school ?? {};
+    r.school = {
+      name: school.name ?? null,
+      country: school.country ?? null,
+      fields: keysOf(school),
+    };
+  });
+  await section("programmes", async () => {
+    const g0 = await mbGet("/v2p3/school/grades");
+    const grades = g0.school?.programs ?? g0.programs ?? g0.grades ?? [];
+    r.programmes = listOf(grades).map((p) => ({
+      code: p.code ?? p.program_code ?? p.name,
+      name: p.name,
+      ogcPreset: PRESET[p.code ?? p.program_code] ?? "other",
+      grades: listOf(p.grades).map((g) => ({
+        label: g.label ?? g.name,
+        number: g.grade_number ?? g.number ?? null,
+      })),
     }));
-  }
-
+  });
+  await section("years", async () => {
+    flat = (await all(mbGet, "/v2p3/school/academic-years", "academic_years")).list;
+    r.years = flat.map((y) => ({
+      programme: y.program ?? y.program_code ?? null,
+      name: y.name,
+      startsOn: y.starts_on ?? y.start_date,
+      endsOn: y.ends_on ?? y.end_date,
+      terms: listOf(y.academic_terms).map((t) => ({
+        name: t.name,
+        startsOn: t.starts_on,
+        endsOn: t.ends_on,
+      })),
+    }));
+  });
+  // the calendar of each programme's current year: rotation and holidays
+  r.calendars = [];
+  await section("calendars", async () => {
+    for (const y of flat) {
+      const s = y.starts_on ?? y.start_date;
+      const e = y.ends_on ?? y.end_date;
+      if (!(s <= today && today <= e)) continue;
+      const code = y.program_code ?? y.program;
+      const c = await mbGet(
+        `/v2p3/school/programs/${encodeURIComponent(code)}/academic-years/${y.id}/calendar`,
+      );
+      if (c.__status) {
+        r.calendars.push({ programme: code, year: y.name, status: c.__status });
+        continue;
+      }
+      const cal = c.calendar ?? c;
+      const hol = holidaysOf(cal);
+      r.calendars.push({
+        programme: code,
+        year: y.name,
+        type: cal.calendar_type ?? null,
+        rotationCycle: cal.rotation_cycle ?? null,
+        ignoreHolidays: cal.ignore_holidays ?? null,
+        daysOff: cal.days_off ?? null,
+        schoolDays: listOf(cal.dates).length,
+        rotationDays: range(
+          listOf(cal.dates)
+            .map((d) => d.rotation_day)
+            .filter(Number.isFinite),
+        ),
+        holidays: hol,
+      });
+      // attendance categories of that year (labels, not people)
+      const cats = await mbGet(`/v2p3/school/academic-years/${y.id}/attendance_categories`);
+      r.calendars.at(-1).attendanceCategories = listOf(cats.attendance_categories).map((x) => ({
+        status: x.status,
+        label: x.label,
+        abbreviation: x.abbreviation,
+        enabled: x.enabled,
+      }));
+    }
+  });
   // subjects (names are curriculum, not people)
-  const subjects = (await mbGet("/v2p3/school/subjects")).subjects ?? [];
-  r.subjects = {
-    count: Array.isArray(subjects) ? subjects.length : 0,
-    fields: keysOf(subjects[0]),
-  };
-
+  await section("subjects", async () => {
+    const subjects = listOf((await mbGet("/v2p3/school/subjects")).subjects);
+    r.subjects = {
+      count: subjects.length,
+      fields: keysOf(subjects[0]),
+    };
+  });
   // year groups = OGC homerooms; advisors by role (counts only)
-  const yg = (await all(mbGet, "/v2p3/year-groups", "year_groups")).list;
-  r.yearGroups = {
-    count: yg.length,
-    byProgramme: countBy(yg, (g) => g.program_code ?? g.program),
-    students: yg.reduce((n, g) => n + (g.student_ids?.length ?? 0), 0),
-    fields: keysOf(yg[0]),
-    advisorRoles: {},
-  };
-  for (const g of yg.slice(0, 8)) {
-    const a = await mbGet(`/v2p3/year-groups/${g.id}/advisors`);
-    for (const x of a.advisors ?? a.year_group?.advisors ?? [])
-      for (const role of [].concat(x.roles ?? x.role ?? x.abbreviation ?? []))
-        r.yearGroups.advisorRoles[role] = (r.yearGroups.advisorRoles[role] ?? 0) + 1;
-  }
-
+  await section("yearGroups", async () => {
+    yg = (await all(mbGet, "/v2p3/year-groups", "year_groups")).list;
+    r.yearGroups = {
+      count: yg.length,
+      byProgramme: countBy(yg, (g) => g.program_code ?? g.program),
+      students: yg.reduce((n, g) => n + (g.student_ids?.length ?? 0), 0),
+      fields: keysOf(yg[0]),
+      advisorRoles: {},
+    };
+    for (const g of yg.slice(0, 8)) {
+      const a = await mbGet(`/v2p3/year-groups/${g.id}/advisors`);
+      for (const x of listOf(a.advisors ?? a.year_group?.advisors))
+        for (const role of [].concat(x.roles ?? x.role ?? x.abbreviation ?? []))
+          r.yearGroups.advisorRoles[role] = (r.yearGroups.advisorRoles[role] ?? 0) + 1;
+    }
+  });
   // classes = OGC subject classes
-  const classes = (await all(mbGet, "/v2p3/classes?archived=false", "classes")).list;
-  r.classes = {
-    count: classes.length,
-    byProgramme: countBy(classes, (c) => c.program_code ?? c.program),
-    byGrade: countBy(classes, (c) => c.grade_number ?? c.grade),
-    teachersPerClass: countBy(classes, (c) => (c.teachers ?? []).length),
-    withoutSubject: classes.filter((c) => !c.subject_id && !c.subject_name).length,
-    fields: keysOf(classes[0]),
-  };
-
+  await section("classes", async () => {
+    classes = (await all(mbGet, "/v2p3/classes?archived=false", "classes")).list;
+    r.classes = {
+      count: classes.length,
+      byProgramme: countBy(classes, (c) => c.program_code ?? c.program),
+      byGrade: countBy(classes, (c) => c.grade_number ?? c.grade),
+      teachersPerClass: countBy(classes, (c) => listOf(c.teachers).length),
+      withoutSubject: classes.filter((c) => !c.subject_id && !c.subject_name).length,
+      fields: keysOf(classes[0]),
+    };
+  });
   // a sample of timetables: rotation days, periods, rooms
-  const slots = [];
-  let noTimetable = 0;
-  for (const c of classes.slice(0, sample)) {
-    const t = await mbGet(`/v2p3/classes/${c.id}/timetable`);
-    const ys = t.timetable?.academic_years ?? [];
-    const cur =
-      ys.find((y) => (y.start_date ?? "") <= today && today <= (y.end_date ?? "")) ?? ys.at(-1);
-    const s = (cur?.slots ?? []).filter((x) => x.enabled !== false);
-    if (!s.length) noTimetable++;
-    slots.push(...s);
-  }
-  r.timetable = {
-    classesRead: Math.min(sample, classes.length),
-    withoutSlots: noTimetable,
-    slots: slots.length,
-    days: range(slots.map((s) => Number(s.day)).filter(Number.isFinite)),
-    periods: range(slots.map((s) => Number(s.period)).filter(Number.isFinite)),
-    rooms: new Set(slots.map((s) => s.location).filter(Boolean)).size,
-    slotFields: keysOf(slots[0]),
-  };
-
+  await section("timetable", async () => {
+    const slots = [];
+    let noTimetable = 0;
+    for (const c of classes.slice(0, sample)) {
+      const t = await mbGet(`/v2p3/classes/${c.id}/timetable`);
+      const ys = listOf(t.timetable?.academic_years);
+      const cur =
+        ys.find((y) => (y.start_date ?? "") <= today && today <= (y.end_date ?? "")) ?? ys.at(-1);
+      const s = listOf(cur?.slots).filter((x) => x.enabled !== false);
+      if (!s.length) noTimetable++;
+      slots.push(...s);
+    }
+    r.timetable = {
+      classesRead: Math.min(sample, classes.length),
+      withoutSlots: noTimetable,
+      slots: slots.length,
+      days: range(slots.map((s) => Number(s.day)).filter(Number.isFinite)),
+      periods: range(slots.map((s) => Number(s.period)).filter(Number.isFinite)),
+      rooms: new Set(slots.map((s) => s.location).filter(Boolean)).size,
+      slotFields: keysOf(slots[0]),
+    };
+  });
   // attendance on one day: counts by status only
-  if (yg[0]) {
-    const h = await mbGet(`/v2p3/year-groups/${yg[0].id}/homeroom/attendance/date/${date}`);
-    const rows = h.students ?? h.attendance ?? h.homeroom_attendance?.students ?? [];
-    r.homeroomAttendance = {
-      date,
-      status: h.__status ?? 200,
-      rows: Array.isArray(rows) ? rows.length : 0,
-      byStatus: Array.isArray(rows) ? countBy(rows, (x) => x.status ?? x.attendance?.status) : {},
-      fields: keysOf(Array.isArray(rows) ? rows[0] : null),
-    };
-  }
-  if (classes[0]) {
-    const a = await mbGet(`/v2p3/classes/${classes[0].id}/attendance/date/${date}`);
-    r.classAttendance = {
-      date,
-      status: a.__status ?? 200,
-      topFields: keysOf(a),
-      fields: keysOf(a.attendance ?? a.students?.[0]),
-    };
-  }
+  await section("attendance", async () => {
+    if (yg[0]) {
+      const h = await mbGet(`/v2p3/year-groups/${yg[0].id}/homeroom/attendance/date/${date}`);
+      const rows = listOf(h.students ?? h.attendance ?? h.homeroom_attendance?.students);
+      r.homeroomAttendance = {
+        date,
+        status: h.__status ?? 200,
+        rows: rows.length,
+        byStatus: countBy(rows, (x) => x?.status ?? x?.attendance?.status),
+        fields: keysOf(rows[0]),
+        shape: h.__status ? null : shapeOf(h, 1),
+      };
+    }
+    if (classes[0]) {
+      const a = await mbGet(`/v2p3/classes/${classes[0].id}/attendance/date/${date}`);
+      r.classAttendance = {
+        date,
+        status: a.__status ?? 200,
+        topFields: keysOf(a),
+        fields: keysOf(a.attendance ?? a.students?.[0]),
+      };
+    }
+  });
 
   // people: totals and field names only
   r.people = {};
-  for (const [k, path] of [
-    ["students", "/v2p3/students"],
-    ["teachers", "/v2p3/teachers"],
-    ["parents", "/v2p3/parents"],
-    ["memberships", "/v2p3/memberships"],
-  ]) {
-    const d = await mbGet(`${path}?per_page=1&page=1`);
-    r.people[k] = d.__status
-      ? { status: d.__status }
-      : { total: d.meta?.total_count ?? null, fields: keysOf((d[k] ?? [])[0]) };
-  }
+  await section("people", async () => {
+    for (const [k, path] of [
+      ["students", "/v2p3/students"],
+      ["teachers", "/v2p3/teachers"],
+      ["parents", "/v2p3/parents"],
+      ["memberships", "/v2p3/memberships"],
+    ]) {
+      const d = await mbGet(`${path}?per_page=1&page=1`);
+      r.people[k] = d.__status
+        ? { status: d.__status }
+        : { total: d.meta?.total_count ?? null, fields: keysOf(listOf(d[k])[0]) };
+    }
+  });
   return r;
 }
 
@@ -370,7 +447,7 @@ async function main() {
   r.mapping = mapping(r);
   const file = process.env.MB_OUT || "mb-probe.json";
   writeFileSync(file, JSON.stringify(r, null, 2), { mode: 0o600 });
-  console.log(`ManageBac ${host} · ${r.school.name ?? "?"} · ${r.calls} GET calls`);
+  console.log(`ManageBac ${host} · ${r.school?.name ?? "?"} · ${r.calls} GET calls`);
   console.log(`token: ${r.token.grants} permissions, ${r.token.writeGrants} of them write`);
   console.log(
     `programmes: ${(r.programmes ?? []).map((p) => `${p.code}(${p.grades.length})`).join(" ")}`,
@@ -379,7 +456,7 @@ async function main() {
     `years: ${(r.years ?? []).map((y) => `${y.programme}:${y.name}[${y.terms.length} terms]`).join(" ")}`,
   );
   console.log(
-    `year groups ${r.yearGroups.count} · classes ${r.classes.count} · subjects ${r.subjects.count}`,
+    `year groups ${r.yearGroups?.count ?? "?"} · classes ${r.classes?.count ?? "?"} · subjects ${r.subjects?.count ?? "?"}`,
   );
   console.log(
     `people: ${Object.entries(r.people)
@@ -390,6 +467,10 @@ async function main() {
   for (const [kind, what, line] of r.mapping)
     console.log(`  ${kind === "fits" ? "✓" : "△"} ${what.padEnd(10)} ${line}`);
   for (const n of r.notes) console.log(`  ! ${n}`);
+  for (const [k, e] of Object.entries(r.errors ?? {}))
+    console.log(
+      `  ✗ ${k}: ${e.message}${e.last ? ` (last: ${e.last.path} ${JSON.stringify(e.last.shape).slice(0, 400)})` : ""}`,
+    );
   console.log(`\nFull report (counts and field names, no personal data): ${file}`);
 }
 

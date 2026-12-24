@@ -1,7 +1,7 @@
 // K12-MB-0: the read-only ManageBac probe — GET only, counts and field names, never a person.
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — plain .mjs tool (no types)
-import { all, client, holidaysOf, mapping, probe } from "../../../ops/managebac/probe.mjs";
+import { all, client, holidaysOf, listOf, mapping, probe } from "../../../ops/managebac/probe.mjs";
 
 const PEOPLE = ["Nguyễn Văn An", "an.nguyen@sna.edu.vn", "Tran Thi Mai", "mai@gmail.com"];
 const today = new Date().toISOString().slice(0, 10);
@@ -187,5 +187,43 @@ describe("ManageBac probe (K12-MB-0)", () => {
         ],
       }),
     ).toEqual([{ from: "2027-02-02", to: "2027-02-11" }]);
+  });
+
+  it("reads years grouped by programme, and one failing section does not stop the others", async () => {
+    const saved = { ...routes };
+    routes["/v2p3/school/academic-years"] = {
+      academic_years: {
+        myp: {
+          academic_years: [
+            {
+              id: 7,
+              program_code: "myp",
+              name: "2026-2027",
+              starts_on: "2026-08-01",
+              ends_on: "2027-06-30",
+              academic_terms: [],
+            },
+          ],
+        },
+      },
+      meta: { total_pages: 1 },
+    };
+    routes["/v2p3/classes/21/timetable"] = null as unknown as object; // breaks the timetable section
+    const c = client({ host: "api.managebac.com", token: "t", fetchFn: fakeFetch, pauseMs: 0 });
+    const r = await probe(c.mbGet, { sample: 5, date: "2026-12-23" });
+    Object.assign(routes, saved);
+    expect(r.years).toEqual([
+      {
+        programme: "myp",
+        name: "2026-2027",
+        startsOn: "2026-08-01",
+        endsOn: "2027-06-30",
+        terms: [],
+      },
+    ]);
+    expect(Object.keys(r.errors)).toEqual(["timetable"]);
+    expect(r.errors.timetable.last.path).toBe("/v2p3/classes/:id/timetable");
+    expect(r.people.students.total).toBe(312); // later sections still ran
+    expect(listOf({ a: [1, 2], b: { id: 3 } })).toEqual([1, 2, { id: 3 }]);
   });
 });
