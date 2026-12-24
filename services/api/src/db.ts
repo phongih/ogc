@@ -260,6 +260,9 @@ export interface SessionTable {
   held_by: string | null;
   replaced_by: string | null;
   replaces: string | null;
+  /** K12-2a: a period's own length and room (timetable sessions) */
+  duration_min: number | null;
+  room_override: string | null;
 }
 export interface AttendanceTable {
   org_id: string;
@@ -913,6 +916,56 @@ export interface K12PromotionTable {
   done_by: string;
   done_at: Date;
 }
+export interface K12PeriodTable {
+  org_id: string;
+  id: string;
+  programme_id: string;
+  label: string;
+  starts_at: string;
+  ends_at: string;
+  kind: "lesson" | "break";
+}
+export interface K12HolidayTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  label: string;
+  starts_on: string;
+  ends_on: string;
+  added_by: string;
+}
+export interface K12TimetableTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  label: string;
+  cycle: "weekly" | "rotation";
+  weekdays: number[];
+  cycle_days: number;
+  starts_on: string;
+  ends_on: string;
+  generated_at: Date | null;
+  generated_by: string | null;
+  sessions: Generated<number>;
+  created_by: string;
+  created_at: Date;
+}
+export interface K12SlotTable {
+  org_id: string;
+  timetable_id: string;
+  day: number;
+  period_id: string;
+  class_id: string;
+  room: string | null;
+}
+export interface K12SessionTable {
+  org_id: string;
+  session_id: string;
+  timetable_id: string;
+  on_date: string;
+  day: number;
+  period_id: string;
+}
 export interface K12ContentStandardTable {
   org_id: string;
   course_ref: string;
@@ -1235,6 +1288,11 @@ export interface DB {
   org_package: OrgPackageTable;
   member_removed: MemberRemovedTable;
   k12_content_standard: K12ContentStandardTable;
+  k12_period: K12PeriodTable;
+  k12_holiday: K12HolidayTable;
+  k12_timetable: K12TimetableTable;
+  k12_slot: K12SlotTable;
+  k12_session: K12SessionTable;
   k12_programme: K12ProgrammeTable;
   k12_grade: K12GradeTable;
   k12_year: K12YearTable;

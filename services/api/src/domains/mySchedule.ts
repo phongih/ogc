@@ -3,6 +3,7 @@
  * (their classes' regular sessions and the make-ups they are booked into), with the teacher, room
  * and center, the mark once taken, and any request to be excused. Read-only. Viet Nam weeks.
  */
+import { sql } from "kysely";
 import type { MyChild, MySchedule, MyScheduleSession } from "@ogc/contracts";
 import type { Api } from "../server.js";
 import type { TenantTx } from "../db.js";
@@ -26,7 +27,11 @@ async function sessionsOf(
   now: number,
 ): Promise<MyScheduleSession[]> {
   if (!learnerIds.length) return [];
-  const roster = await tx.selectFrom("roster").select(["class_id", "learner_id"]).where("learner_id", "in", learnerIds).execute();
+  const roster = await tx
+    .selectFrom("roster")
+    .select(["class_id", "learner_id"])
+    .where("learner_id", "in", learnerIds)
+    .execute();
   const bookings = await tx
     .selectFrom("makeup_booking")
     .select(["session_id", "learner_id", "missed_session_id"])
@@ -46,14 +51,20 @@ async function sessionsOf(
       "s.state as state",
       "s.kind as kind",
       "k.name as class_name",
-      "k.room as room",
-      "k.duration_min as duration",
+      sql<string | null>`coalesce(s.room_override, k.room)`.as("room"),
+      sql<number>`coalesce(s.duration_min, k.duration_min)`.as("duration"),
       "c.name as center",
       "c.address as address",
       "t.name as teacher",
       "sub.name as sub",
     ])
-    .where("s.at", ">=", from);
+    .where("s.at", ">=", from)
+    .where((eb) =>
+      eb.or([
+        eb("s.class_id", "in", [...new Set(roster.map((r) => r.class_id)), "-"]),
+        eb("s.id", "in", [...bookings.map((b) => b.session_id), "-"]),
+      ]),
+    );
   if (to) q = q.where("s.at", "<", to);
   const rows = await q.orderBy("s.at").execute();
   const missedClass = new Map<string, string>();
@@ -62,7 +73,11 @@ async function sessionsOf(
       .selectFrom("session as s")
       .innerJoin("class as k", "k.id", "s.class_id")
       .select(["s.id as id", "k.name as name"])
-      .where("s.id", "in", bookings.map((b) => b.missed_session_id))
+      .where(
+        "s.id",
+        "in",
+        bookings.map((b) => b.missed_session_id),
+      )
       .execute();
     for (const m of missed) missedClass.set(m.id, m.name);
   }
@@ -87,7 +102,8 @@ async function sessionsOf(
   const out: MyScheduleSession[] = [];
   for (const r of rows)
     for (const l of learnerIds) {
-      const regular = r.kind === "regular" && roster.some((x) => x.class_id === r.class_id && x.learner_id === l);
+      const regular =
+        r.kind === "regular" && roster.some((x) => x.class_id === r.class_id && x.learner_id === l);
       const booking = bookings.find((b) => b.session_id === r.id && b.learner_id === l);
       if (!regular && !booking) continue;
       const at = new Date(r.at).getTime();
@@ -107,7 +123,12 @@ async function sessionsOf(
         centerAddress: r.address,
         kind: regular ? "regular" : "makeup",
         makeupFor: regular ? null : (missedClass.get(booking!.missed_session_id) ?? null),
-        status: r.state === "cancelled" ? "cancelled" : at + (r.duration ?? 90) * 60_000 <= now ? "past" : "upcoming",
+        status:
+          r.state === "cancelled"
+            ? "cancelled"
+            : at + (r.duration ?? 90) * 60_000 <= now
+              ? "past"
+              : "upcoming",
         mark: (mark as MyScheduleSession["mark"]) ?? null,
         excuse: (ex?.state as MyScheduleSession["excuse"]) ?? null,
       });
@@ -119,12 +140,18 @@ export function registerMySchedule(app: Api): void {
   // GU-2: the parent's child switcher (a learner gets themselves)
   app.secured("GET", "/v1/me/children", async (caller, _req, reply) => {
     const role = caller.ctx.role;
-    if (role !== "learner" && role !== "guardian") return reply.code(403).send({ error: "not_family" });
+    if (role !== "learner" && role !== "guardian")
+      return reply.code(403).send({ error: "not_family" });
     return caller.tenant(async (tx): Promise<MyChild[]> => {
       const ids = await familyLearners(tx, caller);
       if (!ids.length) return [];
       const [names, rows] = await Promise.all([
-        tx.selectFrom("learner").select(["id", "display_name"]).where("id", "in", ids).orderBy("display_name").execute(),
+        tx
+          .selectFrom("learner")
+          .select(["id", "display_name"])
+          .where("id", "in", ids)
+          .orderBy("display_name")
+          .execute(),
         tx
           .selectFrom("roster as r")
           .innerJoin("class as k", "k.id", "r.class_id")
@@ -145,25 +172,38 @@ export function registerMySchedule(app: Api): void {
 
   app.secured("GET", "/v1/me/schedule", async (caller, req, reply) => {
     const role = caller.ctx.role;
-    if (role !== "learner" && role !== "guardian") return reply.code(403).send({ error: "not_family" });
+    if (role !== "learner" && role !== "guardian")
+      return reply.code(403).send({ error: "not_family" });
     const q = (req.query ?? {}) as { week?: string };
     return caller.tenant(async (tx): Promise<MySchedule> => {
       const now = caller.now();
       const ids = await familyLearners(tx, caller);
       const names = ids.length
-        ? await tx.selectFrom("learner").select(["id", "display_name"]).where("id", "in", ids).orderBy("display_name").execute()
+        ? await tx
+            .selectFrom("learner")
+            .select(["id", "display_name"])
+            .where("id", "in", ids)
+            .orderBy("display_name")
+            .execute()
         : [];
-      const weekStart = mondayOf(q.week && /^\d{4}-\d{2}-\d{2}$/.test(q.week) ? q.week : vnDay(now));
+      const weekStart = mondayOf(
+        q.week && /^\d{4}-\d{2}-\d{2}$/.test(q.week) ? q.week : vnDay(now),
+      );
       const from = vnStart(weekStart);
       const to = new Date(from.getTime() + 7 * DAY);
       const sessions = await sessionsOf(tx, ids, from, to, now);
-      const ahead = (await sessionsOf(tx, ids, new Date(now - 3 * 3_600_000), new Date(now + 60 * DAY), now)).filter(
-        (s) => s.status === "upcoming" && s.excuse !== "accepted",
-      );
+      const ahead = (
+        await sessionsOf(tx, ids, new Date(now - 3 * 3_600_000), new Date(now + 60 * DAY), now)
+      ).filter((s) => s.status === "upcoming" && s.excuse !== "accepted");
       const next = ids
         .map((l) => ahead.find((s) => s.learnerId === l))
         .filter((s): s is MyScheduleSession => !!s);
-      return { learners: names.map((n) => ({ id: n.id, name: n.display_name })), weekStart, sessions, next };
+      return {
+        learners: names.map((n) => ({ id: n.id, name: n.display_name })),
+        weekStart,
+        sessions,
+        next,
+      };
     });
   });
 }

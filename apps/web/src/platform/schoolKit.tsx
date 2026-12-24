@@ -31,6 +31,17 @@ export const REASONS: Record<string, string> = {
   decided: "This link was already decided.",
   note_required: "Say why when you reject.",
   not_allowed: "You cannot do this.",
+  // K12-2a (ADR-088): timetables
+  times: "Check the times: each period ends after it starts and periods do not overlap.",
+  in_use: "A period you removed is used by the timetable or by sessions: keep it.",
+  overlap: "The dates overlap another timetable of this year.",
+  has_slots: "Clear the lessons before changing the cycle.",
+  generated: "Sessions were generated from this timetable: it stays.",
+  break: "That period is a break.",
+  day: "That day is not in this timetable.",
+  clash: "This clashes with another lesson.",
+  no_slots: "Place lessons first.",
+  too_many: "Too many sessions at once: shorten the dates.",
 };
 
 /** A school write: refresh the school's queries on success, keep the reason to show. */

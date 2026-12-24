@@ -5,7 +5,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SchoolOverview, SchoolYearDetail } from "@ogc/contracts";
+import type { SchoolOverview, SchoolYearDetail, TimetableView } from "@ogc/contracts";
 import { I18nProvider } from "../i18n";
 import { ApiError, platformApi } from "./client";
 import { advisorRolesFor, SchoolPage } from "./school";
@@ -335,6 +335,78 @@ describe("School page", () => {
       lesson: "l1",
       block: "q1",
       standard: "a",
+    });
+  });
+
+  it("K12-2a: the timetable grid shows lessons and clashes; placing a class refused for a clash can go anyway", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    const tv: TimetableView = {
+      programme: { id: "p1", name: "THCS (GDPT 2018)" },
+      years: [{ id: "y1", label: "2026-2027", current: true, startsOn: "2026-09-05", endsOn: "2027-05-31" }],
+      yearId: "y1",
+      periods: [
+        { id: "pe1", label: "Tiết 1", startsAt: "07:30", endsAt: "08:15", kind: "lesson" },
+        { id: "br", label: "Ra chơi", startsAt: "08:15", endsAt: "08:30", kind: "break" },
+        { id: "pe2", label: "Tiết 2", startsAt: "08:30", endsAt: "09:15", kind: "lesson" },
+      ],
+      holidays: [],
+      timetables: [],
+      timetable: {
+        id: "tt1",
+        yearId: "y1",
+        label: "Học kỳ 1",
+        cycle: "weekly",
+        weekdays: [1, 2, 3, 4, 5],
+        cycleDays: 5,
+        startsOn: "2026-09-05",
+        endsOn: "2027-01-15",
+        generatedAt: null,
+        sessions: 0,
+        slots: 2,
+      },
+      slots: [
+        { day: 1, periodId: "pe1", classId: "c1", room: "P.201" },
+        { day: 1, periodId: "pe1", classId: "c2", room: null },
+      ],
+      classes: [
+        { classId: "c1", name: "6A1 Toán", subject: "Toán", grade: "Lớp 6", teacherIds: ["t1"], room: null, learners: 30 },
+        { classId: "c2", name: "6A2 Toán", subject: "Toán", grade: "Lớp 6", teacherIds: ["t1"], room: null, learners: 28 },
+        { classId: "c3", name: "6A1 Văn", subject: "Ngữ văn", grade: "Lớp 6", teacherIds: ["t2"], room: null, learners: 30 },
+      ],
+      teachers: [
+        { id: "t1", name: "Tara" },
+        { id: "t2", name: "Ben" },
+      ],
+      clashes: [{ day: 1, periodId: "pe1", kind: "teacher", what: "Tara", classIds: ["c1", "c2"] }],
+      schoolDays: 88,
+      canManage: true,
+    };
+    tv.timetables = [tv.timetable!];
+    vi.spyOn(platformApi, "schoolTimetable").mockResolvedValue(tv);
+    const write = vi
+      .spyOn(platformApi, "schoolWrite")
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: "clash",
+        clashes: [{ day: 2, periodId: "pe2", kind: "student", what: "30", classIds: ["c1", "c3"] }],
+      })
+      .mockResolvedValueOnce({ ok: true });
+    renderAt("/school?tab=timetable");
+    expect(await screen.findByText(/6A1 Toán · P\.201/)).toBeTruthy();
+    expect(screen.getByText(/Tara (teaches two classes at once|dạy hai lớp cùng lúc): 6A1 Toán · 6A2 Toán/)).toBeTruthy();
+    expect(screen.getByText("88")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /(Add a class on|Thêm lớp vào) (Tue|Thứ 3) Tiết 2/ }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /(Class for|Lớp cho) (Tue|Thứ 3) Tiết 2/ }), "c3");
+    await userEvent.click(screen.getByRole("button", { name: /^(Place|Xếp)$/ }));
+    expect(write).toHaveBeenLastCalledWith(session, "/timetable/slot", { timetable: "tt1", day: 2, period: "pe2", class: "c3" });
+    expect(await screen.findByText(/30 (students are in both|học sinh học cả hai lớp)/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^(Place anyway|Vẫn xếp)$/ }));
+    expect(write).toHaveBeenLastCalledWith(session, "/timetable/slot", {
+      timetable: "tt1",
+      day: 2,
+      period: "pe2",
+      class: "c3",
+      force: true,
     });
   });
 });

@@ -640,3 +640,97 @@ export interface CrosswalkView {
     }[];
   }[];
 }
+
+// ── K12-2a: bell schedule, holidays, timetables by period (ADR-088) ─────────────────────────
+export type PeriodKind = "lesson" | "break";
+export interface SchoolPeriod {
+  id: string;
+  label: string;
+  /** "HH:MM", Viet Nam time */
+  startsAt: string;
+  endsAt: string;
+  kind: PeriodKind;
+}
+export interface SchoolHoliday {
+  id: string;
+  yearId: string;
+  label: string;
+  startsOn: string;
+  endsOn: string;
+}
+export type TimetableCycle = "weekly" | "rotation";
+export interface SchoolTimetable {
+  id: string;
+  yearId: string;
+  label: string;
+  cycle: TimetableCycle;
+  /** ISO weekdays (1 = Monday) taught (weekly) or on which the rotation advances */
+  weekdays: number[];
+  /** rotation: Day 1 … Day N */
+  cycleDays: number;
+  startsOn: string;
+  endsOn: string;
+  generatedAt: string | null;
+  sessions: number;
+  slots: number;
+}
+export interface TimetableSlot {
+  /** weekly: ISO weekday; rotation: the day of the cycle */
+  day: number;
+  periodId: string;
+  classId: string;
+  room: string | null;
+}
+export interface TimetableClass {
+  classId: string;
+  name: string;
+  subject: string;
+  grade: string | null;
+  /** the main teacher first, then co-teachers (observers do not teach) */
+  teacherIds: string[];
+  room: string | null;
+  learners: number;
+}
+export type ClashKind = "teacher" | "room" | "student";
+export interface TimetableClash {
+  day: number;
+  periodId: string;
+  kind: ClashKind;
+  /** the teacher's name, the room, or how many students */
+  what: string;
+  classIds: string[];
+}
+/** GET /v1/school/timetable?programme=&year=&timetable= */
+export interface TimetableView {
+  programme: { id: string; name: string };
+  years: { id: string; label: string; current: boolean; startsOn: string; endsOn: string }[];
+  yearId: string | null;
+  periods: SchoolPeriod[];
+  holidays: SchoolHoliday[];
+  timetables: SchoolTimetable[];
+  timetable: SchoolTimetable | null;
+  slots: TimetableSlot[];
+  classes: TimetableClass[];
+  teachers: { id: string; name: string }[];
+  clashes: TimetableClash[];
+  /** school days of the selected timetable (weekdays minus holidays) */
+  schoolDays: number;
+  canManage: boolean;
+}
+export interface TimetableImportRow {
+  /** the class name as on the School page */
+  class: string;
+  day: number;
+  /** the period label */
+  period: string;
+  room?: string | null;
+}
+export interface GenerateResult {
+  /** school days from today (or the start) to the end */
+  days: number;
+  created: number;
+  removed: number;
+  /** future sessions kept because they already have a mark, an excuse or a make-up */
+  kept: number;
+  preview: boolean;
+}

@@ -67,12 +67,20 @@ export interface Snapshot {
   learners: Map<string, number>;
 }
 
+/**
+ * K12-2a: a K-12 timetable generates a whole year of sessions. The operations views (schedule,
+ * make-ups, workforce) load sessions org-wide, so they see generated sessions only up to 8 weeks
+ * ahead; the family schedule and attendance read by date and see them all.
+ */
+export const nearTimetable = sql<boolean>`not (session.at > now() + interval '56 days'
+  and exists (select 1 from k12_session k where k.session_id = session.id))`;
+
 export async function snapshot(tx: TenantTx): Promise<Snapshot> {
   const [centers, teachers, classes, sessions, marked, roster] = await Promise.all([
     tx.selectFrom("center").select(["id", "name"]).execute(),
     tx.selectFrom("teacher").select(["id", "name"]).orderBy("name").execute(),
     tx.selectFrom("class").selectAll().orderBy("name").execute(),
-    tx.selectFrom("session").selectAll().orderBy("at").execute(),
+    tx.selectFrom("session").selectAll().where(nearTimetable).orderBy("at").execute(),
     tx.selectFrom("attendance").select("session_id").distinct().execute(),
     tx.selectFrom("roster").select(["class_id"]).execute(),
   ]);
