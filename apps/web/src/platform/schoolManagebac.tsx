@@ -314,23 +314,45 @@ function PlanView({ p }: { p: StructurePlan }) {
           {t("Subjects")} ·{" "}
           {t("{n} new", { n: p.subjects.filter((x) => x.how === "create").length })}
         </h3>
-        <div className="flex flex-wrap gap-1.5">
-          {p.subjects.map((x) => (
-            <span
-              key={`${x.code}-${x.name}`}
-              title={`${x.code}${x.group ? ` · ${x.group}` : ""} · ${t(HOW[x.how].label)}`}
-              className={`rounded-full border px-2 py-0.5 text-xs ${
-                x.how === "create"
-                  ? "border-success bg-success/10"
-                  : x.how === "missing"
-                    ? "border-amber bg-amber/10"
-                    : "border-border text-muted"
-              }`}
-            >
-              {x.name}
-            </span>
-          ))}
+        <div className="space-y-2">
+          {[...new Set(p.subjects.map((x) => x.code))].map((code) => {
+            const list = p.subjects.filter((x) => x.code === code);
+            const prog = p.programmes.find((x) => x.code === code);
+            return (
+              <div key={code} className="grid grid-cols-[9rem_1fr] items-start gap-2">
+                <div className="pt-0.5 text-xs">
+                  <div className="font-medium">{prog?.ogc ?? prog?.name ?? code}</div>
+                  <div className="text-muted">
+                    {t("{n} new", { n: list.filter((x) => x.how === "create").length })} /{" "}
+                    {list.length}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {list.map((x) => (
+                    <span
+                      key={`${x.code}-${x.name}`}
+                      title={`${x.group ? `${x.group} · ` : ""}${t(HOW[x.how].label)}`}
+                      className={`rounded-full border px-2 py-0.5 text-xs ${
+                        x.how === "create"
+                          ? "border-success bg-success/10"
+                          : x.how === "missing"
+                            ? "border-amber bg-amber/10"
+                            : "border-border text-muted"
+                      }`}
+                    >
+                      {x.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
+        <p className="mt-2 text-xs text-muted">
+          {t(
+            "Green: new subject. Grey: already in OGC (same name), linked. Hover a subject for its group.",
+          )}
+        </p>
       </section>
     </div>
   );

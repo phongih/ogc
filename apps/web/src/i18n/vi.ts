@@ -3410,6 +3410,7 @@ export const VI: Record<string, string> = {
   "excuse accepted": "có đơn xin vắng",
   "✓ present · M late · V absent · P excused": "✓ có mặt · M muộn · V vắng · P có phép",
   // K12-MB-1 (ADR-090): ManageBac
+  "Green: new subject. Grey: already in OGC (same name), linked. Hover a subject for its group.": "Xanh: môn mới. Xám: OGC đã có môn cùng tên, sẽ liên kết. Rê chuột lên môn để xem nhóm môn.",
   "Connect ManageBac first.": "Hãy kết nối ManageBac trước.",
   "Connected · read-only": "Đã kết nối · chỉ đọc",
   "Could not load ManageBac.": "Không tải được ManageBac.",
