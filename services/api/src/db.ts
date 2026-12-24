@@ -822,7 +822,7 @@ export interface K12SubjectTable {
   name: string;
   group_name: Generated<string>;
   grades: Generated<number[]>;
-  source: Generated<"school" | "gdpt2018">;
+  source: Generated<"school" | "gdpt2018" | "managebac">;
   active: Generated<boolean>;
   core_subject_id: string | null;
 }
@@ -975,6 +975,23 @@ export interface K12HomeroomAttendanceTable {
   note: string | null;
   marked_by: string;
   marked_at: Date;
+}
+export interface K12MbConnectionTable {
+  org_id: string;
+  host: string;
+  token_box: Buffer;
+  school_name: string | null;
+  grants: Generated<number>;
+  set_by: string;
+  set_at: Date;
+  last_import: unknown | null;
+}
+export interface K12ExtTable {
+  org_id: string;
+  source: Generated<"managebac">;
+  kind: "programme" | "year" | "term" | "subject";
+  ext_id: string;
+  ogc_id: string;
 }
 export interface K12ContentStandardTable {
   org_id: string;
@@ -1298,6 +1315,8 @@ export interface DB {
   org_package: OrgPackageTable;
   member_removed: MemberRemovedTable;
   k12_content_standard: K12ContentStandardTable;
+  k12_mb_connection: K12MbConnectionTable;
+  k12_ext: K12ExtTable;
   k12_homeroom_attendance: K12HomeroomAttendanceTable;
   k12_period: K12PeriodTable;
   k12_holiday: K12HolidayTable;

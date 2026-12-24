@@ -83,6 +83,8 @@ import type {
   CoverageView,
   CrosswalkView,
   GenerateResult,
+  ManagebacView,
+  StructurePlan,
   HomeroomDay,
   HomeroomMonth,
   TimetableClash,
@@ -1931,6 +1933,14 @@ export const platformApi = {
       s,
       `/v1/school/homeroom-attendance/month?homeroom=${encodeURIComponent(homeroom)}&month=${encodeURIComponent(month)}`,
     ),
+  schoolManagebac: (s: PlatformSession) => read<ManagebacView>(s, "/v1/school/managebac"),
+  managebacConnect: (s: PlatformSession, host: string, token: string) =>
+    result<{ ok: true; school: string | null; grants: number } | { ok: false; reason: string; writes?: number }>(
+      s,
+      "PUT",
+      "/v1/school/managebac",
+      { host, token },
+    ),
   schoolWrite: (s: PlatformSession, path: string, body: object) =>
     result<SchoolWriteResult>(s, "POST", `/v1/school${path}`, body),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */
@@ -2057,7 +2067,7 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number } & Partial<GenerateResult>)
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;

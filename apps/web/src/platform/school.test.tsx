@@ -1,11 +1,17 @@
 // K12-1 (ADR-084): the School page — the package gate, the read-only teacher view, and a year's
 // students with their second programme.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HomeroomDay, SchoolOverview, SchoolYearDetail, TimetableView } from "@ogc/contracts";
+import type {
+  HomeroomDay,
+  SchoolOverview,
+  SchoolYearDetail,
+  StructurePlan,
+  TimetableView,
+} from "@ogc/contracts";
 import { I18nProvider } from "../i18n";
 import { ApiError, platformApi } from "./client";
 import { advisorRolesFor, SchoolPage } from "./school";
@@ -515,5 +521,80 @@ describe("School page", () => {
         { learner: "l2", mark: "excused" },
       ],
     });
+  });
+
+  it("K12-MB-1: a token that can write is refused; the structure is previewed before it is imported", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    const view = {
+      connected: false,
+      host: null,
+      school: null,
+      grants: 0,
+      setAt: null,
+      lastImport: null,
+      canConnect: true,
+      canImport: true,
+      secretsReady: true,
+    };
+    const get = vi.spyOn(platformApi, "schoolManagebac").mockResolvedValue(view);
+    const connect = vi
+      .spyOn(platformApi, "managebacConnect")
+      .mockResolvedValueOnce({ ok: false, reason: "token_can_write", writes: 12 });
+    renderAt("/school?tab=managebac");
+    await userEvent.type(
+      await screen.findByLabelText(/^(Read-only token|Token chỉ đọc)$/),
+      "a-token-that-can-write",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^(Test and save|Thử và lưu)$/ }));
+    expect(connect).toHaveBeenCalledWith(session, "api.managebac.com", "a-token-that-can-write");
+    expect(
+      await screen.findByText(/(can also change ManageBac|còn sửa được dữ liệu ManageBac)/),
+    ).toBeTruthy();
+    // connected: preview, then import
+    get.mockResolvedValue({
+      ...view,
+      connected: true,
+      school: "SNA",
+      grants: 70,
+      host: "api.managebac.com",
+      setAt: "2026-12-24T07:00:00Z",
+    });
+    const plan: StructurePlan = {
+      at: "2026-12-24T07:10:00Z",
+      applied: false,
+      school: "SNA",
+      programmes: [
+        { code: "myp", name: "IB MYP", preset: "ib_myp", ogc: "IB MYP", how: "matched" },
+      ],
+      years: [
+        {
+          code: "myp",
+          name: "August 2026 – June 2027",
+          startsOn: "2026-08-10",
+          endsOn: "2027-06-11",
+          ogc: "2026-2027",
+          how: "matched",
+          terms: [
+            { name: "First Semester", startsOn: "2026-10-05", endsOn: "2027-01-01", how: "create" },
+          ],
+          holidays: [{ from: "2027-02-01", to: "2027-02-12", how: "create" }],
+        },
+      ],
+      subjects: [{ code: "myp", name: "Robotics", group: "Design", how: "create" }],
+      counts: { years: 0, terms: 1, holidays: 1, subjects: 1, linked: 2 },
+    };
+    const write = vi
+      .spyOn(platformApi, "schoolWrite")
+      .mockResolvedValueOnce({ ok: true, structure: plan })
+      .mockResolvedValueOnce({ ok: true, structure: { ...plan, applied: true } });
+    cleanup();
+    renderAt("/school?tab=managebac");
+    await userEvent.click(await screen.findByRole("button", { name: /^(Preview|Xem trước)$/ }));
+    expect(write).toHaveBeenCalledWith(session, "/managebac/structure", { apply: false });
+    expect(await screen.findByText("Robotics")).toBeTruthy();
+    expect(screen.getByText(/(nothing is changed yet|chưa thay đổi gì)/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^(Import|Nhập)$/ }));
+    expect(write).toHaveBeenLastCalledWith(session, "/managebac/structure", { apply: true });
+    expect(await screen.findByText(/(Imported|Đã nhập lúc)/)).toBeTruthy();
   });
 });
