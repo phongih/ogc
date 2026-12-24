@@ -6,6 +6,7 @@ import { ClassReports } from "../live/reports";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  MyAttendance,
   AbsenceExcuse,
   AttendanceDay,
   AttendanceMark,
@@ -1136,6 +1137,49 @@ export function RecentAbsences({ className = "" }: { className?: string }) {
   );
 }
 
+/** K12-2b: the homeroom's daily marks of the last 30 days that were not "present" */
+function HomeroomDays({ learner }: { learner?: MyAttendance["learners"][number] }) {
+  const t = useT();
+  const h = learner?.homeroom;
+  if (!h) return null;
+  const label = { late: "Late", absent: "Absent", excused: "Excused" } as const;
+  return (
+    <section
+      aria-label={t("Homeroom attendance")}
+      className="rounded-ogc-lg border border-border bg-surface p-4 text-sm shadow-sm"
+    >
+      <h2 className="font-semibold">
+        {t("Homeroom attendance")} · {h.name}
+      </h2>
+      {h.days.length ? (
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {h.days.map((d) => (
+            <li
+              key={d.date}
+              className={`rounded-full px-3 py-1 text-xs font-medium ${
+                d.mark === "absent"
+                  ? "bg-danger-weak text-danger"
+                  : d.mark === "late"
+                    ? "bg-amber/15 text-amber"
+                    : "bg-brand-weak text-brand"
+              }`}
+            >
+              {new Date(`${d.date}T00:00:00Z`).toLocaleDateString("vi-VN", {
+                day: "2-digit",
+                month: "2-digit",
+                timeZone: "UTC",
+              })}{" "}
+              · {t(label[d.mark])}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-muted">{t("Present every day of the last 30 days.")}</p>
+      )}
+    </section>
+  );
+}
+
 export function MyAttendancePage() {
   const t = useT();
   const s = useSignedIn();
@@ -1182,6 +1226,7 @@ export function MyAttendancePage() {
           ))}
         </div>
       ) : null}
+      {pick ? <HomeroomDays learner={learners.find((l) => l.id === pick)} /> : null}
       {pick ? (
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <AskExcuse

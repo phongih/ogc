@@ -1,11 +1,11 @@
 // K12-1 (ADR-084): the School page — the package gate, the read-only teacher view, and a year's
 // students with their second programme.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SchoolOverview, SchoolYearDetail, TimetableView } from "@ogc/contracts";
+import type { HomeroomDay, SchoolOverview, SchoolYearDetail, TimetableView } from "@ogc/contracts";
 import { I18nProvider } from "../i18n";
 import { ApiError, platformApi } from "./client";
 import { advisorRolesFor, SchoolPage } from "./school";
@@ -342,7 +342,15 @@ describe("School page", () => {
     vi.spyOn(platformApi, "school").mockResolvedValue(overview);
     const tv: TimetableView = {
       programme: { id: "p1", name: "THCS (GDPT 2018)" },
-      years: [{ id: "y1", label: "2026-2027", current: true, startsOn: "2026-09-05", endsOn: "2027-05-31" }],
+      years: [
+        {
+          id: "y1",
+          label: "2026-2027",
+          current: true,
+          startsOn: "2026-09-05",
+          endsOn: "2027-05-31",
+        },
+      ],
       yearId: "y1",
       periods: [
         { id: "pe1", label: "Tiết 1", startsAt: "07:30", endsAt: "08:15", kind: "lesson" },
@@ -369,9 +377,33 @@ describe("School page", () => {
         { day: 1, periodId: "pe1", classId: "c2", room: null },
       ],
       classes: [
-        { classId: "c1", name: "6A1 Toán", subject: "Toán", grade: "Lớp 6", teacherIds: ["t1"], room: null, learners: 30 },
-        { classId: "c2", name: "6A2 Toán", subject: "Toán", grade: "Lớp 6", teacherIds: ["t1"], room: null, learners: 28 },
-        { classId: "c3", name: "6A1 Văn", subject: "Ngữ văn", grade: "Lớp 6", teacherIds: ["t2"], room: null, learners: 30 },
+        {
+          classId: "c1",
+          name: "6A1 Toán",
+          subject: "Toán",
+          grade: "Lớp 6",
+          teacherIds: ["t1"],
+          room: null,
+          learners: 30,
+        },
+        {
+          classId: "c2",
+          name: "6A2 Toán",
+          subject: "Toán",
+          grade: "Lớp 6",
+          teacherIds: ["t1"],
+          room: null,
+          learners: 28,
+        },
+        {
+          classId: "c3",
+          name: "6A1 Văn",
+          subject: "Ngữ văn",
+          grade: "Lớp 6",
+          teacherIds: ["t2"],
+          room: null,
+          learners: 30,
+        },
       ],
       teachers: [
         { id: "t1", name: "Tara" },
@@ -393,13 +425,29 @@ describe("School page", () => {
       .mockResolvedValueOnce({ ok: true });
     renderAt("/school?tab=timetable");
     expect(await screen.findByText(/6A1 Toán · P\.201/)).toBeTruthy();
-    expect(screen.getByText(/Tara (teaches two classes at once|dạy hai lớp cùng lúc): 6A1 Toán · 6A2 Toán/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Tara (teaches two classes at once|dạy hai lớp cùng lúc): 6A1 Toán · 6A2 Toán/,
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("88")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /(Add a class on|Thêm lớp vào) (Tue|Thứ 3) Tiết 2/ }));
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: /(Class for|Lớp cho) (Tue|Thứ 3) Tiết 2/ }), "c3");
+    await userEvent.click(
+      screen.getByRole("button", { name: /(Add a class on|Thêm lớp vào) (Tue|Thứ 3) Tiết 2/ }),
+    );
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: /(Class for|Lớp cho) (Tue|Thứ 3) Tiết 2/ }),
+      "c3",
+    );
     await userEvent.click(screen.getByRole("button", { name: /^(Place|Xếp)$/ }));
-    expect(write).toHaveBeenLastCalledWith(session, "/timetable/slot", { timetable: "tt1", day: 2, period: "pe2", class: "c3" });
-    expect(await screen.findByText(/30 (students are in both|học sinh học cả hai lớp)/)).toBeTruthy();
+    expect(write).toHaveBeenLastCalledWith(session, "/timetable/slot", {
+      timetable: "tt1",
+      day: 2,
+      period: "pe2",
+      class: "c3",
+    });
+    expect(
+      await screen.findByText(/30 (students are in both|học sinh học cả hai lớp)/),
+    ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /^(Place anyway|Vẫn xếp)$/ }));
     expect(write).toHaveBeenLastCalledWith(session, "/timetable/slot", {
       timetable: "tt1",
@@ -407,6 +455,65 @@ describe("School page", () => {
       period: "pe2",
       class: "c3",
       force: true,
+    });
+  });
+
+  it("K12-2b: the form teacher marks the homeroom; the day's lessons show the subject teachers' marks", async () => {
+    session.role = "teacher";
+    vi.spyOn(platformApi, "school").mockResolvedValue({ ...overview, canManage: false });
+    const hr = {
+      id: "h1",
+      name: "6A1",
+      yearId: "y1",
+      year: "2026-2027",
+      programme: "THCS (GDPT 2018)",
+      teacher: "Tara",
+      members: 2,
+      mine: true,
+    };
+    const day: HomeroomDay = {
+      homerooms: [hr],
+      homeroom: hr,
+      date: "2026-12-23",
+      dayOff: null,
+      periods: [
+        { id: "pe1", label: "Tiết 1", startsAt: "07:30" },
+        { id: "pe2", label: "Tiết 2", startsAt: "08:30" },
+      ],
+      students: [
+        {
+          learnerId: "l1",
+          name: "An",
+          mark: null,
+          note: null,
+          excuse: false,
+          periods: [{ periodId: "pe1", className: "6A1 Toán", mark: "absent" }],
+        },
+        { learnerId: "l2", name: "Bình", mark: null, note: null, excuse: true, periods: [] },
+      ],
+      canMark: true,
+    };
+    vi.spyOn(platformApi, "schoolHomeroomDay").mockResolvedValue(day);
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true, marked: 2 });
+    renderAt("/school?tab=homeroom-attendance");
+    expect(await screen.findByText("An")).toBeTruthy();
+    expect(screen.getByText("V")).toBeTruthy(); // An was absent from period 1
+    const an = screen.getByRole("radiogroup", { name: /An/ });
+    await userEvent.click(within(an).getByRole("radio", { name: /^(Absent|Vắng)$/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: /(Note for|Ghi chú cho) An/ }), "ốm");
+    await userEvent.click(
+      screen.getByRole("button", { name: /(Everyone else present|Còn lại có mặt hết)/ }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /^(Save attendance|Lưu điểm danh)$/ }),
+    );
+    expect(write).toHaveBeenCalledWith(session, "/homeroom-attendance", {
+      homeroom: "h1",
+      date: "2026-12-23",
+      marks: [
+        { learner: "l1", mark: "absent", note: "ốm" },
+        { learner: "l2", mark: "excused" },
+      ],
     });
   });
 });

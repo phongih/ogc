@@ -83,6 +83,8 @@ import type {
   CoverageView,
   CrosswalkView,
   GenerateResult,
+  HomeroomDay,
+  HomeroomMonth,
   TimetableClash,
   TimetableView,
   PromotionPlan,
@@ -1919,6 +1921,16 @@ export const platformApi = {
       s,
       `/v1/school/timetable?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`,
     ),
+  schoolHomeroomDay: (s: PlatformSession, q: { homeroom?: string; date?: string }) =>
+    read<HomeroomDay>(
+      s,
+      `/v1/school/homeroom-attendance?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`,
+    ),
+  schoolHomeroomMonth: (s: PlatformSession, homeroom: string, month: string) =>
+    read<HomeroomMonth>(
+      s,
+      `/v1/school/homeroom-attendance/month?homeroom=${encodeURIComponent(homeroom)}&month=${encodeURIComponent(month)}`,
+    ),
   schoolWrite: (s: PlatformSession, path: string, body: object) =>
     result<SchoolWriteResult>(s, "POST", `/v1/school${path}`, body),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */
@@ -2045,7 +2057,7 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number } & Partial<GenerateResult>)
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;

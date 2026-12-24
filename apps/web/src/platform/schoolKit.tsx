@@ -31,6 +31,11 @@ export const REASONS: Record<string, string> = {
   decided: "This link was already decided.",
   note_required: "Say why when you reject.",
   not_allowed: "You cannot do this.",
+  // K12-2b (ADR-089): homeroom attendance
+  future: "That day has not come yet.",
+  too_late: "A form teacher marks up to 7 days back; ask the office for older days.",
+  not_member: "That student is not in this homeroom.",
+  not_form_teacher: "Only the form teacher of this homeroom marks it.",
   // K12-2a (ADR-088): timetables
   times: "Check the times: each period ends after it starts and periods do not overlap.",
   in_use: "A period you removed is used by the timetable or by sessions: keep it.",
