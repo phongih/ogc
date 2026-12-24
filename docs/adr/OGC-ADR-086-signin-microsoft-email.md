@@ -22,7 +22,9 @@ Microsoft only for the tenants a school registered; every invited role may use a
   One mail a minute and 5 an hour per address, 300 an hour in all. It signs in to the person
   invited with that e-mail, or already linked with it by any provider (the code proves the mailbox
   the invite trusted); two people with one e-mail in one org → no sign-in. Mail through Resend or
-  Brevo (env), text with the code only, no organization name.
+  Brevo (env), text with the code only, no organization name. SI-1b (owner 24/12): or through an
+  SMTP mailbox — `ogc@eduos.vn` on Google Workspace with an app password (implicit TLS, AUTH PLAIN;
+  a small client on node:tls; the password only in IIOS's env).
 - Both end like Google: membership from the directory, a learner only with a guardian's consent,
   the same grant; several organizations → a 5-minute sealed ticket to choose.
 - A person keeps one sign-in link per organization (as before); the invite is used by the first

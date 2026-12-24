@@ -25,6 +25,20 @@ Resend (or Brevo). Example with Resend:
 2. **API Keys → Create** with *Sending access* only, for that domain. Copy it once.
 Sender: `OGC <no-reply@ogc.eduos.vn>`.
 
+### Or: a Google Workspace mailbox with an app password (SI-1b)
+
+For `ogc@eduos.vn` on Google Workspace: turn on 2-Step Verification for that account, then
+https://myaccount.google.com/apppasswords → name "OGC sign-in" → copy the 16 letters once.
+(If the page is missing, the Workspace admin must allow app passwords / 2-Step Verification.)
+The app password opens the whole mailbox: it lives only in IIOS's env; change the account's
+password and it stops working (make a new one). Gmail caps a Workspace account at about 2,000
+mails a day — far above sign-in codes.
+```
+sudo cp -a /etc/ogc/iios-mock.env /root/iios-mock.env.bak-$(date +%s); read -rsp "App password (16 letters): " AP; echo; printf 'OGC_MAIL_PROVIDER=smtp\nOGC_SMTP_PASSWORD=%s\nOGC_MAIL_FROM=OGC <ogc@eduos.vn>\n' "$AP" | sudo tee -a /etc/ogc/iios-mock.env >/dev/null; unset AP
+```
+(`OGC_SMTP_HOST` defaults to smtp.gmail.com, `OGC_SMTP_PORT` to 465, `OGC_SMTP_USER` to the
+address in `OGC_MAIL_FROM`.)
+
 ## 3. VM2 env (owner)
 
 IIOS (`/etc/ogc/iios-mock.env`) — back up, then add with hidden prompts:
