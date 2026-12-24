@@ -64,6 +64,22 @@ export function shapeOf(v, depth = 2) {
   return v === null ? "null" : typeof v;
 }
 
+/** Academic years, flat, each with its programme code — ManageBac groups them by programme code. */
+export function yearsOf(v) {
+  if (Array.isArray(v)) return v;
+  if (!v || typeof v !== "object") return [];
+  return Object.entries(v).flatMap(([code, x]) => {
+    const list = Array.isArray(x)
+      ? x
+      : x?.academic_years
+        ? listOf(x.academic_years)
+        : x && typeof x === "object" && "id" in x
+          ? [x]
+          : listOf(x);
+    return list.map((y) => ({ ...y, program_code: y.program_code ?? y.program ?? code }));
+  });
+}
+
 /** Every page of a list endpoint (meta.total_pages), capped. */
 export async function all(mbGet, path, key, maxPages = 40) {
   const out = [];
@@ -215,9 +231,11 @@ export async function probe(rawGet, { sample = 20, date = lastWeekday() } = {}) 
     }));
   });
   await section("years", async () => {
-    flat = (await all(mbGet, "/v2p3/school/academic-years", "academic_years")).list;
+    const d = await mbGet("/v2p3/school/academic-years?per_page=100&page=1");
+    if (d.__status) throw new Error(`HTTP ${d.__status}`);
+    flat = yearsOf(d.academic_years);
     r.years = flat.map((y) => ({
-      programme: y.program ?? y.program_code ?? null,
+      programme: y.program_code ?? y.program ?? null,
       name: y.name,
       startsOn: y.starts_on ?? y.start_date,
       endsOn: y.ends_on ?? y.end_date,
@@ -462,6 +480,32 @@ async function main() {
     `people: ${Object.entries(r.people)
       .map(([k, v]) => `${k} ${v.total ?? v.status}`)
       .join(" · ")}`,
+  );
+  const today = new Date().toISOString().slice(0, 10);
+  const cur = (r.years ?? []).filter((y) => y.startsOn <= today && today <= y.endsOn);
+  console.log(
+    `current years: ${cur.map((y) => `${y.programme} ${y.name} [${y.terms.map((t) => `${t.name} ${t.startsOn}→${t.endsOn}`).join("; ")}]`).join(" | ")}`,
+  );
+  for (const c of r.calendars ?? [])
+    console.log(
+      c.status
+        ? `calendar ${c.programme}: HTTP ${c.status}`
+        : `calendar ${c.programme}: ${c.type ?? "?"}, rotation ${c.rotationCycle ?? "-"} (days ${c.rotationDays?.join("–") ?? "-"}), ${c.schoolDays} school days, days_off ${JSON.stringify(c.daysOff)}, ${c.holidays.length} holiday runs: ${c.holidays.map((h) => (h.from === h.to ? h.from : `${h.from}→${h.to}`)).join(", ")}\n  attendance categories: ${(c.attendanceCategories ?? []).map((x) => `${x.label}(${x.status}${x.enabled === false ? ",off" : ""})`).join(", ")}`,
+    );
+  if (r.timetable)
+    console.log(
+      `timetable sample: ${r.timetable.classesRead} classes, ${r.timetable.withoutSlots} without slots, ${r.timetable.slots} slots, days ${r.timetable.days?.join("–")}, periods ${r.timetable.periods?.join("–")}, ${r.timetable.rooms} rooms, fields ${r.timetable.slotFields.join(",")}`,
+    );
+  if (r.homeroomAttendance)
+    console.log(
+      `homeroom attendance ${r.homeroomAttendance.date}: HTTP ${r.homeroomAttendance.status}, ${r.homeroomAttendance.rows} rows ${JSON.stringify(r.homeroomAttendance.byStatus)}, fields ${r.homeroomAttendance.fields.join(",")}, shape ${JSON.stringify(r.homeroomAttendance.shape)}`,
+    );
+  if (r.classAttendance)
+    console.log(
+      `class attendance ${r.classAttendance.date}: HTTP ${r.classAttendance.status}, top ${r.classAttendance.topFields.join(",")}, fields ${r.classAttendance.fields.join(",")}`,
+    );
+  console.log(
+    `year groups by programme ${JSON.stringify(r.yearGroups?.byProgramme ?? {})}; classes by programme ${JSON.stringify(r.classes?.byProgramme ?? {})}`,
   );
   console.log("\nMB → OGC");
   for (const [kind, what, line] of r.mapping)
