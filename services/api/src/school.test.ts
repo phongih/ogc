@@ -1255,6 +1255,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           { id: 1001, name: "Mathematics", subject_group_id: 7 },
           { id: 1002, name: "Robotics", subject_group_id: 8 },
           { id: 1003, name: "Old", enabled: false },
+          { id: 1004, name: "English", subject_group_id: 9 },
+          { id: 1005, name: "English", subject_group_id: 10 },
         ],
         meta: { total_pages: 1 },
       },
@@ -1262,6 +1264,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         subject_groups: [
           { id: 7, name: "Mathematics" },
           { id: 8, name: "Design" },
+          { id: 9, name: "Language Acquisition" },
+          { id: 10, name: "Language and Literature" },
         ],
       },
       "/v2p3/school/programs/ms/subjects": {
@@ -1383,10 +1387,12 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(pre.subjects.map((x) => [x.name, x.how])).toEqual([
         ["Mathematics", "matched"], // the IB subject OGC already has
         ["Robotics", "create"],
+        ["English (Language Acquisition)", "create"], // one name, two groups: two subjects
+        ["English (Language and Literature)", "create"],
         ["Toán", "matched"],
         ["Giáo dục địa phương", "create"],
       ]);
-      expect(pre.counts).toMatchObject({ years: 0, terms: 1, holidays: 1, subjects: 2 });
+      expect(pre.counts).toMatchObject({ years: 0, terms: 1, holidays: 1, subjects: 4 });
 
       // import, then again: nothing twice
       const done = json<{ structure: StructurePlan }>(
@@ -1403,13 +1409,30 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         subjects: 0,
         linked: 0,
       });
-      expect(again.subjects.map((x) => x.how)).toEqual(["linked", "linked", "linked", "linked"]);
+      expect(again.subjects.map((x) => x.how)).toEqual([
+        "linked",
+        "linked",
+        "linked",
+        "linked",
+        "linked",
+        "linked",
+      ]);
       const subj = (
         await su.query(
           "select name, group_name, source from k12_subject where source = 'managebac' order by name",
         )
       ).rows;
       expect(subj).toEqual([
+        {
+          name: "English (Language Acquisition)",
+          group_name: "Language Acquisition",
+          source: "managebac",
+        },
+        {
+          name: "English (Language and Literature)",
+          group_name: "Language and Literature",
+          source: "managebac",
+        },
         { name: "Giáo dục địa phương", group_name: "", source: "managebac" },
         { name: "Robotics", group_name: "Design", source: "managebac" },
       ]);

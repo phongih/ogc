@@ -205,9 +205,17 @@ export function planStructure(mb: MbStructure, s: OgcState, today: string) {
   // subjects by programme
   const subjects: StructurePlan["subjects"] = [];
   const taken = new Map<string, Set<string>>();
+  // the same name in two groups of a programme (English in Language and Literature AND in Language
+  // Acquisition) stays two subjects: "English (Language Acquisition)"
+  const groupsOf = new Map<string, Set<string>>();
+  for (const x of mb.subjects) {
+    const k = `${x.code}|${norm(x.name)}`;
+    groupsOf.set(k, (groupsOf.get(k) ?? new Set()).add(norm(x.group)));
+  }
   for (const x of mb.subjects) {
     const p = progOf.get(x.code);
-    const name = cut(x.name, 80);
+    const twice = (groupsOf.get(`${x.code}|${norm(x.name)}`)?.size ?? 0) > 1 && x.group.trim();
+    const name = cut(twice ? `${x.name} (${x.group})` : x.name, 80);
     if (name.length < 2) continue;
     if (!p) {
       subjects.push({ code: x.code, name, group: x.group, how: "missing" });
@@ -323,14 +331,16 @@ export function registerSchoolManagebac(
   // the org admin stores (or clears) a read-only token, tested first
   app.secured("PUT", "/v1/school/managebac", async (caller, req, reply) => {
     if (!canConnect(caller)) return reply.code(403).send({ ok: false, reason: "not_org_admin" });
-    if (!(await isK12(caller))) return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    if (!(await isK12(caller)))
+      return reply.code(404).send({ ok: false, reason: "no_k12_package" });
     const B = z
       .object({ host: z.enum(MB_HOSTS), token: z.string().max(400) })
       .strict()
       .safeParse(req.body);
     if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
     const { host, token } = B.data;
-    if (token && !secretsKey) return reply.code(501).send({ ok: false, reason: "secrets_key_missing" });
+    if (token && !secretsKey)
+      return reply.code(501).send({ ok: false, reason: "secrets_key_missing" });
     let check: Awaited<ReturnType<typeof tokenCheck>> | null = null;
     if (token) {
       if (token.length < 16) return reply.code(400).send({ ok: false, reason: "token_too_short" });
@@ -340,7 +350,10 @@ export function registerSchoolManagebac(
         const st = e instanceof MbError ? e.status : 0;
         return reply
           .code(422)
-          .send({ ok: false, reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable" });
+          .send({
+            ok: false,
+            reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
+          });
       }
       if (check.writes > 0)
         return reply.code(422).send({ ok: false, reason: "token_can_write", writes: check.writes });
@@ -381,8 +394,10 @@ export function registerSchoolManagebac(
 
   // preview (apply: false) or import (apply: true) the structure
   app.secured("POST", "/v1/school/managebac/structure", async (caller, req, reply) => {
-    if (caller.ctx.role !== "staff") return reply.code(403).send({ ok: false, reason: "not_staff" });
-    if (!(await isK12(caller))) return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    if (caller.ctx.role !== "staff")
+      return reply.code(403).send({ ok: false, reason: "not_staff" });
+    if (!(await isK12(caller)))
+      return reply.code(404).send({ ok: false, reason: "no_k12_package" });
     if (!canImport(caller)) return reply.code(403).send({ ok: false, reason: "access_policy" });
     const B = z.object({ apply: z.boolean() }).strict().safeParse(req.body);
     if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
@@ -401,7 +416,10 @@ export function registerSchoolManagebac(
       const st = e instanceof MbError ? e.status : 0;
       return reply
         .code(502)
-        .send({ ok: false, reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable" });
+        .send({
+          ok: false,
+          reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
+        });
     }
     await caller.write<unknown>("POST /v1/school/managebac/structure", B.data, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtext('managebac:' || ${caller.ctx.orgId}))`.execute(
