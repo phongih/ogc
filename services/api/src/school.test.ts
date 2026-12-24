@@ -1522,6 +1522,27 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
               { teacher_id: 11 },
             ],
           },
+          // its subject id is not in the per-programme list, but the school list names it "Mathematics"
+          {
+            id: 204,
+            name: "MYP 1 Maths B",
+            program_code: "myp",
+            grade_number: 6,
+            subject_id: 5005,
+            start_term_id: 712,
+            end_term_id: 712,
+            teachers: [{ teacher_id: 9 }],
+          },
+          {
+            id: 205,
+            name: "MYP 1 Mystery",
+            program_code: "myp",
+            grade_number: 6,
+            subject_id: 5006,
+            start_term_id: 712,
+            end_term_id: 712,
+            teachers: [],
+          },
           {
             id: 202,
             name: "Advisory",
@@ -1544,8 +1565,25 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         meta: { total_pages: 1 },
       },
       "/v2p3/year-groups": {
-        year_groups: [{ id: 301, name: "MYP 1A", program_code: "myp", grade_number: 6 }],
+        year_groups: [
+          { id: 301, name: "MYP 1A", program_code: "myp", grade_number: 6 },
+          {
+            id: 302,
+            name: "DP Class of 2027",
+            program_code: "diploma",
+            grade_number: 12,
+            grade: "DP 2",
+          },
+        ],
         meta: { total_pages: 1 },
+      },
+      "/v2p3/school/subjects": {
+        subjects: {
+          myp: [
+            { id: 5005, name: "Mathematics" },
+            { id: 5006, name: "Unknown Subject" },
+          ],
+        },
       },
       "/v2p3/classes/201/timetable": {
         timetable: {
@@ -1629,9 +1667,13 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).people;
       expect(pre.teachers).toMatchObject({ matched: 1, invite: 1, staff: [expect.any(String)] });
       expect(pre.classes).toMatchObject({
-        create: 1,
-        skipped: { noSubject: 1, pastYear: 1, noProgramme: 0 },
+        create: 2,
+        skipped: { noSubject: 1, pastYear: 1, noProgramme: 1 },
+        unmatchedSubjects: [{ code: "myp", names: ["Unknown Subject"] }],
       });
+      expect(pre.homerooms.skippedGroups).toEqual([
+        { name: "DP Class of 2027", code: "diploma", grade: "DP 2", reason: "no_programme" },
+      ]);
       expect(pre.homerooms).toMatchObject({ create: 1, teacher: 1 });
       expect(queue.items).toHaveLength(0); // a preview queues nothing
 
@@ -1639,7 +1681,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const one = json<{ people: PeoplePlan }>(
         await admin("POST", "/v1/school/managebac/people", { apply: true }),
       ).people;
-      expect(one).toMatchObject({ applied: true, queued: 2, failed: 0, pending: true });
+      expect(one).toMatchObject({ applied: true, queued: 3, failed: 0, pending: true });
       expect(
         queue.items.map((x) => [
           x.kind,
@@ -1649,6 +1691,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).toEqual([
         ["add_person", "teacher", "new.teacher@school.example"],
         ["add_class", "MYP 1 Mathematics", TARA],
+        ["add_class", "MYP 1 Maths B", TARA],
       ]);
       const hr = (await su.query("select name, teacher_id from k12_homeroom where name = 'MYP 1A'"))
         .rows;

@@ -888,8 +888,16 @@ export interface PeoplePlan {
     /** classes not imported, and why */
     skipped: { noSubject: number; pastYear: number; noProgramme: number };
     byProgramme: { programme: string; classes: number }[];
+    /** ManageBac subjects of classes that match no OGC subject, by ManageBac programme code */
+    unmatchedSubjects?: { code: string; names: string[] }[];
   };
-  homerooms: { create: number; linked: number; teacher: number; skipped: number };
+  homerooms: {
+    create: number;
+    linked: number;
+    teacher: number;
+    skipped: number;
+    skippedGroups?: { name: string; code: string; grade: string; reason: "no_programme" | "no_year" | "no_grade" }[];
+  };
   /** the directory worker still has requests to apply: run again after it */
   pending: boolean;
   queued: number;

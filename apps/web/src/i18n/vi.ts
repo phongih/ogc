@@ -3479,4 +3479,9 @@ export const VI: Record<string, string> = {
   "{programme}: no OGC period numbered {periods}; those lessons were left out. Add them to the bell schedule and import again.": "{programme}: OGC chưa có tiết số {periods}; các tiết đó chưa được xếp. Hãy thêm vào khung tiết rồi nhập lại.",
   "Left alone, they already have another timetable for those dates: {list}": "Không đụng tới vì đã có thời khoá biểu khác cho khoảng ngày đó: {list}",
   "Open the Timetable tab": "Mở tab Thời khoá biểu",
+  // K12-MB-2c: why classes or year groups were left out
+  "{code}: classes of these ManageBac subjects match no OGC subject (add or import them, then import again): {names}": "{code}: lớp thuộc các môn ManageBac này chưa khớp môn nào trong OGC (thêm hoặc nhập môn, rồi nhập lại): {names}",
+  "no OGC programme of this kind": "OGC chưa có chương trình loại này",
+  "the OGC programme has no current year": "chương trình OGC chưa có năm học hiện hành",
+  "no OGC grade with this number or name": "OGC không có khối trùng số hoặc tên",
 };
