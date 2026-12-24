@@ -29,6 +29,7 @@ import {
   AP_COURSE,
   fetchPeople,
   periodNumber,
+  periodOffset,
   placeholderPeriods,
   slotsOf,
   fetchStructure,
@@ -66,11 +67,14 @@ export interface OgcState {
 }
 
 /** What importing would do — and, with ids, how (pure: tested without a database). */
-export function planStructure(raw: MbStructure, s: OgcState, today: string) {
+/** align: matched OGC years take ManageBac's dates, and their terms ManageBac does not have are removed. */
+export function planStructure(raw: MbStructure, s: OgcState, today: string, align = false) {
   const mb = withAp(raw);
   const ext = (kind: string, id: string) =>
     s.ext.find((e) => e.kind === kind && e.ext_id === id)?.ogc_id ?? null;
   const ops: {
+    yearDates: { id: string; startsOn: string; endsOn: string }[];
+    dropTerms: { id: string }[];
     years: {
       extId: string;
       id: string;
@@ -91,7 +95,7 @@ export function planStructure(raw: MbStructure, s: OgcState, today: string) {
     holidays: { yearId: string; from: string; to: string }[];
     subjects: { extId: string; id: string; programmeId: string; name: string; group: string }[];
     links: { kind: "programme" | "year" | "term" | "subject"; extId: string; ogcId: string }[];
-  } = { years: [], terms: [], holidays: [], subjects: [], links: [] };
+  } = { yearDates: [], dropTerms: [], years: [], terms: [], holidays: [], subjects: [], links: [] };
 
   // programmes: matched by preset, never created
   const progOf = new Map<string, { id: string; name: string } | null>();
@@ -141,6 +145,15 @@ export function planStructure(raw: MbStructure, s: OgcState, today: string) {
       entry.how = linked ? "linked" : "matched";
       entry.ogc = oy.label;
       if (!linked) ops.links.push({ kind: "year", extId: y.id, ogcId: oy.id });
+      const moved = oy.starts_on !== y.startsOn || oy.ends_on !== y.endsOn;
+      const clash = mine.some(
+        (x) => x.id !== oy!.id && x.starts_on <= y.endsOn && y.startsOn <= x.ends_on,
+      );
+      if (align && moved && !clash) {
+        ops.yearDates.push({ id: oy.id, startsOn: y.startsOn, endsOn: y.endsOn });
+        entry.dates = { from: y.startsOn, to: y.endsOn };
+        oy = { ...oy, starts_on: y.startsOn, ends_on: y.endsOn };
+      }
     } else {
       if (mine.some((x) => x.label.toLowerCase() === label.toLowerCase()))
         label = cut(`${label} (MB)`, 40);
@@ -173,6 +186,11 @@ export function planStructure(raw: MbStructure, s: OgcState, today: string) {
     }
     // terms inside the OGC year
     const terms = s.terms.filter((t) => t.year_id === oy!.id);
+    const kept = new Set<string>();
+    const mbTermLinks = new Set(s.ext.filter((e) => e.kind === "term").map((e) => e.ogc_id));
+    // with align, terms ManageBac does not have go (their labels are free again)
+    const removable = (t: (typeof terms)[number]) =>
+      align && entry.how !== "create" && !mbTermLinks.has(t.id);
     const labels = new Set(terms.map((t) => t.label.toLowerCase()));
     for (const t of y.terms) {
       const tl = ext("term", t.id);
@@ -182,6 +200,7 @@ export function planStructure(raw: MbStructure, s: OgcState, today: string) {
         terms.find((x) => norm(x.label) === norm(t.name));
       let how: PlanHow;
       if (ot) {
+        kept.add(ot.id);
         how = tl ? "linked" : "matched";
         if (!tl) ops.links.push({ kind: "term", extId: t.id, ogcId: ot.id });
       } else if (t.startsOn < oy.starts_on || t.endsOn > oy.ends_on || !(t.endsOn > t.startsOn)) {
@@ -204,6 +223,11 @@ export function planStructure(raw: MbStructure, s: OgcState, today: string) {
       }
       entry.terms.push({ name: t.name, startsOn: t.startsOn, endsOn: t.endsOn, how });
     }
+    for (const t of terms)
+      if (!kept.has(t.id) && removable(t)) {
+        ops.dropTerms.push({ id: t.id });
+        (entry.removeTerms ??= []).push(t.label);
+      }
     // holidays: added once (same dates)
     const have = s.holidays.filter((h) => h.year_id === oy!.id);
     for (const h of y.holidays) {
@@ -684,7 +708,10 @@ export function registerSchoolManagebac(
     if (!(await isK12(caller)))
       return reply.code(404).send({ ok: false, reason: "no_k12_package" });
     if (!canImport(caller)) return reply.code(403).send({ ok: false, reason: "access_policy" });
-    const B = z.object({ apply: z.boolean() }).strict().safeParse(req.body);
+    const B = z
+      .object({ apply: z.boolean(), align: z.boolean().optional() })
+      .strict()
+      .safeParse(req.body);
     if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
     if (!secretsKey) return reply.code(501).send({ ok: false, reason: "secrets_key_missing" });
     const conn = await caller.tenant((tx) =>
@@ -708,7 +735,7 @@ export function registerSchoolManagebac(
       await sql`select pg_advisory_xact_lock(hashtext('managebac:' || ${caller.ctx.orgId}))`.execute(
         tx,
       );
-      const { plan, ops } = planStructure(mb, await stateOf(tx), today);
+      const { plan, ops } = planStructure(mb, await stateOf(tx), today, B.data.align === true);
       const out: StructurePlan = {
         at: new Date(caller.now()).toISOString(),
         applied: B.data.apply,
@@ -717,6 +744,21 @@ export function registerSchoolManagebac(
       if (B.data.apply) {
         const org = caller.ctx.orgId;
         const now = new Date(caller.now());
+        for (const y of ops.yearDates)
+          await tx
+            .updateTable("k12_year")
+            .set({ starts_on: y.startsOn, ends_on: y.endsOn })
+            .where("id", "=", y.id)
+            .execute();
+        if (ops.dropTerms.length)
+          await tx
+            .deleteFrom("k12_term")
+            .where(
+              "id",
+              "in",
+              ops.dropTerms.map((t) => t.id),
+            )
+            .execute();
         for (const y of ops.years) {
           if (y.current)
             await tx
@@ -1046,13 +1088,15 @@ export function registerSchoolManagebac(
       class_id: string;
       year_id: string;
       programme_id: string;
+      preset: string;
       starts_on: string;
       ends_on: string;
     };
     const all = await caller.tenant((tx) =>
       sql<Row>`
-        select e.ext_id, k.class_id, k.year_id, y.programme_id, y.starts_on::text, y.ends_on::text
+        select e.ext_id, k.class_id, k.year_id, y.programme_id, p.preset, y.starts_on::text, y.ends_on::text
           from k12_ext e join k12_class k on k.class_id = e.ogc_id join k12_year y on y.id = k.year_id
+          join k12_programme p on p.id = y.programme_id
          where e.source = 'managebac' and e.kind = 'class'
          order by k.class_id`
         .execute(tx)
@@ -1072,6 +1116,18 @@ export function registerSchoolManagebac(
         ok: false,
         reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
       });
+    }
+    // the programme's period numbering (API → what the school sees)
+    const offsets = new Map<string, number>();
+    const day = vnToday(caller.now());
+    for (const r of read)
+      if (!offsets.has(r.row.programme_id))
+        offsets.set(r.row.programme_id, await periodOffset(c, r.row.ext_id, day, r.row.preset));
+    for (const r of read) {
+      const off = offsets.get(r.row.programme_id) ?? 0;
+      r.slots = r.slots
+        .map((x) => ({ ...x, period: x.period + off }))
+        .filter((x) => x.period >= 0 && x.period <= 20);
     }
     await caller.write<unknown>("POST /v1/school/managebac/timetable", B.data, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtext('schedule:' || ${caller.ctx.orgId}))`.execute(
@@ -1111,7 +1167,9 @@ export function registerSchoolManagebac(
               .filter((r) => r.row.programme_id === programmeId)
               .flatMap((r) => r.slots.map((s) => s.period)),
           );
-          const made = placeholderPeriods(max).map((p) => ({ id: randomUUID(), ...p }));
+          const made = placeholderPeriods((offsets.get(programmeId) ?? 0) < 0 ? 0 : 1, max).map(
+            (p) => ({ id: randomUUID(), ...p }),
+          );
           for (const p of made)
             await tx
               .insertInto("k12_period")
@@ -1238,6 +1296,7 @@ export function registerSchoolManagebac(
             );
         }
       }
+      out.offsets = [...offsets].map(([p, offset]) => ({ programme: names.get(p) ?? p, offset }));
       out.missingPeriods = [...missing].map(([p, s]) => ({
         programme: names.get(p) ?? p,
         periods: [...s].sort((a, b) => a - b),

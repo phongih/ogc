@@ -181,6 +181,7 @@ function Structure({ canImport, last }: { canImport: boolean; last: StructurePla
   const t = useT();
   const preview = useSchoolWrite();
   const run = useSchoolWrite();
+  const [align, setAlign] = useState(false);
   const plan =
     (run.data?.ok ? run.data.structure : undefined) ??
     (preview.data?.ok ? preview.data.structure : undefined) ??
@@ -207,7 +208,7 @@ function Structure({ canImport, last }: { canImport: boolean; last: StructurePla
             disabled={preview.isPending}
             onClick={() => {
               run.reset();
-              preview.mutate({ path: "/managebac/structure", body: { apply: false } });
+              preview.mutate({ path: "/managebac/structure", body: { apply: false, align } });
             }}
           >
             {preview.isPending ? t("Reading ManageBac…") : t("Preview")}
@@ -216,13 +217,26 @@ function Structure({ canImport, last }: { canImport: boolean; last: StructurePla
             disabled={!preview.data?.ok || run.isPending}
             onClick={() =>
               run.mutate(
-                { path: "/managebac/structure", body: { apply: true } },
+                { path: "/managebac/structure", body: { apply: true, align } },
                 { onSuccess: () => preview.reset() },
               )
             }
           >
             {t("Import")}
           </Button>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={align}
+              onChange={(e) => {
+                setAlign(e.target.checked);
+                preview.reset();
+              }}
+            />
+            {t(
+              "Follow ManageBac: give matched years ManageBac's dates and remove their terms ManageBac does not have",
+            )}
+          </label>
           {problem(preview.data)}
           {problem(run.data)}
         </div>
@@ -287,6 +301,18 @@ function PlanView({ p }: { p: StructurePlan }) {
                 <span className="flex-1" />
                 <How how={y.how} />
               </div>
+              {y.dates ? (
+                <p className="mt-1 text-xs text-amber">
+                  {t("OGC dates become {from} → {to}", { from: y.dates.from, to: y.dates.to })}
+                </p>
+              ) : null}
+              {y.removeTerms?.length ? (
+                <p className="mt-1 text-xs text-danger">
+                  {t("OGC terms removed (not in ManageBac): {list}", {
+                    list: y.removeTerms.join(", "),
+                  })}
+                </p>
+              ) : null}
               {y.terms.length ? (
                 <ul className="mt-2 space-y-1">
                   {y.terms.map((x) => (
@@ -708,6 +734,16 @@ function Timetables({ canImport }: { canImport: boolean }) {
               )}
             </p>
           ))}
+          {sum.offsets?.some((o) => o.offset !== 0) ? (
+            <p className="text-xs text-muted">
+              {t("Numbered as on ManageBac's screen: {list}", {
+                list: sum.offsets
+                  .filter((o) => o.offset !== 0)
+                  .map((o) => `${o.programme} (${t("from period 0")})`)
+                  .join(", "),
+              })}
+            </p>
+          ) : null}
           {sum.skippedYears.length ? (
             <p className="text-muted">
               {t("Left alone, they already have another timetable for those dates: {list}", {

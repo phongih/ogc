@@ -3484,4 +3484,16 @@ export const VI: Record<string, string> = {
   "no OGC programme of this kind": "OGC chưa có chương trình loại này",
   "the OGC programme has no current year": "chương trình OGC chưa có năm học hiện hành",
   "no OGC grade with this number or name": "OGC không có khối trùng số hoặc tên",
+  // K12-MB-2d: align years, period numbering, pasted bell schedule
+  "Follow ManageBac: give matched years ManageBac's dates and remove their terms ManageBac does not have": "Theo ManageBac: đổi ngày của năm học đã ghép cho khớp ManageBac và bỏ các học kỳ không có trong ManageBac",
+  "OGC dates become {from} → {to}": "Ngày trong OGC đổi thành {from} → {to}",
+  "OGC terms removed (not in ManageBac): {list}": "Học kỳ OGC sẽ bị bỏ (không có trong ManageBac): {list}",
+  "Numbered as on ManageBac's screen: {list}": "Đánh số tiết như trên màn hình ManageBac: {list}",
+  "from period 0": "bắt đầu từ tiết 0",
+  "Paste a bell schedule": "Dán khung tiết",
+  "One period a line: name, start, end (24 h or AM/PM). A line with Break, Lunch, Nghỉ or Ra chơi is a break. The name should keep the period's number (Tiết 0, Tiết 1…) so ManageBac's timetable finds it.": "Mỗi dòng một tiết: tên, giờ vào, giờ ra (24 giờ hoặc AM/PM). Dòng có Break, Lunch, Nghỉ hoặc Ra chơi là giờ nghỉ. Tên tiết nên giữ số tiết (Tiết 0, Tiết 1…) để thời khoá biểu ManageBac tìm đúng tiết.",
+  "Use these lines": "Dùng các dòng này",
+  "No line could be read.": "Không đọc được dòng nào.",
+  "{n} periods read · lines not read: {lines}": "Đọc được {n} tiết · dòng không đọc được: {lines}",
+  "{n} periods read: check them, then save.": "Đọc được {n} tiết: kiểm tra lại rồi lưu.",
 };

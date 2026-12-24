@@ -103,3 +103,49 @@ export const timetableTemplate = (cycle: TimetableCycle) =>
             ],
     },
   ]);
+
+// ── a bell schedule pasted as lines: "Tiết 1 08:15 09:00", "Break, 09:45, 10:00", "Lunch 12:15–13:00 break"
+const TIME = /(\d{1,2})\s*[:h.]\s*(\d{2})\s*(am|pm|sa|ch)?/gi;
+const BREAK = /\b(break|lunch|recess)\b|nghỉ|ra chơi|ăn trưa|giải lao/i;
+export interface BellRow {
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  kind: "lesson" | "break";
+}
+export function bellRowsOfText(text: string): { rows: BellRow[]; unread: number[] } {
+  const rows: BellRow[] = [];
+  const unread: number[] = [];
+  text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .forEach((line, i) => {
+      const times = [...line.matchAll(TIME)].map((m) => {
+        let h = Number(m[1]);
+        const min = Number(m[2]);
+        const ap = (m[3] ?? "").toLowerCase();
+        if ((ap === "pm" || ap === "ch") && h < 12) h += 12;
+        if ((ap === "am" || ap === "sa") && h === 12) h = 0;
+        return h <= 23 && min <= 59 ? `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}` : null;
+      });
+      const first = line.search(TIME);
+      if (times.length < 2 || !times[0] || !times[1] || times[1] <= times[0]) {
+        unread.push(i + 1);
+        return;
+      }
+      const label = line
+        .slice(0, first)
+        .replace(/[\t,;|–—-]+\s*$/g, "")
+        .trim()
+        .slice(0, 30);
+      rows.push({
+        label: label || `Tiết ${rows.filter((r) => r.kind === "lesson").length + 1}`,
+        startsAt: times[0],
+        endsAt: times[1],
+        kind: BREAK.test(line) ? "break" : "lesson",
+      });
+    });
+  return { rows, unread };
+}

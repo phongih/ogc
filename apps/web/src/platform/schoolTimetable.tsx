@@ -25,7 +25,13 @@ import { useT } from "../i18n";
 import { platformApi, type SchoolWriteResult } from "./client";
 import { useSignedIn } from "./App";
 import { Field, INPUT, Problem, useSchoolWrite } from "./schoolKit";
-import { rowsOfFile, rowsOfPaste, timetableTemplate, type ParsedRows } from "./timetableKit";
+import {
+  bellRowsOfText,
+  rowsOfFile,
+  rowsOfPaste,
+  timetableTemplate,
+  type ParsedRows,
+} from "./timetableKit";
 import { download, ImportError } from "../features/studio/importKit";
 
 type View = "grid" | "bells" | "holidays" | "import" | "generate";
@@ -757,6 +763,30 @@ function Bells({ v }: { v: TimetableView }) {
       kind,
     })),
   );
+  const [paste, setPaste] = useState("");
+  const [pasteNote, setPasteNote] = useState("");
+  const usePaste = () => {
+    const r = bellRowsOfText(paste);
+    if (!r.rows.length) {
+      setPasteNote(t("No line could be read."));
+      return;
+    }
+    // a period keeps its id (and its lessons) when its name stays the same
+    setRows((old) =>
+      r.rows.map((x) => ({
+        ...x,
+        id: old.find((o) => o.id && o.label.trim().toLowerCase() === x.label.toLowerCase())?.id,
+      })),
+    );
+    setPasteNote(
+      r.unread.length
+        ? t("{n} periods read · lines not read: {lines}", {
+            n: r.rows.length,
+            lines: r.unread.join(", "),
+          })
+        : t("{n} periods read: check them, then save.", { n: r.rows.length }),
+    );
+  };
   const edit = (i: number, patch: Partial<Row>) =>
     setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const add = (kind: Row["kind"]) =>
@@ -852,6 +882,31 @@ function Bells({ v }: { v: TimetableView }) {
           ))}
         </tbody>
       </table>
+      {v.canManage ? (
+        <details className="mt-3 rounded-ogc border border-border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">{t("Paste a bell schedule")}</summary>
+          <p className="mt-2 text-xs text-muted">
+            {t(
+              "One period a line: name, start, end (24 h or AM/PM). A line with Break, Lunch, Nghỉ or Ra chơi is a break. The name should keep the period's number (Tiết 0, Tiết 1…) so ManageBac's timetable finds it.",
+            )}
+          </p>
+          <textarea
+            className={`${INPUT} mt-2 h-40 w-full font-mono text-xs`}
+            value={paste}
+            aria-label={t("Paste a bell schedule")}
+            placeholder={
+              "Tiết 0 (Homeroom)\t08:00\t08:15\nTiết 1\t08:15\t09:00\nTiết 3 (Break)\t09:45\t10:00"
+            }
+            onChange={(e) => setPaste(e.target.value)}
+          />
+          <div className="mt-2 flex items-center gap-3">
+            <Button variant="ghost" disabled={!paste.trim()} onClick={usePaste}>
+              {t("Use these lines")}
+            </Button>
+            {pasteNote ? <span className="text-xs">{pasteNote}</span> : null}
+          </div>
+        </details>
+      ) : null}
       {v.canManage ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant="ghost" onClick={() => add("lesson")}>
