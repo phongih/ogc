@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   HomeroomDay,
+  PeoplePlan,
   SchoolOverview,
   SchoolYearDetail,
   StructurePlan,
@@ -532,6 +533,8 @@ describe("School page", () => {
       grants: 0,
       setAt: null,
       lastImport: null,
+      lastPeople: null,
+      centers: [{ id: "c1", name: "Campus" }],
       canConnect: true,
       canImport: true,
       secretsReady: true,
@@ -589,12 +592,77 @@ describe("School page", () => {
       .mockResolvedValueOnce({ ok: true, structure: { ...plan, applied: true } });
     cleanup();
     renderAt("/school?tab=managebac");
-    await userEvent.click(await screen.findByRole("button", { name: /^(Preview|Xem trước)$/ }));
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: /^(Preview|Xem trước)$/ }))[0]!,
+    ); // the structure card
     expect(write).toHaveBeenCalledWith(session, "/managebac/structure", { apply: false });
     expect(await screen.findByText("Robotics")).toBeTruthy();
     expect(screen.getByText(/(nothing is changed yet|chưa thay đổi gì)/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /^(Import|Nhập)$/ }));
+    await userEvent.click(screen.getAllByRole("button", { name: /^(Import|Nhập)$/ })[0]!);
     expect(write).toHaveBeenLastCalledWith(session, "/managebac/structure", { apply: true });
     expect(await screen.findByText(/(Imported|Đã nhập lúc)/)).toBeTruthy();
+  });
+
+  it("K12-MB-2a: teachers and classes are previewed, imported, and the queue is waited for", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    vi.spyOn(platformApi, "schoolManagebac").mockResolvedValue({
+      connected: true,
+      host: "api.managebac.com",
+      school: "SNA",
+      grants: 70,
+      setAt: "2026-12-24T07:00:00Z",
+      lastImport: null,
+      lastPeople: null,
+      centers: [{ id: "c1", name: "Campus" }],
+      canConnect: true,
+      canImport: true,
+      secretsReady: true,
+    });
+    const people: PeoplePlan = {
+      at: "2026-12-24T09:00:00Z",
+      applied: false,
+      center: { id: "c1", name: "Campus" },
+      teachers: { linked: 0, matched: 3, invite: 120, waiting: 0, staff: ["Phong"] },
+      classes: {
+        linked: 0,
+        waiting: 0,
+        create: 296,
+        attach: 0,
+        coTeachers: 0,
+        setTeacher: 0,
+        skipped: { noSubject: 8, pastYear: 7, noProgramme: 0 },
+        byProgramme: [{ programme: "ib_myp", classes: 138 }],
+      },
+      homerooms: { create: 15, linked: 0, teacher: 14, skipped: 0 },
+      pending: false,
+      queued: 0,
+      failed: 0,
+    };
+    const write = vi
+      .spyOn(platformApi, "schoolWrite")
+      .mockResolvedValueOnce({ ok: true, people })
+      .mockResolvedValueOnce({
+        ok: true,
+        people: { ...people, applied: true, queued: 416, pending: true },
+      });
+    renderAt("/school?tab=managebac");
+    await screen.findByText(/(Teachers, classes and homerooms|Giáo viên, lớp và lớp chủ nhiệm)/);
+    await userEvent.click(screen.getAllByRole("button", { name: /^(Preview|Xem trước)$/ })[1]!);
+    expect(write).toHaveBeenCalledWith(session, "/managebac/people", {
+      apply: false,
+      center: "c1",
+    });
+    expect(await screen.findByText(/IB MYP: 138/)).toBeTruthy();
+    expect(
+      screen.getByText(/(not made teachers|không được tạo thành giáo viên): Phong/),
+    ).toBeTruthy();
+    await userEvent.click(screen.getAllByRole("button", { name: /^(Import|Nhập)$/ })[1]!);
+    expect(write).toHaveBeenLastCalledWith(session, "/managebac/people", {
+      apply: true,
+      center: "c1",
+    });
+    expect(
+      await screen.findByText(/(still creating people and classes|vẫn đang tạo người và lớp)/),
+    ).toBeTruthy();
   });
 });

@@ -20,8 +20,10 @@ import type {
   MyAttendance,
   ManagebacView,
   StructurePlan,
+  PeoplePlan,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
+import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { A2E, A2M, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
@@ -1455,6 +1457,236 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect((await (await as(TARA_P))("GET", "/v1/school/managebac")).statusCode).toBe(403);
     } finally {
       await mbApi.close();
+    }
+  });
+
+  // ── K12-MB-2a (ADR-091) ───────────────────────────────────────────────────────────────────
+  it("K12-MB-2a: teachers invited or matched by e-mail, classes queued, then attached; year groups become homerooms", async () => {
+    const queue = memoryDirectoryQueue();
+    const { app: iios2 } = buildIiosMock({
+      key: randomBytes(32),
+      clientId: "ogc",
+      clientSecret: SECRET,
+      identities: {
+        async invite() {
+          return { ok: true as const };
+        },
+        async signIn() {
+          return null;
+        },
+        async states() {
+          return [
+            {
+              principal: "iios-principal-teacher-1",
+              email: "tara@school.example",
+              state: "linked" as const,
+            },
+            {
+              principal: "iios-principal-admin-1",
+              email: "olivia@school.example",
+              state: "linked" as const,
+            },
+          ];
+        },
+      },
+      directory: { queue },
+    });
+    await iios2.listen({ host: "127.0.0.1", port: 0 });
+    const base2 = `http://127.0.0.1:${(iios2.server.address() as AddressInfo).port}`;
+    const MB: Record<string, unknown> = {
+      "/v2p3/auth/permissions": { permissions: { teachers: ["index"] } },
+      "/v2p3/school": { school: { name: "SNA" } },
+      "/v2p3/teachers": {
+        teachers: [
+          { id: 9, email: "Tara@school.example", first_name: "Tara", last_name: "T" },
+          { id: 10, email: "new.teacher@school.example", first_name: "Nam", last_name: "Nguyen" },
+          { id: 11, email: "olivia@school.example", first_name: "Olivia", last_name: "O" },
+          { id: 12, email: "support@managebac.com", first_name: "MB", last_name: "Bot" },
+        ],
+        meta: { total_pages: 1 },
+      },
+      "/v2p3/classes": {
+        classes: [
+          {
+            id: 201,
+            name: "MYP 1 Mathematics",
+            program_code: "myp",
+            grade_number: 6,
+            subject_id: 1001,
+            start_term_id: 712,
+            end_term_id: 712,
+            teachers: [
+              { teacher_id: 10, show_on_reports: false },
+              { teacher_id: 9, show_on_reports: true },
+              { teacher_id: 11 },
+            ],
+          },
+          {
+            id: 202,
+            name: "Advisory",
+            program_code: "myp",
+            grade_number: 6,
+            subject_id: null,
+            teachers: [],
+          },
+          {
+            id: 203,
+            name: "Old class",
+            program_code: "myp",
+            grade_number: 6,
+            subject_id: 1001,
+            start_term_id: 5,
+            end_term_id: 5,
+            teachers: [],
+          },
+        ],
+        meta: { total_pages: 1 },
+      },
+      "/v2p3/year-groups": {
+        year_groups: [{ id: 301, name: "MYP 1A", program_code: "myp", grade_number: 6 }],
+        meta: { total_pages: 1 },
+      },
+      "/v2p3/year-groups/301/advisors": {
+        advisors: [
+          { teacher_id: 9, roles: ["homeroom"] },
+          { teacher_id: 11, roles: ["cas"] },
+        ],
+      },
+    };
+    const mbCalls: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      const path = new URL(url).pathname;
+      mbCalls.push(path);
+      const body = MB[path];
+      return {
+        ok: body !== undefined,
+        status: body === undefined ? 404 : 200,
+        headers: new Headers(),
+        json: async () => body,
+      };
+    }) as unknown as typeof fetch;
+    const api3 = buildApi({
+      db: t.app,
+      iios: httpIiosClient({ baseUrl: base2, clientSecret: SECRET }),
+      now: () => NOW,
+      platform: { orgId: PLATFORM, orgName: "OGC Platform" },
+      secretsKey: randomBytes(32),
+      managebacFetch: fakeFetch,
+    });
+    await api3.ready();
+    try {
+      const r = await fetch(`${base2}/v1/dev/grants`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+        body: JSON.stringify({ principalId: "iios-principal-admin-1", orgId: NOVA }),
+      });
+      const g = ((await r.json()) as { grant: string }).grant;
+      const admin = (method: "GET" | "POST" | "PUT", url: string, body?: unknown) =>
+        api3.inject({
+          method,
+          url,
+          headers: {
+            authorization: `Bearer ${g}`,
+            "x-ogc-org": NOVA,
+            ...(method !== "GET" ? { "idempotency-key": key() } : {}),
+          },
+          ...(body !== undefined ? { payload: body as object } : {}),
+        });
+      expect(
+        (
+          await admin("PUT", "/v1/school/managebac", {
+            host: "api.managebac.com",
+            token: "a-read-only-token-456",
+          })
+        ).statusCode,
+      ).toBe(200);
+
+      const pre = json<{ people: PeoplePlan }>(
+        await admin("POST", "/v1/school/managebac/people", { apply: false }),
+      ).people;
+      expect(pre.teachers).toMatchObject({ matched: 1, invite: 1, staff: [expect.any(String)] });
+      expect(pre.classes).toMatchObject({
+        create: 1,
+        skipped: { noSubject: 1, pastYear: 1, noProgramme: 0 },
+      });
+      expect(pre.homerooms).toMatchObject({ create: 1, teacher: 1 });
+      expect(queue.items).toHaveLength(0); // a preview queues nothing
+
+      // run 1: Nam is invited, the class queued with Tara (on reports) as its teacher, the homeroom made
+      const one = json<{ people: PeoplePlan }>(
+        await admin("POST", "/v1/school/managebac/people", { apply: true }),
+      ).people;
+      expect(one).toMatchObject({ applied: true, queued: 2, failed: 0, pending: true });
+      expect(
+        queue.items.map((x) => [
+          x.kind,
+          x.payload.role ?? x.payload.name,
+          x.payload.email ?? x.payload.teacher,
+        ]),
+      ).toEqual([
+        ["add_person", "teacher", "new.teacher@school.example"],
+        ["add_class", "MYP 1 Mathematics", TARA],
+      ]);
+      const hr = (await su.query("select name, teacher_id from k12_homeroom where name = 'MYP 1A'"))
+        .rows;
+      expect(hr).toEqual([{ name: "MYP 1A", teacher_id: TARA }]);
+
+      // the directory worker applies them (simulated), then run 2 attaches the class
+      const nam = queue.items[0]!.payload.id as string;
+      const cls = queue.items[1]!.payload.id as string;
+      await su.query(
+        `insert into teacher (org_id, id, principal_id, name) values ($1, $2, $2, 'Nam Nguyen');
+         insert into class (org_id, id, center_id, name, teacher_id) values ($1, $3, (select id from center where org_id = $1 order by name limit 1), 'MYP 1 Mathematics', $4)`.replace(
+          /\$(\d)/g,
+          (_, n) => ["", `'${NOVA}'`, `'${nam}'`, `'${cls}'`, `'${TARA}'`][Number(n)]!,
+        ),
+      );
+      const two = json<{ people: PeoplePlan }>(
+        await admin("POST", "/v1/school/managebac/people", { apply: true }),
+      ).people;
+      expect(two.teachers).toMatchObject({ linked: 2, invite: 0 });
+      expect(two.classes).toMatchObject({ linked: 1, create: 0, attach: 1, coTeachers: 1 });
+      expect(two.homerooms).toMatchObject({ create: 0, linked: 1 });
+      const k = (
+        await su.query(
+          "select year_id, grade_id is not null as graded from k12_class where class_id = $1",
+          [cls],
+        )
+      ).rows[0];
+      expect(k).toMatchObject({ graded: true });
+      expect(
+        (
+          await su.query("select id from k12_year where id = $1 and programme_id = $2", [
+            k.year_id,
+            myp,
+          ])
+        ).rows,
+      ).toHaveLength(1);
+      expect(
+        (
+          await su.query("select teacher_id, role from k12_class_teacher where class_id = $1", [
+            cls,
+          ])
+        ).rows,
+      ).toEqual([{ teacher_id: nam, role: "co_teacher" }]);
+      // nothing twice
+      const three = json<{ people: PeoplePlan }>(
+        await admin("POST", "/v1/school/managebac/people", { apply: true }),
+      ).people;
+      expect(three).toMatchObject({
+        queued: 0,
+        classes: { attach: 0, coTeachers: 0, create: 0 },
+        homerooms: { create: 0 },
+      });
+      // the GETs never touch students or parents
+      expect(mbCalls.some((x) => /students|parents|memberships/.test(x))).toBe(false);
+      // staff without org admin cannot run it
+      expect(
+        (await (await as(SAM))("POST", "/v1/school/managebac/people", { apply: false })).statusCode,
+      ).toBe(403);
+    } finally {
+      await api3.close();
+      await iios2.close();
     }
   });
 });

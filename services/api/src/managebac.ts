@@ -274,3 +274,65 @@ export async function tokenCheck(c: MbClient) {
   const school = (await c.get("/v2p3/school"))?.school?.name ?? null;
   return { grants: grants.length, writes: writes.length, school: school as string | null };
 }
+
+// ── K12-MB-2a: teachers, classes, year groups ─────────────────────────────────────────────────
+export interface MbPeople {
+  /** active teachers, without ManageBac's own service accounts */
+  teachers: { id: string; email: string; name: string }[];
+  classes: {
+    id: string;
+    name: string;
+    code: string;
+    gradeNumber: number | null;
+    subjectId: string | null;
+    startTerm: string | null;
+    endTerm: string | null;
+    /** the teacher on reports first */
+    teachers: string[];
+  }[];
+  yearGroups: { id: string; name: string; code: string; gradeNumber: number | null; homeroom: string[] }[];
+}
+
+const num = (v: any) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+const idOf = (v: any) => (v === null || v === undefined || v === "" ? null : String(v));
+
+export async function fetchPeople(c: MbClient): Promise<MbPeople> {
+  const teachers = (await pages(c, "/v2p3/teachers?archived=0", "teachers"))
+    .map((t: any) => ({
+      id: String(t.id),
+      email: String(t.email ?? "").trim().toLowerCase(),
+      name: [t.first_name, t.last_name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(),
+    }))
+    .filter((t) => t.email && !t.email.endsWith("@managebac.com"));
+  const classes = (await pages(c, "/v2p3/classes?archived=false", "classes")).map((k: any) => {
+    const ts = listOf(k.teachers).filter((t: any) => !t.teacher_archived);
+    ts.sort((a: any, b: any) => Number(!!b.show_on_reports) - Number(!!a.show_on_reports));
+    return {
+      id: String(k.id),
+      name: String(k.name ?? "").replace(/\s+/g, " ").trim(),
+      code: String(k.program_code ?? k.program ?? ""),
+      gradeNumber: num(k.grade_number),
+      subjectId: idOf(k.subject_id),
+      startTerm: idOf(k.start_term_id),
+      endTerm: idOf(k.end_term_id),
+      teachers: ts.map((t: any) => String(t.teacher_id ?? t.id)),
+    };
+  });
+  const yearGroups: MbPeople["yearGroups"] = [];
+  for (const g of await pages(c, "/v2p3/year-groups", "year_groups")) {
+    const a = await c.get(`/v2p3/year-groups/${g.id}/advisors`);
+    const homeroom = listOf(a?.advisors ?? a?.year_group?.advisors ?? a)
+      .filter((x: any) =>
+        [].concat(x?.roles ?? x?.role ?? x?.abbreviation ?? []).some((r: any) => /^(homeroom|hr)$/i.test(String(r))),
+      )
+      .map((x: any) => String(x.teacher_id ?? x.advisor_id ?? x.id));
+    yearGroups.push({
+      id: String(g.id),
+      name: String(g.name ?? "").replace(/\s+/g, " ").trim(),
+      code: String(g.program_code ?? g.program ?? ""),
+      gradeNumber: num(g.grade_number),
+      homeroom,
+    });
+  }
+  return { teachers, classes, yearGroups };
+}

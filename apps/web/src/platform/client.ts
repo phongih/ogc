@@ -84,6 +84,7 @@ import type {
   CrosswalkView,
   GenerateResult,
   ManagebacView,
+  PeoplePlan,
   StructurePlan,
   HomeroomDay,
   HomeroomMonth,
@@ -2067,7 +2068,7 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan } & Partial<GenerateResult>)
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;

@@ -16,13 +16,16 @@ import {
   authorize,
   type EduPackage,
   type ManagebacView,
+  type PeoplePlan,
   type PlanHow,
   type StructurePlan,
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
+import type { IiosClient } from "../iios.js";
 import { open, seal } from "../secretBox.js";
 import {
+  fetchPeople,
   fetchStructure,
   MB_HOSTS,
   MB_PRESET,
@@ -31,6 +34,7 @@ import {
   tokenCheck,
   withAp,
   type MbHost,
+  type MbPeople,
   type MbStructure,
 } from "../managebac.js";
 
@@ -296,12 +300,194 @@ async function stateOf(tx: TenantTx): Promise<OgcState> {
   return { programmes, years, terms, holidays, subjects, ext };
 }
 
+// ── K12-MB-2a (OGC-ADR-091): teachers, classes and homerooms ─────────────────────────────────
+export interface PeopleState {
+  centers: { id: string; name: string }[];
+  /** OGC teacher rows (id = principal id) */
+  teachers: { id: string; principal_id: string | null }[];
+  /** sign-in e-mail → principal id (IIOS), and the principals that are admin / staff */
+  emails: Map<string, string>;
+  staff: Map<string, string>;
+  classes: { id: string; teacher_id: string | null }[];
+  k12Classes: Set<string>;
+  classTeachers: Set<string>;
+  programmes: { id: string; preset: string }[];
+  years: { id: string; programme_id: string; is_current: boolean }[];
+  terms: { id: string; year_id: string }[];
+  grades: { id: string; programme_id: string; number: number }[];
+  subjects: { id: string; programme_id: string }[];
+  homerooms: { id: string; year_id: string; name: string; teacher_id: string | null }[];
+  ext: { kind: string; ext_id: string; ogc_id: string }[];
+  pending: boolean;
+}
+
+export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null) {
+  const ext = (kind: string, id: string) =>
+    s.ext.find((e) => e.kind === kind && e.ext_id === id)?.ogc_id ?? null;
+  const teacherRow = new Set(s.teachers.map((t) => t.id));
+  const center = s.centers.find((c) => c.id === centerId) ?? s.centers[0] ?? null;
+  const subjectOf = new Map(s.subjects.map((x) => [x.id, x.programme_id]));
+  const yearOf = new Map(s.years.map((y) => [y.id, y]));
+  const termYear = new Map(s.terms.map((t) => [t.id, t.year_id]));
+  const ops = {
+    invite: [] as { mbId: string; name: string; email: string }[],
+    links: [] as { kind: "teacher" | "class" | "homeroom"; extId: string; ogcId: string }[],
+    create: [] as { mbId: string; name: string; teacher: { ogc: string | null; mb: string | null } }[],
+    attach: [] as { classId: string; yearId: string; subjectId: string; gradeId: string | null }[],
+    coTeachers: [] as { classId: string; teacherId: string }[],
+    setTeacher: [] as { classId: string; teacherId: string }[],
+    homerooms: [] as { mbId: string; id: string; yearId: string; gradeId: string; name: string; teacherId: string | null }[],
+    homeroomTeacher: [] as { id: string; teacherId: string }[],
+  };
+  const plan: Omit<PeoplePlan, "at" | "applied" | "queued" | "failed"> = {
+    center: center ? { id: center.id, name: center.name } : null,
+    teachers: { linked: 0, matched: 0, invite: 0, waiting: 0, staff: [] },
+    classes: {
+      linked: 0,
+      waiting: 0,
+      create: 0,
+      attach: 0,
+      coTeachers: 0,
+      setTeacher: 0,
+      skipped: { noSubject: 0, pastYear: 0, noProgramme: 0 },
+      byProgramme: [],
+    },
+    homerooms: { create: 0, linked: 0, teacher: 0, skipped: 0 },
+    pending: s.pending,
+  };
+
+  // classes of the imported years with an imported subject
+  const wanted: { k: MbPeople["classes"][number]; subjectId: string; yearId: string; programmeId: string }[] = [];
+  for (const k of mb.classes) {
+    const subjectId = k.subjectId ? ext("subject", k.subjectId) : null;
+    const programmeId = subjectId ? subjectOf.get(subjectId) : undefined;
+    if (!subjectId || !programmeId) {
+      plan.classes.skipped[k.subjectId ? "noProgramme" : "noSubject"]++;
+      continue;
+    }
+    const years = [k.endTerm, k.startTerm]
+      .filter((t): t is string => !!t)
+      .flatMap((t) => [ext("term", t), ext("term", `ap:${t}`)])
+      .map((t) => (t ? termYear.get(t) : undefined))
+      .filter((y): y is string => !!y && yearOf.get(y)?.programme_id === programmeId);
+    if (!years.length) {
+      plan.classes.skipped.pastYear++;
+      continue;
+    }
+    wanted.push({ k, subjectId, yearId: years[0]!, programmeId });
+  }
+
+  // the teachers they need (and the homeroom advisors)
+  const groups = mb.yearGroups;
+  const need = new Set([...wanted.flatMap((w) => w.k.teachers), ...groups.flatMap((g) => g.homeroom)]);
+  /** MB teacher → OGC teacher id: an existing row, or an id that will exist (waiting / queued) */
+  const teacherId = new Map<string, { id: string | null; ready: boolean }>();
+  for (const t of mb.teachers) {
+    if (!need.has(t.id)) continue;
+    const linked = ext("teacher", t.id);
+    if (linked) {
+      teacherId.set(t.id, { id: linked, ready: teacherRow.has(linked) });
+      if (teacherRow.has(linked)) plan.teachers.linked++;
+      else plan.teachers.waiting++;
+      continue;
+    }
+    const principal = s.emails.get(t.email);
+    const row = principal ? s.teachers.find((x) => (x.principal_id ?? x.id) === principal) : undefined;
+    if (row) {
+      teacherId.set(t.id, { id: row.id, ready: true });
+      ops.links.push({ kind: "teacher", extId: t.id, ogcId: row.id });
+      plan.teachers.matched++;
+    } else if (principal) {
+      plan.teachers.staff.push(s.staff.get(principal) ?? t.name);
+    } else {
+      teacherId.set(t.id, { id: null, ready: false });
+      ops.invite.push({ mbId: t.id, name: t.name.slice(0, 120) || t.email, email: t.email });
+      plan.teachers.invite++;
+    }
+  }
+
+  const byProgramme = new Map<string, number>();
+  for (const w of wanted) {
+    const preset = s.programmes.find((p) => p.id === w.programmeId)?.preset ?? "";
+    byProgramme.set(preset, (byProgramme.get(preset) ?? 0) + 1);
+    const ts = w.k.teachers.map((m) => ({ mb: m, t: teacherId.get(m) })).filter((x) => x.t);
+    const main = ts[0];
+    const linked = ext("class", w.k.id);
+    if (!linked) {
+      ops.create.push({
+        mbId: w.k.id,
+        name: w.k.name.slice(0, 120) || `Class ${w.k.id}`,
+        teacher: { ogc: main?.t?.id ?? null, mb: main && !main.t!.id ? main.mb : null },
+      });
+      plan.classes.create++;
+      continue;
+    }
+    const row = s.classes.find((c) => c.id === linked);
+    if (!row) {
+      plan.classes.waiting++;
+      continue;
+    }
+    plan.classes.linked++;
+    if (!s.k12Classes.has(linked)) {
+      const gradeId =
+        s.grades.find((g) => g.programme_id === w.programmeId && g.number === w.k.gradeNumber)?.id ?? null;
+      ops.attach.push({ classId: linked, yearId: w.yearId, subjectId: w.subjectId, gradeId });
+      plan.classes.attach++;
+    }
+    if (!row.teacher_id && main?.t?.ready) {
+      ops.setTeacher.push({ classId: linked, teacherId: main.t.id! });
+      plan.classes.setTeacher++;
+    }
+    const mainId = row.teacher_id ?? main?.t?.id ?? null;
+    for (const x of ts.slice(1))
+      if (x.t!.ready && x.t!.id !== mainId && !s.classTeachers.has(`${linked}|${x.t!.id}`)) {
+        ops.coTeachers.push({ classId: linked, teacherId: x.t!.id! });
+        plan.classes.coTeachers++;
+      }
+  }
+  plan.classes.byProgramme = [...byProgramme].map(([programme, classes]) => ({ programme, classes }));
+
+  // year groups → homerooms of the programme's current year
+  for (const g of groups) {
+    const preset = MB_PRESET[g.code];
+    const linkedProg = ext("programme", g.code);
+    const p = s.programmes.find((x) => x.id === linkedProg) ?? s.programmes.find((x) => x.preset === preset);
+    const year = p ? s.years.find((y) => y.programme_id === p.id && y.is_current) : undefined;
+    const grade = p ? s.grades.find((x) => x.programme_id === p.id && x.number === g.gradeNumber) : undefined;
+    if (!year || !grade) {
+      plan.homerooms.skipped++;
+      continue;
+    }
+    const adv = g.homeroom.map((m) => teacherId.get(m)).find((t) => t?.ready && t.id);
+    const linked = ext("homeroom", g.id);
+    const existing =
+      s.homerooms.find((h) => h.id === linked) ??
+      s.homerooms.find((h) => h.year_id === year.id && h.name.toLowerCase() === cut(g.name, 40).toLowerCase());
+    if (existing) {
+      plan.homerooms.linked++;
+      if (!linked) ops.links.push({ kind: "homeroom", extId: g.id, ogcId: existing.id });
+      if (!existing.teacher_id && adv?.id) {
+        ops.homeroomTeacher.push({ id: existing.id, teacherId: adv.id });
+        plan.homerooms.teacher++;
+      }
+      continue;
+    }
+    const id = randomUUID();
+    ops.homerooms.push({ mbId: g.id, id, yearId: year.id, gradeId: grade.id, name: cut(g.name, 40) || `YG ${g.id}`, teacherId: adv?.id ?? null });
+    ops.links.push({ kind: "homeroom", extId: g.id, ogcId: id });
+    plan.homerooms.create++;
+    if (adv?.id) plan.homerooms.teacher++;
+  }
+  return { plan, ops };
+}
+
 export function registerSchoolManagebac(
   app: Api,
   packagesOf: (orgId: string, requestId: string) => Promise<EduPackage[]>,
   secretsKey: Buffer | undefined,
   fetchFn: typeof fetch = fetch,
   pauseMs = 250,
+  iios?: IiosClient,
 ): void {
   const isK12 = async (c: Caller) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12");
   const canImport = (c: Caller) =>
@@ -314,8 +500,9 @@ export function registerSchoolManagebac(
     return caller.tenant(async (tx): Promise<ManagebacView> => {
       const c = await tx
         .selectFrom("k12_mb_connection")
-        .select(["host", "school_name", "grants", "set_at", "last_import"])
+        .select(["host", "school_name", "grants", "set_at", "last_import", "last_people"])
         .executeTakeFirst();
+      const centers = await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute();
       return {
         connected: !!c,
         host: c?.host ?? null,
@@ -323,6 +510,8 @@ export function registerSchoolManagebac(
         grants: c?.grants ?? 0,
         setAt: c ? new Date(c.set_at).toISOString() : null,
         lastImport: (c?.last_import as StructurePlan | null) ?? null,
+        lastPeople: (c?.last_people as PeoplePlan | null) ?? null,
+        centers,
         canConnect: canConnect(caller),
         canImport: canImport(caller),
         secretsReady: !!secretsKey,
@@ -512,6 +701,164 @@ export function registerSchoolManagebac(
           resource: { step: "managebac-structure" },
           outcome: "allowed" as const,
           after: { apply: B.data.apply, ...plan.counts },
+        },
+      };
+    });
+  });
+
+  // MB-2a: teachers, classes and homerooms (org admin: the directory queue is theirs)
+  app.secured("POST", "/v1/school/managebac/people", async (caller, req, reply) => {
+    if (!canConnect(caller)) return reply.code(403).send({ ok: false, reason: "not_org_admin" });
+    if (!(await isK12(caller))) return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    const B = z
+      .object({ apply: z.boolean(), center: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional() })
+      .strict()
+      .safeParse(req.body);
+    if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
+    const d = iios?.directory;
+    if (!d) return reply.code(503).send({ ok: false, reason: "iios_unavailable" });
+    if (!secretsKey) return reply.code(501).send({ ok: false, reason: "secrets_key_missing" });
+    const conn = await caller.tenant((tx) =>
+      tx.selectFrom("k12_mb_connection").select(["host", "token_box"]).executeTakeFirst(),
+    );
+    const token = conn ? open(secretsKey, conn.token_box, AAD(caller.ctx.orgId)) : null;
+    if (!conn || !token) return reply.code(409).send({ ok: false, reason: "not_connected" });
+    const grant = (req.headers.authorization ?? "").slice(7).trim();
+    let mb: MbPeople;
+    try {
+      mb = await fetchPeople(mbClient(conn.host as MbHost, token, fetchFn, pauseMs));
+    } catch (e) {
+      const st = e instanceof MbError ? e.status : 0;
+      return reply.code(502).send({ ok: false, reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable" });
+    }
+    const dir = await d.state(grant, caller.ctx.orgId, []);
+    if (dir === "denied") return reply.code(403).send({ ok: false, reason: "not_org_admin" });
+    if (!dir) return reply.code(503).send({ ok: false, reason: "iios_unavailable" });
+    const state = await caller.tenant(async (tx): Promise<PeopleState> => {
+      const [centers, teachers, staff, classes, k12c, ct, programmes, years, terms, grades, subjects, homerooms, ext] =
+        await Promise.all([
+          tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
+          tx.selectFrom("teacher").select(["id", "principal_id"]).execute(),
+          tx.selectFrom("staff_member").select(["principal_id", "display_name"]).execute(),
+          tx.selectFrom("class").select(["id", "teacher_id"]).execute(),
+          tx.selectFrom("k12_class").select("class_id").execute(),
+          tx.selectFrom("k12_class_teacher").select(["class_id", "teacher_id"]).execute(),
+          tx.selectFrom("k12_programme").select(["id", "preset"]).orderBy("sort").orderBy("name").execute(),
+          tx.selectFrom("k12_year").select(["id", "programme_id", "is_current"]).execute(),
+          tx.selectFrom("k12_term").select(["id", "year_id"]).execute(),
+          tx.selectFrom("k12_grade").select(["id", "programme_id", "number"]).execute(),
+          tx.selectFrom("k12_subject").select(["id", "programme_id"]).execute(),
+          tx.selectFrom("k12_homeroom").select(["id", "year_id", "name", "teacher_id"]).execute(),
+          tx.selectFrom("k12_ext").select(["kind", "ext_id", "ogc_id"]).where("source", "=", "managebac").execute(),
+        ]);
+      const emails = new Map<string, string>();
+      for (const x of dir.signIn) if (x.email) emails.set(x.email.toLowerCase(), x.principal);
+      return {
+        centers,
+        teachers,
+        emails,
+        staff: new Map(staff.map((x) => [x.principal_id, x.display_name])),
+        classes,
+        k12Classes: new Set(k12c.map((x) => x.class_id)),
+        classTeachers: new Set(ct.map((x) => `${x.class_id}|${x.teacher_id}`)),
+        programmes,
+        years,
+        terms,
+        grades,
+        subjects,
+        homerooms,
+        ext,
+        pending: dir.requests.some((r) => r.state === "pending"),
+      };
+    });
+    const { plan, ops } = planPeople(mb, state, B.data.center ?? null);
+    let queued = 0;
+    let failed = 0;
+    if (B.data.apply) {
+      if (!plan.center && ops.create.length) return reply.code(409).send({ ok: false, reason: "no_center" });
+      const ask = async (kind: string, payload: Record<string, unknown>) => {
+        const r = await d.request(grant, caller.ctx.orgId, kind, payload).catch(() => null);
+        const id = r && r.status === 200 ? (r.body as { id?: string }).id : undefined;
+        if (r && r.status === 200) queued++;
+        else failed++;
+        return id ?? null;
+      };
+      const invited = new Map<string, string>();
+      for (const t of ops.invite.slice(0, 600)) {
+        const id = await ask("add_person", { role: "teacher", name: t.name, email: t.email });
+        if (id) {
+          invited.set(t.mbId, id);
+          ops.links.push({ kind: "teacher", extId: t.mbId, ogcId: id });
+        }
+      }
+      for (const k of ops.create.slice(0, 800)) {
+        const teacher = k.teacher.ogc ?? (k.teacher.mb ? invited.get(k.teacher.mb) : undefined);
+        const id = await ask("add_class", { name: k.name, center: plan.center!.id, ...(teacher ? { teacher } : {}) });
+        if (id) ops.links.push({ kind: "class", extId: k.mbId, ogcId: id });
+      }
+      for (const x of ops.setTeacher) await ask("set_class_teacher", { class: x.classId, teacher: x.teacherId });
+    }
+    await caller.write<unknown>("POST /v1/school/managebac/people", B.data, async (tx) => {
+      const out: PeoplePlan = {
+        at: new Date(caller.now()).toISOString(),
+        applied: B.data.apply,
+        ...plan,
+        pending: plan.pending || queued > 0,
+        queued,
+        failed,
+      };
+      if (B.data.apply) {
+        const org = caller.ctx.orgId;
+        for (const l of ops.links)
+          await tx
+            .insertInto("k12_ext")
+            .values({ org_id: org, kind: l.kind, ext_id: l.extId, ogc_id: l.ogcId })
+            .onConflict((oc) => oc.columns(["org_id", "source", "kind", "ext_id"]).doUpdateSet({ ogc_id: l.ogcId }))
+            .execute();
+        for (const a of ops.attach)
+          await tx
+            .insertInto("k12_class")
+            .values({ org_id: org, class_id: a.classId, year_id: a.yearId, subject_id: a.subjectId, grade_id: a.gradeId })
+            .onConflict((oc) => oc.columns(["org_id", "class_id"]).doNothing())
+            .execute();
+        const attached = new Set(
+          (await tx.selectFrom("k12_class").select("class_id").execute()).map((x) => x.class_id),
+        );
+        for (const c of ops.coTeachers)
+          if (attached.has(c.classId))
+            await tx
+              .insertInto("k12_class_teacher")
+              .values({ org_id: org, class_id: c.classId, teacher_id: c.teacherId, role: "co_teacher" })
+              .onConflict((oc) => oc.columns(["org_id", "class_id", "teacher_id"]).doNothing())
+              .execute();
+        for (const h of ops.homerooms)
+          await tx
+            .insertInto("k12_homeroom")
+            .values({ org_id: org, id: h.id, year_id: h.yearId, grade_id: h.gradeId, name: h.name, teacher_id: h.teacherId })
+            .execute();
+        for (const h of ops.homeroomTeacher)
+          await tx.updateTable("k12_homeroom").set({ teacher_id: h.teacherId }).where("id", "=", h.id).execute();
+        await tx
+          .updateTable("k12_mb_connection")
+          .set({ last_people: JSON.stringify(out) as never })
+          .execute();
+      }
+      return {
+        status: 200,
+        body: { ok: true, people: out },
+        audit: {
+          action: "school:manage",
+          resource: { step: "managebac-people" },
+          outcome: "allowed" as const,
+          after: {
+            apply: B.data.apply,
+            invite: plan.teachers.invite,
+            create: plan.classes.create,
+            attach: plan.classes.attach,
+            homerooms: plan.homerooms.create,
+            queued,
+            failed,
+          },
         },
       };
     });
