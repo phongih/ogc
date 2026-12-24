@@ -86,6 +86,7 @@ import type {
   ManagebacView,
   PeoplePlan,
   StructurePlan,
+  TimetableImportResult,
   HomeroomDay,
   HomeroomMonth,
   TimetableClash,
@@ -2068,7 +2069,7 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan } & Partial<GenerateResult>)
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;

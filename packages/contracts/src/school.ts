@@ -895,3 +895,23 @@ export interface PeoplePlan {
   queued: number;
   failed: number;
 }
+
+// ── K12-MB-2b: class timetables from ManageBac (ADR-092) ──────────────────────────────────────
+export interface TimetableImportResult {
+  /** classes handled in this call, and in all */
+  done: number;
+  total: number;
+  /** the offset of the next call, null when every class is done */
+  next: number | null;
+  slots: number;
+  /** classes with no timetable in ManageBac for their year */
+  noSlots: number;
+  /** ManageBac period numbers with no OGC period of that number (their slots were left out) */
+  missingPeriods: { programme: string; periods: number[] }[];
+  /** programmes that had no bell schedule: OGC made periods 1…N with placeholder times */
+  placeholders: string[];
+  /** years that already have another timetable for those dates (left alone) */
+  skippedYears: string[];
+  /** the "ManageBac" timetables written */
+  timetables: { year: string; programme: string; id: string }[];
+}

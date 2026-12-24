@@ -8,7 +8,14 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ManagebacView, PeoplePlan, PlanHow, StructurePlan } from "@ogc/contracts";
+import { Link } from "react-router-dom";
+import type {
+  ManagebacView,
+  PeoplePlan,
+  PlanHow,
+  StructurePlan,
+  TimetableImportResult,
+} from "@ogc/contracts";
 import { Button, Card, Chip, ErrorState, Spinner, StatTile, type ChipTone } from "../ui";
 import { useT } from "../i18n";
 import { platformApi } from "./client";
@@ -50,9 +57,10 @@ export function ManagebacTab() {
       <Connection v={v} />
       {v.connected ? <Structure canImport={v.canImport} last={v.lastImport} /> : null}
       {v.connected ? <People v={v} /> : null}
+      {v.connected ? <Timetables canImport={v.canImport} /> : null}
       <p className="text-xs text-muted">
         {t(
-          "Steps: 1. the structure; 2. teachers, classes and homerooms (timetables next); 3. students and parents, after the data processing agreement.",
+          "Steps: 1. the structure; 2. teachers, classes, homerooms and timetables; 3. students and parents, after the data processing agreement.",
         )}
       </p>
     </div>
@@ -541,5 +549,153 @@ function PeopleView({ p }: { p: PeoplePlan }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+// ── MB-2b: class timetables, in chunks ─────────────────────────────────────────────────────────
+function Timetables({ canImport }: { canImport: boolean }) {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [sum, setSum] = useState<TimetableImportResult | null>(null);
+  const [problem, setProblem] = useState("");
+  const run = async () => {
+    setBusy(true);
+    setProblem("");
+    setSum(null);
+    let offset: number | null = 0;
+    let acc: TimetableImportResult | null = null;
+    try {
+      while (offset !== null) {
+        const r = await platformApi.schoolWrite(s, "/managebac/timetable", { offset });
+        if (!r.ok || !r.timetable) {
+          setProblem(r.ok ? "invalid" : r.reason);
+          break;
+        }
+        const x: TimetableImportResult = r.timetable;
+        const merge = (a: { programme: string; periods: number[] }[], b: typeof a) => {
+          const m = new Map(a.map((y) => [y.programme, new Set(y.periods)]));
+          for (const y of b)
+            for (const p of y.periods) m.set(y.programme, (m.get(y.programme) ?? new Set()).add(p));
+          return [...m].map(([programme, ps]) => ({
+            programme,
+            periods: [...ps].sort((p, q) => p - q),
+          }));
+        };
+        acc = acc
+          ? {
+              ...x,
+              done: acc.done + x.done,
+              slots: acc.slots + x.slots,
+              noSlots: acc.noSlots + x.noSlots,
+              placeholders: [...new Set([...acc.placeholders, ...x.placeholders])],
+              skippedYears: [...new Set([...acc.skippedYears, ...x.skippedYears])],
+              missingPeriods: merge(acc.missingPeriods, x.missingPeriods),
+              timetables: [
+                ...acc.timetables,
+                ...x.timetables.filter((y) => !acc!.timetables.some((z) => z.id === y.id)),
+              ],
+            }
+          : x;
+        setProgress({ done: acc.done, total: x.total });
+        setSum(acc);
+        offset = x.next;
+      }
+    } catch {
+      setProblem("managebac_unreachable");
+    } finally {
+      setBusy(false);
+      void qc.invalidateQueries({ queryKey: ["school"] });
+    }
+  };
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Class timetables")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.",
+        )}
+      </p>
+      {canImport ? (
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <Button disabled={busy} onClick={() => void run()}>
+            {busy ? t("Importing…") : t("Import the timetables")}
+          </Button>
+          {progress ? (
+            <span className="flex items-center gap-2 text-sm">
+              <span className="h-2 w-40 overflow-hidden rounded-full bg-surface-2">
+                <span
+                  className="block h-full bg-brand transition-all"
+                  style={{
+                    width: `${progress.total ? Math.round((100 * progress.done) / progress.total) : 100}%`,
+                  }}
+                />
+              </span>
+              {t("{done} / {total} classes", progress)}
+            </span>
+          ) : null}
+          {problem ? (
+            <span role="alert" className="text-sm text-danger">
+              {t(CONNECT_PROBLEM[problem] ?? problem)}
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mb-3 text-sm text-muted">
+          {t("Read-only: only staff with school:manage import.")}
+        </p>
+      )}
+      {sum ? (
+        <div className="space-y-2 text-sm">
+          {!sum.total ? (
+            <p className="text-muted">
+              {t("No class is attached yet: import teachers and classes first.")}
+            </p>
+          ) : (
+            <p role="status" className={sum.next === null ? "text-success" : ""}>
+              {t("{slots} lessons placed · {none} classes without a timetable in ManageBac", {
+                slots: sum.slots,
+                none: sum.noSlots,
+              })}
+            </p>
+          )}
+          {sum.placeholders.length ? (
+            <p className="rounded-ogc border border-amber bg-amber/10 px-3 py-2">
+              {t(
+                "Placeholder bell times were made for: {list}. Correct them on Timetable → Bell schedule before generating sessions.",
+                {
+                  list: sum.placeholders.join(", "),
+                },
+              )}
+            </p>
+          ) : null}
+          {sum.missingPeriods.map((m) => (
+            <p key={m.programme} className="text-danger">
+              {t(
+                "{programme}: no OGC period numbered {periods}; those lessons were left out. Add them to the bell schedule and import again.",
+                {
+                  programme: m.programme,
+                  periods: m.periods.join(", "),
+                },
+              )}
+            </p>
+          ))}
+          {sum.skippedYears.length ? (
+            <p className="text-muted">
+              {t("Left alone, they already have another timetable for those dates: {list}", {
+                list: sum.skippedYears.join(", "),
+              })}
+            </p>
+          ) : null}
+          {sum.timetables.length ? (
+            <Link className="text-brand underline" to="/school?tab=timetable">
+              {t("Open the Timetable tab")}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </Card>
   );
 }
