@@ -14,6 +14,7 @@ import { httpZaloVerifier, memoryZaloLinks, pgZaloLinks } from "./zalo.js";
 import { relayFetch } from "./relay.js";
 import { httpMicrosoftVerifier, memoryMsTenants, pgMsTenants } from "./microsoft.js";
 import { httpMailer, memoryEmailCodes, pgEmailCodes } from "./emailCode.js";
+import { smtpMailer } from "./smtpMail.js";
 import { memoryIdentityStore, pgIdentityStore, type IdentityStore } from "./identity.js";
 import { pgRevocationStore } from "./revocations.js";
 import { pgCenterConsents, pgConsentTexts, type CenterConsentStore, type ConsentTextStore } from "./consent.js";
@@ -119,16 +120,30 @@ const microsoft =
     : undefined;
 console.log(microsoft ? "iios-mock: Microsoft sign-in on" : "iios-mock: Microsoft sign-in off (OGC_MS_CLIENT_ID / _SECRET / _REDIRECT_URI not set)");
 
-// SI-1: sign in with a code by e-mail — on when OGC's sending service is set (resend | brevo).
+// SI-1: sign in with a code by e-mail — on when OGC's sending service is set: resend | brevo (an
+// API key), or smtp (SI-1b: a mailbox such as ogc@eduos.vn on Google Workspace with an app
+// password; implicit TLS, 465 by default).
 const mailProvider = process.env.OGC_MAIL_PROVIDER;
 const mailKey = process.env.OGC_MAIL_API_KEY;
 const mailFrom = process.env.OGC_MAIL_FROM;
-if (mailProvider && mailProvider !== "resend" && mailProvider !== "brevo")
-  throw new Error("iios: OGC_MAIL_PROVIDER must be resend or brevo");
-const emailCode =
+if (mailProvider && mailProvider !== "resend" && mailProvider !== "brevo" && mailProvider !== "smtp")
+  throw new Error("iios: OGC_MAIL_PROVIDER must be resend, brevo or smtp");
+const smtpPass = process.env.OGC_SMTP_PASSWORD;
+const smtpPort = Number(process.env.OGC_SMTP_PORT ?? 465);
+if (mailProvider === "smtp" && !(smtpPort > 0 && smtpPort < 65536)) throw new Error("iios: OGC_SMTP_PORT must be a port");
+const mailer =
   (mailProvider === "resend" || mailProvider === "brevo") && mailKey && mailFrom
-    ? { store: pool ? pgEmailCodes(pool) : memoryEmailCodes(), mailer: httpMailer(mailProvider, mailKey, mailFrom) }
-    : undefined;
+    ? httpMailer(mailProvider, mailKey, mailFrom)
+    : mailProvider === "smtp" && smtpPass && mailFrom
+      ? smtpMailer({
+          host: process.env.OGC_SMTP_HOST ?? "smtp.gmail.com",
+          port: smtpPort,
+          user: process.env.OGC_SMTP_USER ?? (/<([^>]+)>/.exec(mailFrom)?.[1] ?? mailFrom).trim(),
+          pass: smtpPass.replace(/\s+/g, ""), // Google shows app passwords in groups of four
+          from: mailFrom,
+        })
+      : undefined;
+const emailCode = mailer ? { store: pool ? pgEmailCodes(pool) : memoryEmailCodes(), mailer } : undefined;
 console.log(emailCode ? `iios-mock: e-mail code sign-in on (${mailProvider})` : "iios-mock: e-mail code sign-in off (OGC_MAIL_* not set)");
 if ((microsoft || emailCode) && !identities) identities = memoryIdentityStore();
 
