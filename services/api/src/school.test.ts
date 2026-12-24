@@ -18,6 +18,8 @@ import type {
   HomeroomDay,
   HomeroomMonth,
   MyAttendance,
+  ManagebacView,
+  StructurePlan,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
@@ -1153,5 +1155,283 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     });
     expect(JSON.stringify(mine)).not.toContain("ốm");
     expect((await linh("GET", "/v1/school/homeroom-attendance")).statusCode).toBe(403);
+  });
+
+  // ── K12-MB-1 (ADR-090) ────────────────────────────────────────────────────────────────────
+  it("K12-MB-1: a read-only ManageBac token; preview, then import the structure once", async () => {
+    const calls: string[] = [];
+    const MB: Record<string, unknown> = {
+      "/v2p3/school": { school: { name: "SNA" } },
+      "/v2p3/school/grades": {
+        school: {
+          programs: [
+            { code: "myp", name: "IB MYP" },
+            { code: "ms", name: "Middle School" },
+            { code: "diploma", name: "IB DP" },
+          ],
+        },
+      },
+      "/v2p3/school/academic-years": {
+        academic_years: {
+          myp: {
+            academic_years: [
+              {
+                id: 71,
+                name: "August 2026 – June 2027",
+                starts_on: "2026-08-10",
+                ends_on: "2027-06-11",
+                academic_terms: [
+                  {
+                    id: 711,
+                    name: "First Semester - Quarter 1",
+                    starts_on: "2026-08-10",
+                    ends_on: "2026-10-04",
+                  },
+                  {
+                    id: 712,
+                    name: "First Semester ",
+                    starts_on: "2026-10-05",
+                    ends_on: "2027-01-01",
+                  },
+                ],
+              },
+            ],
+          },
+          ms: [
+            {
+              id: 81,
+              name: "August 2026 – June 2027",
+              starts_on: "2026-08-10",
+              ends_on: "2027-06-11",
+              academic_terms: [],
+            },
+          ],
+          diploma: [
+            {
+              id: 91,
+              name: "August 2026 – June 2027",
+              starts_on: "2026-08-07",
+              ends_on: "2027-06-11",
+              academic_terms: [],
+            },
+          ],
+          cp: [
+            {
+              id: 5,
+              name: "August 2018 – July 2019",
+              starts_on: "2018-08-01",
+              ends_on: "2019-07-31",
+            },
+          ],
+        },
+      },
+      "/v2p3/school/programs/myp/academic-years/71/calendar": {
+        calendar: {
+          start_date: "2026-12-14",
+          end_date: "2027-01-08",
+          days_off: [0, 6],
+          dates: [
+            "2026-12-14",
+            "2026-12-15",
+            "2026-12-16",
+            "2026-12-17",
+            "2026-12-18",
+            "2027-01-04",
+            "2027-01-05",
+            "2027-01-06",
+            "2027-01-07",
+            "2027-01-08",
+          ].map((date, i) => ({ date, rotation_day: i + 1 })),
+        },
+      },
+      "/v2p3/school/programs/ms/academic-years/81/calendar": {
+        calendar: { start_date: "2026-08-10", end_date: "2027-06-11", dates: [] },
+      },
+      "/v2p3/school/programs/diploma/academic-years/91/calendar": {
+        calendar: { start_date: "2026-08-07", end_date: "2027-06-11", dates: [] },
+      },
+      "/v2p3/school/programs/myp/subjects": {
+        subjects: [
+          { id: 1001, name: "Mathematics", subject_group_id: 7 },
+          { id: 1002, name: "Robotics", subject_group_id: 8 },
+          { id: 1003, name: "Old", enabled: false },
+        ],
+        meta: { total_pages: 1 },
+      },
+      "/v2p3/school/programs/myp/subject-groups": {
+        subject_groups: [
+          { id: 7, name: "Mathematics" },
+          { id: 8, name: "Design" },
+        ],
+      },
+      "/v2p3/school/programs/ms/subjects": {
+        subjects: [
+          { id: 2001, name: "Toán" },
+          { id: 2002, name: "Giáo dục địa phương" },
+        ],
+      },
+      "/v2p3/auth/permissions": {
+        permissions: { students: ["index", "show"], classes: ["index"] },
+      },
+    };
+    const fakeFetch = (async (
+      url: string,
+      init: { method: string; headers: Record<string, string> },
+    ) => {
+      const u = new URL(url);
+      calls.push(`${init.method} ${u.pathname}`);
+      const write = init.headers["auth-token"] === "a-token-that-can-write";
+      const body =
+        u.pathname === "/v2p3/auth/permissions" && write
+          ? { permissions: { students: ["index", "update"] } }
+          : MB[u.pathname];
+      return {
+        ok: body !== undefined,
+        status: body === undefined ? 404 : 200,
+        headers: new Headers(),
+        json: async () => body,
+      };
+    }) as unknown as typeof fetch;
+    const mbApi = buildApi({
+      db: t.app,
+      iios: httpIiosClient({ baseUrl: iiosUrl, clientSecret: SECRET }),
+      now: () => NOW,
+      platform: { orgId: PLATFORM, orgName: "OGC Platform" },
+      secretsKey: randomBytes(32),
+      managebacFetch: fakeFetch,
+    });
+    await mbApi.ready();
+    try {
+      const callAs = async (principalId: string) => {
+        const r = await fetch(`${iiosUrl}/v1/dev/grants`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+          body: JSON.stringify({ principalId, orgId: NOVA }),
+        });
+        const g = ((await r.json()) as { grant: string }).grant;
+        return (method: "GET" | "POST" | "PUT", url: string, body?: unknown) =>
+          mbApi.inject({
+            method,
+            url,
+            headers: {
+              authorization: `Bearer ${g}`,
+              "x-ogc-org": NOVA,
+              ...(method !== "GET" ? { "idempotency-key": key() } : {}),
+            },
+            ...(body !== undefined ? { payload: body as object } : {}),
+          });
+      };
+      const admin = await callAs("iios-principal-admin-1");
+      const sam = await callAs(SAM);
+      expect(json<ManagebacView>(await admin("GET", "/v1/school/managebac"))).toMatchObject({
+        connected: false,
+        canConnect: true,
+        secretsReady: true,
+      });
+      // only the org admin connects; a token that can write is refused
+      expect(
+        (
+          await sam("PUT", "/v1/school/managebac", {
+            host: "api.managebac.com",
+            token: "a-read-only-token-123",
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        json<{ reason: string }>(
+          await admin("PUT", "/v1/school/managebac", {
+            host: "api.managebac.com",
+            token: "a-token-that-can-write",
+          }),
+        ).reason,
+      ).toBe("token_can_write");
+      expect(
+        json<{ school: string }>(
+          await admin("PUT", "/v1/school/managebac", {
+            host: "api.managebac.com",
+            token: "a-read-only-token-123",
+          }),
+        ),
+      ).toMatchObject({ ok: true, school: "SNA", grants: 3 });
+      const view = await admin("GET", "/v1/school/managebac");
+      expect(json<ManagebacView>(view)).toMatchObject({
+        connected: true,
+        school: "SNA",
+        grants: 3,
+      });
+      expect(view.body).not.toContain("a-read-only-token-123");
+      const stored = (await su.query("select token_box from k12_mb_connection")).rows[0]
+        .token_box as Buffer;
+      expect(stored.toString("latin1")).not.toContain("a-read-only-token-123");
+
+      // preview changes nothing
+      const before = (await su.query("select count(*)::int n from k12_subject")).rows[0].n;
+      const pre = json<{ structure: StructurePlan }>(
+        await sam("POST", "/v1/school/managebac/structure", { apply: false }),
+      ).structure;
+      expect(pre.applied).toBe(false);
+      expect((await su.query("select count(*)::int n from k12_subject")).rows[0].n).toBe(before);
+      expect(pre.programmes.map((p) => [p.code, p.how])).toEqual([
+        ["myp", "matched"],
+        ["ms", "matched"],
+        ["diploma", "missing"],
+      ]);
+      const myp = pre.years.find((y) => y.code === "myp")!;
+      expect(myp).toMatchObject({ how: "matched", ogc: "2026-2027" }); // overlaps the OGC year
+      expect(myp.terms.map((t) => t.how)).toEqual(["outside", "create"]); // Q1 starts before the OGC year
+      expect(myp.holidays).toEqual([{ from: "2026-12-21", to: "2027-01-01", how: "create" }]);
+      expect(pre.subjects.map((x) => [x.name, x.how])).toEqual([
+        ["Mathematics", "matched"], // the IB subject OGC already has
+        ["Robotics", "create"],
+        ["Toán", "matched"],
+        ["Giáo dục địa phương", "create"],
+      ]);
+      expect(pre.counts).toMatchObject({ years: 0, terms: 1, holidays: 1, subjects: 2 });
+
+      // import, then again: nothing twice
+      const done = json<{ structure: StructurePlan }>(
+        await sam("POST", "/v1/school/managebac/structure", { apply: true }),
+      ).structure;
+      expect(done.applied).toBe(true);
+      const again = json<{ structure: StructurePlan }>(
+        await sam("POST", "/v1/school/managebac/structure", { apply: true }),
+      ).structure;
+      expect(again.counts).toMatchObject({
+        years: 0,
+        terms: 0,
+        holidays: 0,
+        subjects: 0,
+        linked: 0,
+      });
+      expect(again.subjects.map((x) => x.how)).toEqual(["linked", "linked", "linked", "linked"]);
+      const subj = (
+        await su.query(
+          "select name, group_name, source from k12_subject where source = 'managebac' order by name",
+        )
+      ).rows;
+      expect(subj).toEqual([
+        { name: "Giáo dục địa phương", group_name: "", source: "managebac" },
+        { name: "Robotics", group_name: "Design", source: "managebac" },
+      ]);
+      expect(
+        (await su.query("select label from k12_holiday where label = 'ManageBac'")).rows,
+      ).toHaveLength(1);
+      expect(
+        json<ManagebacView>(await admin("GET", "/v1/school/managebac")).lastImport,
+      ).toMatchObject({ applied: true, counts: { subjects: 0, linked: 0 } }); // the last import: nothing left to do
+      // only GETs to /v2p3/, never people
+      expect(calls.every((c) => c.startsWith("GET /v2p3/"))).toBe(true);
+      expect(
+        calls.some((c) =>
+          /students|parents|teachers|memberships|year-groups|classes/.test(
+            c.split(" ")[1]!.replace("/v2p3/auth/permissions", ""),
+          ),
+        ),
+      ).toBe(false);
+      // learners and teachers never reach it
+      expect((await (await as(TARA_P))("GET", "/v1/school/managebac")).statusCode).toBe(403);
+    } finally {
+      await mbApi.close();
+    }
   });
 });

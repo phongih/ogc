@@ -434,7 +434,8 @@ export interface SchoolSubject {
   name: string;
   group: string;
   grades: number[];
-  source: "school" | "gdpt2018";
+  /** K12-MB-1: "managebac" when imported from ManageBac */
+  source: "school" | "gdpt2018" | "managebac";
   active: boolean;
 }
 export interface SchoolProgramme {
@@ -783,4 +784,43 @@ export interface HomeroomMonth {
     marks: Record<string, HomeroomMark>;
     counts: Record<HomeroomMark, number>;
   }[];
+}
+
+// ── K12-MB-1: ManageBac, read-only — the structure (ADR-090) ─────────────────────────────────
+export interface ManagebacView {
+  connected: boolean;
+  host: string | null;
+  school: string | null;
+  grants: number;
+  setAt: string | null;
+  lastImport: StructurePlan | null;
+  /** the org admin sets the token; staff with school:manage import */
+  canConnect: boolean;
+  canImport: boolean;
+  secretsReady: boolean;
+}
+export type PlanHow = "linked" | "matched" | "create" | "missing" | "outside" | "exists";
+export interface StructurePlan {
+  at: string;
+  applied: boolean;
+  school: string | null;
+  programmes: { code: string; name: string; preset: string; ogc: string | null; how: PlanHow }[];
+  years: {
+    code: string;
+    name: string;
+    startsOn: string;
+    endsOn: string;
+    ogc: string | null;
+    how: PlanHow;
+    terms: { name: string; startsOn: string; endsOn: string; how: PlanHow }[];
+    holidays: { from: string; to: string; how: PlanHow }[];
+  }[];
+  subjects: { code: string; name: string; group: string; how: PlanHow }[];
+  counts: {
+    years: number;
+    terms: number;
+    holidays: number;
+    subjects: number;
+    linked: number;
+  };
 }

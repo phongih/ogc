@@ -1,0 +1,247 @@
+/*
+ * K12-MB-1 (OGC-ADR-090): ManageBac API v2p3, read-only. GET only, /v2p3/ paths only, the token in
+ * the `auth-token` header, paced, 429 back-off. Shapes as the probe found them on a real school
+ * (ops/managebac/probe.mjs): lists may come grouped by programme code; years do not carry their
+ * programme; a calendar gives the school days and the weekdays off, holidays are the gaps.
+ */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export const MB_HOSTS = [
+  "api.managebac.com",
+  "api.managebac.cn",
+  "api.us.managebac.com",
+  "api.managebac.us",
+] as const;
+export type MbHost = (typeof MB_HOSTS)[number];
+
+export class MbError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface MbClient {
+  get(path: string): Promise<any>;
+}
+
+export function mbClient(
+  host: MbHost,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+  pauseMs = 250,
+): MbClient {
+  let calls = 0;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  return {
+    async get(path: string) {
+      if (!path.startsWith("/v2p3/")) throw new Error(`refused path ${path}`);
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (calls++ && pauseMs) await sleep(pauseMs);
+        const res = await fetchFn(`https://${host}${path}`, {
+          method: "GET",
+          headers: { "auth-token": token, accept: "application/json" },
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (res.status === 429) {
+          const wait = Number(res.headers.get("retry-after")) * 1000 || 1000 * 2 ** attempt;
+          await sleep(Math.min(wait, 20_000));
+          continue;
+        }
+        if (res.status === 404) return null;
+        if (!res.ok) throw new MbError(res.status, `${path.split("?")[0]} → HTTP ${res.status}`);
+        return res.json();
+      }
+      throw new MbError(429, `${path.split("?")[0]} → still rate limited`);
+    },
+  };
+}
+
+/** A list however ManageBac shapes it: an array, or an object of arrays / items. */
+export function listOf(v: any): any[] {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === "object")
+    return Object.values(v).flatMap((x: any) =>
+      Array.isArray(x) ? x : x && typeof x === "object" && !("id" in x) ? listOf(x) : [x],
+    );
+  return [];
+}
+/** A list grouped by programme code (`{ myp: [...], diploma: {academic_years: [...]} }`), flat, each with its code. */
+export function groupedOf(v: any, inner: string): any[] {
+  if (Array.isArray(v)) return v;
+  if (!v || typeof v !== "object") return [];
+  return Object.entries(v).flatMap(([code, x]: [string, any]) => {
+    const list = Array.isArray(x)
+      ? x
+      : x?.[inner]
+        ? listOf(x[inner])
+        : x && typeof x === "object" && "id" in x
+          ? [x]
+          : listOf(x);
+    return list.map((y: any) => ({ ...y, program_code: y.program_code ?? y.program ?? code }));
+  });
+}
+
+async function pages(c: MbClient, path: string, key: string, max = 20): Promise<any[]> {
+  const out: any[] = [];
+  const sep = path.includes("?") ? "&" : "?";
+  for (let page = 1; page <= max; page++) {
+    const d = await c.get(`${path}${sep}per_page=100&page=${page}`);
+    if (!d) break;
+    out.push(...listOf(d[key]));
+    if (page >= (d.meta?.total_pages ?? 1)) break;
+  }
+  return out;
+}
+
+const DAY = 86_400_000;
+/** Holiday runs of a calendar: school weekdays with no school date (a run crosses weekends). */
+export function holidaysOf(cal: any): { from: string; to: string }[] {
+  // no school date at all = a calendar not set up, not a year of holidays
+  if (!cal?.start_date || !Array.isArray(cal.dates) || !cal.dates.length) return [];
+  const taught = new Set<string>(cal.dates.map((d: any) => d.date));
+  const off: Set<number> =
+    Array.isArray(cal.days_off) &&
+    cal.days_off.length &&
+    cal.days_off.every((x: any) => Number.isInteger(x) && x >= 0 && x <= 6)
+      ? new Set(cal.days_off)
+      : new Set([0, 6]);
+  const runs: { from: string; to: string }[] = [];
+  let open: { from: string; to: string } | null = null;
+  for (
+    let t = Date.parse(`${cal.start_date}T00:00:00Z`);
+    t <= Date.parse(`${cal.end_date}T00:00:00Z`);
+    t += DAY
+  ) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    if (off.has(new Date(t).getUTCDay())) continue;
+    if (!taught.has(d)) {
+      if (open) open.to = d;
+      else runs.push((open = { from: d, to: d }));
+    } else open = null;
+  }
+  return runs;
+}
+
+/** ManageBac programme code → OGC programme preset (owner 24/12: ps / ms / hs are MOET subjects). */
+export const MB_PRESET: Record<string, string> = {
+  ibpyp: "ib_pyp",
+  pyp: "ib_pyp",
+  ib_pyp: "ib_pyp",
+  myp: "ib_myp",
+  diploma: "ib_dp",
+  ps: "gdpt_primary",
+  ms: "gdpt_lower",
+  hs: "gdpt_upper",
+};
+const ALIAS: Record<string, string[]> = {
+  ibpyp: ["ibpyp", "ib_pyp", "pyp"],
+  pyp: ["pyp", "ibpyp", "ib_pyp"],
+};
+
+export interface MbStructure {
+  school: string | null;
+  programmes: { code: string; name: string }[];
+  years: {
+    id: string;
+    code: string;
+    name: string;
+    startsOn: string;
+    endsOn: string;
+    terms: { id: string; name: string; startsOn: string; endsOn: string }[];
+    holidays: { from: string; to: string }[];
+  }[];
+  subjects: { id: string; code: string; name: string; group: string }[];
+}
+
+/** The structure of the current and coming years (no person is read). */
+export async function fetchStructure(c: MbClient, today: string): Promise<MbStructure> {
+  const school = (await c.get("/v2p3/school"))?.school ?? {};
+  const g0 = (await c.get("/v2p3/school/grades")) ?? {};
+  const programmes = listOf(g0.school?.programs ?? g0.programs ?? g0.grades).map((p: any) => ({
+    code: String(p.code ?? p.program_code ?? p.name),
+    name: String(p.name ?? p.code),
+  }));
+  const y0 = (await c.get("/v2p3/school/academic-years?per_page=100&page=1")) ?? {};
+  const years: MbStructure["years"] = [];
+  for (const y of groupedOf(y0.academic_years, "academic_years")) {
+    const endsOn = y.ends_on ?? y.end_date;
+    const code = String(y.program_code);
+    if (!endsOn || endsOn < today || !MB_PRESET[code]) continue;
+    const cal = await c.get(
+      `/v2p3/school/programs/${encodeURIComponent(code)}/academic-years/${y.id}/calendar`,
+    );
+    years.push({
+      id: String(y.id),
+      code,
+      name: String(y.name).trim(),
+      startsOn: y.starts_on ?? y.start_date,
+      endsOn,
+      terms: listOf(y.academic_terms).map((t: any) => ({
+        id: String(t.id),
+        name: String(t.name).replace(/\s+/g, " ").trim(),
+        startsOn: t.starts_on,
+        endsOn: t.ends_on,
+      })),
+      holidays: holidaysOf(cal?.calendar ?? cal),
+    });
+  }
+  const subjects: MbStructure["subjects"] = [];
+  for (const code of [...new Set(years.map((y) => y.code))]) {
+    let list: any[] = [];
+    let groups = new Map<string, string>();
+    for (const alias of ALIAS[code] ?? [code]) {
+      list = await pages(
+        c,
+        `/v2p3/school/programs/${encodeURIComponent(alias)}/subjects`,
+        "subjects",
+      );
+      if (!list.length) continue;
+      const g = await pages(
+        c,
+        `/v2p3/school/programs/${encodeURIComponent(alias)}/subject-groups`,
+        "subject_groups",
+      );
+      groups = new Map(g.map((x: any) => [String(x.id), String(x.name)]));
+      break;
+    }
+    for (const s of list) {
+      if (s.enabled === false) continue;
+      subjects.push({
+        id: String(s.id),
+        code,
+        name: String(s.name ?? s.title ?? "")
+          .replace(/\s+/g, " ")
+          .trim(),
+        group: groups.get(String(s.subject_group_id)) ?? "",
+      });
+    }
+  }
+  return { school: school.name ?? null, programmes, years, subjects };
+}
+
+/** What a token may do: the count of permissions, and how many of them write. */
+export async function tokenCheck(c: MbClient) {
+  const perms = await c.get("/v2p3/auth/permissions");
+  const P = perms?.permissions ?? perms ?? {};
+  const acts = (a: any): string[] =>
+    Array.isArray(a)
+      ? a.map((x) => (typeof x === "string" ? x : String(x?.action ?? x?.name ?? "?")))
+      : a && typeof a === "object"
+        ? Object.entries(a)
+            .filter(([, v]) => v !== false)
+            .map(([k]) => k)
+        : typeof a === "string"
+          ? [a]
+          : [];
+  const grants: string[] = Array.isArray(P)
+    ? P.map((x: any) => (typeof x === "string" ? x : `${x?.resource ?? "?"}.${x?.action ?? "*"}`))
+    : Object.entries(P).flatMap(([res, a]) => acts(a).map((x) => `${res}.${x}`));
+  const writes = grants.filter((g) =>
+    /\.(create|update|destroy|archive|unarchive|add|remove|bulk|upsert|set|send)/.test(g),
+  );
+  const school = (await c.get("/v2p3/school"))?.school?.name ?? null;
+  return { grants: grants.length, writes: writes.length, school: school as string | null };
+}

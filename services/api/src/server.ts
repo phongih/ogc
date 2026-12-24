@@ -36,6 +36,7 @@ import { registerSchool } from "./domains/school.js";
 import { registerSchoolMatrix } from "./domains/schoolMatrix.js";
 import { registerSchoolTimetable } from "./domains/schoolTimetable.js";
 import { registerSchoolHomeroom } from "./domains/schoolHomeroom.js";
+import { registerSchoolManagebac } from "./domains/schoolManagebac.js";
 import { registerSignup } from "./domains/signup.js";
 import { registerSubscription } from "./domains/subscription.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
@@ -146,6 +147,8 @@ export interface ApiDeps {
   sepay?: SepayConfig;
   /** 32-byte key that encrypts secrets organizations give OGC, e.g. their SePay key (ADR-055). */
   secretsKey?: Buffer;
+  /** K12-MB-1: how the API reaches ManageBac (tests inject a fake; unset → the real network). */
+  managebacFetch?: typeof fetch;
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
   credentials?: CredentialVerifier[];
 }
@@ -715,6 +718,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerSchoolMatrix(app, packagesOf);
   registerSchoolTimetable(app, packagesOf);
   registerSchoolHomeroom(app, packagesOf);
+  registerSchoolManagebac(app, packagesOf, deps.secretsKey, deps.managebacFetch ?? fetch, deps.managebacFetch ? 0 : 250);
   registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
     ...(deps.platform ? { platform: deps.platform } : {}),
     ...(deps.signIn ? { signIn: deps.signIn } : {}),
