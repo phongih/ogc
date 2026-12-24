@@ -401,14 +401,37 @@ export function periodNumber(label: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** Placeholder periods 1…n: 45 minutes from 07:30, 5 minutes apart (to be corrected by the school). */
+/** Placeholder periods from…to: 45 minutes from 07:30, 5 minutes apart (to be corrected by the school). */
 export function placeholderPeriods(
-  n: number,
+  from: number,
+  to: number,
 ): { label: string; startsAt: string; endsAt: string }[] {
   const hhmm = (m: number) =>
     `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-  return Array.from({ length: Math.min(n, 16) }, (_, i) => {
+  const n = Math.min(Math.max(to - from + 1, 0), 16);
+  return Array.from({ length: n }, (_, i) => {
     const start = 7 * 60 + 30 + i * 50;
-    return { label: `Tiết ${i + 1}`, startsAt: hhmm(start), endsAt: hhmm(start + 45) };
+    return { label: `Tiết ${from + i}`, startsAt: hhmm(start), endsAt: hhmm(start + 45) };
   });
+}
+
+/**
+ * ManageBac's API numbers periods from 1; a programme set to "start period count from 0" shows
+ * them one lower on screen (EduOS, class_attendance.js). The class attendance of a day says so in
+ * `timetable.period_offset`; without it: 0 for the PYP, -1 for the others.
+ */
+export async function periodOffset(
+  c: MbClient,
+  classId: string,
+  day: string,
+  preset: string,
+): Promise<number> {
+  const fallback = preset === "ib_pyp" ? 0 : -1;
+  try {
+    const d = await c.get(`/v2p3/classes/${encodeURIComponent(classId)}/attendance/date/${day}`);
+    const off = d?.timetable?.period_offset;
+    return Number.isInteger(off) && off >= -1 && off <= 1 ? off : fallback;
+  } catch {
+    return fallback;
+  }
 }

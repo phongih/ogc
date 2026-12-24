@@ -837,6 +837,8 @@ export type PlanHow = "linked" | "matched" | "create" | "missing" | "outside" | 
 export interface StructurePlan {
   at: string;
   applied: boolean;
+  /** matched years aligned to ManageBac (dates; terms ManageBac does not have removed) */
+  align?: boolean;
   school: string | null;
   programmes: { code: string; name: string; preset: string; ogc: string | null; how: PlanHow }[];
   years: {
@@ -848,6 +850,9 @@ export interface StructurePlan {
     how: PlanHow;
     terms: { name: string; startsOn: string; endsOn: string; how: PlanHow }[];
     holidays: { from: string; to: string; how: PlanHow }[];
+    /** align: the OGC year's new dates, and the OGC terms removed */
+    dates?: { from: string; to: string };
+    removeTerms?: string[];
   }[];
   subjects: { code: string; name: string; group: string; how: PlanHow }[];
   counts: {
@@ -922,4 +927,6 @@ export interface TimetableImportResult {
   skippedYears: string[];
   /** the "ManageBac" timetables written */
   timetables: { year: string; programme: string; id: string }[];
+  /** ManageBac's period numbering by programme: shown number = API number + offset */
+  offsets?: { programme: string; offset: number }[];
 }

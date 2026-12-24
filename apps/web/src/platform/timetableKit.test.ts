@@ -23,3 +23,20 @@ describe("timetable import (K12-2a)", () => {
     expect(r.unread).toEqual([2]);
   });
 });
+
+describe("bell schedule pasted as lines (K12-MB-2d)", () => {
+  it("reads labels, 24 h or AM/PM times, and breaks", async () => {
+    const { bellRowsOfText } = await import("./timetableKit");
+    const r = bellRowsOfText(
+      "Tiết 0 (Homeroom)\t08:00\t08:15\nTiết 1, 08:15, 09:00\nTiết 3 (Break) 09:45 10:00\n7 Lunch 12:15–13:00\nTiết 11 03:15 PM 04:30 PM\nnonsense line\n",
+    );
+    expect(r.rows).toEqual([
+      { label: "Tiết 0 (Homeroom)", startsAt: "08:00", endsAt: "08:15", kind: "lesson" },
+      { label: "Tiết 1", startsAt: "08:15", endsAt: "09:00", kind: "lesson" },
+      { label: "Tiết 3 (Break)", startsAt: "09:45", endsAt: "10:00", kind: "break" },
+      { label: "7 Lunch", startsAt: "12:15", endsAt: "13:00", kind: "break" },
+      { label: "Tiết 11", startsAt: "15:15", endsAt: "16:30", kind: "lesson" },
+    ]);
+    expect(r.unread).toEqual([6]);
+  });
+});

@@ -16,3 +16,14 @@ Status: accepted (owner, 2026-12-24).
   and the page says to correct them; numbers with no OGC period are reported and left out.
 - No session is generated here: the school checks the bell times, then generates (ADR-088).
 - Audited (`managebac-timetable`). No person is read.
+
+## Amendment (owner 25/12): numbering, pasted times, years made by hand
+- ManageBac's API numbers periods from 1; a programme set to "start period count from 0" (SNA's
+  MYP and DP) shows them one lower on screen. The import reads `timetable.period_offset` from the
+  class attendance of the day (EduOS does the same; default 0 for the PYP, -1 for the others), so an
+  OGC period "Tiết 0 (Homeroom)", "Tiết 1"… matches what the school sees in ManageBac.
+- ManageBac's API gives no bell times. The Bell schedule takes a pasted list (name, start, end per
+  line; Break / Lunch / Nghỉ / Ra chơi make a break); a period keeps its id when its name stays.
+- The structure import can follow ManageBac for years made by hand before the sync: a matched year
+  takes ManageBac's dates (when no other year of the programme is in the way) and its terms that
+  ManageBac does not have are removed (nothing references terms yet). Opt-in, shown in the preview.

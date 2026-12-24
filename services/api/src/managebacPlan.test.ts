@@ -121,9 +121,101 @@ describe("ManageBac timetables (K12-MB-2b)", () => {
     expect(slotsOf(tt, "2024-08-01", "2025-06-30")).toEqual([]);
   });
   it("makes at most 16 placeholder periods inside the day", () => {
-    const p = placeholderPeriods(30);
+    const p = placeholderPeriods(0, 30);
     expect(p).toHaveLength(16);
-    expect(p[0]).toEqual({ label: "Tiết 1", startsAt: "07:30", endsAt: "08:15" });
+    expect(p[0]).toEqual({ label: "Tiết 0", startsAt: "07:30", endsAt: "08:15" });
+    expect(placeholderPeriods(1, 3).map((x) => x.label)).toEqual(["Tiết 1", "Tiết 2", "Tiết 3"]);
     expect(p.at(-1)!.endsAt <= "23:59").toBe(true);
+  });
+});
+
+describe("ManageBac structure — align a year made by hand (owner 25/12)", () => {
+  const mbPyp: MbStructure = {
+    school: "SNA",
+    programmes: [{ code: "ibpyp", name: "IB PYP" }],
+    years: [
+      {
+        id: "61",
+        code: "ibpyp",
+        name: "August 2026 – June 2027",
+        startsOn: "2026-08-10",
+        endsOn: "2027-06-11",
+        terms: [
+          {
+            id: "611",
+            name: "Semester 1 - Quarter 1",
+            startsOn: "2026-08-10",
+            endsOn: "2026-10-02",
+          },
+          {
+            id: "612",
+            name: "Semester 1 - Quarter 2",
+            startsOn: "2026-10-05",
+            endsOn: "2027-01-01",
+          },
+          {
+            id: "613",
+            name: "Semester 2 - Quarter 3",
+            startsOn: "2027-01-04",
+            endsOn: "2027-03-05",
+          },
+          {
+            id: "614",
+            name: "Semester 2 - Quarter 4",
+            startsOn: "2027-03-08",
+            endsOn: "2027-06-11",
+          },
+        ],
+        holidays: [],
+      },
+    ],
+    subjects: [],
+  };
+  const byHand: OgcState = {
+    ...empty,
+    programmes: [{ id: "p-pyp", preset: "ib_pyp", name: "IB PYP" }],
+    years: [
+      {
+        id: "y",
+        programme_id: "p-pyp",
+        label: "2026-2027",
+        starts_on: "2026-08-03",
+        ends_on: "2027-06-10",
+        is_current: true,
+      },
+    ],
+    terms: [
+      { id: "t1", year_id: "y", label: "Học kỳ 1", starts_on: "2026-08-03", ends_on: "2026-12-31" },
+      { id: "t2", year_id: "y", label: "Học kỳ 2", starts_on: "2027-01-01", ends_on: "2027-06-10" },
+    ],
+  };
+
+  it("without align: Quarter 4 is outside the hand-made year, its terms stay", () => {
+    const { plan, ops } = planStructure(mbPyp, byHand, "2026-12-25");
+    expect(plan.years[0]!.terms.map((t) => t.how)).toEqual([
+      "create",
+      "create",
+      "create",
+      "outside",
+    ]);
+    expect(ops.dropTerms).toEqual([]);
+    expect(ops.yearDates).toEqual([]);
+  });
+
+  it("with align: the year takes ManageBac's dates, the hand-made terms go, all four quarters come", () => {
+    const { plan, ops } = planStructure(mbPyp, byHand, "2026-12-25", true);
+    expect(ops.yearDates).toEqual([{ id: "y", startsOn: "2026-08-10", endsOn: "2027-06-11" }]);
+    expect(plan.years[0]).toMatchObject({
+      how: "matched",
+      dates: { from: "2026-08-10", to: "2027-06-11" },
+      removeTerms: ["Học kỳ 1", "Học kỳ 2"],
+    });
+    expect(plan.years[0]!.terms.map((t) => t.how)).toEqual([
+      "create",
+      "create",
+      "create",
+      "create",
+    ]);
+    expect(ops.dropTerms.map((t) => t.id)).toEqual(["t1", "t2"]);
   });
 });

@@ -1757,7 +1757,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         skippedYears: [],
       });
       expect(tt.placeholders).toHaveLength(1);
-      expect(tt.missingPeriods).toEqual([{ programme: expect.any(String), periods: [17] }]);
+      // MYP counts periods from 0: API period n is period n - 1 on screen (no attendance answer → the MYP default)
+      expect(tt.offsets).toEqual([{ programme: expect.any(String), offset: -1 }]);
+      expect(tt.missingPeriods).toEqual([{ programme: expect.any(String), periods: [16] }]);
       const slots = (
         await su.query(
           `select s.day, p.label, s.room, t.label as tt, t.weekdays from k12_slot s join k12_period p on p.id = s.period_id
@@ -1766,9 +1768,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         )
       ).rows;
       expect(slots).toEqual([
-        { day: 1, label: "Tiết 2", room: "R101", tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
-        { day: 3, label: "Tiết 5", room: null, tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
-        { day: 6, label: "Tiết 3", room: "Gym", tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
+        { day: 1, label: "Tiết 1", room: "R101", tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
+        { day: 3, label: "Tiết 4", room: null, tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
+        { day: 6, label: "Tiết 2", room: "Gym", tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
       ]);
       // again: replaced, not doubled; no session is generated
       await admin("POST", "/v1/school/managebac/timetable", { offset: 0 });

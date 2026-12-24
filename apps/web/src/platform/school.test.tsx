@@ -596,11 +596,11 @@ describe("School page", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: /^(Preview|Xem trước)$/ }))[0]!,
     ); // the structure card
-    expect(write).toHaveBeenCalledWith(session, "/managebac/structure", { apply: false });
+    expect(write).toHaveBeenCalledWith(session, "/managebac/structure", { apply: false, align: false });
     expect(await screen.findByText("Robotics")).toBeTruthy();
     expect(screen.getByText(/(nothing is changed yet|chưa thay đổi gì)/)).toBeTruthy();
     await userEvent.click(screen.getAllByRole("button", { name: /^(Import|Nhập)$/ })[0]!);
-    expect(write).toHaveBeenLastCalledWith(session, "/managebac/structure", { apply: true });
+    expect(write).toHaveBeenLastCalledWith(session, "/managebac/structure", { apply: true, align: false });
     expect(await screen.findByText(/(Imported|Đã nhập lúc)/)).toBeTruthy();
   });
 
