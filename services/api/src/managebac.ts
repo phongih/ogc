@@ -290,17 +290,26 @@ export interface MbPeople {
     /** the teacher on reports first */
     teachers: string[];
   }[];
-  yearGroups: { id: string; name: string; code: string; gradeNumber: number | null; homeroom: string[] }[];
+  yearGroups: {
+    id: string;
+    name: string;
+    code: string;
+    gradeNumber: number | null;
+    homeroom: string[];
+  }[];
 }
 
-const num = (v: any) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+const num = (v: any) =>
+  v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
 const idOf = (v: any) => (v === null || v === undefined || v === "" ? null : String(v));
 
 export async function fetchPeople(c: MbClient): Promise<MbPeople> {
   const teachers = (await pages(c, "/v2p3/teachers?archived=0", "teachers"))
     .map((t: any) => ({
       id: String(t.id),
-      email: String(t.email ?? "").trim().toLowerCase(),
+      email: String(t.email ?? "")
+        .trim()
+        .toLowerCase(),
       name: [t.first_name, t.last_name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(),
     }))
     .filter((t) => t.email && !t.email.endsWith("@managebac.com"));
@@ -309,7 +318,9 @@ export async function fetchPeople(c: MbClient): Promise<MbPeople> {
     ts.sort((a: any, b: any) => Number(!!b.show_on_reports) - Number(!!a.show_on_reports));
     return {
       id: String(k.id),
-      name: String(k.name ?? "").replace(/\s+/g, " ").trim(),
+      name: String(k.name ?? "")
+        .replace(/\s+/g, " ")
+        .trim(),
       code: String(k.program_code ?? k.program ?? ""),
       gradeNumber: num(k.grade_number),
       subjectId: idOf(k.subject_id),
@@ -323,16 +334,69 @@ export async function fetchPeople(c: MbClient): Promise<MbPeople> {
     const a = await c.get(`/v2p3/year-groups/${g.id}/advisors`);
     const homeroom = listOf(a?.advisors ?? a?.year_group?.advisors ?? a)
       .filter((x: any) =>
-        [].concat(x?.roles ?? x?.role ?? x?.abbreviation ?? []).some((r: any) => /^(homeroom|hr)$/i.test(String(r))),
+        []
+          .concat(x?.roles ?? x?.role ?? x?.abbreviation ?? [])
+          .some((r: any) => /^(homeroom|hr)$/i.test(String(r))),
       )
       .map((x: any) => String(x.teacher_id ?? x.advisor_id ?? x.id));
     yearGroups.push({
       id: String(g.id),
-      name: String(g.name ?? "").replace(/\s+/g, " ").trim(),
+      name: String(g.name ?? "")
+        .replace(/\s+/g, " ")
+        .trim(),
       code: String(g.program_code ?? g.program ?? ""),
       gradeNumber: num(g.grade_number),
       homeroom,
     });
   }
   return { teachers, classes, yearGroups };
+}
+
+// ── K12-MB-2b: a class's timetable ────────────────────────────────────────────────────────────
+/** The enabled slots of the ManageBac year block that overlaps [from, to]. */
+export function slotsOf(
+  tt: any,
+  from: string,
+  to: string,
+): { day: number; period: number; room: string | null }[] {
+  const blocks = listOf(tt?.timetable?.academic_years ?? tt?.academic_years);
+  const b =
+    blocks.find((y: any) => (y.start_date ?? "") <= to && from <= (y.end_date ?? "9999")) ?? null;
+  const out = new Map<string, { day: number; period: number; room: string | null }>();
+  for (const s of listOf(b?.slots)) {
+    if (s.enabled === false) continue;
+    const day = Number(s.day);
+    const period = Number(s.period);
+    if (
+      !Number.isInteger(day) ||
+      !Number.isInteger(period) ||
+      day < 1 ||
+      day > 7 ||
+      period < 1 ||
+      period > 20
+    )
+      continue;
+    const room =
+      typeof s.location === "string" && s.location.trim() ? s.location.trim().slice(0, 40) : null;
+    out.set(`${day}|${period}`, { day, period, room });
+  }
+  return [...out.values()];
+}
+
+/** The number of an OGC period's label ("Tiết 3", "Period 3", "P3", "3"), if any. */
+export function periodNumber(label: string): number | null {
+  const m = /(\d{1,2})\s*$/.exec(label.trim()) ?? /^\D*(\d{1,2})\b/.exec(label.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/** Placeholder periods 1…n: 45 minutes from 07:30, 5 minutes apart (to be corrected by the school). */
+export function placeholderPeriods(
+  n: number,
+): { label: string; startsAt: string; endsAt: string }[] {
+  const hhmm = (m: number) =>
+    `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return Array.from({ length: Math.min(n, 16) }, (_, i) => {
+    const start = 7 * 60 + 30 + i * 50;
+    return { label: `Tiết ${i + 1}`, startsAt: hhmm(start), endsAt: hhmm(start + 45) };
+  });
 }

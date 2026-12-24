@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   HomeroomDay,
   PeoplePlan,
+  TimetableImportResult,
   SchoolOverview,
   SchoolYearDetail,
   StructurePlan,
@@ -664,5 +665,56 @@ describe("School page", () => {
     expect(
       await screen.findByText(/(still creating people and classes|vẫn đang tạo người và lớp)/),
     ).toBeTruthy();
+  });
+
+  it("K12-MB-2b: the timetables are imported chunk by chunk, with what needs fixing", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    vi.spyOn(platformApi, "schoolManagebac").mockResolvedValue({
+      connected: true,
+      host: "api.managebac.com",
+      school: "SNA",
+      grants: 70,
+      setAt: "2026-12-24T07:00:00Z",
+      lastImport: null,
+      lastPeople: null,
+      centers: [],
+      canConnect: false,
+      canImport: true,
+      secretsReady: true,
+    });
+    const chunk = (over: Partial<TimetableImportResult>): TimetableImportResult => ({
+      done: 40,
+      total: 60,
+      next: 40,
+      slots: 200,
+      noSlots: 1,
+      missingPeriods: [],
+      placeholders: [],
+      skippedYears: [],
+      timetables: [{ year: "y1", programme: "IB MYP", id: "tt1" }],
+      ...over,
+    });
+    const write = vi
+      .spyOn(platformApi, "schoolWrite")
+      .mockResolvedValueOnce({ ok: true, timetable: chunk({ placeholders: ["IB MYP"] }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        timetable: chunk({
+          done: 20,
+          next: null,
+          slots: 90,
+          noSlots: 2,
+          missingPeriods: [{ programme: "IB DP", periods: [12] }],
+        }),
+      });
+    renderAt("/school?tab=managebac");
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^(Import the timetables|Nhập thời khoá biểu)$/ }),
+    );
+    expect(await screen.findByText(/60 \/ 60/)).toBeTruthy();
+    expect(write.mock.calls.map((c) => c[2])).toEqual([{ offset: 0 }, { offset: 40 }]);
+    expect(screen.getByText(/290/)).toBeTruthy();
+    expect(screen.getByText(/IB MYP\. (Correct them|Hãy sửa)/)).toBeTruthy();
+    expect(screen.getByText(/IB DP: .*12/)).toBeTruthy();
   });
 });

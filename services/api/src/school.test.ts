@@ -21,6 +21,7 @@ import type {
   ManagebacView,
   StructurePlan,
   PeoplePlan,
+  TimetableImportResult,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
@@ -1546,6 +1547,28 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         year_groups: [{ id: 301, name: "MYP 1A", program_code: "myp", grade_number: 6 }],
         meta: { total_pages: 1 },
       },
+      "/v2p3/classes/201/timetable": {
+        timetable: {
+          academic_years: [
+            {
+              start_date: "2025-08-01",
+              end_date: "2026-06-30",
+              slots: [{ day: 2, period: 1, location: "Old", enabled: true }],
+            },
+            {
+              start_date: "2026-08-10",
+              end_date: "2027-06-11",
+              slots: [
+                { day: 1, period: 2, location: "R101", enabled: true },
+                { day: 3, period: 5, location: " ", enabled: true },
+                { day: 4, period: 4, location: "Lab", enabled: false },
+                { day: 6, period: 3, location: "Gym", enabled: true },
+                { day: 2, period: 17, location: "Late", enabled: true },
+              ],
+            },
+          ],
+        },
+      },
       "/v2p3/year-groups/301/advisors": {
         advisors: [
           { teacher_id: 9, roles: ["homeroom"] },
@@ -1678,6 +1701,43 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         classes: { attach: 0, coTeachers: 0, create: 0 },
         homerooms: { create: 0 },
       });
+      // MB-2b: the class timetable, into a "ManageBac" timetable of the year (MYP has no bell schedule yet)
+      const tt = json<{ timetable: TimetableImportResult }>(
+        await admin("POST", "/v1/school/managebac/timetable", { offset: 0 }),
+      ).timetable;
+      expect(tt).toMatchObject({
+        done: 1,
+        total: 1,
+        next: null,
+        slots: 3,
+        noSlots: 0,
+        skippedYears: [],
+      });
+      expect(tt.placeholders).toHaveLength(1);
+      expect(tt.missingPeriods).toEqual([{ programme: expect.any(String), periods: [17] }]);
+      const slots = (
+        await su.query(
+          `select s.day, p.label, s.room, t.label as tt, t.weekdays from k12_slot s join k12_period p on p.id = s.period_id
+             join k12_timetable t on t.id = s.timetable_id where s.class_id = $1 order by s.day`,
+          [cls],
+        )
+      ).rows;
+      expect(slots).toEqual([
+        { day: 1, label: "Tiết 2", room: "R101", tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
+        { day: 3, label: "Tiết 5", room: null, tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
+        { day: 6, label: "Tiết 3", room: "Gym", tt: "ManageBac", weekdays: [1, 2, 3, 4, 5, 6] },
+      ]);
+      // again: replaced, not doubled; no session is generated
+      await admin("POST", "/v1/school/managebac/timetable", { offset: 0 });
+      expect(
+        (await su.query("select count(*)::int n from k12_slot where class_id = $1", [cls])).rows[0]
+          .n,
+      ).toBe(3);
+      expect(
+        (await su.query("select count(*)::int n from session where class_id = $1", [cls])).rows[0]
+          .n,
+      ).toBe(0);
+
       // the GETs never touch students or parents
       expect(mbCalls.some((x) => /students|parents|memberships/.test(x))).toBe(false);
       // staff without org admin cannot run it

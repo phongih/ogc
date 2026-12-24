@@ -2,7 +2,13 @@
 // the school's AP programme with the same year, terms and holidays (owner 24/12).
 import { describe, expect, it } from "vitest";
 import { planStructure, type OgcState } from "./domains/schoolManagebac.js";
-import { withAp, type MbStructure } from "./managebac.js";
+import {
+  periodNumber,
+  placeholderPeriods,
+  slotsOf,
+  withAp,
+  type MbStructure,
+} from "./managebac.js";
 
 const year = {
   id: "41",
@@ -85,5 +91,39 @@ describe("ManageBac import plan — AP (K12-MB-1)", () => {
       preset: "us_ap",
     });
     expect(none.ops.subjects.map((x) => x.name)).toEqual(["Biology", "Applied Maths"]);
+  });
+});
+
+describe("ManageBac timetables (K12-MB-2b)", () => {
+  it("reads the period number of an OGC label", () => {
+    expect(
+      ["Tiết 3", "Period 10", "P3", "3", "Ra chơi", "Tiết 1 (chào cờ)"].map(periodNumber),
+    ).toEqual([3, 10, 3, 3, null, 1]);
+  });
+  it("keeps the enabled slots of the year block, once each", () => {
+    const tt = {
+      timetable: {
+        academic_years: [
+          {
+            start_date: "2026-08-10",
+            end_date: "2027-06-11",
+            slots: [
+              { day: 1, period: 2, location: "R1", enabled: true },
+              { day: 1, period: 2, location: "R1", enabled: true },
+              { day: 2, period: 3, enabled: false },
+              { day: 9, period: 1 },
+            ],
+          },
+        ],
+      },
+    };
+    expect(slotsOf(tt, "2026-08-20", "2027-06-10")).toEqual([{ day: 1, period: 2, room: "R1" }]);
+    expect(slotsOf(tt, "2024-08-01", "2025-06-30")).toEqual([]);
+  });
+  it("makes at most 16 placeholder periods inside the day", () => {
+    const p = placeholderPeriods(30);
+    expect(p).toHaveLength(16);
+    expect(p[0]).toEqual({ label: "Tiết 1", startsAt: "07:30", endsAt: "08:15" });
+    expect(p.at(-1)!.endsAt <= "23:59").toBe(true);
   });
 });
