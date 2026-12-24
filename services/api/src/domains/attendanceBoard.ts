@@ -9,6 +9,7 @@
  *  - The family sees their own record and their absences of the last 14 days ("in the app").
  * Read-only; marking stays PUT /v1/sessions/:id/attendance. Days are Viet Nam days.
  */
+import { sql } from "kysely";
 import type {
   AttendanceCounts,
   AttendanceHistory,
@@ -41,7 +42,13 @@ type Sess = {
   substitute_id: string | null;
   held_by: string | null;
 };
-type Cls = { id: string; name: string; teacher_id: string | null; center_id: string; center: string };
+type Cls = {
+  id: string;
+  name: string;
+  teacher_id: string | null;
+  center_id: string;
+  center: string;
+};
 
 /** EX-1: an absence with an accepted excuse counts as "excused" — apart, not in the rate. */
 type Counted = AttendanceMark | "excused";
@@ -87,9 +94,9 @@ async function scopeOf(
     .execute()) as Cls[];
   if (m.staffCenters) {
     if (!m.staffCenters.size) return null;
-    const centers = (await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute()).filter(
-      (c) => m.staffCenters!.has(c.id),
-    );
+    const centers = (
+      await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute()
+    ).filter((c) => m.staffCenters!.has(c.id));
     const classes = all.filter(
       (k) => m.staffCenters!.has(k.center_id) && (!center || k.center_id === center),
     );
@@ -136,17 +143,21 @@ export function registerAttendanceBoard(app: Api): void {
             .execute()) as Cls[]
         ).map((k) => [k.id, k]),
       );
-      const lo = vnStart(addDays(today, -30)) < vnStart(from) ? vnStart(addDays(today, -30)) : vnStart(from);
-      const hi = vnStart(addDays(today, 1)) > vnStart(addDays(to, 1)) ? vnStart(addDays(today, 1)) : vnStart(addDays(to, 1));
-      const sessions = ((await tx
-        .selectFrom("session")
-        .select(["id", "class_id", "title", "at", "state", "kind", "substitute_id", "held_by"])
-        .where("at", ">=", lo)
-        .where("at", "<", hi)
-        .orderBy("at")
-        .execute()) as Sess[]).filter(
-        (s) => sc.sees(s) && (!center || clsById.get(s.class_id)?.center_id === center),
-      );
+      const lo =
+        vnStart(addDays(today, -30)) < vnStart(from) ? vnStart(addDays(today, -30)) : vnStart(from);
+      const hi =
+        vnStart(addDays(today, 1)) > vnStart(addDays(to, 1))
+          ? vnStart(addDays(today, 1))
+          : vnStart(addDays(to, 1));
+      const sessions = (
+        (await tx
+          .selectFrom("session")
+          .select(["id", "class_id", "title", "at", "state", "kind", "substitute_id", "held_by"])
+          .where("at", ">=", lo)
+          .where("at", "<", hi)
+          .orderBy("at")
+          .execute()) as Sess[]
+      ).filter((s) => sc.sees(s) && (!center || clsById.get(s.class_id)?.center_id === center));
       const ids = sessions.map((s) => s.id);
       const marks = ids.length
         ? await tx
@@ -197,11 +208,19 @@ export function registerAttendanceBoard(app: Api): void {
           title: s.title,
           at: new Date(s.at).toISOString(),
           status:
-            s.state === "cancelled" ? "cancelled" : !started ? "upcoming" : ms.length ? "marked" : "to_mark",
+            s.state === "cancelled"
+              ? "cancelled"
+              : !started
+                ? "upcoming"
+                : ms.length
+                  ? "marked"
+                  : "to_mark",
           kind: s.kind,
           learners:
             s.kind === "makeup"
-              ? (ledger ? guestsOf(ledger, s.id).length : 0)
+              ? ledger
+                ? guestsOf(ledger, s.id).length
+                : 0
               : roster.filter((r) => r.class_id === s.class_id).length,
           counts: { present: c.present, late: c.late, absent: c.absent, excused: c.excused },
           excusesPending: pendingRows.filter((x) => x.session_id === s.id).length,
@@ -246,7 +265,9 @@ export function registerAttendanceBoard(app: Api): void {
         };
       });
       const inView = new Set(sc.classes.map((k) => k.id));
-      const learnerIds = [...new Set(roster.filter((r) => inView.has(r.class_id)).map((r) => r.learner_id))];
+      const learnerIds = [
+        ...new Set(roster.filter((r) => inView.has(r.class_id)).map((r) => r.learner_id)),
+      ];
       const names = learnerIds.length
         ? new Map(
             (
@@ -278,7 +299,8 @@ export function registerAttendanceBoard(app: Api): void {
           };
         })
         .sort(
-          (a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.absent - a.absent || a.name.localeCompare(b.name),
+          (a, b) =>
+            (a.pct ?? 101) - (b.pct ?? 101) || b.absent - a.absent || a.name.localeCompare(b.name),
         );
       return {
         scope: sc.m.staffCenters ? "center" : "teacher",
@@ -322,7 +344,11 @@ export function registerAttendanceBoard(app: Api): void {
     const sc = await scopeOf(tx, caller, null);
     if (!sc) return false;
     const ids = new Set(sc.classes.map((k) => k.id));
-    const rows = await tx.selectFrom("roster").select("class_id").where("learner_id", "=", learnerId).execute();
+    const rows = await tx
+      .selectFrom("roster")
+      .select("class_id")
+      .where("learner_id", "=", learnerId)
+      .execute();
     return rows.some((r) => ids.has(r.class_id));
   }
 
@@ -405,7 +431,11 @@ export function registerAttendanceBoard(app: Api): void {
         counts: countsOf(
           days
             .filter((d) => d.kind === "regular" && d.mark)
-            .map((d) => (d.mark === "absent" && d.excuse === "accepted" ? "excused" : (d.mark as AttendanceMark))),
+            .map((d) =>
+              d.mark === "absent" && d.excuse === "accepted"
+                ? "excused"
+                : (d.mark as AttendanceMark),
+            ),
         ),
       };
     });
@@ -414,7 +444,8 @@ export function registerAttendanceBoard(app: Api): void {
 
   app.secured("GET", "/v1/me/attendance", async (caller, _req, reply) => {
     const role = caller.ctx.role;
-    if (role !== "learner" && role !== "guardian") return reply.code(403).send({ error: "not_family" });
+    if (role !== "learner" && role !== "guardian")
+      return reply.code(403).send({ error: "not_family" });
     return caller.tenant(async (tx): Promise<MyAttendance> => {
       const learners =
         role === "learner"
@@ -475,9 +506,31 @@ export function registerAttendanceBoard(app: Api): void {
               .execute()
           ).map((x) => x.session_id),
         );
+        // K12-2b: the homeroom's daily marks (not the notes) of the last 30 days, if any
+        const hr = await sql<{
+          name: string;
+          on_date: string | null;
+          mark: "late" | "absent" | "excused" | null;
+        }>`
+          select h.name, a.on_date::text, a.mark
+            from k12_homeroom_member m join k12_homeroom h on h.id = m.homeroom_id
+            join k12_year y on y.id = m.year_id and y.is_current
+            left join k12_homeroom_attendance a on a.homeroom_id = h.id and a.learner_id = m.learner_id
+                 and a.mark <> 'present' and a.on_date >= ${new Date(caller.now() - 30 * 86_400_000).toISOString().slice(0, 10)}::date
+           where m.learner_id = ${l.id}
+           order by a.on_date desc nulls last`.execute(tx);
+        const homeroom = hr.rows[0]
+          ? {
+              name: hr.rows[0].name,
+              days: hr.rows
+                .filter((r) => r.on_date && r.mark && r.name === hr.rows[0]!.name)
+                .map((r) => ({ date: r.on_date!, mark: r.mark! })),
+            }
+          : undefined;
         out.push({
           id: l.id,
           name: l.display_name,
+          ...(homeroom ? { homeroom } : {}),
           recentAbsences: absences.map((a) => ({
             sessionId: a.sessionId,
             at: new Date(a.at).toISOString(),

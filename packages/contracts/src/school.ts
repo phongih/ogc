@@ -734,3 +734,53 @@ export interface GenerateResult {
   kept: number;
   preview: boolean;
 }
+
+// ── K12-2b: daily homeroom attendance (ADR-089) ─────────────────────────────────────────────
+export type HomeroomMark = "present" | "late" | "absent" | "excused";
+export const HOMEROOM_MARKS: HomeroomMark[] = ["present", "late", "absent", "excused"];
+export interface HomeroomRef {
+  id: string;
+  name: string;
+  yearId: string;
+  year: string;
+  programme: string;
+  teacher: string | null;
+  members: number;
+  /** the caller is its form teacher */
+  mine: boolean;
+}
+export interface HomeroomDayStudent {
+  learnerId: string;
+  name: string;
+  mark: HomeroomMark | null;
+  /** staff and the form teacher only */
+  note: string | null;
+  /** an accepted request to be excused from a session that day */
+  excuse: boolean;
+  /** the student's lessons that day, by period of the programme (K12-2a sessions) */
+  periods: { periodId: string; className: string; mark: "present" | "late" | "absent" | null }[];
+}
+/** GET /v1/school/homeroom-attendance?homeroom=&date= */
+export interface HomeroomDay {
+  homerooms: HomeroomRef[];
+  homeroom: HomeroomRef | null;
+  date: string;
+  /** a holiday's name, "weekend", or null on a school day */
+  dayOff: string | null;
+  periods: { id: string; label: string; startsAt: string }[];
+  students: HomeroomDayStudent[];
+  canMark: boolean;
+}
+/** GET /v1/school/homeroom-attendance/month?homeroom=&month=YYYY-MM */
+export interface HomeroomMonth {
+  homeroomId: string;
+  month: string;
+  /** every date of the month with at least one mark */
+  days: string[];
+  students: {
+    learnerId: string;
+    name: string;
+    marks: Record<string, HomeroomMark>;
+    counts: Record<HomeroomMark, number>;
+  }[];
+}

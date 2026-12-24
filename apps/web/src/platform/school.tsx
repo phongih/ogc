@@ -28,6 +28,7 @@ import { useSignedIn } from "./App";
 import { StandardsTab } from "./schoolStandards";
 import { MatrixTab } from "./schoolMatrix";
 import { TimetableTab } from "./schoolTimetable";
+import { HomeroomTab } from "./schoolHomeroom";
 import { Field, INPUT, Problem, subjectLabel, useSchoolWrite } from "./schoolKit";
 
 const PRESET_LABEL: Record<ProgrammePreset, string> = {
@@ -68,6 +69,7 @@ type Tab =
   | "standards"
   | "matrix"
   | "timetable"
+  | "homeroom-attendance"
   | "classes"
   | "promotion";
 const TABS: { id: Tab; label: string; staff?: boolean }[] = [
@@ -79,6 +81,7 @@ const TABS: { id: Tab; label: string; staff?: boolean }[] = [
   { id: "standards", label: "Standards" },
   { id: "matrix", label: "Matrix" },
   { id: "timetable", label: "Timetable" },
+  { id: "homeroom-attendance", label: "Homeroom attendance" },
   { id: "classes", label: "Subject classes", staff: true },
   { id: "promotion", label: "Year-end promotion", staff: true },
 ];
@@ -158,7 +161,7 @@ export function SchoolPage() {
           </button>
         ))}
       </div>
-      {!o.canManage ? (
+      {!o.canManage && tab !== "homeroom-attendance" ? (
         <p className="text-sm text-muted">
           {t("Read-only: only staff with school:manage change the school.")}
         </p>
@@ -182,6 +185,8 @@ export function SchoolPage() {
         <MatrixTab o={o} />
       ) : tab === "timetable" ? (
         <TimetableTab o={o} />
+      ) : tab === "homeroom-attendance" ? (
+        <HomeroomTab />
       ) : (
         <SubjectsTab o={o} />
       )}

@@ -966,6 +966,16 @@ export interface K12SessionTable {
   day: number;
   period_id: string;
 }
+export interface K12HomeroomAttendanceTable {
+  org_id: string;
+  homeroom_id: string;
+  on_date: string;
+  learner_id: string;
+  mark: "present" | "late" | "absent" | "excused";
+  note: string | null;
+  marked_by: string;
+  marked_at: Date;
+}
 export interface K12ContentStandardTable {
   org_id: string;
   course_ref: string;
@@ -1288,6 +1298,7 @@ export interface DB {
   org_package: OrgPackageTable;
   member_removed: MemberRemovedTable;
   k12_content_standard: K12ContentStandardTable;
+  k12_homeroom_attendance: K12HomeroomAttendanceTable;
   k12_period: K12PeriodTable;
   k12_holiday: K12HolidayTable;
   k12_timetable: K12TimetableTable;

@@ -95,6 +95,8 @@ export interface MyAttendance {
     }[];
     /** EX-1: the learner's sessions of the next 14 days, to ask to be excused from */
     upcoming: { sessionId: string; at: string; className: string; title: string }[];
+    /** K12-2b: the homeroom's daily marks of the last 30 days that were not "present" */
+    homeroom?: { name: string; days: { date: string; mark: "late" | "absent" | "excused" }[] };
   }[];
   /** EX-1: the family's requests (last 60 days and ahead), newest first */
   excuses: AbsenceExcuse[];

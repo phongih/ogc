@@ -15,6 +15,9 @@ import type {
   SchoolYearDetail,
   StandardsView,
   TimetableView,
+  HomeroomDay,
+  HomeroomMonth,
+  MyAttendance,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
@@ -1056,5 +1059,99 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         .reason,
     ).toBe("generated");
     expect((await linh("GET", "/v1/school/timetable")).statusCode).toBe(403);
+  });
+
+  // ── K12-2b (ADR-089) ──────────────────────────────────────────────────────────────────────
+  it("K12-2b: the form teacher marks the homeroom daily, sees the day's lessons by period; the family sees the marks", async () => {
+    const tara = await as(TARA_P);
+    const sam = await as(SAM);
+    // back to 2026-2027 as the current year (the promotion test moved on to 2027-2028)
+    await su.query("update k12_year set is_current = false where programme_id = $1", [lower]);
+    await su.query("update k12_year set is_current = true where id = $1", [y26]);
+    const day = json<HomeroomDay>(await tara("GET", "/v1/school/homeroom-attendance"));
+    expect(day.homerooms.map((h) => [h.name, h.mine])).toEqual([["6A1", true]]);
+    expect(day).toMatchObject({ date: "2026-12-23", dayOff: null, canMark: true });
+    expect(day.students.map((x) => x.learnerId)).toEqual(expect.arrayContaining([L(1), L(2)]));
+    const linhRow = day.students.find((x) => x.learnerId === L(1))!;
+    // the timetable lesson of the afternoon (K12-2a), not marked yet
+    expect(linhRow.periods).toEqual([
+      { periodId: expect.any(String), className: "A2 Morning — Mon/Wed", mark: null },
+    ]);
+    const h = day.homeroom!.id;
+    expect(
+      json<{ marked: number }>(
+        await tara("POST", "/v1/school/homeroom-attendance", {
+          homeroom: h,
+          date: "2026-12-23",
+          marks: [
+            { learner: L(1), mark: "absent", note: "ốm, mẹ gọi điện" },
+            { learner: L(2), mark: "present" },
+          ],
+        }),
+      ),
+    ).toMatchObject({ ok: true, marked: 2 });
+    // marking again replaces
+    await tara("POST", "/v1/school/homeroom-attendance", {
+      homeroom: h,
+      date: "2026-12-22",
+      marks: [{ learner: L(1), mark: "late" }],
+    });
+    const refused = async (c: Call, body: object) =>
+      json<{ reason: string }>(
+        await c("POST", "/v1/school/homeroom-attendance", { homeroom: h, ...body }),
+      ).reason;
+    expect(
+      await refused(tara, { date: "2026-12-24", marks: [{ learner: L(1), mark: "present" }] }),
+    ).toBe("future");
+    expect(
+      await refused(tara, { date: "2026-12-10", marks: [{ learner: L(1), mark: "present" }] }),
+    ).toBe("too_late");
+    expect(
+      await refused(tara, { date: "2026-12-23", marks: [{ learner: L(3), mark: "present" }] }),
+    ).toBe("not_member");
+    // staff may mark earlier days
+    expect(
+      (
+        await sam("POST", "/v1/school/homeroom-attendance", {
+          homeroom: h,
+          date: "2026-12-10",
+          marks: [{ learner: L(2), mark: "excused" }],
+        })
+      ).json(),
+    ).toMatchObject({ ok: true });
+    const again = json<HomeroomDay>(
+      await tara("GET", `/v1/school/homeroom-attendance?homeroom=${h}&date=2026-12-23`),
+    );
+    expect(again.students.find((x) => x.learnerId === L(1))).toMatchObject({
+      mark: "absent",
+      note: "ốm, mẹ gọi điện",
+    });
+    expect(
+      json<HomeroomDay>(
+        await tara("GET", `/v1/school/homeroom-attendance?homeroom=${h}&date=2026-12-20`),
+      ).dayOff,
+    ).toBe("weekend");
+    const month = json<HomeroomMonth>(
+      await sam("GET", `/v1/school/homeroom-attendance/month?homeroom=${h}&month=2026-12`),
+    );
+    expect(month.days).toEqual(["2026-12-10", "2026-12-22", "2026-12-23"]);
+    expect(month.students.find((x) => x.learnerId === L(1))!.counts).toEqual({
+      present: 0,
+      late: 1,
+      absent: 1,
+      excused: 0,
+    });
+    // the family: marks, never the note; learners do not read the homeroom page
+    const linh = await as(LINH_P);
+    const mine = json<MyAttendance>(await linh("GET", "/v1/me/attendance"));
+    expect(mine.learners[0]!.homeroom).toEqual({
+      name: "6A1",
+      days: [
+        { date: "2026-12-23", mark: "absent" },
+        { date: "2026-12-22", mark: "late" },
+      ],
+    });
+    expect(JSON.stringify(mine)).not.toContain("ốm");
+    expect((await linh("GET", "/v1/school/homeroom-attendance")).statusCode).toBe(403);
   });
 });
