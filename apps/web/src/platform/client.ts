@@ -82,6 +82,9 @@ import type {
   ContentView,
   CoverageView,
   CrosswalkView,
+  GenerateResult,
+  TimetableClash,
+  TimetableView,
   PromotionPlan,
   ProgrammePreset,
   AdvisorRole,
@@ -1911,6 +1914,11 @@ export const platformApi = {
     read<CoverageView>(s, `/v1/school/matrix/coverage?subject=${encodeURIComponent(subject)}`),
   schoolCrosswalk: (s: PlatformSession, a: string, b: string) =>
     read<CrosswalkView>(s, `/v1/school/matrix/crosswalk?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
+  schoolTimetable: (s: PlatformSession, q: { programme?: string; year?: string; timetable?: string }) =>
+    read<TimetableView>(
+      s,
+      `/v1/school/timetable?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`,
+    ),
   schoolWrite: (s: PlatformSession, path: string, body: object) =>
     result<SchoolWriteResult>(s, "POST", `/v1/school${path}`, body),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */
@@ -2037,8 +2045,15 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | { ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan }
-  | { ok: false; reason: string };
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number } & Partial<GenerateResult>)
+  | {
+      ok: false;
+      reason: string;
+      /** K12-2a: a slot refused for its clashes; import rows that do not fit */
+      clashes?: TimetableClash[];
+      errors?: { row: number; problem: string }[];
+      count?: number;
+    };
 export type SchoolBodies = {
   programme: { preset: ProgrammePreset; name?: string };
   student: { gradeId?: string; homeroomId?: string | null; advisors?: Partial<Record<AdvisorRole, string | null>>; remove?: true };

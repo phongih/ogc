@@ -29,7 +29,7 @@ import type {
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
-import { clashes, snapshot } from "./schedule.js";
+import { clashes, snapshot, nearTimetable } from "./schedule.js";
 import { sessionNotice } from "../notify.js";
 
 const DAY = 86_400_000;
@@ -83,7 +83,7 @@ export async function loadLedger(tx: TenantTx): Promise<Ledger> {
       tx.selectFrom("teacher").select(["id", "name"]).execute(),
       tx.selectFrom("learner").select(["id", "display_name", "principal_id"]).execute(),
       tx.selectFrom("roster").select(["class_id", "learner_id"]).execute(),
-      tx.selectFrom("session").selectAll().execute(),
+      tx.selectFrom("session").selectAll().where(nearTimetable).execute(),
       tx.selectFrom("attendance").select(["session_id", "learner_id", "mark"]).execute(),
       tx
         .selectFrom("makeup_booking")

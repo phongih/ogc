@@ -14,11 +14,13 @@ import type {
   SchoolOverview,
   SchoolYearDetail,
   StandardsView,
+  TimetableView,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
-import { A2M, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
+import { A2E, A2M, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
+import { schoolDays } from "./domains/schoolTimetable.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
 
 const SECRET = "school-test-secret-0123456789abcd";
@@ -787,5 +789,272 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect(
       (await sam("GET", `/v1/school/matrix/crosswalk?a=${toan.id}&b=${toan.id}`)).statusCode,
     ).toBe(404);
+  });
+
+  // ── K12-2a (ADR-088) ──────────────────────────────────────────────────────────────────────
+  it("K12-2a: a rotation skips holidays without advancing; a week keeps its weekdays", () => {
+    const rot = schoolDays(
+      {
+        cycle: "rotation",
+        weekdays: [1, 2, 3, 4, 5],
+        cycle_days: 3,
+        starts_on: "2027-01-04",
+        ends_on: "2027-01-12",
+      },
+      [{ starts_on: "2027-01-06", ends_on: "2027-01-06" }],
+    );
+    expect(rot).toEqual([
+      ["2027-01-04", 1],
+      ["2027-01-05", 2],
+      ["2027-01-07", 3],
+      ["2027-01-08", 1],
+      ["2027-01-11", 2],
+      ["2027-01-12", 3],
+    ]);
+    const week = schoolDays(
+      {
+        cycle: "weekly",
+        weekdays: [1, 3],
+        cycle_days: 5,
+        starts_on: "2027-01-04",
+        ends_on: "2027-01-10",
+      },
+      [],
+    );
+    expect(week).toEqual([
+      ["2027-01-04", 1],
+      ["2027-01-06", 3],
+    ]);
+  });
+
+  it("K12-2a: bell schedule, holidays, a timetable with clashes, import, then sessions for the year", async () => {
+    const sam = await as(SAM);
+    const view = async (q = "") =>
+      json<TimetableView>(
+        await sam("GET", `/v1/school/timetable?programme=${lower}&year=${y26}${q}`),
+      );
+    // the bell schedule of the programme
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/periods", {
+          programme: lower,
+          periods: [
+            { label: "Tiết 1", startsAt: "07:30", endsAt: "08:15", kind: "lesson" },
+            { label: "Tiết 2", startsAt: "08:00", endsAt: "08:45", kind: "lesson" },
+          ],
+        }),
+      ).reason,
+    ).toBe("times");
+    expect(
+      (
+        await sam("POST", "/v1/school/periods", {
+          programme: lower,
+          periods: [
+            { label: "Tiết 1", startsAt: "07:30", endsAt: "08:15", kind: "lesson" },
+            { label: "Ra chơi", startsAt: "08:15", endsAt: "08:30", kind: "break" },
+            { label: "Tiết 2", startsAt: "08:30", endsAt: "09:15", kind: "lesson" },
+            { label: "Tiết 6", startsAt: "13:00", endsAt: "13:45", kind: "lesson" },
+          ],
+        })
+      ).json(),
+    ).toEqual({ ok: true });
+    let v = await view();
+    expect(v.periods.map((p) => p.label)).toEqual(["Tiết 1", "Ra chơi", "Tiết 2", "Tiết 6"]);
+    const P = (label: string) => v.periods.find((p) => p.label === label)!.id;
+
+    // one holiday for two years at once (ManageBac keeps one school calendar)
+    expect(
+      json<{ added: number }>(
+        await sam("POST", "/v1/school/holidays", {
+          years: [y26, myp26],
+          label: "Tết Dương lịch",
+          from: "2027-01-01",
+          to: "2027-01-01",
+        }),
+      ).added,
+    ).toBe(2);
+
+    // a timetable inside the year; a second one may not overlap it
+    const tt = json<{ id: string }>(
+      await sam("POST", "/v1/school/timetables", {
+        year: y26,
+        label: "Đợt 1",
+        cycle: "weekly",
+        weekdays: [1, 2, 3, 4, 5],
+        cycleDays: 5,
+        from: "2026-12-21",
+        to: "2027-01-08",
+      }),
+    ).id;
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/timetables", {
+          year: y26,
+          label: "Đợt 2",
+          cycle: "weekly",
+          weekdays: [1, 2, 3, 4, 5],
+          cycleDays: 5,
+          from: "2027-01-05",
+          to: "2027-02-01",
+        }),
+      ).reason,
+    ).toBe("overlap");
+
+    // a second subject class of the year, taught by Ben (co-teacher of A2M)
+    const o = await overview(sam);
+    const van = o.subjects.find((x) => x.programmeId === lower && x.name === "Ngữ văn")!;
+    await sam("POST", `/v1/school/classes/${A2E}`, { yearId: y26, subjectId: van.id });
+    const place = (day: number, period: string, cls: string, extra: object = {}) =>
+      sam("POST", "/v1/school/timetable/slot", {
+        timetable: tt,
+        day,
+        period: P(period),
+        class: cls,
+        ...extra,
+      });
+    expect((await place(1, "Tiết 1", A2M)).json()).toEqual({ ok: true });
+    expect(json<{ reason: string }>(await place(1, "Ra chơi", A2E)).reason).toBe("break");
+    expect(json<{ reason: string }>(await place(6, "Tiết 1", A2E)).reason).toBe("day");
+    const clash = json<{ reason: string; clashes: { kind: string; what: string }[] }>(
+      await place(1, "Tiết 1", A2E),
+    );
+    expect(clash.reason).toBe("clash");
+    expect(clash.clashes).toEqual([expect.objectContaining({ kind: "teacher", what: "Ben" })]);
+    expect((await place(1, "Tiết 1", A2E, { force: true })).json()).toEqual({ ok: true });
+    v = await view(`&timetable=${tt}`);
+    expect(v.clashes).toEqual([
+      expect.objectContaining({ day: 1, kind: "teacher", classIds: [A2M, A2E] }),
+    ]);
+    expect(v.schoolDays).toBe(14);
+
+    // import from Excel: all rows or none
+    const bad = json<{ reason: string; errors: { row: number; problem: string }[] }>(
+      await sam("POST", "/v1/school/timetable/import", {
+        timetable: tt,
+        rows: [
+          { class: "A2 Morning — Mon/Wed", day: 1, period: "Tiết 1" },
+          { class: "Không có", day: 2, period: "Tiết 1" },
+        ],
+      }),
+    );
+    expect(bad).toMatchObject({ reason: "rows", errors: [{ row: 2, problem: "class" }] });
+    expect(
+      (
+        await sam("POST", "/v1/school/timetable/import", {
+          timetable: tt,
+          rows: [
+            { class: "a2 morning — mon/wed", day: 1, period: "tiết 1" },
+            { class: "A2 Morning — Mon/Wed", day: 3, period: "Tiết 6", room: "P.201" },
+            { class: "A2 Evening — Tue/Thu", day: 3, period: "Tiết 1" },
+          ],
+        })
+      ).json(),
+    ).toEqual({ ok: true, placed: 3 });
+    v = await view(`&timetable=${tt}`);
+    expect(v.clashes).toEqual([]);
+    expect(v.slots).toHaveLength(3);
+    // a period in use stays
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/periods", {
+          programme: lower,
+          periods: v.periods
+            .filter((p) => p.label !== "Tiết 6")
+            .map(({ id, label, startsAt, endsAt, kind }) => ({
+              id,
+              label,
+              startsAt,
+              endsAt,
+              kind,
+            })),
+        }),
+      ).reason,
+    ).toBe("in_use");
+
+    // generate: from now (Wed 23/12 12:00) to 8/1, 1/1 off — past periods of today skipped
+    const pre = json<{ created: number; days: number; preview: boolean }>(
+      await sam("POST", "/v1/school/timetable/generate", { timetable: tt, preview: true }),
+    );
+    expect(pre).toMatchObject({
+      ok: true,
+      days: 12,
+      created: 7,
+      removed: 0,
+      kept: 0,
+      preview: true,
+    });
+    expect(
+      json<{ created: number }>(
+        await sam("POST", "/v1/school/timetable/generate", { timetable: tt }),
+      ).created,
+    ).toBe(7);
+    const rows = (
+      await su.query(
+        `select s.id, s.class_id, s.at, s.duration_min, s.room_override, k.on_date::text as on
+           from k12_session k join session s on s.id = k.session_id order by s.at`,
+      )
+    ).rows as {
+      id: string;
+      class_id: string;
+      at: Date;
+      duration_min: number;
+      room_override: string | null;
+      on: string;
+    }[];
+    expect(rows.map((r) => r.on)).toEqual([
+      "2026-12-23",
+      "2026-12-28",
+      "2026-12-30",
+      "2026-12-30",
+      "2027-01-04",
+      "2027-01-06",
+      "2027-01-06",
+    ]);
+    expect(rows[0]).toMatchObject({ class_id: A2M, duration_min: 45, room_override: "P.201" });
+    expect(new Date(rows[0]!.at).toISOString()).toBe("2026-12-23T06:00:00.000Z");
+    expect((await view(`&timetable=${tt}`)).timetable).toMatchObject({ sessions: 7 });
+
+    // a used future session stays when regenerating; the others are recreated
+    await su.query(
+      "insert into attendance (org_id, session_id, learner_id, mark, marked_by) values ($1, $2, $3, 'present', 'test')",
+      [NOVA, rows[2]!.id, L(1)],
+    );
+    expect(
+      json<{ created: number; removed: number; kept: number }>(
+        await sam("POST", "/v1/school/timetable/generate", { timetable: tt }),
+      ),
+    ).toMatchObject({ created: 6, removed: 6, kept: 1 });
+    expect((await su.query("select count(*)::int as n from k12_session")).rows[0].n).toBe(7);
+    // the application (ogc_app) never deletes another session
+    await su.query("begin");
+    await su.query("set local role ogc_app");
+    await su.query("select set_config('app.org_id', $1, true)", [NOVA]);
+    await expect(
+      su.query(
+        `delete from session where id = (select id from session where id not like 'k12%' limit 1)`,
+      ),
+    ).rejects.toThrow(/only timetable sessions/);
+    await su.query("rollback");
+    // the family schedule shows the period's room and length
+    const linh = await as("iios-principal-learner-1");
+    const mine = json<{
+      sessions: { sessionId: string; room: string | null; at: string; endAt: string }[];
+    }>(await linh("GET", "/v1/me/schedule?week=2026-12-21"));
+    const s23 = mine.sessions.find((x) => x.at === "2026-12-23T06:00:00.000Z");
+    expect(s23).toMatchObject({
+      room: "P.201",
+      at: "2026-12-23T06:00:00.000Z",
+      endAt: "2026-12-23T06:45:00.000Z",
+    });
+
+    // teachers read; a timetable with sessions is not removed; learners never see it
+    expect(
+      (await (await as(TARA_P))("GET", `/v1/school/timetable?programme=${lower}`)).statusCode,
+    ).toBe(200);
+    expect(
+      json<{ reason: string }>(await sam("POST", "/v1/school/timetables/remove", { id: tt }))
+        .reason,
+    ).toBe("generated");
+    expect((await linh("GET", "/v1/school/timetable")).statusCode).toBe(403);
   });
 });
