@@ -93,6 +93,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0051_k12_timetable.sql",
       "0052_k12_homeroom_attendance.sql",
       "0053_k12_managebac.sql",
+      "0054_k12_preset_ap.sql",
         ],
       });
     });

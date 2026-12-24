@@ -30,6 +30,13 @@ step 3.
   new. Nothing in OGC is deleted or renamed. One transaction, audited (`managebac-structure`).
 - Only GETs under /v2p3/, paced, 429 back-off. No person is read in this step.
 
+## Amendment (owner 24/12): AP is a programme
+SNA teaches AP courses (College Board) to students who choose them as a second pathway, and AP may
+grow. OGC gets a preset `us_ap` (mig 0054, grades 9–12, usual AP course titles). The AP courses
+ManageBac lists under "hs" (a name with the word "AP") are imported into the school's AP programme,
+with a year, terms and holidays copied from hs (ManageBac ids prefixed "ap:"); the other hs subjects
+stay in GDPT 2018 upper secondary. ManageBac's old `cb_ap` programme also maps to `us_ap`.
+
 ## Next
 MB-2: teachers (still invited first), classes as subject classes, timetables as slots (period
 numbers → the bell schedule), year groups as homerooms with advisors. MB-3 after the agreement:

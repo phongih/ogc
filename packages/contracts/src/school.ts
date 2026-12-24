@@ -32,7 +32,8 @@ export type ProgrammePreset =
   | "cambridge_lower"
   | "cambridge_igcse"
   | "cambridge_alevel"
-  | "integrated";
+  | "integrated"
+  | "us_ap";
 export const PROGRAMME_PRESETS: ProgrammePreset[] = [
   "ib_pyp",
   "ib_myp",
@@ -48,6 +49,7 @@ export const PROGRAMME_PRESETS: ProgrammePreset[] = [
   "cambridge_igcse",
   "cambridge_alevel",
   "integrated",
+  "us_ap",
 ];
 /** K12-1b: the presets offered when adding a programme ("cambridge", all stages, stays valid for old rows). */
 export const PRESET_PICKER: ProgrammePreset[] = [
@@ -63,6 +65,7 @@ export const PRESET_PICKER: ProgrammePreset[] = [
   "cambridge_igcse",
   "cambridge_alevel",
   "us_ca",
+  "us_ap",
   "other",
 ];
 /** K12-1b: a core programme, or an enrichment one (students opt in; some subjects, extra periods). */
@@ -145,6 +148,10 @@ export const PRESET_INFO: Record<
       { number: 12, label: "AS Level" },
       { number: 13, label: "A Level" },
     ],
+  },
+  us_ap: {
+    name: "AP (College Board)",
+    grades: range(9, 12).map((n) => ({ number: n, label: `Grade ${n}` })),
   },
   integrated: {
     name: "Tích hợp Toán, Khoa học, Tiếng Anh",
@@ -252,6 +259,30 @@ const each = (names: string[], group: string, grades: number[]): SubjectSeed[] =
  */
 export const PRESET_SUBJECTS: Partial<Record<ProgrammePreset, SubjectSeed[]>> = {
   ...GDPT2018_SUBJECTS,
+  // owner 24/12: SNA teaches some AP courses as a second pathway; course titles only
+  us_ap: [
+    ...each(
+      ["AP English Language and Composition", "AP English Literature and Composition"],
+      "English",
+      range(9, 12),
+    ),
+    ...each(
+      ["AP Calculus AB", "AP Calculus BC", "AP Statistics", "AP Computer Science A"],
+      "Math and Computer Science",
+      range(9, 12),
+    ),
+    ...each(
+      ["AP Biology", "AP Chemistry", "AP Physics 1", "AP Environmental Science"],
+      "Sciences",
+      range(9, 12),
+    ),
+    ...each(
+      ["AP Macroeconomics", "AP Microeconomics", "AP Psychology", "AP World History: Modern"],
+      "History and Social Sciences",
+      range(9, 12),
+    ),
+    ...each(["AP Seminar", "AP Research"], "AP Capstone", range(10, 12)),
+  ],
   us_ca: [
     { name: "English Language Arts (Common Core)", group: "Core", grades: range(0, 12) },
     { name: "Mathematics (Common Core)", group: "Core", grades: range(0, 12) },

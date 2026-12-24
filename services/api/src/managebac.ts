@@ -135,7 +135,36 @@ export const MB_PRESET: Record<string, string> = {
   ps: "gdpt_primary",
   ms: "gdpt_lower",
   hs: "gdpt_upper",
+  // owner 24/12: AP is a programme of its own; ManageBac lists this year's AP courses under hs
+  ap: "us_ap",
+  cb_ap: "us_ap",
 };
+
+const AP_COURSE = /(^|[\s(])AP([\s):]|$)/;
+/**
+ * The AP courses ManageBac keeps under "hs" become a programme "ap" with the same years, terms and
+ * holidays as hs (ids prefixed "ap:"), so they can be imported into the school's AP programme.
+ */
+export function withAp(mb: MbStructure): MbStructure {
+  const ap = mb.subjects.filter((x) => x.code === "hs" && AP_COURSE.test(x.name));
+  if (!ap.length || mb.years.some((y) => y.code === "ap")) return mb;
+  return {
+    ...mb,
+    programmes: [...mb.programmes, { code: "ap", name: "Advanced Placement" }],
+    years: [
+      ...mb.years,
+      ...mb.years
+        .filter((y) => y.code === "hs")
+        .map((y) => ({
+          ...y,
+          id: `ap:${y.id}`,
+          code: "ap",
+          terms: y.terms.map((t) => ({ ...t, id: `ap:${t.id}` })),
+        })),
+    ],
+    subjects: mb.subjects.map((x) => (ap.includes(x) ? { ...x, code: "ap" } : x)),
+  };
+}
 const ALIAS: Record<string, string[]> = {
   ibpyp: ["ibpyp", "ib_pyp", "pyp"],
   pyp: ["pyp", "ibpyp", "ib_pyp"],

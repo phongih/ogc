@@ -3410,6 +3410,7 @@ export const VI: Record<string, string> = {
   "excuse accepted": "có đơn xin vắng",
   "✓ present · M late · V absent · P excused": "✓ có mặt · M muộn · V vắng · P có phép",
   // K12-MB-1 (ADR-090): ManageBac
+  "AP — Advanced Placement (College Board, grades 9–12)": "AP — Advanced Placement (College Board, lớp 9–12)",
   "Green: new subject. Grey: already in OGC (same name), linked. Hover a subject for its group.": "Xanh: môn mới. Xám: OGC đã có môn cùng tên, sẽ liên kết. Rê chuột lên môn để xem nhóm môn.",
   "Connect ManageBac first.": "Hãy kết nối ManageBac trước.",
   "Connected · read-only": "Đã kết nối · chỉ đọc",
@@ -3438,7 +3439,7 @@ export const VI: Record<string, string> = {
   "Step 1 of 3: the structure only, no person. Next: teachers, classes and timetables; then students and parents, after the data processing agreement.": "Bước 1/3: chỉ nhập cấu trúc, không có dữ liệu người. Tiếp theo: giáo viên, lớp và thời khoá biểu; sau đó là học sinh và phụ huynh, khi đã có thoả thuận xử lý dữ liệu.",
   "Test and save": "Thử và lưu",
   "That does not look like a ManageBac token.": "Chuỗi này không giống token ManageBac.",
-  "The current and coming years of the programmes OGC has (IB PYP, MYP, DP; the MOET subjects ps / ms / hs as GDPT 2018): years and terms, holidays, subjects. OGC adds and links; it never deletes or renames. Importing again adds only what is new.": "Năm học hiện hành và sắp tới của các chương trình OGC đã có (IB PYP, MYP, DP; các môn MOET ps / ms / hs theo GDPT 2018): năm học và học kỳ, ngày nghỉ, môn học. OGC chỉ thêm và liên kết, không bao giờ xoá hay đổi tên. Nhập lại chỉ thêm phần mới.",
+  "The current and coming years of the programmes OGC has (IB PYP, MYP, DP; the MOET subjects ps / ms / hs as GDPT 2018; the AP courses into the AP programme): years and terms, holidays, subjects. OGC adds and links; it never deletes or renames. Importing again adds only what is new.": "Năm học hiện hành và sắp tới của các chương trình OGC đã có (IB PYP, MYP, DP; các môn MOET ps / ms / hs theo GDPT 2018; các môn AP vào chương trình AP): năm học và học kỳ, ngày nghỉ, môn học. OGC chỉ thêm và liên kết, không bao giờ xoá hay đổi tên. Nhập lại chỉ thêm phần mới.",
   "The school's org admin connects ManageBac.": "Quản trị viên của trường kết nối ManageBac.",
   "This token can also change ManageBac. Make a read-only token (API Manager → Toggle: Read-only) and paste that one.": "Token này còn sửa được dữ liệu ManageBac. Hãy tạo token chỉ đọc (API Manager → Toggle: Read-only) rồi dán token đó.",
   "Years, terms and holidays": "Năm học, học kỳ và ngày nghỉ",
