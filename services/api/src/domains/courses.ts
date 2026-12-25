@@ -28,6 +28,7 @@ import type {
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { UnsplashError, type Unsplash } from "../unsplash.js";
+import { scopeClasses } from "./academicScope.js";
 
 /** Largest course the API stores (canonical JSON characters); the database checks bytes too. */
 export const MAX_COURSE_CHARS = 200_000;
@@ -73,6 +74,8 @@ export interface Me {
   staff: boolean;
   teacherId: string | null;
   authors: boolean;
+  /** K12-R-2: the teachers of the programme(s) this teacher coordinates (reviews their courses) */
+  coordinates?: Set<string>;
 }
 
 /** Key-order-independent JSON (jsonb does not keep the order keys were written in). */
@@ -176,11 +179,23 @@ export async function whoAmI(tx: TenantTx, caller: Caller): Promise<Me> {
     teacherId = t?.id ?? null;
     name = t?.name;
   }
+  // K12-R-2: a coordinator reviews the courses of the teachers of their programme(s)
+  let coordinates: Set<string> | undefined;
+  if (teacherId) {
+    const classes = [...(await scopeClasses(tx, caller))];
+    if (classes.length) {
+      const rows = await sql<{ teacher_id: string }>`
+        select teacher_id from class where id = any(${classes}) and teacher_id is not null
+        union select teacher_id from k12_class_teacher where class_id = any(${classes})`.execute(tx);
+      coordinates = new Set(rows.rows.map((r) => r.teacher_id));
+    }
+  }
   return {
     person: { id: ctx.principalId, name: name ?? ctx.principalId },
     staff,
     teacherId,
     authors: (staff || !!teacherId) && authorize(ctx, "courses:author", { orgId: ctx.orgId }).allow,
+    ...(coordinates ? { coordinates } : {}),
   };
 }
 
@@ -200,12 +215,14 @@ export function canEdit(me: Me, c: Stored): boolean {
 }
 function canRead(me: Me, c: Stored): boolean {
   if (me.staff) return true;
+  if (c.ownerTeacherId && me.coordinates?.has(c.ownerTeacherId)) return true;
   return !!me.teacherId && (canEdit(me, c) || c.versions.length > 0);
 }
 /** Why `me` may NOT approve this course right now (null = may approve). */
 function reviewBlock(me: Me, c: Stored): string | null {
   if (!c.pending) return "not in review";
-  if (!me.staff) return "Org Admin or center staff approve";
+  const coordinator = !!c.ownerTeacherId && !!me.coordinates?.has(c.ownerTeacherId);
+  if (!me.staff && !coordinator) return "Org Admin, center staff or the programme's coordinator approve";
   if (!me.authors) return "your access policy does not allow reviewing courses";
   if (c.pending.by.id === me.person.id) return "you submitted it — someone else approves";
   // owner 23/12: only the submitter is kept out — a school of two who both edited a draft can
@@ -236,7 +253,9 @@ function summaryOf(me: Me, c: Stored): AuthoredCourseSummary {
 }
 function detailOf(me: Me, c: Stored, linkedClasses: string[]): AuthoredCourseDetail {
   const editable = canEdit(me, c);
-  const insider = editable || me.staff;
+  // K12-R-2: the programme's coordinator reviews the draft too
+  const insider =
+    editable || me.staff || (!!c.ownerTeacherId && !!me.coordinates?.has(c.ownerTeacherId));
   return {
     ...summaryOf(me, c),
     // A teacher who only reads someone else's course sees the published version, not the draft.

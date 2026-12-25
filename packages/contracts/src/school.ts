@@ -1024,6 +1024,8 @@ export interface SchoolPosition {
   id: string;
   principalId: string;
   name: string;
+  /** K12-R-2: the account the role sits on */
+  role: "staff" | "teacher" | null;
   kind: "academic_manager" | "coordinator";
   /** a coordinator's programme (null: the academic manager, or the MOET coordinator) */
   programmeId: string | null;

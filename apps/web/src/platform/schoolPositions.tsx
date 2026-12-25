@@ -73,7 +73,14 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                   <span className="min-w-48 font-semibold">{titleOf(p, t)}</span>
-                  <span className="flex-1">{p.name}</span>
+                  <span className="flex-1">
+                    {p.name}
+                    {p.role ? (
+                      <span className="ml-2 text-xs text-muted">
+                        · {t(p.role === "staff" ? "Staff" : "Teacher")}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="text-xs text-muted">
                     {t("appointed {date} by {who}", {
                       date: p.appointedAt.slice(0, 10),

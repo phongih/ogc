@@ -15,6 +15,7 @@ import type { AbsenceExcuse, ExcuseResult } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { canMarkAs, markerOf } from "./attendance.js";
+import { coversClass } from "./academicScope.js";
 
 type Row = {
   id: string;
@@ -124,11 +125,12 @@ export async function mayDecide(tx: TenantTx, caller: Caller, sessionId: string)
   const s = await tx
     .selectFrom("session as s")
     .innerJoin("class as k", "k.id", "s.class_id")
-    .select(["s.held_by as held_by", "s.substitute_id as substitute_id", "k.teacher_id as teacher_id", "k.center_id as center_id"])
+    .select(["s.held_by as held_by", "s.substitute_id as substitute_id", "k.teacher_id as teacher_id", "k.center_id as center_id", "s.class_id as class_id"])
     .where("s.id", "=", sessionId)
     .executeTakeFirst();
   if (!s) return false;
-  return canMarkAs(caller, await markerOf(tx, caller), s, s);
+  // K12-R-2: or a coordinator of the class's programme (and the academic manager)
+  return canMarkAs(caller, await markerOf(tx, caller), s, s) || (await coversClass(tx, caller, s.class_id));
 }
 
 /** The pending requests the caller may decide, soonest session first. */
