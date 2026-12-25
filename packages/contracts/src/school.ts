@@ -949,3 +949,55 @@ export interface TimetableImportResult {
   /** ManageBac's period numbering by programme: shown number = API number + offset */
   offsets?: { programme: string; offset: number }[];
 }
+
+// ── K12-MB-3b: students and parents from ManageBac ───────────────────────────────────────────
+/** One part of "Read from ManageBac": where the next part starts (null when everything is read). */
+export interface StudentsRead {
+  next: { kind: "student" | "parent" | "membership"; page: number } | null;
+  /** rows read so far, per kind */
+  counts: { students: number; parents: number; memberships: number };
+  /** pages of the kind being read */
+  page: number;
+  pages: number;
+}
+export interface StudentsPlan {
+  at: string;
+  applied: boolean;
+  readAt: string | null;
+  read: { students: number; parents: number; memberships: number };
+  students: {
+    linked: number;
+    matched: number;
+    create: number;
+    waiting: number;
+    skipped: { reason: "no_programme" | "email_in_use" | "over_cap"; n: number }[];
+  };
+  guardians: {
+    linked: number;
+    matched: number;
+    create: number;
+    claims: number;
+    waiting: number;
+    skipped: { reason: "no_email" | "email_in_use"; n: number }[];
+  };
+  /** OGC records written now: student profiles, school-year enrolments, homeroom places */
+  records: { students: number; enrolments: number; homerooms: number };
+  /** students to add to their ManageBac classes, and in how many classes */
+  roster: { learners: number; classes: number };
+  /** the learner limit, the learners now, what this import would add */
+  cap: { limit: number; now: number };
+  /** parent links still to verify (by another staff member, D-14); students with no consent yet */
+  toVerify: number;
+  toConsent: number;
+  queued: number;
+  failed: number;
+  /** the import stopped to answer in time: press again to go on */
+  more: boolean;
+}
+/** K12-MB-3b: verifying parents or recording consent, one part at a time */
+export interface StudentsStepResult {
+  done: number;
+  left: number;
+  failed: number;
+  reason?: string;
+}

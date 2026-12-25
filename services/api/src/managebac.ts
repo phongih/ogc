@@ -440,3 +440,89 @@ export async function periodOffset(
     return fallback;
   }
 }
+
+// ── K12-MB-3b: students, parents and class memberships, one page at a time ─────────────────────
+export type StageKind = "student" | "parent" | "membership";
+export const STAGE_KINDS: StageKind[] = ["student", "parent", "membership"];
+export interface MbStudent {
+  id: string;
+  name: string;
+  email: string;
+  birthday: string | null;
+  gender: "male" | "female" | null;
+  studentNo: string | null;
+  code: string;
+  gradeNumber: number | null;
+}
+export interface MbParent {
+  id: string;
+  name: string;
+  email: string;
+  children: { id: string; relationship: string | null }[];
+}
+export interface MbMembership {
+  classId: string;
+  userId: string;
+}
+const cut = (v: any, n: number) =>
+  String(v ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, n);
+/** Vietnamese order, as on the school's EduOS: last, middle, first. */
+const fullName = (x: any) =>
+  cut([x.last_name, x.middle_name, x.first_name].filter(Boolean).join(" "), 120);
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** One page of a kind (200 rows): the rows kept (active only), and how many pages there are. */
+export async function stagePage(
+  c: MbClient,
+  kind: StageKind,
+  page: number,
+): Promise<{ rows: { extId: string; data: unknown }[]; totalPages: number }> {
+  const path =
+    kind === "student"
+      ? "/v2p3/students?status=active"
+      : kind === "parent"
+        ? "/v2p3/parents?archived=0"
+        : "/v2p3/memberships?users=active";
+  const d = await c.get(`${path}&per_page=200&page=${page}`);
+  const totalPages = Math.max(1, Number(d?.meta?.total_pages ?? 1) || 1);
+  const key = kind === "student" ? "students" : kind === "parent" ? "parents" : "memberships";
+  const list = listOf(d?.[key]);
+  const rows: { extId: string; data: unknown }[] = [];
+  for (const x of list) {
+    if (kind === "student") {
+      if (x.archived) continue;
+      const g = String(x.gender ?? "").toLowerCase();
+      const s: MbStudent = {
+        id: String(x.id),
+        name: fullName(x),
+        email: cut(x.email, 254).toLowerCase(),
+        birthday: DATE.test(String(x.birthday ?? "")) ? String(x.birthday) : null,
+        gender: g === "male" ? "male" : g === "female" ? "female" : null,
+        studentNo: cut(x.student_id ?? x.identifier, 40) || null,
+        code: String(x.program_code ?? x.program ?? ""),
+        gradeNumber: num(x.class_grade_number ?? x.grade_number),
+      };
+      if (s.name) rows.push({ extId: s.id, data: s });
+    } else if (kind === "parent") {
+      if (x.archived) continue;
+      const p: MbParent = {
+        id: String(x.id),
+        name: fullName(x),
+        email: cut(x.email, 254).toLowerCase(),
+        children: listOf(x.children).map((k: any) => ({
+          id: String(k.id ?? k.student_id),
+          relationship: cut(k.relationship?.name ?? k.relationship, 40) || null,
+        })),
+      };
+      if (p.name && p.children.length) rows.push({ extId: p.id, data: p });
+    } else {
+      if (String(x.role ?? "").toLowerCase() !== "student") continue;
+      const m: MbMembership = { classId: String(x.class_id), userId: String(x.user_id) };
+      if (m.classId && m.userId) rows.push({ extId: `${m.classId}:${m.userId}`, data: m });
+    }
+  }
+  return { rows, totalPages };
+}

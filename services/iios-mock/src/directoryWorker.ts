@@ -210,6 +210,18 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       }
       return;
     }
+    case "add_to_class_many": {
+      // K12-MB-3b: the students of one ManageBac class at once (each checked as for add_to_class)
+      const klass = str(p.class, 64);
+      const learners = Array.isArray(p.learners) ? [...new Set(p.learners.map((x) => str(x, 64)).filter(Boolean))] : [];
+      const c = await ogcClass(klass);
+      if (!c) refuse("unknown_class");
+      if (learners.length === 0 || learners.length > 300) refuse("bad_learners");
+      for (const l of learners) if (!(await principal(l, "learner"))) refuse("unknown_learner");
+      await tx(w.kernel, learners.map((l) => P.kernelEnroll(org, klass, c!.center_id, l)).join("\n"));
+      await tx(w.ogc, learners.map((l) => P.ogcEnroll(org, klass, l)).join("\n"));
+      return;
+    }
     case "deactivate_person": {
       const id = str(p.id, 64);
       if (!(await principal(id))) refuse("unknown_person");
@@ -358,7 +370,7 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
 }
 
 /** Apply up to `max` pending requests, oldest first. Returns what happened, for logs and tests. */
-export async function processPending(w: WorkerPools, max = 50): Promise<{ id: string; state: string; error?: string }[]> {
+export async function processPending(w: WorkerPools, max = 200): Promise<{ id: string; state: string; error?: string }[]> {
   const out: { id: string; state: string; error?: string }[] = [];
   const pending = await w.iios.query(
     "SELECT id, org_id, kind, payload, requested_by FROM iios_directory_request WHERE state = 'pending' ORDER BY id LIMIT $1", [max]);

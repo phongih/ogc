@@ -125,6 +125,12 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
     expect(await run("remove_from_class", { class: "kids-b", learner: "learner-1" })).toMatchObject({ state: "applied" });
     expect(await ogcRows("select count(*)::int n from roster where class_id = 'kids-b'")).toEqual([{ n: 0 }]);
     expect(await run("add_to_class", { class: "nope", learner: "learner-1" })).toMatchObject({ error: "unknown_class" });
+    // K12-MB-3b: many learners at once, all checked first
+    expect(await run("add_to_class_many", { class: "kids-b", learners: ["learner-1", "nobody"] })).toMatchObject({ error: "unknown_learner" });
+    expect(await ogcRows("select count(*)::int n from roster where class_id = 'kids-b'")).toEqual([{ n: 0 }]);
+    expect(await run("add_to_class_many", { class: "kids-b", learners: ["learner-1", "learner-1"] })).toMatchObject({ state: "applied" });
+    expect(await ogcRows("select learner_id from roster where class_id = 'kids-b'")).toEqual([{ learner_id: "learner-1" }]);
+    await run("remove_from_class", { class: "kids-b", learner: "learner-1" });
   });
 
   it("opens a center (ADR-051): kernel center + staff grant, OGC details, rooms, staff, courses; then a class there", async () => {
