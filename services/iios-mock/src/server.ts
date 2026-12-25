@@ -595,10 +595,11 @@ export function buildIiosMock(opts: IiosMockOptions): {
       const b = (req.body ?? {}) as Record<string, unknown>;
       const c = await callerOfGrant(b);
       if (!c?.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
-      // Per learner the caller names (at most 50): consent recorded by the center, and whether a
-      // parent consented from their own account (ADR-050).
+      // Per learner the caller names: consent recorded by the center, and whether a parent
+      // consented from their own account (ADR-050). Up to 2,000 (a K-12 school's whole roll; it
+      // was 50, so the Members page counted most of a large school as without consent).
       const learners = Array.isArray(b.learners)
-        ? b.learners.filter((x): x is string => typeof x === "string" && LABEL.test(x)).slice(0, 50)
+        ? b.learners.filter((x): x is string => typeof x === "string" && LABEL.test(x)).slice(0, 2000)
         : [];
       const center = opts.consent?.center ? await opts.consent.center.list(c.org) : [];
       const consents = await Promise.all(
