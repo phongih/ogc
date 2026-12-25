@@ -32,6 +32,7 @@ import { BlockView, LessonView } from "./BlockView";
 import { ImportLessons, importSummary } from "./ImportLessons";
 import type { ImportResult } from "./importKit";
 import { useI18n, useT } from "../../i18n";
+import { placeLabel, SchoolPlacePicker, useSchoolOptions, type PlaceChoice } from "./SchoolPlace";
 
 export const AUTHORED_STATUS: Record<AuthoredStatus, string> = {
   draft: "Draft — never published",
@@ -122,7 +123,10 @@ function CourseScreen({ c, base }: { c: AuthoredCourseDetail; base: string }) {
           </span>
           <div className="min-w-0 flex-1">
             <h1 className="font-brand text-2xl font-bold tracking-tight">{c.title}</h1>
-            <p className="mt-0.5 text-sm text-muted">{[c.ref, c.level || "—", c.ownerName, api.note].filter(Boolean).join(" · ")}</p>
+            <p className="mt-0.5 text-sm text-muted">
+              {[c.ref, c.school ? placeLabel(c.school) : c.level || "—", c.ownerName, api.note].filter(Boolean).join(" · ")}
+            </p>
+            {c.canEdit && api.school ? <PlaceEditor course={c} /> : null}
             <div className="mt-2 flex flex-wrap gap-1.5">
               <span data-testid="course-status" className="contents">
                 <Chip tone={c.status === "published" ? "success" : c.status === "in_review" ? "warn" : c.status === "unpublished_changes" ? "info" : "plain"} icon={c.status === "in_review" ? "clock" : c.status === "draft" ? undefined : "check"}>
@@ -1392,4 +1396,43 @@ function BlockFields({
       );
     }
   }
+}
+
+/** K12-CS: the course's subject and grade, changed in place (not reviewed, like the cover). */
+function PlaceEditor({ course }: { course: AuthoredCourseDetail }) {
+  const t = useT();
+  const api = useCourseStudioApi();
+  const qc = useQueryClient();
+  const school = useSchoolOptions();
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<PlaceChoice | null>(
+    course.school ? { subject: course.school.subjectId, grade: course.school.gradeId } : null,
+  );
+  const [busy, setBusy] = useState(false);
+  if (!school) return null;
+  if (!open)
+    return (
+      <button type="button" className="mt-1 text-xs font-semibold text-brand hover:underline" onClick={() => setOpen(true)}>
+        {course.school ? t("Change the subject and grade") : t("Set the subject and grade")}
+      </button>
+    );
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      <SchoolPlacePicker options={school} value={place} onChange={setPlace} />
+      <button
+        type="button"
+        disabled={busy}
+        className="rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg"
+        onClick={async () => {
+          setBusy(true);
+          await api.school!.setPlace(course.ref, place);
+          setBusy(false);
+          setOpen(false);
+          void api.onChanged(qc);
+        }}
+      >
+        {t("Save")}
+      </button>
+    </div>
+  );
 }

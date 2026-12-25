@@ -10,6 +10,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AUTHORING_LIMITS, contentIssue, type AuthoredCourseDetail, type AuthoringResult, type CourseContent } from "@ogc/contracts";
 import { Button, Card, ErrorState, PageHeader, Spinner } from "../../ui";
+import { levelOf, SchoolPlacePicker, useSchoolOptions, type PlaceChoice } from "./SchoolPlace";
 import { useT } from "../../i18n";
 import { useCourseStudioApi } from "./courseStudioApi";
 import { ImportLessons, importSummary } from "./ImportLessons";
@@ -84,6 +85,15 @@ function AboutStep({ base, course }: { base: string; course: AuthoredCourseDetai
   const prev = course ? splitSummary(course.draft.summary) : { description: "", audience: "" };
   const [title, setTitle] = useState(course?.draft.title ?? "");
   const [level, setLevel] = useState(course?.draft.level ?? "");
+  // K12-CS: a K-12 school picks the subject and grade instead of a level
+  const school = useSchoolOptions();
+  const [place, setPlace] = useState<PlaceChoice | null>(
+    course?.school ? { subject: course.school.subjectId, grade: course.school.gradeId } : null,
+  );
+  const pick = (p: PlaceChoice | null) => {
+    setPlace(p);
+    if (school) setLevel(p ? levelOf(school, p) : "");
+  };
   const [description, setDescription] = useState(prev.description);
   const [audience, setAudience] = useState(prev.audience);
   const [start, setStart] = useState<"template" | "copy" | "file">("template");
@@ -97,9 +107,14 @@ function AboutStep({ base, course }: { base: string; course: AuthoredCourseDetai
       const summary = composeSummary(description, audience);
       let ref = course?.ref;
       if (!ref) {
-        const r = await api.create(title.trim(), level.trim());
+        const r = await api.create(title.trim(), level.trim(), place ?? undefined);
         if (!r.ok || !r.ref) return r;
         ref = r.ref;
+      }
+      if (course && school && api.school) {
+        const was = course.school ? `${course.school.subjectId}|${course.school.gradeId}` : "";
+        const now = place ? `${place.subject}|${place.grade}` : "";
+        if (was !== now) await api.school.setPlace(ref, place);
       }
       const d = await api.get(ref);
       if (!d) return t("Could not load the course.");
@@ -127,11 +142,19 @@ function AboutStep({ base, course }: { base: string; course: AuthoredCourseDetai
           <span className="font-medium">{t("Course name")}</span>
           <input className={input} value={title} maxLength={AUTHORING_LIMITS.title} autoFocus onChange={(e) => setTitle(e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t("Level")}</span>
-          <input className={input} value={level} maxLength={20} placeholder="A2, B1, IELTS…" onChange={(e) => setLevel(e.target.value)} />
-        </label>
+        {school ? null : (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{t("Level")}</span>
+            <input className={input} value={level} maxLength={20} placeholder="A2, B1, IELTS…" onChange={(e) => setLevel(e.target.value)} />
+          </label>
+        )}
       </div>
+      {school ? (
+        <div className="mt-3 flex flex-col gap-1 text-sm">
+          <span className="font-medium">{t("Subject and grade")}</span>
+          <SchoolPlacePicker options={school} value={place} onChange={pick} className={input} />
+        </div>
+      ) : null}
       <label className="mt-3 flex flex-col gap-1 text-sm">
         <span className="font-medium">{t("What learners will be able to do")}</span>
         <textarea className={input} rows={3} value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />

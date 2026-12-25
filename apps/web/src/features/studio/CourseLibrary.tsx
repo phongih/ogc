@@ -11,6 +11,7 @@ import { Button, Chip, StatGlyph, StatTile, type ChipTone } from "../../ui";
 import { AUTHORED_STATUS, Refused } from "./CourseEditorView";
 import { CoverArt } from "./CourseCover";
 import { useI18n } from "../../i18n";
+import { levelOf, placeLabel, SchoolPlacePicker, useSchoolOptions, type PlaceChoice } from "./SchoolPlace";
 
 const STATUS_TONE: Record<keyof typeof AUTHORED_STATUS, ChipTone> = {
   draft: "plain",
@@ -34,8 +35,12 @@ export function CourseLibrary({ base }: { base: string }) {
   const [status, setStatus] = useState<"" | "published" | "in_review" | "draft">("");
   const [title, setTitle] = useState("");
   const [level, setLevel] = useState("");
+  // K12-CS: a K-12 school picks the subject and grade instead of a level
+  const school = useSchoolOptions();
+  const [place, setPlace] = useState<PlaceChoice | null>(null);
   const create = useMutation({
-    mutationFn: () => api.create(title, level),
+    mutationFn: () =>
+      school && place ? api.create(title, levelOf(school, place), place) : api.create(title, level),
     onSuccess: (r) => {
       void api.onChanged(qc);
       if (r.ok && r.ref) nav(`${base}/${r.ref}`);
@@ -52,7 +57,9 @@ export function CourseLibrary({ base }: { base: string }) {
     (c) =>
       (!owner || c.ownerName === owner) &&
       (!status || (status === "published" ? c.status === "published" || c.status === "unpublished_changes" : c.status === status)) &&
-      words.every((w) => plain(`${c.title} ${c.ref} ${c.level} ${c.ownerName}`).includes(w)),
+      words.every((w) =>
+        plain(`${c.title} ${c.ref} ${c.level} ${c.ownerName} ${c.school ? placeLabel(c.school) : ""}`).includes(w),
+      ),
   );
   return (
     <section aria-label="Courses" className="space-y-4 text-sm">
@@ -138,7 +145,10 @@ export function CourseLibrary({ base }: { base: string }) {
                   </span>
                   <div className="min-w-0 flex-1">
                     <h3 className="line-clamp-2 font-semibold leading-snug group-hover:underline">{c.title}</h3>
-                    <p className="mt-0.5 truncate text-xs text-muted">{c.ref}{c.level ? ` · ${c.level}` : ""}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted">
+                      {c.ref}
+                      {c.school ? ` · ${placeLabel(c.school)}` : c.level ? ` · ${c.level}` : ""}
+                    </p>
                   </div>
                 </div>
                 <div className="space-y-2.5 p-4 pt-3">
@@ -170,15 +180,23 @@ export function CourseLibrary({ base }: { base: string }) {
             maxLength={120}
             onChange={(e) => setTitle(e.target.value)}
           />
-          <input
-            aria-label="New course level"
-            placeholder={t("Level (A2, B1…)")}
-            className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2 sm:w-32 sm:flex-none"
-            value={level}
-            maxLength={20}
-            onChange={(e) => setLevel(e.target.value)}
-          />
-          <Button variant="ghost" onClick={() => create.mutate()} disabled={create.isPending}>
+          {school ? (
+            <SchoolPlacePicker options={school} value={place} onChange={setPlace} />
+          ) : (
+            <input
+              aria-label="New course level"
+              placeholder={t("Level (A2, B1…)")}
+              className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2 sm:w-32 sm:flex-none"
+              value={level}
+              maxLength={20}
+              onChange={(e) => setLevel(e.target.value)}
+            />
+          )}
+          <Button
+            variant="ghost"
+            onClick={() => create.mutate()}
+            disabled={create.isPending || (!!school && !place)}
+          >
             {t("New course")}
           </Button>
         </div>

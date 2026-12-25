@@ -24,6 +24,7 @@ import type {
   TimetableImportResult,
   StudentsPlan,
   SchoolPositions,
+  AuthoredCourseSummary,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
@@ -1240,6 +1241,71 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     });
     expect(JSON.stringify(mine)).not.toContain("ốm");
     expect((await linh("GET", "/v1/school/homeroom-attendance")).statusCode).toBe(403);
+  });
+
+  it("K12-CS: a K-12 course sits on a subject and grade; the programme's coordinator reviews it", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const sam = await as(SAM);
+    const ben = await as("iios-principal-teacher-2");
+    const o = await overview(sam);
+    const subj = o.subjects.find((x) => x.programmeId === myp)!;
+    const g = o.programmes.find((p) => p.id === myp)!.grades[0]!;
+    const other = o.programmes.find((p) => p.id === lower)!.grades[0]!;
+    // a grade of another programme is refused
+    expect(
+      json<{ ok: boolean }>(
+        await sam("POST", "/v1/courses", {
+          title: "Unit on rates",
+          school: { subject: subj.id, grade: other.id },
+        }),
+      ).ok,
+    ).toBe(false);
+    const made = json<{ ok: boolean; ref: string }>(
+      await sam("POST", "/v1/courses", {
+        title: "Unit on rates",
+        school: { subject: subj.id, grade: g.id },
+      }),
+    );
+    expect(made.ok).toBe(true);
+    const list = json<{ courses: AuthoredCourseSummary[] }>(
+      await sam("GET", "/v1/courses"),
+    ).courses;
+    const mine = list.find((c) => c.ref === made.ref)!;
+    expect(mine).toMatchObject({
+      level: g.label,
+      school: { programmeId: myp, subjectId: subj.id, gradeId: g.id },
+    });
+    // every grade of the subject
+    expect(
+      json<{ ok: boolean }>(
+        await sam("POST", `/v1/courses/${made.ref}/school`, { school: { subject: subj.id } }),
+      ).ok,
+    ).toBe(true);
+    // the MYP coordinator reads and reviews it once it is submitted
+    await admin("POST", "/v1/school/positions", {
+      principal: "iios-principal-teacher-2",
+      kind: "coordinator",
+      programme: myp,
+    });
+    // (in review as submitted by Sam: an empty draft cannot be submitted through the API)
+    await su.query(
+      `update authored_course set pending_content = draft, pending_by = $2, pending_by_name = 'Sam', pending_at = now()
+        where org_id = $1 and ref = $3`,
+      [NOVA, SAM, made.ref],
+    );
+    const seen = json<{ courses: AuthoredCourseSummary[] }>(
+      await ben("GET", "/v1/courses"),
+    ).courses.find((c) => c.ref === made.ref);
+    expect(seen).toMatchObject({ status: "in_review", canReview: true, school: { gradeId: null } });
+    const pos = json<SchoolPositions>(await admin("GET", "/v1/school/positions")).positions.find(
+      (p) => p.principalId === "iios-principal-teacher-2",
+    )!;
+    await admin("POST", `/v1/school/positions/${pos.id}/end`, {});
+    expect(
+      json<{ courses: AuthoredCourseSummary[] }>(await ben("GET", "/v1/courses")).courses.find(
+        (c) => c.ref === made.ref,
+      ),
+    ).toBeUndefined();
   });
 
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {

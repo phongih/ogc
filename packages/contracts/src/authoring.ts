@@ -821,6 +821,17 @@ export interface AuthoredCourseSummary {
   updatedAt: string;
   canEdit: boolean;
   canReview: boolean; // in review and the viewer may approve / return it
+  /** K12-CS: a K-12 school's course: its programme, subject and grade (from the school's structure) */
+  school?: CourseSchoolPlace | null;
+}
+/** K12-CS: where a course sits in a K-12 school */
+export interface CourseSchoolPlace {
+  programmeId: string;
+  programme: string;
+  subjectId: string;
+  subject: string;
+  gradeId: string | null;
+  grade: string | null;
 }
 
 export interface AuthoredCourseDetail extends AuthoredCourseSummary {

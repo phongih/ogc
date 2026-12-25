@@ -11,16 +11,18 @@ import { platformApi } from "./client";
 import { shrinkImage } from "./appearance/AppearanceDialog";
 import { useSignedIn } from "./App";
 import { PolicyBanner } from "./workforce";
+import { usePackages } from "./packages";
 
 export function PlatformCourseStudioApi({ children }: { children: ReactNode }) {
   const s = useSignedIn();
+  const k12 = usePackages(s).includes("k12");
   const api = useMemo<CourseStudioApi>(
     () => ({
       key: ["course-studio", s.principalId],
       note: "",
       list: () => platformApi.courses(s),
       get: (ref) => platformApi.course(s, ref),
-      create: (title, level) => platformApi.createCourse(s, title, level),
+      create: (title, level, school) => platformApi.createCourse(s, title, level, school),
       saveDraft: (ref, content, rev) => platformApi.saveCourseDraft(s, ref, content, rev),
       submit: (ref) => platformApi.courseStep(s, ref, "submit"),
       withdraw: (ref) => platformApi.courseStep(s, ref, "withdraw"),
@@ -41,8 +43,33 @@ export function PlatformCourseStudioApi({ children }: { children: ReactNode }) {
         searchUnsplash: (q, page) => platformApi.searchUnsplash(s, q, page),
         setCover: (ref, cover) => platformApi.setCourseCover(s, ref, cover),
       },
+      // K12-CS: a K-12 school's courses sit on a subject and grade of its structure
+      ...(k12
+        ? {
+            school: {
+              options: async () => {
+                const o = await platformApi.school(s).catch(() => null);
+                if (!o) return null;
+                return {
+                  programmes: o.programmes
+                    .map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      grades: p.grades.map((g) => ({ id: g.id, label: g.label })),
+                      subjects: o.subjects
+                        .filter((x) => x.programmeId === p.id && x.active)
+                        .map((x) => ({ id: x.id, name: x.name })),
+                    }))
+                    .filter((p) => p.subjects.length),
+                };
+              },
+              setPlace: (ref: string, place: { subject: string; grade: string | null } | null) =>
+                platformApi.setCourseSchool(s, ref, place),
+            },
+          }
+        : {}),
     }),
-    [s],
+    [s, k12],
   );
   return <CourseStudioApiContext.Provider value={api}>{children}</CourseStudioApiContext.Provider>;
 }

@@ -21,6 +21,7 @@ import { Button, Chip, EmptyState, ErrorState, PageHeader, Spinner, StatGlyph } 
 import { AUTHORED_STATUS } from "./CourseEditorView";
 import { CourseLibrary } from "./CourseLibrary";
 import { useStudioLinksApi } from "./studioLinksApi";
+import { useCourseStudioApi } from "./courseStudioApi";
 import { useI18n, useT } from "../../i18n";
 
 const STATUS: Record<StudioCourseStatus, string> = AUTHORED_STATUS;
@@ -60,6 +61,8 @@ export function StudioCoursesView({
 }) {
   const t = useT();
   const api = useStudioLinksApi();
+  // K12-CS: a K-12 school's courses sit on a subject and grade
+  const k12 = !!useCourseStudioApi().school;
   const q = useQuery({ queryKey: [...api.key, "overview"], queryFn: () => api.getOverview() });
   if (q.isLoading) return <Spinner label="Loading Course Studio" />;
   if (q.isError)
@@ -78,7 +81,9 @@ export function StudioCoursesView({
         )}{" "}
         {t(
           o.role === "teacher"
-            ? "Propose a published course for your class; center staff link it."
+            ? k12
+              ? "Each course belongs to a subject and grade of the school. Propose a published course for your class; staff link it, and the programme's coordinator reviews courses."
+              : "Propose a published course for your class; center staff link it."
             : "Class teachers propose; you link, reject or unlink, and set weekly prep hours (they count in Workforce).",
         )}
       </p>

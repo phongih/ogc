@@ -34,7 +34,7 @@ export interface CourseStudioApi {
   note: string;
   list(): Promise<{ courses: AuthoredCourseSummary[]; canCreate: boolean } | null>;
   get(ref: string): Promise<AuthoredCourseDetail | null>;
-  create(title: string, level: string): Promise<AuthoringResult>;
+  create(title: string, level: string, school?: { subject: string; grade: string | null }): Promise<AuthoringResult>;
   saveDraft(ref: string, content: CourseContent, baseRevision: number): Promise<AuthoringResult>;
   submit(ref: string): Promise<AuthoringResult>;
   withdraw(ref: string): Promise<AuthoringResult>;
@@ -43,6 +43,22 @@ export interface CourseStudioApi {
   onChanged(qc: QueryClient): Promise<unknown> | void;
   covers?: CoverApi;
   assignments?: AssignApi;
+  /** K12-CS: a K-12 school's courses sit on a subject and grade (unset: a language school) */
+  school?: SchoolCourseApi;
+}
+
+/** K12-CS: the school's structure for the pickers, and setting a course's subject and grade */
+export interface SchoolOptions {
+  programmes: {
+    id: string;
+    name: string;
+    grades: { id: string; label: string }[];
+    subjects: { id: string; name: string }[];
+  }[];
+}
+export interface SchoolCourseApi {
+  options(): Promise<SchoolOptions | null>;
+  setPlace(ref: string, place: { subject: string; grade: string | null } | null): Promise<AuthoringResult>;
 }
 
 type Step = { ok: boolean; added?: number; reason?: string; detail?: string };

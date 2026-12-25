@@ -3473,6 +3473,13 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Programme · subject": "Chương trình · môn",
+  "Every grade": "Mọi khối",
+  "Subject and grade": "Môn và khối",
+  "Change the subject and grade": "Đổi môn và khối",
+  "Set the subject and grade": "Gắn môn và khối",
+  "Each course belongs to a subject and grade of the school. Propose a published course for your class; staff link it, and the programme's coordinator reviews courses.":
+    "Mỗi khoá học thuộc một môn và khối của trường. Đề xuất khoá học đã xuất bản cho lớp của mình; nhân viên gắn khoá vào lớp, Coordinator của chương trình duyệt khoá học.",
   "This belongs to a programme you do not coordinate.": "Mục này thuộc chương trình anh/chị không phụ trách.",
   "This person already holds this role.": "Người này đã giữ vai trò này.",
   "Only a teacher or a staff member of the school can hold an academic role.":
