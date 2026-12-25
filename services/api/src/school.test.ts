@@ -1512,7 +1512,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             id: 201,
             name: "MYP 1 Mathematics",
             program_code: "myp",
-            grade_number: 6,
+            grade_number: 7,
             subject_id: 1001,
             start_term_id: 712,
             end_term_id: 712,
@@ -1527,7 +1527,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             id: 204,
             name: "MYP 1 Maths B",
             program_code: "myp",
-            grade_number: 6,
+            grade_number: 7,
             subject_id: 5005,
             start_term_id: 712,
             end_term_id: 712,
@@ -1537,7 +1537,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             id: 205,
             name: "MYP 1 Mystery",
             program_code: "myp",
-            grade_number: 6,
+            grade_number: 7,
             subject_id: 5006,
             start_term_id: 712,
             end_term_id: 712,
@@ -1547,7 +1547,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             id: 202,
             name: "Advisory",
             program_code: "myp",
-            grade_number: 6,
+            grade_number: 7,
             subject_id: null,
             teachers: [],
           },
@@ -1555,7 +1555,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             id: 203,
             name: "Old class",
             program_code: "myp",
-            grade_number: 6,
+            grade_number: 7,
             subject_id: 1001,
             start_term_id: 5,
             end_term_id: 5,
@@ -1566,12 +1566,12 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       },
       "/v2p3/year-groups": {
         year_groups: [
-          { id: 301, name: "MYP 1A", program_code: "myp", grade_number: 6 },
+          { id: 301, name: "MYP 1A", program_code: "myp", grade_number: 7 },
           {
             id: 302,
             name: "DP Class of 2027",
             program_code: "diploma",
-            grade_number: 12,
+            grade_number: 13,
             grade: "DP 2",
           },
         ],
@@ -1667,9 +1667,11 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).people;
       expect(pre.teachers).toMatchObject({ matched: 1, invite: 1, staff: [expect.any(String)] });
       expect(pre.classes).toMatchObject({
-        create: 2,
-        skipped: { noSubject: 1, pastYear: 1, noProgramme: 1 },
-        unmatchedSubjects: [{ code: "myp", names: ["Unknown Subject"] }],
+        create: 3,
+        skipped: { noSubject: 1, pastYear: 1, noProgramme: 0 },
+        unmatchedSubjects: [],
+        // a subject the structure import did not bring is made in the class's programme
+        newSubjects: ["Unknown Subject"],
       });
       expect(pre.homerooms.skippedGroups).toEqual([
         { name: "DP Class of 2027", code: "diploma", grade: "DP 2", reason: "no_programme" },
@@ -1681,7 +1683,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const one = json<{ people: PeoplePlan }>(
         await admin("POST", "/v1/school/managebac/people", { apply: true }),
       ).people;
-      expect(one).toMatchObject({ applied: true, queued: 3, failed: 0, pending: true });
+      expect(one).toMatchObject({ applied: true, queued: 4, failed: 0, pending: true });
       expect(
         queue.items.map((x) => [
           x.kind,
@@ -1692,6 +1694,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         ["add_person", "teacher", "new.teacher@school.example"],
         ["add_class", "MYP 1 Mathematics", TARA],
         ["add_class", "MYP 1 Maths B", TARA],
+        ["add_class", "MYP 1 Mystery", undefined],
       ]);
       const hr = (await su.query("select name, teacher_id from k12_homeroom where name = 'MYP 1A'"))
         .rows;
@@ -1715,11 +1718,20 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(two.homerooms).toMatchObject({ create: 0, linked: 1 });
       const k = (
         await su.query(
-          "select year_id, grade_id is not null as graded from k12_class where class_id = $1",
+          `select k.year_id, g.label as grade from k12_class k join k12_grade g on g.id = k.grade_id
+            where k.class_id = $1`,
           [cls],
         )
       ).rows[0];
-      expect(k).toMatchObject({ graded: true });
+      // ManageBac grade_number 7 is Grade 6
+      expect(k).toMatchObject({ grade: "MYP 1 (Grade 6)" });
+      expect(
+        (
+          await su.query(
+            "select g.label from k12_homeroom h join k12_grade g on g.id = h.grade_id where h.name = 'MYP 1A'",
+          )
+        ).rows,
+      ).toEqual([{ label: "MYP 1 (Grade 6)" }]);
       expect(
         (
           await su.query("select id from k12_year where id = $1 and programme_id = $2", [
@@ -1735,6 +1747,28 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           ])
         ).rows,
       ).toEqual([{ teacher_id: nam, role: "co_teacher" }]);
+      // a class and a homeroom put one grade too high (the first SNA import) are moved back
+      await su.query(
+        `update k12_class set grade_id = (select id from k12_grade where programme_id = $2 and number = 7) where class_id = $1`,
+        [cls, myp],
+      );
+      await su.query(
+        `update k12_homeroom set grade_id = (select id from k12_grade where programme_id = $1 and number = 7) where name = 'MYP 1A'`,
+        [myp],
+      );
+      const fix = json<{ people: PeoplePlan }>(
+        await admin("POST", "/v1/school/managebac/people", { apply: true }),
+      ).people;
+      expect(fix.classes.regrade).toBe(1);
+      expect(fix.homerooms.regrade).toBe(1);
+      expect(
+        (
+          await su.query(
+            "select g.number from k12_class k join k12_grade g on g.id = k.grade_id where k.class_id = $1",
+            [cls],
+          )
+        ).rows,
+      ).toEqual([{ number: 6 }]);
       // nothing twice
       const three = json<{ people: PeoplePlan }>(
         await admin("POST", "/v1/school/managebac/people", { apply: true }),

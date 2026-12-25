@@ -569,6 +569,22 @@ function PeopleView({ p }: { p: PeoplePlan }) {
           </Chip>
         ) : null}
       </div>
+      {p.classes.regrade || p.homerooms.regrade ? (
+        <p className="text-xs text-amber">
+          {t(
+            "Moved to their right grade: {c} classes, {h} homerooms (ManageBac's grade number is the grade plus one).",
+            {
+              c: p.classes.regrade ?? 0,
+              h: p.homerooms.regrade ?? 0,
+            },
+          )}
+        </p>
+      ) : null}
+      {p.classes.newSubjects?.length ? (
+        <p className="text-xs text-muted">
+          {t("Subjects made for these classes: {list}", { list: p.classes.newSubjects.join(", ") })}
+        </p>
+      ) : null}
       {(p.classes.unmatchedSubjects ?? []).map((u) => (
         <p key={u.code} className="text-xs text-danger">
           {t(

@@ -338,14 +338,21 @@ export interface PeopleState {
   emails: Map<string, string>;
   staff: Map<string, string>;
   classes: { id: string; teacher_id: string | null }[];
-  k12Classes: Set<string>;
+  /** attached classes → their grade */
+  k12Classes: Map<string, string | null>;
   classTeachers: Set<string>;
   programmes: { id: string; preset: string }[];
   years: { id: string; programme_id: string; is_current: boolean }[];
   terms: { id: string; year_id: string }[];
   grades: { id: string; programme_id: string; number: number; label: string }[];
   subjects: { id: string; programme_id: string; name: string }[];
-  homerooms: { id: string; year_id: string; name: string; teacher_id: string | null }[];
+  homerooms: {
+    id: string;
+    year_id: string;
+    name: string;
+    teacher_id: string | null;
+    grade_id: string;
+  }[];
   ext: { kind: string; ext_id: string; ogc_id: string }[];
   pending: boolean;
 }
@@ -382,6 +389,9 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
       teacherId: string | null;
     }[],
     homeroomTeacher: [] as { id: string; teacherId: string }[],
+    subjects: [] as { id: string; programmeId: string; name: string }[],
+    regrade: [] as { classId: string; gradeId: string | null }[],
+    homeroomGrade: [] as { id: string; gradeId: string }[],
   };
   const plan: Omit<PeoplePlan, "at" | "applied" | "queued" | "failed"> = {
     center: center ? { id: center.id, name: center.name } : null,
@@ -411,6 +421,15 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
       null
     );
   };
+  // ManageBac's grade_number is the grade plus one (Grade 1 = 2, Grade 10 = 11, DP 1 = 12)
+  const gradeOf = (programmeId: string, mbNumber: number | null, label = "") =>
+    (mbNumber !== null
+      ? s.grades.find((x) => x.programme_id === programmeId && x.number === mbNumber - 1)
+      : undefined) ??
+    (label
+      ? s.grades.find((x) => x.programme_id === programmeId && norm(x.label) === norm(label))
+      : undefined) ??
+    null;
   // a class's subject: the imported link, else the same name in the class's programme
   const mbSubject = new Map(mb.subjects.map((x) => [x.id, x]));
   const unmatched = new Map<string, Set<string>>();
@@ -430,6 +449,18 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
       ops.links.push({ kind: "subject", extId: k.subjectId, ogcId: hit.id });
       s.ext.push({ kind: "subject", ext_id: k.subjectId, ogc_id: hit.id });
       return hit.id;
+    }
+    // a ManageBac subject the structure import did not bring (PYP "Homeroom"): made now
+    const name = named ? cut(named.name, 80) : "";
+    if (p && name.length >= 2) {
+      const id = randomUUID();
+      ops.subjects.push({ id, programmeId: p.id, name });
+      ops.links.push({ kind: "subject", extId: k.subjectId, ogcId: id });
+      s.subjects.push({ id, programme_id: p.id, name });
+      s.ext.push({ kind: "subject", ext_id: k.subjectId, ogc_id: id });
+      subjectOf.set(id, p.id);
+      plan.classes.newSubjects = [...(plan.classes.newSubjects ?? []), name];
+      return id;
     }
     if (!unmatched.has(k.code)) unmatched.set(k.code, new Set());
     unmatched.get(k.code)!.add(named?.name || `#${k.subjectId}`);
@@ -518,12 +549,13 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
       continue;
     }
     plan.classes.linked++;
+    const gradeId = gradeOf(w.programmeId, w.k.gradeNumber)?.id ?? null;
     if (!s.k12Classes.has(linked)) {
-      const gradeId =
-        s.grades.find((g) => g.programme_id === w.programmeId && g.number === w.k.gradeNumber)
-          ?.id ?? null;
       ops.attach.push({ classId: linked, yearId: w.yearId, subjectId: w.subjectId, gradeId });
       plan.classes.attach++;
+    } else if (s.k12Classes.get(linked) !== gradeId) {
+      ops.regrade.push({ classId: linked, gradeId });
+      plan.classes.regrade = (plan.classes.regrade ?? 0) + 1;
     }
     if (!row.teacher_id && main?.t?.ready) {
       ops.setTeacher.push({ classId: linked, teacherId: main.t.id! });
@@ -549,12 +581,7 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
   for (const g of groups) {
     const p = programmeFor(g.code);
     const year = p ? s.years.find((y) => y.programme_id === p.id && y.is_current) : undefined;
-    const grade = p
-      ? (s.grades.find((x) => x.programme_id === p.id && x.number === g.gradeNumber) ??
-        s.grades.find(
-          (x) => x.programme_id === p.id && !!g.gradeLabel && norm(x.label) === norm(g.gradeLabel),
-        ))
-      : undefined;
+    const grade = p ? gradeOf(p.id, g.gradeNumber, g.gradeLabel) : null;
     if (!year || !grade) {
       plan.homerooms.skipped++;
       plan.homerooms.skippedGroups!.push({
@@ -575,6 +602,10 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
     if (existing) {
       plan.homerooms.linked++;
       if (!linked) ops.links.push({ kind: "homeroom", extId: g.id, ogcId: existing.id });
+      if (existing.grade_id !== grade.id) {
+        ops.homeroomGrade.push({ id: existing.id, gradeId: grade.id });
+        plan.homerooms.regrade = (plan.homerooms.regrade ?? 0) + 1;
+      }
       if (!existing.teacher_id && adv?.id) {
         ops.homeroomTeacher.push({ id: existing.id, teacherId: adv.id });
         plan.homerooms.teacher++;
@@ -902,7 +933,7 @@ export function registerSchoolManagebac(
         tx.selectFrom("teacher").select(["id", "principal_id"]).execute(),
         tx.selectFrom("staff_member").select(["principal_id", "display_name"]).execute(),
         tx.selectFrom("class").select(["id", "teacher_id"]).execute(),
-        tx.selectFrom("k12_class").select("class_id").execute(),
+        tx.selectFrom("k12_class").select(["class_id", "grade_id"]).execute(),
         tx.selectFrom("k12_class_teacher").select(["class_id", "teacher_id"]).execute(),
         tx
           .selectFrom("k12_programme")
@@ -914,7 +945,10 @@ export function registerSchoolManagebac(
         tx.selectFrom("k12_term").select(["id", "year_id"]).execute(),
         tx.selectFrom("k12_grade").select(["id", "programme_id", "number", "label"]).execute(),
         tx.selectFrom("k12_subject").select(["id", "programme_id", "name"]).execute(),
-        tx.selectFrom("k12_homeroom").select(["id", "year_id", "name", "teacher_id"]).execute(),
+        tx
+          .selectFrom("k12_homeroom")
+          .select(["id", "year_id", "name", "teacher_id", "grade_id"])
+          .execute(),
         tx
           .selectFrom("k12_ext")
           .select(["kind", "ext_id", "ogc_id"])
@@ -929,7 +963,7 @@ export function registerSchoolManagebac(
         emails,
         staff: new Map(staff.map((x) => [x.principal_id, x.display_name])),
         classes,
-        k12Classes: new Set(k12c.map((x) => x.class_id)),
+        k12Classes: new Map(k12c.map((x) => [x.class_id, x.grade_id])),
         classTeachers: new Set(ct.map((x) => `${x.class_id}|${x.teacher_id}`)),
         programmes,
         years,
@@ -992,6 +1026,31 @@ export function registerSchoolManagebac(
             .onConflict((oc) =>
               oc.columns(["org_id", "source", "kind", "ext_id"]).doUpdateSet({ ogc_id: l.ogcId }),
             )
+            .execute();
+        for (const x of ops.subjects)
+          await tx
+            .insertInto("k12_subject")
+            .values({
+              org_id: org,
+              id: x.id,
+              programme_id: x.programmeId,
+              name: x.name,
+              group_name: "",
+              source: "managebac",
+            })
+            .onConflict((oc) => oc.doNothing())
+            .execute();
+        for (const x of ops.regrade)
+          await tx
+            .updateTable("k12_class")
+            .set({ grade_id: x.gradeId })
+            .where("class_id", "=", x.classId)
+            .execute();
+        for (const x of ops.homeroomGrade)
+          await tx
+            .updateTable("k12_homeroom")
+            .set({ grade_id: x.gradeId })
+            .where("id", "=", x.id)
             .execute();
         for (const a of ops.attach)
           await tx
