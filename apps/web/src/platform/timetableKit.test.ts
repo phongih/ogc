@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDay, rowsOfPaste } from "./timetableKit";
+import { parseDay, periodNumber, rowsOfPaste } from "./timetableKit";
 
 describe("timetable import (K12-2a)", () => {
   it("reads Vietnamese, English and rotation days", () => {
@@ -38,5 +38,14 @@ describe("bell schedule pasted as lines (K12-MB-2d)", () => {
       { label: "Tiết 11", startsAt: "15:15", endsAt: "16:30", kind: "lesson" },
     ]);
     expect(r.unread).toEqual([6]);
+  });
+});
+
+describe("periodNumber", () => {
+  it("reads the number of a period's name", () => {
+    expect(periodNumber("Tiết 3")).toBe(3);
+    expect(periodNumber("Tiết 3 (Break)")).toBe(3);
+    expect(periodNumber("Period 0 (Homeroom)")).toBe(0);
+    expect(periodNumber("Lunch")).toBeNull();
   });
 });

@@ -1817,6 +1817,31 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           .n,
       ).toBe(0);
 
+      // MB-2f: once the bell schedule numbers its breaks, the numbering that fits it wins
+      await su.query(
+        `update k12_period set kind = 'break', label = label || ' (Break)'
+          where programme_id = $1 and label in ('Tiết 1', 'Tiết 4')`,
+        [myp],
+      );
+      const fit = json<{ timetable: TimetableImportResult }>(
+        await admin("POST", "/v1/school/managebac/timetable", { offset: 0 }),
+      ).timetable;
+      expect(fit.offsets).toEqual([{ programme: expect.any(String), offset: 0 }]);
+      expect(fit.missingPeriods).toEqual([{ programme: expect.any(String), periods: [17] }]);
+      expect(
+        (
+          await su.query(
+            `select s.day, p.label from k12_slot s join k12_period p on p.id = s.period_id
+              where s.class_id = $1 order by s.day`,
+            [cls],
+          )
+        ).rows,
+      ).toEqual([
+        { day: 1, label: "Tiết 2" },
+        { day: 3, label: "Tiết 5" },
+        { day: 6, label: "Tiết 3" },
+      ]);
+
       // the GETs never touch students or parents
       expect(mbCalls.some((x) => /students|parents|memberships/.test(x))).toBe(false);
       // staff without org admin cannot run it

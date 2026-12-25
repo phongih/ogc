@@ -27,6 +27,7 @@ import { useSignedIn } from "./App";
 import { Field, INPUT, Problem, useSchoolWrite } from "./schoolKit";
 import {
   bellRowsOfText,
+  periodNumber,
   rowsOfFile,
   rowsOfPaste,
   timetableTemplate,
@@ -771,13 +772,24 @@ function Bells({ v }: { v: TimetableView }) {
       setPasteNote(t("No line could be read."));
       return;
     }
-    // a period keeps its id (and its lessons) when its name stays the same
-    setRows((old) =>
-      r.rows.map((x) => ({
-        ...x,
-        id: old.find((o) => o.id && o.label.trim().toLowerCase() === x.label.toLowerCase())?.id,
-      })),
-    );
+    // a period keeps its id (and its lessons) when its name stays the same, else its number
+    setRows((old) => {
+      const taken = new Set<string>();
+      const byName = r.rows.map((x) => {
+        const o = old.find((o) => o.id && o.label.trim().toLowerCase() === x.label.toLowerCase());
+        if (o?.id) taken.add(o.id);
+        return o?.id;
+      });
+      return r.rows.map((x, i) => {
+        let id = byName[i];
+        const n = periodNumber(x.label);
+        if (!id && n !== null) {
+          id = old.find((o) => o.id && !taken.has(o.id) && periodNumber(o.label) === n)?.id;
+          if (id) taken.add(id);
+        }
+        return { ...x, id };
+      });
+    });
     setPasteNote(
       r.unread.length
         ? t("{n} periods read · lines not read: {lines}", {

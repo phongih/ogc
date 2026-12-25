@@ -1182,12 +1182,17 @@ export function registerSchoolManagebac(
     for (const r of read)
       if (!offsets.has(r.row.programme_id))
         offsets.set(r.row.programme_id, await periodOffset(c, r.row.ext_id, day, r.row.preset));
-    for (const r of read) {
-      const off = offsets.get(r.row.programme_id) ?? 0;
-      r.slots = r.slots
-        .map((x) => ({ ...x, period: x.period + off }))
-        .filter((x) => x.period >= 0 && x.period <= 20);
-    }
+    const raw = new Map(read.map((r) => [r, r.slots]));
+    const shift = () => {
+      for (const r of read) {
+        const off = offsets.get(r.row.programme_id) ?? 0;
+        r.slots = raw
+          .get(r)!
+          .map((x) => ({ ...x, period: x.period + off }))
+          .filter((x) => x.period >= 0 && x.period <= 20);
+      }
+    };
+    shift();
     await caller.write<unknown>("POST /v1/school/managebac/timetable", B.data, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtext('schedule:' || ${caller.ctx.orgId}))`.execute(
         tx,
@@ -1251,7 +1256,19 @@ export function registerSchoolManagebac(
           if (n !== null && !m.has(n)) m.set(n, p.id);
         }
         periodsOf.set(programmeId, m);
+        // a bell schedule with numbered breaks shows ManageBac's numbering: keep the offset
+        // (0 or -1) that leaves the fewest lessons on a break or on no period
+        const breaks = lessons.filter((p) => p.kind === "break").map((p) => periodNumber(p.label));
+        if (breaks.some((n) => n !== null)) {
+          const mine = read.filter((r) => r.row.programme_id === programmeId);
+          const misses = (off: number) =>
+            mine.reduce((n, r) => n + raw.get(r)!.filter((x) => !m.has(x.period + off)).length, 0);
+          const now = offsets.get(programmeId) ?? 0;
+          const other = now === 0 ? -1 : 0;
+          if (misses(other) < misses(now)) offsets.set(programmeId, other);
+        }
       }
+      shift();
       // one "ManageBac" timetable per year (weekly), unless the year already has another for those dates
       const ttOf = new Map<string, string | null>();
       for (const r of read) {
