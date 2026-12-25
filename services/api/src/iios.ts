@@ -107,7 +107,7 @@ export interface DirectoryState {
   signIn: { principal: string; email: string; state: "linked" | "invited" }[];
   /** OGC-ADR-059: Zalo sign-in per principal — linked, or a link code waiting. */
   zalo?: { principal: string; state: "linked" | "code" }[];
-  claims: { guardian: string; learner: string; claimedBy: string; verifiedAt: string | null; verifiedBy: string | null }[];
+  claims: { guardian: string; learner: string; claimedBy: string; verifiedAt: string | null; verifiedBy: string | null; guardianName?: string }[];
   requests: { id: string; kind: string; payload: Record<string, unknown>; requestedBy: string; state: string; error: string | null; createdAt: string; doneAt: string | null }[];
   /** Per learner asked for (ADR-050): consent the center recorded, and a parent's own consent. */
   consents?: {

@@ -80,6 +80,8 @@ export function registerMembers(app: Api, iios: IiosClient): void {
     const guardians = new Map<string, { name: string; children: { learner: string; name: string; verified: boolean }[] }>();
     for (const c of s.claims) {
       const g = guardians.get(c.guardian) ?? { name: "", children: [] };
+      // the name given when the parent was added (the queue's recent requests no longer hold it)
+      if (!g.name && c.guardianName) g.name = c.guardianName;
       g.children.push({ learner: c.learner, name: learnerName.get(c.learner) ?? c.learner, verified: c.verifiedAt !== null });
       guardians.set(c.guardian, g);
     }
