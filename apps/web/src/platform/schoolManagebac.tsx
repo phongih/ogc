@@ -18,7 +18,7 @@ import type {
 } from "@ogc/contracts";
 import { Button, Card, Chip, ErrorState, Spinner, StatTile, type ChipTone } from "../ui";
 import { useT } from "../i18n";
-import { platformApi } from "./client";
+import { ApiError, platformApi } from "./client";
 import { useSignedIn } from "./App";
 import { Field, INPUT, useSchoolWrite } from "./schoolKit";
 
@@ -629,16 +629,37 @@ function Timetables({ canImport }: { canImport: boolean }) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [sum, setSum] = useState<TimetableImportResult | null>(null);
   const [problem, setProblem] = useState("");
+  // where an import that stopped goes on from (the next press continues it)
+  const [resume, setResume] = useState<{
+    offset: number;
+    acc: TimetableImportResult | null;
+  } | null>(null);
   const run = async () => {
     setBusy(true);
     setProblem("");
-    setSum(null);
-    let offset: number | null = 0;
-    let acc: TimetableImportResult | null = null;
+    let offset: number | null = resume?.offset ?? 0;
+    let acc: TimetableImportResult | null = resume?.acc ?? null;
+    if (!resume) setSum(null);
+    setResume(null);
+    let tries = 0;
     try {
       while (offset !== null) {
-        const r = await platformApi.schoolWrite(s, "/managebac/timetable", { offset });
+        let r;
+        try {
+          r = await platformApi.schoolWrite(s, "/managebac/timetable", { offset });
+        } catch (e) {
+          // a slow answer (proxy timeout) or a lost connection: the same part, twice more
+          const status = e instanceof ApiError ? e.status : 0;
+          if (status !== 502 && tries < 2) {
+            tries++;
+            await new Promise((ok) => setTimeout(ok, 3000));
+            continue;
+          }
+          throw e;
+        }
+        tries = 0;
         if (!r.ok || !r.timetable) {
+          setResume({ offset, acc });
           setProblem(r.ok ? "invalid" : r.reason);
           break;
         }
@@ -658,6 +679,7 @@ function Timetables({ canImport }: { canImport: boolean }) {
               done: acc.done + x.done,
               slots: acc.slots + x.slots,
               noSlots: acc.noSlots + x.noSlots,
+              unread: (acc.unread ?? 0) + (x.unread ?? 0),
               placeholders: [...new Set([...acc.placeholders, ...x.placeholders])],
               skippedYears: [...new Set([...acc.skippedYears, ...x.skippedYears])],
               missingPeriods: merge(acc.missingPeriods, x.missingPeriods),
@@ -671,8 +693,15 @@ function Timetables({ canImport }: { canImport: boolean }) {
         setSum(acc);
         offset = x.next;
       }
-    } catch {
-      setProblem("managebac_unreachable");
+    } catch (e) {
+      setResume(offset === null ? null : { offset, acc });
+      const reason =
+        e instanceof ApiError && e.body && typeof e.body === "object" && "reason" in e.body
+          ? String((e.body as { reason: unknown }).reason)
+          : "";
+      setProblem(
+        reason || "OGC did not finish answering. Press again: the import goes on where it stopped.",
+      );
     } finally {
       setBusy(false);
       void qc.invalidateQueries({ queryKey: ["school"] });
@@ -689,7 +718,11 @@ function Timetables({ canImport }: { canImport: boolean }) {
       {canImport ? (
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <Button disabled={busy} onClick={() => void run()}>
-            {busy ? t("Importing…") : t("Import the timetables")}
+            {busy
+              ? t("Importing…")
+              : resume
+                ? t("Go on with the import")
+                : t("Import the timetables")}
           </Button>
           {progress ? (
             <span className="flex items-center gap-2 text-sm">
@@ -729,6 +762,14 @@ function Timetables({ canImport }: { canImport: boolean }) {
               })}
             </p>
           )}
+          {sum.unread ? (
+            <p className="text-amber">
+              {t(
+                "ManageBac did not give the timetable of {n} classes this time; they were left as they were. Import again later.",
+                { n: sum.unread },
+              )}
+            </p>
+          ) : null}
           {sum.placeholders.length ? (
             <p className="rounded-ogc border border-amber bg-amber/10 px-3 py-2">
               {t(

@@ -1615,9 +1615,12 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       },
     };
     const mbCalls: string[] = [];
+    let mbDown = false;
     const fakeFetch = (async (url: string) => {
       const path = new URL(url).pathname;
       mbCalls.push(path);
+      if (mbDown && path.endsWith("/timetable"))
+        return { ok: false, status: 503, headers: new Headers(), json: async () => ({}) };
       const body = MB[path];
       return {
         ok: body !== undefined,
@@ -1841,6 +1844,17 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         { day: 3, label: "Tiết 5" },
         { day: 6, label: "Tiết 3" },
       ]);
+
+      // MB-2g: ManageBac failing a class's timetable leaves its slots; all failing is a 502
+      mbDown = true;
+      const down = await admin("POST", "/v1/school/managebac/timetable", { offset: 0 });
+      expect(down.statusCode).toBe(502);
+      expect(json<{ reason: string }>(down).reason).toBe("managebac_unreachable");
+      expect(
+        (await su.query("select count(*)::int n from k12_slot where class_id = $1", [cls])).rows[0]
+          .n,
+      ).toBe(3);
+      mbDown = false;
 
       // the GETs never touch students or parents
       expect(mbCalls.some((x) => /students|parents|memberships/.test(x))).toBe(false);

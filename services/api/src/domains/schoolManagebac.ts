@@ -1125,6 +1125,7 @@ export function registerSchoolManagebac(
 
   // MB-2b: class timetables, in chunks of 40 classes (one ManageBac call each)
   const CHUNK = 40;
+  const BUDGET_MS = 25_000;
   app.secured("POST", "/v1/school/managebac/timetable", async (caller, req, reply) => {
     if (caller.ctx.role !== "staff")
       return reply.code(403).send({ ok: false, reason: "not_staff" });
@@ -1161,21 +1162,28 @@ export function registerSchoolManagebac(
         .execute(tx)
         .then((r) => r.rows),
     );
-    const chunk = all.slice(B.data.offset, B.data.offset + CHUNK);
+    // a call stays well under the proxy's 60 s: it stops after BUDGET_MS and says where to go on
+    const started = Date.now();
+    const chunk: Row[] = [];
     const c = mbClient(conn.host as MbHost, token, fetchFn, pauseMs);
     const read: { row: Row; slots: ReturnType<typeof slotsOf> }[] = [];
-    try {
-      for (const row of chunk) {
+    const unread: string[] = [];
+    for (const row of all.slice(B.data.offset, B.data.offset + CHUNK)) {
+      if (chunk.length && Date.now() - started > BUDGET_MS) break;
+      chunk.push(row);
+      try {
         const tt = await c.get(`/v2p3/classes/${encodeURIComponent(row.ext_id)}/timetable`);
         read.push({ row, slots: slotsOf(tt, row.starts_on, row.ends_on) });
+      } catch (e) {
+        const st = e instanceof MbError ? e.status : 0;
+        if (st === 401 || st === 403)
+          return reply.code(502).send({ ok: false, reason: "token_refused" });
+        // one class ManageBac cannot give now: left as it is, the others go on
+        unread.push(row.ext_id);
       }
-    } catch (e) {
-      const st = e instanceof MbError ? e.status : 0;
-      return reply.code(502).send({
-        ok: false,
-        reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
-      });
     }
+    if (chunk.length && !read.length)
+      return reply.code(502).send({ ok: false, reason: "managebac_unreachable" });
     // the programme's period numbering (API → what the school sees)
     const offsets = new Map<string, number>();
     const day = vnToday(caller.now());
@@ -1201,7 +1209,8 @@ export function registerSchoolManagebac(
       const out: TimetableImportResult = {
         done: chunk.length,
         total: all.length,
-        next: B.data.offset + CHUNK < all.length ? B.data.offset + CHUNK : null,
+        next: B.data.offset + chunk.length < all.length ? B.data.offset + chunk.length : null,
+        unread: unread.length,
         slots: 0,
         noSlots: 0,
         missingPeriods: [],

@@ -925,6 +925,8 @@ export interface TimetableImportResult {
   slots: number;
   /** classes with no timetable in ManageBac for their year */
   noSlots: number;
+  /** classes whose timetable ManageBac did not give this time (left as they were) */
+  unread?: number;
   /** ManageBac period numbers with no OGC period of that number (their slots were left out) */
   missingPeriods: { programme: string; periods: number[] }[];
   /** programmes that had no bell schedule: OGC made periods 1…N with placeholder times */

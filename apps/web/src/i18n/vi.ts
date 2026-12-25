@@ -3472,6 +3472,11 @@ export const VI: Record<string, string> = {
   "Class timetables": "Thời khoá biểu của lớp",
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
+  "Go on with the import": "Nhập tiếp",
+  "OGC did not finish answering. Press again: the import goes on where it stopped.":
+    "OGC chưa trả lời xong. Bấm lại: việc nhập sẽ đi tiếp từ chỗ đã dừng.",
+  "ManageBac did not give the timetable of {n} classes this time; they were left as they were. Import again later.":
+    "Lần này ManageBac chưa trả thời khoá biểu của {n} lớp; các lớp đó giữ nguyên. Hãy nhập lại sau.",
   "{done} / {total} classes": "{done} / {total} lớp",
   "No class is attached yet: import teachers and classes first.": "Chưa có lớp nào được gắn: hãy nhập giáo viên và lớp trước.",
   "{slots} lessons placed · {none} classes without a timetable in ManageBac": "Đã xếp {slots} tiết · {none} lớp chưa có thời khoá biểu trong ManageBac",
