@@ -257,6 +257,18 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
       c.release();
     }
     expect(await run("add_person", { id: "lrn-16", role: "learner", name: "Now allowed" })).toMatchObject({ state: "applied" });
+    // K12-MB-3a: the school's own limit, set by a super admin, comes first
+    const n = Number((await k1("select count(*)::int n from app.learners where org_id = $1", [O])).n);
+    const d = await w.ogc.connect();
+    try {
+      await d.query("BEGIN");
+      await d.query("SELECT set_config('app.org_id', $1, true)", ["99999999-9999-4999-8999-999999999999"]);
+      await d.query("UPDATE org_package SET max_learners = $2 WHERE customer_org = $1", [O, n]);
+      await d.query("COMMIT");
+    } finally {
+      d.release();
+    }
+    expect(await run("add_person", { id: "lrn-17", role: "learner", name: "Over the own limit" })).toMatchObject({ error: "learner_cap" });
   });
 
   it("deactivating ends the teacher's assignments and sign-in; nobody deactivates themself", async () => {

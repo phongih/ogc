@@ -654,6 +654,17 @@ export function registerSchoolManagebac(
         .select(["id", "name"])
         .orderBy("name")
         .execute();
+      const dpa = await tx
+        .selectFrom("k12_dpa")
+        .select([
+          sql<string>`signed_on::text`.as("signed_on"),
+          "version",
+          "reference",
+          "signatory",
+          "recorded_at",
+        ])
+        .orderBy("recorded_at", "desc")
+        .executeTakeFirst();
       return {
         connected: !!c,
         host: c?.host ?? null,
@@ -666,6 +677,59 @@ export function registerSchoolManagebac(
         canConnect: canConnect(caller),
         canImport: canImport(caller),
         secretsReady: !!secretsKey,
+        dpa: dpa
+          ? {
+              signedOn: dpa.signed_on,
+              version: dpa.version,
+              reference: dpa.reference,
+              signatory: dpa.signatory,
+              recordedAt: new Date(dpa.recorded_at).toISOString(),
+            }
+          : null,
+      };
+    });
+  });
+
+  // K12-MB-3a: the org admin records the signed student data privacy agreement (kept, never changed)
+  app.secured("POST", "/v1/school/managebac/dpa", async (caller, req, reply) => {
+    if (!canConnect(caller)) return reply.code(403).send({ ok: false, reason: "not_org_admin" });
+    if (!(await isK12(caller)))
+      return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    const B = z
+      .object({
+        signedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        version: z.string().trim().min(1).max(60),
+        reference: z.string().trim().min(1).max(200),
+        signatory: z.string().trim().min(1).max(120),
+      })
+      .strict()
+      .safeParse(req.body);
+    if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
+    if (B.data.signedOn > vnToday(caller.now()))
+      return reply.code(422).send({ ok: false, reason: "dpa_future" });
+    await caller.write<unknown>("POST /v1/school/managebac/dpa", B.data, async (tx) => {
+      await tx
+        .insertInto("k12_dpa")
+        .values({
+          org_id: caller.ctx.orgId,
+          id: randomUUID(),
+          signed_on: B.data.signedOn,
+          version: B.data.version,
+          reference: B.data.reference,
+          signatory: B.data.signatory,
+          recorded_by: caller.ctx.principalId,
+          recorded_at: new Date(caller.now()),
+        })
+        .execute();
+      return {
+        status: 200,
+        body: { ok: true },
+        audit: {
+          action: "school:manage",
+          resource: { step: "student-dpa" },
+          outcome: "allowed" as const,
+          after: { signedOn: B.data.signedOn, version: B.data.version },
+        },
       };
     });
   });

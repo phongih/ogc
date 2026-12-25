@@ -110,9 +110,12 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       if (person.role === "learner") {
         const n = Number((await w.kernel.query("SELECT count(*)::int n FROM app.learners WHERE org_id = $1", [org])).rows[0].n);
         // K12-1 (ADR-084): the cap follows the school's package — K-12 400, Language School 15
-        const k12 = (await ogcRows<{ packages: string[] }>(w.ogc, org, "SELECT packages FROM org_package WHERE customer_org = $1", [org]))
-          .some((r) => r.packages.includes("k12"));
-        if (n >= (k12 ? P.K12_MAX_LEARNERS : P.MAX_LEARNERS)) refuse("learner_cap");
+        // K12-MB-3a: or the school's own limit, set by a super admin
+        const pk = await ogcRows<{ packages: string[]; max_learners: number | null }>(w.ogc, org,
+          "SELECT packages, max_learners FROM org_package WHERE customer_org = $1", [org]);
+        const k12 = pk.some((r) => r.packages.includes("k12"));
+        const own = pk.find((r) => r.max_learners)?.max_learners ?? null;
+        if (n >= (own ?? (k12 ? P.K12_MAX_LEARNERS : P.MAX_LEARNERS))) refuse("learner_cap");
       }
       if (person.role === "staff") {
         if (!person.center) refuse("center_required");

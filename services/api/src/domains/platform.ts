@@ -118,7 +118,7 @@ export function registerPlatform(app: Api, db: Db, iios: IiosClient, rule: Platf
     });
     // PK-0: the school's packages (OGC's record, in this organization)
     const pk = await caller.tenant((tx) =>
-      tx.selectFrom("org_package").select("packages").where("customer_org", "=", id.data).executeTakeFirst(),
+      tx.selectFrom("org_package").select(["packages", "max_learners"]).where("customer_org", "=", id.data).executeTakeFirst(),
     );
     return {
       orgId: id.data,
@@ -127,6 +127,7 @@ export function registerPlatform(app: Api, db: Db, iios: IiosClient, rule: Platf
       overview: o2,
       centers,
       packages: pk?.packages?.length ? pk.packages : ["language_school"],
+      maxLearners: pk?.max_learners ?? null,
     };
   });
 

@@ -21,4 +21,6 @@ export function isEduPackage(x: unknown): x is EduPackage {
 }
 export interface MyPackages {
   packages: EduPackage[];
+  /** K12-MB-3a: the school's own learner limit set by OGC (none = the package's) */
+  maxLearners?: number | null;
 }

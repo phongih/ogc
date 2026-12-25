@@ -625,6 +625,8 @@ export interface PlatformOrg {
 export interface PlatformOrgDetail extends PlatformOrg {
   /** PK-0 */
   packages?: EduPackage[];
+  /** K12-MB-3a: the school's own learner limit (null = the package's) */
+  maxLearners?: number | null;
   centers: {
     id: string;
     name: string;
@@ -1902,12 +1904,17 @@ export const platformApi = {
     }),
   /** PK-0: the school's education packages; a super admin sets them for a school */
   myPackages: (s: PlatformSession) => read<MyPackages>(s, "/v1/me/packages"),
-  setOrgPackages: (s: PlatformSession, orgId: string, packages: EduPackage[]) =>
+  setOrgPackages: (
+    s: PlatformSession,
+    orgId: string,
+    packages: EduPackage[],
+    maxLearners?: number | null,
+  ) =>
     result<{ ok: true; packages: EduPackage[] } | { ok: false; reason: string }>(
       s,
       "PUT",
       `/v1/platform/orgs/${encodeURIComponent(orgId)}/packages`,
-      { packages },
+      { packages, ...(maxLearners !== undefined ? { maxLearners } : {}) },
     ),
   // ── K12-1 (ADR-084): the school model of the K-12 package ─────────────────────────────────
   school: (s: PlatformSession) => read<SchoolOverview>(s, "/v1/school"),
