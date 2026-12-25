@@ -1242,6 +1242,53 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect((await linh("GET", "/v1/school/homeroom-attendance")).statusCode).toBe(403);
   });
 
+  it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const ben = await as("iios-principal-teacher-2");
+    // Ben is not 6A1's form teacher: nothing to mark before he coordinates
+    expect(json<HomeroomDay>(await ben("GET", "/v1/school/homeroom-attendance")).homerooms).toEqual(
+      [],
+    );
+    const s1 = (
+      await su.query(
+        `select s.id from session s join k12_class k on k.class_id = s.class_id
+          join k12_year y on y.id = k.year_id where y.programme_id = $1 order by s.at limit 1`,
+        [lower],
+      )
+    ).rows[0]?.id as string | undefined;
+    expect(s1).toBeTruthy();
+    expect((await ben("GET", `/v1/sessions/${s1}/attendance`)).statusCode).toBe(404);
+    expect(
+      (
+        await admin("POST", "/v1/school/positions", {
+          principal: "iios-principal-teacher-2",
+          kind: "coordinator",
+          moet: true,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const day = json<HomeroomDay>(await ben("GET", "/v1/school/homeroom-attendance"));
+    expect(day.homerooms.map((h) => [h.name, h.mine])).toEqual([["6A1", false]]);
+    // like staff: any day of the year
+    expect(
+      json<{ ok: boolean }>(
+        await ben("POST", "/v1/school/homeroom-attendance", {
+          homeroom: day.homeroom!.id,
+          date: "2026-12-09",
+          marks: [{ learner: L(2), mark: "present" }],
+        }),
+      ).ok,
+    ).toBe(true);
+    // the programme's lessons: he opens the register
+    expect((await ben("GET", `/v1/sessions/${s1}/attendance`)).statusCode).toBe(200);
+    const pos = json<SchoolPositions>(await admin("GET", "/v1/school/positions")).positions.find(
+      (p) => p.principalId === "iios-principal-teacher-2",
+    )!;
+    expect(pos).toMatchObject({ moet: true, role: "teacher" });
+    await admin("POST", `/v1/school/positions/${pos.id}/end`, {});
+    expect((await ben("GET", `/v1/sessions/${s1}/attendance`)).statusCode).toBe(404);
+  });
+
   // ── K12-MB-1 (ADR-090) ────────────────────────────────────────────────────────────────────
   it("K12-MB-1: a read-only ManageBac token; preview, then import the structure once", async () => {
     const calls: string[] = [];

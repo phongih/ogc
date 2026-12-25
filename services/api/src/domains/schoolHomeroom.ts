@@ -20,6 +20,7 @@ import {
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
+import { academicScope } from "./academicScope.js";
 
 const UUID = z.string().uuid();
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -63,6 +64,8 @@ export function registerSchoolHomeroom(
     c: Caller,
     me: string | null,
   ): Promise<HomeroomRef[]> => {
+    // K12-R-2: a teacher who coordinates a programme also has its homerooms
+    const coord = c.ctx.role === "teacher" ? [...(await academicScope(tx, c)).programmes] : [];
     const rows = (
       await sql<{
         id: string;
@@ -78,7 +81,11 @@ export function registerSchoolHomeroom(
                (select count(*)::int from k12_homeroom_member m where m.homeroom_id = h.id) as members
           from k12_homeroom h join k12_year y on y.id = h.year_id join k12_programme p on p.id = y.programme_id
           left join teacher t on t.id = h.teacher_id
-         where y.is_current ${c.ctx.role === "teacher" ? sql`and h.teacher_id = ${me ?? "-"}` : sql``}
+         where y.is_current ${
+           c.ctx.role === "teacher"
+             ? sql`and (h.teacher_id = ${me ?? "-"} or y.programme_id = any(${coord}::uuid[]))`
+             : sql``
+         }
          order by p.sort, p.name, h.name`.execute(tx)
     ).rows;
     return rows.map((r) => ({
@@ -191,7 +198,9 @@ export function registerSchoolHomeroom(
       const canMark =
         date >= y.starts_on &&
         date <= y.ends_on &&
-        (caller.ctx.role === "staff" || (h.mine && date >= addDays(today, -TEACHER_DAYS_BACK)));
+        (caller.ctx.role === "staff" ||
+          !h.mine || // K12-R-2: a coordinator's homeroom (not their own): like staff
+          date >= addDays(today, -TEACHER_DAYS_BACK));
       return {
         homerooms,
         homeroom: h,
@@ -308,7 +317,8 @@ export function registerSchoolHomeroom(
       const today = vnToday(caller.now());
       if (b.date > today) return refuse("future", 422);
       if (b.date < y.starts_on || b.date > y.ends_on) return refuse("dates", 422);
-      if (caller.ctx.role === "teacher" && b.date < addDays(today, -TEACHER_DAYS_BACK))
+      // a form teacher looks back a week; a coordinator of the programme, like staff, the whole year
+      if (caller.ctx.role === "teacher" && h.mine && b.date < addDays(today, -TEACHER_DAYS_BACK))
         return refuse("too_late", 422);
       const members = new Set((await homeroomStudents(tx, h.id)).map((s) => s.learner_id));
       if (b.marks.some((m) => !members.has(m.learner))) return refuse("not_member", 422);

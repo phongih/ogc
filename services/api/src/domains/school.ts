@@ -1834,7 +1834,10 @@ export function registerSchool(
     return { id: lid };
   });
 
-  linkWrite("/v1/school/standard-links/:id/decide", mayManage, async (tx, caller, body, id) => {
+  // K12-R-2: staff with school:manage, or a coordinator of either side's programme (checked below)
+  const mayDecideLinks = (c: Caller) =>
+    mayManage(c) || c.ctx.role === "teacher" || c.ctx.role === "staff";
+  linkWrite("/v1/school/standard-links/:id/decide", mayDecideLinks, async (tx, caller, body, id) => {
     const b = parse(
       z.object({ approve: z.boolean(), note: Label(300, 0).optional() }).strict(),
       body,
@@ -1843,10 +1846,15 @@ export function registerSchool(
     const l = await need(
       tx
         .selectFrom("k12_standard_link")
-        .select(["state", "proposed_by"])
+        .select(["state", "proposed_by", "from_id", "to_id"])
         .where("id", "=", id)
         .executeTakeFirst(),
     );
+    if (!mayManage(caller)) {
+      const sc = await academicScope(tx, caller);
+      const sides = [await programmeOf.standard(tx, l.from_id), await programmeOf.standard(tx, l.to_id)];
+      if (!sides.some((p) => !!p && sc.programmes.has(p))) no("not_allowed");
+    }
     if (l.state !== "proposed") no("decided");
     if (l.proposed_by === caller.ctx.principalId) no("own_proposal");
     if (!b.approve && !b.note) no("note_required");

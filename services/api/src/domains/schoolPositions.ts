@@ -34,6 +34,7 @@ export function registerSchoolPositions(
           order by name`.execute(tx)
       ).rows;
       const name = new Map(people.map((p) => [p.id, p.name]));
+      const role = new Map(people.map((p) => [p.id, p.role]));
       const rows = await sql<{
         id: string;
         principal_id: string;
@@ -54,6 +55,7 @@ export function registerSchoolPositions(
           id: r.id,
           principalId: r.principal_id,
           name: name.get(r.principal_id) ?? r.principal_id,
+          role: role.get(r.principal_id) ?? null,
           kind: r.kind,
           programmeId: r.programme_id,
           programmeName: r.programme_name,

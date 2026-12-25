@@ -36,6 +36,7 @@ const MarksBody = z
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { guestsOf, loadLedger } from "./makeup.js";
+import { coversClass } from "./academicScope.js";
 
 type SessRow = {
   id: string;
@@ -117,7 +118,10 @@ async function mayMark(tx: TenantTx, caller: Caller, s: SessRow): Promise<boolea
     .where("id", "=", s.class_id)
     .executeTakeFirst();
   if (!cls) return false;
-  return canMarkAs(caller, await markerOf(tx, caller), s, cls);
+  // K12-R-2: or a coordinator of the class's programme (and the academic manager)
+  return (
+    canMarkAs(caller, await markerOf(tx, caller), s, cls) || (await coversClass(tx, caller, s.class_id))
+  );
 }
 
 async function ownsClass(tx: TenantTx, caller: Caller, classId: string): Promise<boolean> {

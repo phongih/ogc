@@ -89,3 +89,24 @@ export const programmeOf = {
          where k.class_id = ${id}`.execute(tx)
     ).rows[0]?.programme_id,
 };
+
+/**
+ * K12-R-2: the subject classes of the caller's programmes (a coordinator, or the academic manager
+ * who holds no school:manage: every attached class). Empty for anyone else.
+ */
+export async function scopeClasses(tx: TenantTx, c: Caller): Promise<Set<string>> {
+  const sc = await academicScope(tx, c);
+  if (!sc.programmes.size) return new Set();
+  const rows = await sql<{ class_id: string }>`
+    select k.class_id from k12_class k join k12_year y on y.id = k.year_id
+     where y.programme_id = any(${[...sc.programmes]}::uuid[])`.execute(tx);
+  return new Set(rows.rows.map((r) => r.class_id));
+}
+
+/** K12-R-2: the class belongs to a programme the caller coordinates (or manages). */
+export async function coversClass(tx: TenantTx, c: Caller, classId: string): Promise<boolean> {
+  if (c.ctx.role !== "staff" && c.ctx.role !== "teacher") return false;
+  const p = await programmeOf.klass(tx, classId);
+  if (!p) return false;
+  return (await academicScope(tx, c)).programmes.has(p);
+}

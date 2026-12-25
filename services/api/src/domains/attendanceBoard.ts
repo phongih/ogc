@@ -23,6 +23,7 @@ import type { Api, Caller } from "../server.js";
 import { canMarkAs, markerOf, type Marker } from "./attendance.js";
 import { guestsOf, loadLedger } from "./makeup.js";
 import { excusesQuery, pendingFor, viewOf, type ExcuseRow } from "./excuses.js";
+import { scopeClasses } from "./academicScope.js";
 
 const VN = 7 * 3_600_000;
 const vnDay = (ms: number) => new Date(ms + VN).toISOString().slice(0, 10);
@@ -105,7 +106,9 @@ async function scopeOf(
   }
   if (!m.teacherId) return null;
   const me = m.teacherId;
-  const classes = all.filter((k) => k.teacher_id === me);
+  // K12-R-2: a coordinator also sees the classes of their programme(s)
+  const theirs = await scopeClasses(tx, caller);
+  const classes = all.filter((k) => k.teacher_id === me || theirs.has(k.id));
   const ids = new Set(classes.map((k) => k.id));
   return {
     m,
