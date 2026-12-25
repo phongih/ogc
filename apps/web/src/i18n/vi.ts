@@ -3475,8 +3475,10 @@ export const VI: Record<string, string> = {
   "Students and parents": "Học sinh và phụ huynh",
   "Record the signed agreement first.": "Hãy ghi nhận thoả thuận đã ký trước.",
   "Read from ManageBac first.": "Hãy đọc từ ManageBac trước.",
-  "You imported these parents: another staff member must verify them (a parent's link is never verified by the person who added it).":
-    "Anh/chị là người nhập các phụ huynh này: một nhân viên khác phải xác minh (liên kết phụ huynh không bao giờ do chính người thêm xác minh).",
+  "You imported these parents: another administrator of the school must verify them.":
+    "Anh/chị là người nhập các phụ huynh này: một quản trị viên khác của trường phải xác minh.",
+  "Only a school administrator (not the importer) can verify parents: staff accounts may verify only within their own center.":
+    "Chỉ quản trị viên của trường (không phải người nhập) mới xác minh được phụ huynh: tài khoản nhân viên chỉ xác minh được trong cơ sở của mình.",
   "Only the school's administrator imports students and parents.": "Chỉ quản trị trường được nhập học sinh và phụ huynh.",
   "programme or current year not in OGC": "chương trình hoặc năm học hiện hành chưa có trong OGC",
   "e-mail already used by another person": "e-mail đã thuộc về người khác",
@@ -3485,7 +3487,7 @@ export const VI: Record<string, string> = {
   "Reading…": "Đang đọc…",
   "1. Read from ManageBac": "1. Đọc từ ManageBac",
   "2. Import": "2. Nhập",
-  "3. Verify the parents (another staff member)": "3. Xác minh phụ huynh (nhân viên khác)",
+  "3. Verify the parents (another administrator)": "3. Xác minh phụ huynh (quản trị viên khác)",
   "4. Record consent from the enrolment records": "4. Ghi nhận đồng ý theo hồ sơ nhập học",
   "Read: {s} students, {p} parents, {m} class places": "Đã đọc: {s} học sinh, {p} phụ huynh, {m} chỗ trong lớp",
   "page {n} / {of}": "trang {n} / {of}",
