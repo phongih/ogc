@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { planStructure, type OgcState } from "./domains/schoolManagebac.js";
 import {
+  mbClient,
   periodNumber,
   placeholderPeriods,
   slotsOf,
@@ -217,5 +218,23 @@ describe("ManageBac structure — align a year made by hand (owner 25/12)", () =
       "create",
     ]);
     expect(ops.dropTerms.map((t) => t.id)).toEqual(["t1", "t2"]);
+  });
+});
+
+describe("ManageBac calls stay under the proxy's timeout (K12-MB-2h)", () => {
+  it("refuses to start a call past the deadline, and a 429 wait that would pass it", async () => {
+    let n = 0;
+    const f = (async () => {
+      n++;
+      return { ok: false, status: 429, headers: new Headers({ "retry-after": "30" }) };
+    }) as unknown as typeof fetch;
+    await expect(
+      mbClient("api.managebac.com", "t", f, 0, Date.now() - 1).get("/v2p3/x"),
+    ).rejects.toThrow(/out of time/);
+    expect(n).toBe(0);
+    await expect(
+      mbClient("api.managebac.com", "t", f, 0, Date.now() + 5000).get("/v2p3/x"),
+    ).rejects.toThrow(/rate limited/);
+    expect(n).toBe(1);
   });
 });

@@ -1125,7 +1125,11 @@ export function registerSchoolManagebac(
 
   // MB-2b: class timetables, in chunks of 40 classes (one ManageBac call each)
   const CHUNK = 40;
-  const BUDGET_MS = 25_000;
+  // nginx gives the API about 15 s: fetch for 6 s, then answer (the rest is the next call)
+  const BUDGET_MS = 6_000;
+  const DEADLINE_MS = 9_000;
+  // a programme's period numbering, kept a while (one ManageBac call less per part)
+  const offsetCache = new Map<string, { off: number; until: number }>();
   app.secured("POST", "/v1/school/managebac/timetable", async (caller, req, reply) => {
     if (caller.ctx.role !== "staff")
       return reply.code(403).send({ ok: false, reason: "not_staff" });
@@ -1165,7 +1169,7 @@ export function registerSchoolManagebac(
     // a call stays well under the proxy's 60 s: it stops after BUDGET_MS and says where to go on
     const started = Date.now();
     const chunk: Row[] = [];
-    const c = mbClient(conn.host as MbHost, token, fetchFn, pauseMs);
+    const c = mbClient(conn.host as MbHost, token, fetchFn, pauseMs, started + DEADLINE_MS);
     const read: { row: Row; slots: ReturnType<typeof slotsOf> }[] = [];
     const unread: string[] = [];
     for (const row of all.slice(B.data.offset, B.data.offset + CHUNK)) {
@@ -1178,18 +1182,38 @@ export function registerSchoolManagebac(
         const st = e instanceof MbError ? e.status : 0;
         if (st === 401 || st === 403)
           return reply.code(502).send({ ok: false, reason: "token_refused" });
+        // out of time: this class is the next call's first
+        if (
+          (e instanceof MbError && /out of time|rate limited/.test(e.message)) ||
+          Date.now() > started + DEADLINE_MS - 500
+        ) {
+          chunk.pop();
+          break;
+        }
         // one class ManageBac cannot give now: left as it is, the others go on
         unread.push(row.ext_id);
       }
     }
+    if (!chunk.length && B.data.offset < all.length)
+      return reply.code(502).send({ ok: false, reason: "managebac_unreachable" });
     if (chunk.length && !read.length)
       return reply.code(502).send({ ok: false, reason: "managebac_unreachable" });
     // the programme's period numbering (API → what the school sees)
     const offsets = new Map<string, number>();
     const day = vnToday(caller.now());
     for (const r of read)
-      if (!offsets.has(r.row.programme_id))
-        offsets.set(r.row.programme_id, await periodOffset(c, r.row.ext_id, day, r.row.preset));
+      if (!offsets.has(r.row.programme_id)) {
+        const key = `${caller.ctx.orgId}|${r.row.programme_id}`;
+        const hit = offsetCache.get(key);
+        const off =
+          hit && hit.until > Date.now()
+            ? hit.off
+            : await periodOffset(c, r.row.ext_id, day, r.row.preset);
+        // an answer cut by the deadline is a guess: not kept
+        if (Date.now() < started + DEADLINE_MS - 500)
+          offsetCache.set(key, { off, until: Date.now() + 10 * 60_000 });
+        offsets.set(r.row.programme_id, off);
+      }
     const raw = new Map(read.map((r) => [r, r.slots]));
     const shift = () => {
       for (const r of read) {
