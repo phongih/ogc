@@ -88,6 +88,7 @@ import type {
   StructurePlan,
   TimetableImportResult,
   StudentsPlan,
+  SchoolPositions,
   StudentsRead,
   StudentsStepResult,
   HomeroomDay,
@@ -1925,6 +1926,8 @@ export const platformApi = {
     ),
   // ── K12-1 (ADR-084): the school model of the K-12 package ─────────────────────────────────
   school: (s: PlatformSession) => read<SchoolOverview>(s, "/v1/school"),
+  /** K12-R-1: the academic roles */
+  schoolPositions: (s: PlatformSession) => read<SchoolPositions>(s, "/v1/school/positions"),
   schoolYear: (s: PlatformSession, id: string) => read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
   schoolStandards: (s: PlatformSession, subjectId: string) =>
     read<StandardsView>(s, `/v1/school/standards?subjectId=${encodeURIComponent(subjectId)}`),

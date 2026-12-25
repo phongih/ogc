@@ -30,6 +30,7 @@ import { MatrixTab } from "./schoolMatrix";
 import { TimetableTab } from "./schoolTimetable";
 import { HomeroomTab } from "./schoolHomeroom";
 import { ManagebacTab } from "./schoolManagebac";
+import { PositionsTab } from "./schoolPositions";
 import { Field, INPUT, Problem, subjectLabel, useSchoolWrite } from "./schoolKit";
 
 const PRESET_LABEL: Record<ProgrammePreset, string> = {
@@ -74,20 +75,23 @@ type Tab =
   | "homeroom-attendance"
   | "managebac"
   | "classes"
-  | "promotion";
-const TABS: { id: Tab; label: string; staff?: boolean }[] = [
+  | "promotion"
+  | "positions";
+// staff: staff only; coord: also a coordinator or the academic manager (K12-R-1)
+const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean }[] = [
   { id: "programmes", label: "Programmes & grades" },
   { id: "years", label: "School years" },
-  { id: "students", label: "Students of the year", staff: true },
-  { id: "homerooms", label: "Homerooms", staff: true },
+  { id: "students", label: "Students of the year", staff: true, coord: true },
+  { id: "homerooms", label: "Homerooms", staff: true, coord: true },
   { id: "subjects", label: "Subjects" },
   { id: "standards", label: "Standards" },
   { id: "matrix", label: "Matrix" },
   { id: "timetable", label: "Timetable" },
   { id: "homeroom-attendance", label: "Homeroom attendance" },
-  { id: "classes", label: "Subject classes", staff: true },
+  { id: "classes", label: "Subject classes", staff: true, coord: true },
   { id: "promotion", label: "Year-end promotion", staff: true },
   { id: "managebac", label: "ManageBac", staff: true },
+  { id: "positions", label: "Academic roles" },
 ];
 
 export function SchoolPage() {
@@ -95,13 +99,14 @@ export function SchoolPage() {
   const s = useSignedIn();
   const [params, setParams] = useSearchParams();
   const staff = s.role === "staff";
-  const tabs = TABS.filter((x) => staff || !x.staff);
-  const tab = (tabs.find((x) => x.id === params.get("tab"))?.id ?? "programmes") as Tab;
   const q = useQuery({
     queryKey: ["school", "overview", s.principalId],
     queryFn: () => platformApi.school(s),
     retry: false,
   });
+  const coord = (q.data?.scope?.programmes.length ?? 0) > 0;
+  const tabs = TABS.filter((x) => staff || !x.staff || (coord && x.coord));
+  const tab = (tabs.find((x) => x.id === params.get("tab"))?.id ?? "programmes") as Tab;
   const years = q.data?.years ?? [];
   const current = years.find((y) => y.current) ?? years[0];
   const yearId = years.some((y) => y.id === params.get("year")) ? params.get("year")! : current?.id;
@@ -165,9 +170,21 @@ export function SchoolPage() {
           </button>
         ))}
       </div>
-      {!o.canManage && tab !== "homeroom-attendance" && tab !== "managebac" ? (
+      {!o.canManage &&
+      tab !== "homeroom-attendance" &&
+      tab !== "managebac" &&
+      tab !== "positions" ? (
         <p className="text-sm text-muted">
           {t("Read-only: only staff with school:manage change the school.")}
+        </p>
+      ) : o.scope && !o.scope.all && o.canManage && tab !== "positions" ? (
+        <p className="text-sm text-muted">
+          {t("As coordinator you change only your programme: {list}.", {
+            list: o.programmes
+              .filter((p) => o.scope!.programmes.includes(p.id))
+              .map((p) => p.name)
+              .join(", "),
+          })}
         </p>
       ) : null}
       {yearScoped ? (
@@ -193,6 +210,8 @@ export function SchoolPage() {
         <HomeroomTab />
       ) : tab === "managebac" ? (
         <ManagebacTab />
+      ) : tab === "positions" ? (
+        <PositionsTab o={o} />
       ) : (
         <SubjectsTab o={o} />
       )}

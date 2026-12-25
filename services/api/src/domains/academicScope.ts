@@ -1,0 +1,91 @@
+/*
+ * K12-R-1 (owner 25/12): who may change what in a K-12 school's academic structure.
+ *
+ *  - staff with school:manage (the school's administrators, as before) and the academic manager:
+ *    every programme, and the school-wide steps (years, terms, holidays, enrolment, promotion,
+ *    programmes, ManageBac);
+ *  - a coordinator: their programme only (a MOET coordinator: every GDPT 2018 programme) —
+ *    subjects, grades, standards, subject classes, homerooms, bell schedules, timetables, sessions;
+ *  - anyone else: nothing.
+ * Teachers keep what they had (reading the structure, their own classes).
+ */
+import { sql } from "kysely";
+import { authorize } from "@ogc/contracts";
+import type { TenantTx } from "../db.js";
+import type { Caller } from "../server.js";
+
+export interface AcademicScope {
+  /** every programme, and the school-wide steps */
+  all: boolean;
+  /** the academic manager (appoints coordinators) or the school's administrator */
+  manager: boolean;
+  /** the programmes a coordinator holds (all of them when `all`) */
+  programmes: Set<string>;
+}
+
+export const NO_SCOPE: AcademicScope = { all: false, manager: false, programmes: new Set() };
+
+/** What the caller may change; read in the caller's transaction. */
+export async function academicScope(tx: TenantTx, c: Caller): Promise<AcademicScope> {
+  const admin =
+    c.ctx.role === "staff" && authorize(c.ctx, "school:manage", { orgId: c.ctx.orgId }).allow;
+  if (c.ctx.role !== "staff" && c.ctx.role !== "teacher") return NO_SCOPE;
+  const rows = await tx
+    .selectFrom("k12_position")
+    .select(["kind", "programme_id", "moet"])
+    .where("principal_id", "=", c.ctx.principalId)
+    .where("ended_at", "is", null)
+    .execute();
+  const manager = admin || rows.some((r) => r.kind === "academic_manager");
+  const all = admin || manager;
+  const ids = new Set<string>();
+  if (all || rows.length) {
+    const progs = await tx.selectFrom("k12_programme").select(["id", "preset"]).execute();
+    for (const p of progs) {
+      if (all) ids.add(p.id);
+      else if (rows.some((r) => r.programme_id === p.id)) ids.add(p.id);
+      else if (rows.some((r) => r.moet) && p.preset.startsWith("gdpt")) ids.add(p.id);
+    }
+  }
+  return { all, manager, programmes: ids };
+}
+
+/** The programme of a resource, for the scope check (undefined: not found). */
+export const programmeOf = {
+  year: async (tx: TenantTx, id: string) =>
+    (await tx.selectFrom("k12_year").select("programme_id").where("id", "=", id).executeTakeFirst())
+      ?.programme_id,
+  subject: async (tx: TenantTx, id: string) =>
+    (
+      await tx
+        .selectFrom("k12_subject")
+        .select("programme_id")
+        .where("id", "=", id)
+        .executeTakeFirst()
+    )?.programme_id,
+  standard: async (tx: TenantTx, id: string) =>
+    (
+      await sql<{ programme_id: string }>`
+        select s.programme_id from k12_standard d join k12_subject s on s.id = d.subject_id
+         where d.id = ${id}`.execute(tx)
+    ).rows[0]?.programme_id,
+  homeroom: async (tx: TenantTx, id: string) =>
+    (
+      await sql<{ programme_id: string }>`
+        select y.programme_id from k12_homeroom h join k12_year y on y.id = h.year_id
+         where h.id = ${id}`.execute(tx)
+    ).rows[0]?.programme_id,
+  timetable: async (tx: TenantTx, id: string) =>
+    (
+      await sql<{ programme_id: string }>`
+        select y.programme_id from k12_timetable t join k12_year y on y.id = t.year_id
+         where t.id = ${id}`.execute(tx)
+    ).rows[0]?.programme_id,
+  /** a subject class: the programme of the year it is attached to (none: anyone in scope) */
+  klass: async (tx: TenantTx, id: string) =>
+    (
+      await sql<{ programme_id: string }>`
+        select y.programme_id from k12_class k join k12_year y on y.id = k.year_id
+         where k.class_id = ${id}`.execute(tx)
+    ).rows[0]?.programme_id,
+};
