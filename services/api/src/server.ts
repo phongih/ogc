@@ -37,6 +37,7 @@ import { registerSchoolMatrix } from "./domains/schoolMatrix.js";
 import { registerSchoolTimetable } from "./domains/schoolTimetable.js";
 import { registerSchoolHomeroom } from "./domains/schoolHomeroom.js";
 import { registerSchoolManagebac } from "./domains/schoolManagebac.js";
+import { registerMbSyncRoutes } from "./domains/mbSync.js";
 import { registerSignup } from "./domains/signup.js";
 import { registerSubscription } from "./domains/subscription.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
@@ -147,6 +148,8 @@ export interface ApiDeps {
   sepay?: SepayConfig;
   /** 32-byte key that encrypts secrets organizations give OGC, e.g. their SePay key (ADR-055). */
   secretsKey?: Buffer;
+  /** K12-MB-sync: the wait between the sync's passes (tests: 0; default 4 minutes). */
+  mbSyncPauseMs?: number;
   /** K12-MB-1: how the API reaches ManageBac (tests inject a fake; unset → the real network). */
   managebacFetch?: typeof fetch;
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
@@ -182,6 +185,18 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Api = FastifyInstance & {
   /** Register a route that needs a decided grant; the handler gets a `Caller`. */
   secured: (method: Method, url: string, h: Handler, opts?: { bodyLimit?: number }) => void;
+  /**
+   * K12-MB-sync: run a secured route in-process as a system actor (no person, no HTTP): the
+   * nightly ManageBac sync. `ctx` is the actor's context; `grant` is what the route passes on to
+   * IIOS (which accepts the system actor on a few routes only). Audited like any call.
+   */
+  runService: (
+    method: Method,
+    url: string,
+    ctx: IiosGrantedContext,
+    grant: string,
+    body: unknown,
+  ) => Promise<{ status: number; body: unknown }>;
 };
 
 export function buildApi(deps: ApiDeps): Api {
@@ -250,7 +265,67 @@ export function buildApi(deps: ApiDeps): Api {
     return reply.code(status).send({ error: status === 500 ? "internal" : "bad_request" });
   });
 
+  const handlers = new Map<string, Handler>();
+  app.runService = async (method, url, ctx, grant, body) => {
+    const h = handlers.get(`${method} ${url}`);
+    if (!h) throw new Error(`no secured route ${method} ${url}`);
+    const id = randomUUID();
+    const scope = { orgId: ctx.orgId, principalId: ctx.principalId, requestId: id };
+    const out = { status: 200, body: undefined as unknown, sent: false };
+    const reply = {
+      code(n: number) {
+        out.status = n;
+        return reply;
+      },
+      header() {
+        return reply;
+      },
+      async send(b: unknown) {
+        out.body = b;
+        out.sent = true;
+        return reply;
+      },
+    };
+    const caller: Caller = {
+      ctx,
+      requestId: id,
+      now: deps.now ?? Date.now,
+      tenant: (fn) => withTenant(deps.db, scope, fn),
+      async decide(action, res) {
+        return authorize(ctx, action, { orgId: ctx.orgId, ...res });
+      },
+      async authorize(action, res) {
+        const d = authorize(ctx, action, { orgId: ctx.orgId, ...res });
+        if (d.allow) return d.readonly;
+        out.status = 403;
+        out.body = { error: "forbidden", reason: d.reason };
+        return null;
+      },
+      async write(_route, _b, work) {
+        const r = await withTenant(deps.db, scope, async (tx) => {
+          const w = await work(tx);
+          await audit(tx, ctx, id, w.audit);
+          return w;
+        });
+        out.status = r.status;
+        out.body = r.body;
+      },
+    };
+    const req = {
+      id,
+      body,
+      params: {},
+      query: {},
+      headers: { authorization: `Bearer ${grant}` },
+      log: { warn() {}, error() {}, info() {} },
+    };
+    const ret = await h(caller, req as unknown as FastifyRequest, reply as unknown as FastifyReply);
+    if (!out.sent && out.body === undefined && ret !== undefined) out.body = ret;
+    return { status: out.status, body: out.body };
+  };
+
   app.secured = (method, url, h, opts) => {
+    handlers.set(`${method} ${url}`, h);
     app.route({
       method,
       url,
@@ -719,6 +794,12 @@ export function buildApi(deps: ApiDeps): Api {
   registerSchoolTimetable(app, packagesOf);
   registerSchoolHomeroom(app, packagesOf);
   registerSchoolManagebac(app, packagesOf, deps.secretsKey, deps.managebacFetch ?? fetch, deps.managebacFetch ? 0 : 250, deps.iios);
+  // K12-MB-sync: the nightly ManageBac sync (main.ts starts the timer)
+  registerMbSyncRoutes(
+    app,
+    { db: deps.db, iios: deps.iios, ...(deps.now ? { now: deps.now } : {}), ...(deps.mbSyncPauseMs !== undefined ? { pauseMs: deps.mbSyncPauseMs } : {}) },
+    async (orgId, requestId) => (await packagesOf(orgId, requestId)).includes("k12"),
+  );
   registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
     ...(deps.platform ? { platform: deps.platform } : {}),
     ...(deps.signIn ? { signIn: deps.signIn } : {}),

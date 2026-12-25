@@ -17,6 +17,7 @@ import {
   type EduPackage,
   type ManagebacView,
   type PeoplePlan,
+  type MbSyncRun,
   type TimetableImportResult,
   type PlanHow,
   type StructurePlan,
@@ -26,6 +27,7 @@ import type { Api, Caller } from "../server.js";
 import type { IiosClient } from "../iios.js";
 import { open, seal } from "../secretBox.js";
 import { registerMbStudents } from "./schoolMbStudents.js";
+import { isSyncRunning } from "./mbSync.js";
 import {
   AP_COURSE,
   fetchPeople,
@@ -648,7 +650,16 @@ export function registerSchoolManagebac(
     return caller.tenant(async (tx): Promise<ManagebacView> => {
       const c = await tx
         .selectFrom("k12_mb_connection")
-        .select(["host", "school_name", "grants", "set_at", "last_import", "last_people"])
+        .select([
+          "host",
+          "school_name",
+          "grants",
+          "set_at",
+          "last_import",
+          "last_people",
+          "sync_nightly",
+          "last_sync",
+        ])
         .executeTakeFirst();
       const centers = await tx
         .selectFrom("center")
@@ -678,6 +689,13 @@ export function registerSchoolManagebac(
         canConnect: canConnect(caller),
         canImport: canImport(caller),
         secretsReady: !!secretsKey,
+        sync: c
+          ? {
+              nightly: c.sync_nightly,
+              running: isSyncRunning(caller.ctx.orgId),
+              last: (c.last_sync as MbSyncRun | null) ?? null,
+            }
+          : undefined,
         dpa: dpa
           ? {
               signedOn: dpa.signed_on,

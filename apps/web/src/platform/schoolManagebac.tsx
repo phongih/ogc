@@ -62,12 +62,100 @@ export function ManagebacTab() {
       {v.connected ? <People v={v} /> : null}
       {v.connected ? <Timetables canImport={v.canImport} /> : null}
       {v.connected ? <StudentsStep v={v} /> : null}
+      {v.connected && v.sync ? <SyncCard v={v} /> : null}
       <p className="text-xs text-muted">
         {t(
           "Steps: 1. the structure; 2. teachers, classes, homerooms and timetables; 3. students and parents, after the data processing agreement.",
         )}
       </p>
     </div>
+  );
+}
+
+// ── K12-MB-sync: every night, the same steps by the system ───────────────────────────────────
+function SyncCard({ v }: { v: ManagebacView }) {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const sync = v.sync!;
+  const [problem, setProblem] = useState("");
+  const q = useQuery({
+    queryKey: ["school", "managebac", "sync"],
+    queryFn: () => platformApi.schoolManagebac(s),
+    refetchInterval: (x) => (x.state.data?.sync?.running ? 10_000 : false),
+    initialData: v,
+  });
+  const live = q.data?.sync ?? sync;
+  const act = async (path: string, method: "PUT" | "POST", body: object) => {
+    setProblem("");
+    try {
+      const r = await platformApi.managebacSync(s, path, method, body);
+      if (!r.ok) setProblem(CONNECT_PROBLEM[r.reason] ?? STUDENT_PROBLEM[r.reason] ?? r.reason);
+    } catch {
+      setProblem("OGC did not finish answering. Press again: the import goes on where it stopped.");
+    }
+    void qc.invalidateQueries({ queryKey: ["school", "managebac"] });
+  };
+  const last = live.last;
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Nightly sync")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Between 02:00 and 04:00 every night OGC runs the steps above by itself: structure, teachers, classes, homerooms, students and parents, timetables, and sessions again where a timetable changed (sessions already used stay). Students ManageBac no longer has leave: their sign-in is closed and they leave their classes; their records stay. Parent links still wait for an administrator to verify them.",
+        )}
+      </p>
+      {v.canConnect ? (
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={live.nightly}
+              onChange={(e) =>
+                void act("/v1/school/managebac/sync", "PUT", { nightly: e.target.checked })
+              }
+            />
+            {t("Sync every night")}
+          </label>
+          <Button
+            variant="ghost"
+            disabled={live.running}
+            onClick={() => void act("/v1/school/managebac/sync/run", "POST", {})}
+          >
+            {live.running ? t("Running… (a few minutes)") : t("Run now")}
+          </Button>
+          {problem ? (
+            <span role="alert" className="text-danger">
+              {t(problem)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {last ? (
+        <div className="space-y-1 text-sm">
+          <p className={last.finishedAt ? (last.ok ? "text-success" : "text-danger") : ""}>
+            {t("Last run: {at} ({how})", {
+              at: new Date(last.startedAt).toLocaleString(),
+              how: last.trigger === "night" ? t("at night") : t("run now"),
+            })}
+            {last.finishedAt
+              ? last.ok
+                ? " ✔"
+                : ` · ${last.error ?? t("with problems")}`
+              : ` · ${t("running")}`}
+          </p>
+          <ul className="text-xs text-muted">
+            {last.steps.map((x, i) => (
+              <li key={i} className={x.ok ? "" : "text-danger"}>
+                {x.ok ? "✔" : "✗"} {x.step}: {x.detail}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="text-sm text-muted">{t("Not run yet.")}</p>
+      )}
+    </Card>
   );
 }
 

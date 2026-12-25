@@ -1946,6 +1946,9 @@ export const platformApi = {
       `/v1/school/homeroom-attendance/month?homeroom=${encodeURIComponent(homeroom)}&month=${encodeURIComponent(month)}`,
     ),
   schoolManagebac: (s: PlatformSession) => read<ManagebacView>(s, "/v1/school/managebac"),
+  /** K12-MB-sync: turn the nightly sync on/off, or run it now */
+  managebacSync: (s: PlatformSession, path: string, method: "PUT" | "POST", body: object) =>
+    result<{ ok: true; running?: boolean } | { ok: false; reason: string }>(s, method, path, body),
   managebacConnect: (s: PlatformSession, host: string, token: string) =>
     result<{ ok: true; school: string | null; grants: number } | { ok: false; reason: string; writes?: number }>(
       s,

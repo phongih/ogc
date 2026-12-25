@@ -864,6 +864,7 @@ export interface K12StudentTable {
   gender: "male" | "female" | null;
   student_no: string | null;
   mb_consent_at: Date | null;
+  left_on: string | null;
   updated_by: string;
   updated_at: Date;
 }
@@ -997,6 +998,8 @@ export interface K12MbConnectionTable {
   set_at: Date;
   last_import: unknown | null;
   last_people: unknown | null;
+  sync_nightly: Generated<boolean>;
+  last_sync: unknown | null;
 }
 export interface K12ExtTable {
   org_id: string;
