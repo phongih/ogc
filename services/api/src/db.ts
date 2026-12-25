@@ -870,6 +870,18 @@ export interface K12StudentTable {
   updated_by: string;
   updated_at: Date;
 }
+export interface K12PositionTable {
+  org_id: string;
+  id: string;
+  principal_id: string;
+  kind: "academic_manager" | "coordinator";
+  programme_id: string | null;
+  moet: Generated<boolean>;
+  appointed_by: string;
+  appointed_at: Date;
+  ended_by: string | null;
+  ended_at: Date | null;
+}
 export interface K12PhotoBasisTable {
   org_id: string;
   id: string;
@@ -1383,6 +1395,7 @@ export interface DB {
   k12_student: K12StudentTable;
   k12_mb_stage: K12MbStageTable;
   k12_photo_basis: K12PhotoBasisTable;
+  k12_position: K12PositionTable;
   k12_guardian_phone: K12GuardianPhoneTable;
   k12_enrolment: K12EnrolmentTable;
   k12_homeroom: K12HomeroomTable;

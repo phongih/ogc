@@ -3473,6 +3473,21 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "This belongs to a programme you do not coordinate.": "Mục này thuộc chương trình anh/chị không phụ trách.",
+  "This person already holds this role.": "Người này đã giữ vai trò này.",
+  "Only a teacher or a staff member of the school can hold an academic role.":
+    "Chỉ giáo viên hoặc nhân viên của trường mới giữ được vai trò học vụ.",
+  "Academic roles": "Vai trò học vụ",
+  "Academic Manager": "Academic Manager (Quản lý học vụ)",
+  "MOET Coordinator": "MOET Coordinator",
+  "MOET Coordinator (every GDPT 2018 programme)": "MOET Coordinator (mọi chương trình GDPT 2018)",
+  "The Academic Manager is responsible for everything academic in the school and appoints the coordinators. A coordinator changes their own programme: subjects, grades, standards, subject classes, homerooms, bell schedules, timetables and sessions. School years, enrolment, promotion and ManageBac stay with the Academic Manager and the school's administrators. A role goes to a teacher or a staff member, on top of their account.":
+    "Academic Manager chịu trách nhiệm toàn bộ học vụ của trường và bổ nhiệm các Coordinator. Coordinator chỉ thay đổi chương trình của mình: môn, khối, chuẩn, lớp môn, lớp chủ nhiệm, khung tiết, thời khoá biểu và buổi học. Năm học, ghi danh, lên lớp và ManageBac do Academic Manager và quản trị trường phụ trách. Vai trò gắn thêm vào tài khoản giáo viên hoặc nhân viên.",
+  "No academic role yet.": "Chưa có vai trò học vụ nào.",
+  "appointed {date} by {who}": "bổ nhiệm ngày {date} bởi {who}",
+  "Appoint": "Bổ nhiệm",
+  "Teacher or staff member": "Giáo viên hoặc nhân viên",
+  "As coordinator you change only your programme: {list}.": "Với vai trò Coordinator, anh/chị chỉ thay đổi chương trình của mình: {list}.",
   "Students' photos": "Ảnh học sinh",
   "Staff (not teachers, students or parents) see a student's photo, fetched from ManageBac when they open it; OGC never stores photos. They show once the school records where parents consented (the enrolment agreement). A parent who withdraws: turn that student's photo off.":
     "Nhân viên (không phải giáo viên, học sinh hay phụ huynh) xem được ảnh học sinh, lấy trực tiếp từ ManageBac khi mở; OGC không lưu ảnh. Ảnh chỉ hiện sau khi trường ghi nhận nơi phụ huynh đã đồng ý (thoả thuận nhập học). Phụ huynh rút đồng ý: tắt ảnh của em đó.",

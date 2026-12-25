@@ -16,7 +16,6 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
 import {
-  authorize,
   type EduPackage,
   type GenerateResult,
   type SchoolHoliday,
@@ -29,6 +28,7 @@ import {
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
+import { academicScope, programmeOf } from "./academicScope.js";
 
 const UUID = z.string().uuid();
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -77,8 +77,6 @@ export function registerSchoolTimetable(
 ): void {
   const isK12 = async (c: Caller) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12");
   const reads = (c: Caller) => c.ctx.role === "staff" || c.ctx.role === "teacher";
-  const manages = (c: Caller) =>
-    c.ctx.role === "staff" && authorize(c.ctx, "school:manage", { orgId: c.ctx.orgId }).allow;
 
   // ── reading ─────────────────────────────────────────────────────────────────────────────────
   const periodsOf = (tx: TenantTx, programmeId: string) =>
@@ -251,14 +249,12 @@ export function registerSchoolTimetable(
       .orderBy("day")
       .execute()
       .then((r) =>
-        r.map(
-          (s): TimetableSlot => ({
-            day: s.day,
-            periodId: s.period_id,
-            classId: s.class_id,
-            room: s.room,
-          }),
-        ),
+        r.map((s): TimetableSlot => ({
+          day: s.day,
+          periodId: s.period_id,
+          classId: s.class_id,
+          room: s.room,
+        })),
       );
   const teachersOf = (tx: TenantTx) =>
     tx.selectFrom("teacher").select(["id", "name"]).orderBy("name").execute();
@@ -311,24 +307,20 @@ export function registerSchoolTimetable(
           endsOn: y.ends_on,
         })),
         yearId: year?.id ?? null,
-        periods: periods.map(
-          (x): SchoolPeriod => ({
-            id: x.id,
-            label: x.label,
-            startsAt: x.starts_at,
-            endsAt: x.ends_at,
-            kind: x.kind,
-          }),
-        ),
-        holidays: holidays.map(
-          (h): SchoolHoliday => ({
-            id: h.id,
-            yearId: h.year_id,
-            label: h.label,
-            startsOn: h.starts_on,
-            endsOn: h.ends_on,
-          }),
-        ),
+        periods: periods.map((x): SchoolPeriod => ({
+          id: x.id,
+          label: x.label,
+          startsAt: x.starts_at,
+          endsAt: x.ends_at,
+          kind: x.kind,
+        })),
+        holidays: holidays.map((h): SchoolHoliday => ({
+          id: h.id,
+          yearId: h.year_id,
+          label: h.label,
+          startsOn: h.starts_on,
+          endsOn: h.ends_on,
+        })),
         timetables: timetables.map(ttOut),
         timetable: tt ? ttOut(tt) : null,
         slots,
@@ -336,7 +328,10 @@ export function registerSchoolTimetable(
         teachers,
         clashes: clashesOf(slots, classes, learners, (id) => name.get(id) ?? id),
         schoolDays: tt ? schoolDays(tt, holidays).length : 0,
-        canManage: manages(caller),
+        canManage: await (async () => {
+          const sc = await academicScope(tx, caller);
+          return sc.all || sc.programmes.has(p.id);
+        })(),
       };
     });
     if (!out) return reply.code(404).send({ error: "no_programme" });
@@ -364,11 +359,33 @@ export function registerSchoolTimetable(
             reason,
           },
         });
-        if (caller.ctx.role !== "staff") return refuse("not_staff", 403);
+        if (caller.ctx.role !== "staff" && caller.ctx.role !== "teacher")
+          return refuse("not_staff", 403);
         if (!(await isK12(caller))) return refuse("no_k12_package", 404);
-        if (!manages(caller)) return refuse("access_policy", 403);
+        // K12-R-1: the school's administrators and the academic manager, or a coordinator of the
+        // programme the change touches (holidays are school-wide: years and terms)
+        const sc = await academicScope(tx, caller);
+        if (!sc.all && !sc.programmes.size)
+          return refuse(caller.ctx.role === "staff" ? "access_policy" : "not_staff", 403);
         const B = schema.safeParse(body);
         if (!B.success) return refuse("invalid", 422);
+        if (!sc.all) {
+          const b = B.data as Record<string, unknown>;
+          const str = (v: unknown) => (typeof v === "string" ? v : "");
+          const ps =
+            step === "holiday"
+              ? [null]
+              : step === "periods"
+                ? [str(b.programme)]
+                : step === "timetable"
+                  ? [
+                      ...(b.id ? [await programmeOf.timetable(tx, str(b.id))] : []),
+                      ...(b.year ? [await programmeOf.year(tx, str(b.year))] : []),
+                    ]
+                  : [await programmeOf.timetable(tx, str(b.timetable))];
+          if (!ps.length || ps.some((x) => !x || !sc.programmes.has(x)))
+            return refuse("not_your_programme", 403);
+        }
         await sql`select pg_advisory_xact_lock(hashtext('schedule:' || ${caller.ctx.orgId}))`.execute(
           tx,
         );
@@ -764,14 +781,21 @@ export function registerSchoolTimetable(
           reason,
         },
       });
-      if (caller.ctx.role !== "staff") return refuse("not_staff", 403);
+      if (caller.ctx.role !== "staff" && caller.ctx.role !== "teacher")
+        return refuse("not_staff", 403);
       if (!(await isK12(caller))) return refuse("no_k12_package", 404);
-      if (!manages(caller)) return refuse("access_policy", 403);
+      const sc = await academicScope(tx, caller);
+      if (!sc.all && !sc.programmes.size)
+        return refuse(caller.ctx.role === "staff" ? "access_policy" : "not_staff", 403);
       const B = z
         .object({ timetable: UUID, preview: z.boolean().optional() })
         .strict()
         .safeParse(body);
       if (!B.success) return refuse("invalid", 422);
+      if (!sc.all) {
+        const p = await programmeOf.timetable(tx, B.data.timetable);
+        if (!p || !sc.programmes.has(p)) return refuse("not_your_programme", 403);
+      }
       await sql`select pg_advisory_xact_lock(hashtext('schedule:' || ${caller.ctx.orgId}))`.execute(
         tx,
       );

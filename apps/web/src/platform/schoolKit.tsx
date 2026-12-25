@@ -10,6 +10,9 @@ export const INPUT = "rounded-ogc border border-border bg-surface px-3 py-2 text
 export const REASONS: Record<string, string> = {
   not_staff: "Only staff change the school.",
   access_policy: "Your access policy does not include school:manage.",
+  not_your_programme: "This belongs to a programme you do not coordinate.",
+  already_appointed: "This person already holds this role.",
+  not_a_member: "Only a teacher or a staff member of the school can hold an academic role.",
   no_k12_package: "This school does not have the K-12 package.",
   not_found: "Not found — reload the page.",
   invalid: "Check the fields.",

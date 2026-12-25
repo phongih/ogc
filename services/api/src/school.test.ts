@@ -23,6 +23,7 @@ import type {
   PeoplePlan,
   TimetableImportResult,
   StudentsPlan,
+  SchoolPositions,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
@@ -463,6 +464,85 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         .reason,
     ).toBe("access_policy");
     state.attachments.clear();
+  });
+
+  it("K12-R-1: the academic manager and the coordinators; a coordinator changes their programme only", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const sam = await as(SAM);
+    const tara = await as(TARA_P);
+    const appoint = (c: Call, body: object) => c("POST", "/v1/school/positions", body);
+    // only the school's administrator appoints the academic manager
+    expect(
+      json<{ reason: string }>(
+        await sam("POST", "/v1/school/positions", { principal: TARA_P, kind: "academic_manager" }),
+      ).reason,
+    ).toBe("not_allowed");
+    expect(
+      json<{ reason: string }>(
+        await appoint(admin, { principal: "nobody", kind: "coordinator", programme: myp }),
+      ).reason,
+    ).toBe("not_a_member");
+    expect(
+      json<{ reason: string }>(await appoint(admin, { principal: TARA_P, kind: "coordinator" }))
+        .reason,
+    ).toBe("invalid");
+    expect(
+      (await appoint(admin, { principal: TARA_P, kind: "coordinator", programme: myp })).statusCode,
+    ).toBe(200);
+    expect(
+      json<{ reason: string }>(
+        await appoint(admin, { principal: TARA_P, kind: "coordinator", programme: myp }),
+      ).reason,
+    ).toBe("already_appointed");
+    // the MYP coordinator (a teacher) changes MYP, nothing else
+    const o = await overview(tara);
+    expect(o.canManage).toBe(true);
+    expect(o.scope).toEqual({ all: false, manager: false, programmes: [myp] });
+    expect(
+      (
+        await tara("POST", "/v1/school/subjects", {
+          programmeId: myp,
+          name: "Coordinator's subject",
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      json<{ reason: string }>(
+        await tara("POST", "/v1/school/subjects", { programmeId: lower, name: "Not mine" }),
+      ).reason,
+    ).toBe("not_your_programme");
+    expect(
+      json<{ reason: string }>(
+        await tara("POST", "/v1/school/years", {
+          programmeId: myp,
+          label: "x",
+          startsOn: "2030-08-01",
+          endsOn: "2031-06-01",
+        }),
+      ).reason,
+    ).toBe("not_your_programme");
+    expect((await tara("GET", `/v1/school/years/${myp26}`)).statusCode).toBe(200);
+    expect((await tara("GET", `/v1/school/years/${y26}`)).statusCode).toBe(403);
+    // a coordinator appoints nobody
+    expect(
+      json<{ reason: string }>(
+        await appoint(tara, { principal: SAM, kind: "coordinator", moet: true }),
+      ).reason,
+    ).toBe("not_allowed");
+    // the academic manager: every programme, appoints coordinators
+    expect((await appoint(admin, { principal: SAM, kind: "academic_manager" })).statusCode).toBe(
+      200,
+    );
+    const list = json<SchoolPositions>(await tara("GET", "/v1/school/positions"));
+    expect(list.positions.map((p) => p.kind).sort()).toEqual(["academic_manager", "coordinator"]);
+    expect(list.canAppointCoordinators).toBe(false);
+    // ending a role takes the rights away
+    const mine = list.positions.find((p) => p.principalId === TARA_P)!;
+    expect((await tara("POST", `/v1/school/positions/${mine.id}/end`, {})).statusCode).toBe(403);
+    expect((await sam("POST", `/v1/school/positions/${mine.id}/end`, {})).statusCode).toBe(200);
+    expect((await overview(tara)).canManage).toBe(false);
+    const am = list.positions.find((p) => p.kind === "academic_manager")!;
+    expect((await admin("POST", `/v1/school/positions/${am.id}/end`, {})).statusCode).toBe(200);
   });
 
   // ── K12-1b (ADR-085) ──────────────────────────────────────────────────────────────────────

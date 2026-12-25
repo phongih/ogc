@@ -486,6 +486,8 @@ export interface SchoolOverview {
   learnerCap: number;
   learners: number;
   canManage: boolean;
+  /** K12-R-1: what this person may change: every programme (and the school-wide steps), or some */
+  scope?: { all: boolean; manager: boolean; programmes: string[] };
 }
 
 export interface YearStudent {
@@ -1015,4 +1017,28 @@ export interface StudentsStepResult {
   left: number;
   failed: number;
   reason?: string;
+}
+
+// ── K12-R-1: academic positions ────────────────────────────────────────────────────────────────
+export interface SchoolPosition {
+  id: string;
+  principalId: string;
+  name: string;
+  kind: "academic_manager" | "coordinator";
+  /** a coordinator's programme (null: the academic manager, or the MOET coordinator) */
+  programmeId: string | null;
+  programmeName: string | null;
+  /** the MOET coordinator: every GDPT 2018 programme */
+  moet: boolean;
+  appointedBy: string;
+  appointedAt: string;
+}
+export interface SchoolPositions {
+  positions: SchoolPosition[];
+  /** the teachers and staff members a position may go to */
+  people: { id: string; name: string; role: "staff" | "teacher" }[];
+  /** the school's administrator appoints the academic manager */
+  canAppointManager: boolean;
+  /** the academic manager (or the administrator) appoints coordinators */
+  canAppointCoordinators: boolean;
 }

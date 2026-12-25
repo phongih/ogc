@@ -47,6 +47,7 @@ import type { K12StandardTable, TenantTx } from "../db.js";
 type SchoolStandardRow = Pick<K12StandardTable, "framework">;
 import { MOET2018_SUBJECT, MOET2018_THCS } from "../data/moet2018Thcs.js";
 import type { Api, Caller } from "../server.js";
+import { academicScope, programmeOf } from "./academicScope.js";
 
 const UUID = z.string().uuid();
 const Id = z.string().min(1).max(64);
@@ -58,6 +59,7 @@ type R = { ok: true; [k: string]: unknown } | { ok: false; reason: string };
 const STATUS: Record<string, number> = {
   not_staff: 403,
   access_policy: 403,
+  not_your_programme: 403,
   no_k12_package: 404,
   not_found: 404,
   invalid: 422,
@@ -310,20 +312,40 @@ export function registerSchool(
       programmes: await programmes(tx),
       years: await years(tx),
       subjects: await subjects(tx),
-      teachers: (await sql<{ id: string; name: string }>`
+      teachers: (
+        await sql<{ id: string; name: string }>`
         select t.id, t.name from teacher t
          where not exists (select 1 from member_removed r where r.principal_id in (t.id, coalesce(t.principal_id, t.id)))
-         order by t.name`.execute(tx)).rows,
+         order by t.name`.execute(tx)
+      ).rows,
       learnerCap: learnerCapFor(packages),
       learners: Number(
         (await sql<{ n: number }>`select count(*)::int n from learner`.execute(tx)).rows[0]?.n ?? 0,
       ),
-      canManage: mayManage(caller),
+      // K12-R-1: what this person may change (the web hides the rest; the API refuses it anyway)
+      ...(await (async () => {
+        const sc = await academicScope(tx, caller);
+        return {
+          canManage: sc.all || sc.programmes.size > 0,
+          scope: { all: sc.all, manager: sc.manager, programmes: [...sc.programmes] },
+        };
+      })()),
     }));
   });
 
   app.secured("GET", "/v1/school/years/:id", async (caller, req, reply) => {
-    if (caller.ctx.role !== "staff") return reply.code(403).send({ error: "not_staff" });
+    // staff, and (K12-R-1) a coordinator of the year's programme or the academic manager
+    if (caller.ctx.role !== "staff" && caller.ctx.role !== "teacher")
+      return reply.code(403).send({ error: "not_staff" });
+    if (caller.ctx.role === "teacher") {
+      const yid = String((req.params as { id?: string }).id ?? "");
+      const ok = await caller.tenant(async (tx) => {
+        const sc = await academicScope(tx, caller);
+        const p = UUID.safeParse(yid).success ? await programmeOf.year(tx, yid) : undefined;
+        return !!p && sc.programmes.has(p);
+      });
+      if (!ok) return reply.code(403).send({ error: "not_staff" });
+    }
     if (!(await isK12(caller))) return reply.code(404).send({ error: "no_k12_package" });
     const id = String((req.params as { id?: string }).id ?? "");
     if (!UUID.safeParse(id).success) return reply.code(404).send({ error: "not_found" });
@@ -437,7 +459,10 @@ export function registerSchool(
         })),
         available: available.map((a) => ({ learnerId: a.learner_id, name: a.name })),
         unlinkedClasses: unlinked.map((u) => ({ classId: u.class_id, name: u.name })),
-        canManage: mayManage(caller),
+        canManage: await (async () => {
+          const sc = await academicScope(tx, caller);
+          return sc.all || sc.programmes.has(year.programmeId);
+        })(),
       };
     });
     if (!out) return reply.code(404).send({ error: "not_found" });
@@ -445,9 +470,22 @@ export function registerSchool(
   });
 
   // ── writes: staff with school:manage, under the school lock, audited ─────────────────────
+  /**
+   * K12-R-1: who may make a change. "school": the school-wide steps (the school's administrators
+   * and the academic manager). Otherwise the programme(s) the change touches: a coordinator of
+   * each of them may make it too (a resource not found is left to the work to report).
+   */
+  type Who =
+    | "school"
+    | ((
+        tx: TenantTx,
+        body: Record<string, unknown>,
+        id: string,
+      ) => Promise<(string | undefined)[]>);
   const write = (
     route: string,
     step: string,
+    who: Who,
     work: (
       tx: TenantTx,
       caller: Caller,
@@ -460,9 +498,22 @@ export function registerSchool(
       const id = String((req.params as { id?: string }).id ?? "");
       await caller.write<R>(`POST ${route}`, { id, body }, async (tx) => {
         let r: R;
-        if (caller.ctx.role !== "staff") r = { ok: false, reason: "not_staff" };
-        else if (!mayManage(caller)) r = { ok: false, reason: "access_policy" };
+        const scope =
+          caller.ctx.role === "staff" || caller.ctx.role === "teacher"
+            ? await academicScope(tx, caller)
+            : null;
+        const inScope = async () => {
+          if (!scope) return false;
+          if (scope.all) return true;
+          if (who === "school" || !scope.programmes.size) return false;
+          const ps = (await who(tx, body, id)).filter((x): x is string => !!x);
+          return ps.every((x) => scope.programmes.has(x));
+        };
+        if (!scope) r = { ok: false, reason: "not_staff" };
+        else if (!scope.all && !scope.programmes.size)
+          r = { ok: false, reason: caller.ctx.role === "staff" ? "access_policy" : "not_staff" };
         else if (!(await isK12(caller))) r = { ok: false, reason: "no_k12_package" };
+        else if (!(await inScope())) r = { ok: false, reason: "not_your_programme" };
         else {
           await lock(tx, caller.ctx.orgId);
           try {
@@ -514,7 +565,7 @@ export function registerSchool(
       no("not_core_subject");
   };
 
-  write("/v1/school/programmes", "programme", async (tx, caller, body) => {
+  write("/v1/school/programmes", "programme", "school", async (tx, caller, body) => {
     const b = parse(
       z
         .object({
@@ -587,7 +638,7 @@ export function registerSchool(
     return { id, subjects: seeds.length };
   });
 
-  write("/v1/school/programmes/:id", "programme", async (tx, _c, body, id) => {
+  write("/v1/school/programmes/:id", "programme", "school", async (tx, _c, body, id) => {
     const b = parse(z.object({ name: Label(60, 2) }).strict(), body);
     if (!UUID.safeParse(id).success) no("not_found");
     await need(tx.selectFrom("k12_programme").select("id").where("id", "=", id).executeTakeFirst());
@@ -605,161 +656,187 @@ export function registerSchool(
   });
 
   // the preset's usual subjects that the programme does not have yet (by name)
-  write("/v1/school/programmes/:id/subjects/preset", "subject", async (tx, caller, body, id) => {
-    parse(z.object({}).strict(), body);
-    if (!UUID.safeParse(id).success) no("not_found");
-    const p = await need(
-      tx
-        .selectFrom("k12_programme")
-        .select(["id", "preset"])
-        .where("id", "=", id)
-        .executeTakeFirst(),
-    );
-    const have = new Set(
-      (
-        await tx.selectFrom("k12_subject").select("name").where("programme_id", "=", id).execute()
-      ).map((x) => x.name),
-    );
-    const preset = p.preset as ProgrammePreset;
-    const missing = (PRESET_SUBJECTS[preset] ?? []).filter((x) => !have.has(x.name));
-    for (const x of missing)
+  write(
+    "/v1/school/programmes/:id/subjects/preset",
+    "subject",
+    async (_t, _b, id) => [id],
+    async (tx, caller, body, id) => {
+      parse(z.object({}).strict(), body);
+      if (!UUID.safeParse(id).success) no("not_found");
+      const p = await need(
+        tx
+          .selectFrom("k12_programme")
+          .select(["id", "preset"])
+          .where("id", "=", id)
+          .executeTakeFirst(),
+      );
+      const have = new Set(
+        (
+          await tx.selectFrom("k12_subject").select("name").where("programme_id", "=", id).execute()
+        ).map((x) => x.name),
+      );
+      const preset = p.preset as ProgrammePreset;
+      const missing = (PRESET_SUBJECTS[preset] ?? []).filter((x) => !have.has(x.name));
+      for (const x of missing)
+        await tx
+          .insertInto("k12_subject")
+          .values({
+            org_id: caller.ctx.orgId,
+            id: randomUUID(),
+            programme_id: id,
+            name: x.name,
+            group_name: x.group,
+            grades: x.grades,
+            source: preset.startsWith("gdpt") ? "gdpt2018" : "school",
+          })
+          .execute();
+      return { added: missing.length };
+    },
+  );
+
+  write(
+    "/v1/school/programmes/:id/grades",
+    "grade",
+    async (_t, _b, id) => [id],
+    async (tx, caller, body, id) => {
+      const b = parse(
+        z.object({ number: z.number().int().min(0).max(13), label: Label(40) }).strict(),
+        body,
+      );
+      if (!UUID.safeParse(id).success) no("not_found");
+      await need(
+        tx.selectFrom("k12_programme").select("id").where("id", "=", id).executeTakeFirst(),
+      );
+      const had = await tx
+        .selectFrom("k12_grade")
+        .select("id")
+        .where("programme_id", "=", id)
+        .where("number", "=", b.number)
+        .executeTakeFirst();
+      if (had) {
+        await tx
+          .updateTable("k12_grade")
+          .set({ label: b.label })
+          .where("id", "=", had.id)
+          .execute();
+        return { id: had.id };
+      }
+      const gid = randomUUID();
       await tx
-        .insertInto("k12_subject")
+        .insertInto("k12_grade")
         .values({
           org_id: caller.ctx.orgId,
-          id: randomUUID(),
+          id: gid,
           programme_id: id,
-          name: x.name,
-          group_name: x.group,
-          grades: x.grades,
-          source: preset.startsWith("gdpt") ? "gdpt2018" : "school",
+          number: b.number,
+          label: b.label,
         })
         .execute();
-    return { added: missing.length };
-  });
+      return { id: gid };
+    },
+  );
 
-  write("/v1/school/programmes/:id/grades", "grade", async (tx, caller, body, id) => {
-    const b = parse(
-      z.object({ number: z.number().int().min(0).max(13), label: Label(40) }).strict(),
-      body,
-    );
-    if (!UUID.safeParse(id).success) no("not_found");
-    await need(tx.selectFrom("k12_programme").select("id").where("id", "=", id).executeTakeFirst());
-    const had = await tx
-      .selectFrom("k12_grade")
-      .select("id")
-      .where("programme_id", "=", id)
-      .where("number", "=", b.number)
-      .executeTakeFirst();
-    if (had) {
-      await tx.updateTable("k12_grade").set({ label: b.label }).where("id", "=", had.id).execute();
-      return { id: had.id };
-    }
-    const gid = randomUUID();
-    await tx
-      .insertInto("k12_grade")
-      .values({
-        org_id: caller.ctx.orgId,
-        id: gid,
-        programme_id: id,
-        number: b.number,
-        label: b.label,
-      })
-      .execute();
-    return { id: gid };
-  });
-
-  write("/v1/school/subjects", "subject", async (tx, caller, body) => {
-    const b = parse(
-      z
-        .object({
-          programmeId: UUID,
-          name: Label(80, 2),
-          group: Label(40, 0).optional(),
-          grades: z.array(z.number().int().min(0).max(13)).max(14).optional(),
-          coreSubjectId: UUID.nullable().optional(),
-        })
-        .strict(),
-      body,
-    );
-    if (b.coreSubjectId) await coreOk(tx, b.programmeId, b.coreSubjectId);
-    await need(
-      tx
-        .selectFrom("k12_programme")
-        .select("id")
-        .where("id", "=", b.programmeId)
-        .executeTakeFirst(),
-    );
-    await taken(
-      tx
-        .selectFrom("k12_subject")
-        .select("id")
-        .where("programme_id", "=", b.programmeId)
-        .where("name", "=", b.name)
-        .executeTakeFirst(),
-      "name_taken",
-    );
-    const id = randomUUID();
-    await tx
-      .insertInto("k12_subject")
-      .values({
-        org_id: caller.ctx.orgId,
-        id,
-        programme_id: b.programmeId,
-        name: b.name,
-        group_name: b.group ?? "",
-        grades: [...new Set(b.grades ?? [])].sort((x, y) => x - y),
-        source: "school",
-        core_subject_id: b.coreSubjectId ?? null,
-      })
-      .execute();
-    return { id };
-  });
-
-  write("/v1/school/subjects/:id", "subject", async (tx, _c, body, id) => {
-    const b = parse(
-      z
-        .object({
-          name: Label(80, 2).optional(),
-          group: Label(40, 0).optional(),
-          grades: z.array(z.number().int().min(0).max(13)).max(14).optional(),
-          active: z.boolean().optional(),
-          coreSubjectId: UUID.nullable().optional(),
-        })
-        .strict(),
-      body,
-    );
-    if (!UUID.safeParse(id).success) no("not_found");
-    const s = await need(
-      tx
-        .selectFrom("k12_subject")
-        .select(["id", "programme_id"])
-        .where("id", "=", id)
-        .executeTakeFirst(),
-    );
-    if (b.coreSubjectId) await coreOk(tx, s.programme_id, b.coreSubjectId);
-    if (b.name)
+  write(
+    "/v1/school/subjects",
+    "subject",
+    async (_t, b) => [String(b.programmeId ?? "")],
+    async (tx, caller, body) => {
+      const b = parse(
+        z
+          .object({
+            programmeId: UUID,
+            name: Label(80, 2),
+            group: Label(40, 0).optional(),
+            grades: z.array(z.number().int().min(0).max(13)).max(14).optional(),
+            coreSubjectId: UUID.nullable().optional(),
+          })
+          .strict(),
+        body,
+      );
+      if (b.coreSubjectId) await coreOk(tx, b.programmeId, b.coreSubjectId);
+      await need(
+        tx
+          .selectFrom("k12_programme")
+          .select("id")
+          .where("id", "=", b.programmeId)
+          .executeTakeFirst(),
+      );
       await taken(
         tx
           .selectFrom("k12_subject")
           .select("id")
-          .where("programme_id", "=", s.programme_id)
+          .where("programme_id", "=", b.programmeId)
           .where("name", "=", b.name)
-          .where("id", "<>", id)
           .executeTakeFirst(),
         "name_taken",
       );
-    const set = {
-      ...(b.name !== undefined ? { name: b.name } : {}),
-      ...(b.group !== undefined ? { group_name: b.group } : {}),
-      ...(b.grades !== undefined ? { grades: [...new Set(b.grades)].sort((x, y) => x - y) } : {}),
-      ...(b.active !== undefined ? { active: b.active } : {}),
-      ...(b.coreSubjectId !== undefined ? { core_subject_id: b.coreSubjectId } : {}),
-    };
-    if (Object.keys(set).length)
-      await tx.updateTable("k12_subject").set(set).where("id", "=", id).execute();
-    return {};
-  });
+      const id = randomUUID();
+      await tx
+        .insertInto("k12_subject")
+        .values({
+          org_id: caller.ctx.orgId,
+          id,
+          programme_id: b.programmeId,
+          name: b.name,
+          group_name: b.group ?? "",
+          grades: [...new Set(b.grades ?? [])].sort((x, y) => x - y),
+          source: "school",
+          core_subject_id: b.coreSubjectId ?? null,
+        })
+        .execute();
+      return { id };
+    },
+  );
+
+  write(
+    "/v1/school/subjects/:id",
+    "subject",
+    async (t, _b, id) => [await programmeOf.subject(t, id)],
+    async (tx, _c, body, id) => {
+      const b = parse(
+        z
+          .object({
+            name: Label(80, 2).optional(),
+            group: Label(40, 0).optional(),
+            grades: z.array(z.number().int().min(0).max(13)).max(14).optional(),
+            active: z.boolean().optional(),
+            coreSubjectId: UUID.nullable().optional(),
+          })
+          .strict(),
+        body,
+      );
+      if (!UUID.safeParse(id).success) no("not_found");
+      const s = await need(
+        tx
+          .selectFrom("k12_subject")
+          .select(["id", "programme_id"])
+          .where("id", "=", id)
+          .executeTakeFirst(),
+      );
+      if (b.coreSubjectId) await coreOk(tx, s.programme_id, b.coreSubjectId);
+      if (b.name)
+        await taken(
+          tx
+            .selectFrom("k12_subject")
+            .select("id")
+            .where("programme_id", "=", s.programme_id)
+            .where("name", "=", b.name)
+            .where("id", "<>", id)
+            .executeTakeFirst(),
+          "name_taken",
+        );
+      const set = {
+        ...(b.name !== undefined ? { name: b.name } : {}),
+        ...(b.group !== undefined ? { group_name: b.group } : {}),
+        ...(b.grades !== undefined ? { grades: [...new Set(b.grades)].sort((x, y) => x - y) } : {}),
+        ...(b.active !== undefined ? { active: b.active } : {}),
+        ...(b.coreSubjectId !== undefined ? { core_subject_id: b.coreSubjectId } : {}),
+      };
+      if (Object.keys(set).length)
+        await tx.updateTable("k12_subject").set(set).where("id", "=", id).execute();
+      return {};
+    },
+  );
 
   const termsOk = (
     startsOn: string,
@@ -784,7 +861,7 @@ export function registerSchool(
     await tx.updateTable("k12_year").set({ is_current: true }).where("id", "=", id).execute();
   };
 
-  write("/v1/school/years", "year", async (tx, caller, body) => {
+  write("/v1/school/years", "year", "school", async (tx, caller, body) => {
     const b = parse(
       z
         .object({
@@ -851,7 +928,7 @@ export function registerSchool(
     return { id };
   });
 
-  write("/v1/school/years/:id", "year", async (tx, caller, body, id) => {
+  write("/v1/school/years/:id", "year", "school", async (tx, caller, body, id) => {
     const b = parse(
       z
         .object({
@@ -949,7 +1026,7 @@ export function registerSchool(
       .onConflict((oc) => oc.columns(["org_id", "learner_id"]).doNothing())
       .execute();
 
-  write("/v1/school/years/:id/enrol", "enrol", async (tx, caller, body, id) => {
+  write("/v1/school/years/:id/enrol", "enrol", "school", async (tx, caller, body, id) => {
     const b = parse(
       z.object({ learnerIds: z.array(Id).min(1).max(400), gradeId: UUID }).strict(),
       body,
@@ -1137,7 +1214,7 @@ export function registerSchool(
     );
   });
 
-  write("/v1/school/students/:id", "student", async (tx, caller, body, id) => {
+  write("/v1/school/students/:id", "student", "school", async (tx, caller, body, id) => {
     const b = parse(
       z
         .object({
@@ -1162,171 +1239,200 @@ export function registerSchool(
     return {};
   });
 
-  write("/v1/school/years/:id/homerooms", "homeroom", async (tx, caller, body, id) => {
-    const b = parse(
-      z.object({ gradeId: UUID, name: Label(40), teacherId: Id.nullable().optional() }).strict(),
-      body,
-    );
-    const y = await yearOf(tx, id);
-    await gradeIn(tx, y.programme_id, b.gradeId);
-    if (b.teacherId) await teacherExists(tx, b.teacherId);
-    await taken(
-      tx
-        .selectFrom("k12_homeroom")
-        .select("id")
-        .where("year_id", "=", id)
-        .where("name", "=", b.name)
-        .executeTakeFirst(),
-      "name_taken",
-    );
-    const hid = randomUUID();
-    await tx
-      .insertInto("k12_homeroom")
-      .values({
-        org_id: caller.ctx.orgId,
-        id: hid,
-        year_id: id,
-        grade_id: b.gradeId,
-        name: b.name,
-        teacher_id: b.teacherId ?? null,
-      })
-      .execute();
-    return { id: hid };
-  });
-
-  write("/v1/school/homerooms/:id", "homeroom", async (tx, caller, body, id) => {
-    const b = parse(
-      z
-        .object({
-          name: Label(40).optional(),
-          teacherId: Id.nullable().optional(),
-          add: z.array(Id).max(400).optional(),
-        })
-        .strict(),
-      body,
-    );
-    if (!UUID.safeParse(id).success) no("not_found");
-    const h = await need(
-      tx
-        .selectFrom("k12_homeroom")
-        .select(["id", "year_id", "grade_id", "name"])
-        .where("id", "=", id)
-        .executeTakeFirst(),
-    );
-    if (b.name && b.name !== h.name)
+  write(
+    "/v1/school/years/:id/homerooms",
+    "homeroom",
+    async (t, _b, id) => [await programmeOf.year(t, id)],
+    async (tx, caller, body, id) => {
+      const b = parse(
+        z.object({ gradeId: UUID, name: Label(40), teacherId: Id.nullable().optional() }).strict(),
+        body,
+      );
+      const y = await yearOf(tx, id);
+      await gradeIn(tx, y.programme_id, b.gradeId);
+      if (b.teacherId) await teacherExists(tx, b.teacherId);
       await taken(
         tx
           .selectFrom("k12_homeroom")
           .select("id")
-          .where("year_id", "=", h.year_id)
+          .where("year_id", "=", id)
           .where("name", "=", b.name)
           .executeTakeFirst(),
         "name_taken",
       );
-    if (b.teacherId) await teacherExists(tx, b.teacherId);
-    if (b.name !== undefined || b.teacherId !== undefined)
+      const hid = randomUUID();
       await tx
-        .updateTable("k12_homeroom")
-        .set({
-          ...(b.name ? { name: b.name } : {}),
-          ...(b.teacherId !== undefined ? { teacher_id: b.teacherId } : {}),
+        .insertInto("k12_homeroom")
+        .values({
+          org_id: caller.ctx.orgId,
+          id: hid,
+          year_id: id,
+          grade_id: b.gradeId,
+          name: b.name,
+          teacher_id: b.teacherId ?? null,
         })
-        .where("id", "=", id)
         .execute();
-    for (const l of new Set(b.add ?? [])) {
-      const e = await tx
-        .selectFrom("k12_enrolment")
-        .select("grade_id")
-        .where("year_id", "=", h.year_id)
-        .where("learner_id", "=", l)
-        .executeTakeFirst();
-      if (!e) no("not_enrolled");
-      if (e!.grade_id !== h.grade_id) no("grade_mismatch");
-      await tx
-        .insertInto("k12_homeroom_member")
-        .values({ org_id: caller.ctx.orgId, year_id: h.year_id, learner_id: l, homeroom_id: id })
-        .onConflict((oc) =>
-          oc.columns(["org_id", "year_id", "learner_id"]).doUpdateSet({ homeroom_id: id }),
-        )
-        .execute();
-    }
-    return {};
-  });
+      return { id: hid };
+    },
+  );
 
-  write("/v1/school/classes/:id", "class", async (tx, caller, body, id) => {
-    const b = parse(
-      z.union([
-        z.object({ unlink: z.literal(true) }).strict(),
+  write(
+    "/v1/school/homerooms/:id",
+    "homeroom",
+    async (t, _b, id) => [await programmeOf.homeroom(t, id)],
+    async (tx, caller, body, id) => {
+      const b = parse(
         z
           .object({
-            yearId: UUID,
-            subjectId: UUID,
-            gradeId: UUID.nullable().optional(),
-            teachers: z
-              .array(
-                z
-                  .object({
-                    teacherId: Id,
-                    role: z.enum(CLASS_TEACHER_ROLES as [ClassTeacherRole, ...ClassTeacherRole[]]),
-                  })
-                  .strict(),
-              )
-              .max(8)
-              .optional(),
+            name: Label(40).optional(),
+            teacherId: Id.nullable().optional(),
+            add: z.array(Id).max(400).optional(),
           })
           .strict(),
-      ]),
-      body,
-    );
-    const k = await need(
-      tx.selectFrom("class").select(["id", "teacher_id"]).where("id", "=", id).executeTakeFirst(),
-    );
-    if ("unlink" in b) {
-      await tx.deleteFrom("k12_class_teacher").where("class_id", "=", id).execute();
-      await tx.deleteFrom("k12_class").where("class_id", "=", id).execute();
-      return {};
-    }
-    const y = await yearOf(tx, b.yearId);
-    const s = await need(
-      tx
-        .selectFrom("k12_subject")
-        .select("programme_id")
-        .where("id", "=", b.subjectId)
-        .executeTakeFirst(),
-    );
-    if (s.programme_id !== y.programme_id) no("other_programme");
-    if (b.gradeId) await gradeIn(tx, y.programme_id, b.gradeId);
-    const teachers = (b.teachers ?? []).filter((t) => t.teacherId !== k.teacher_id);
-    if (new Set(teachers.map((t) => t.teacherId)).size !== teachers.length) no("invalid");
-    for (const t of teachers) await teacherExists(tx, t.teacherId);
-    await tx
-      .insertInto("k12_class")
-      .values({
-        org_id: caller.ctx.orgId,
-        class_id: id,
-        year_id: b.yearId,
-        subject_id: b.subjectId,
-        grade_id: b.gradeId ?? null,
-      })
-      .onConflict((oc) =>
-        oc
-          .columns(["org_id", "class_id"])
-          .doUpdateSet({ year_id: b.yearId, subject_id: b.subjectId, grade_id: b.gradeId ?? null }),
-      )
-      .execute();
-    if (b.teachers) {
-      await tx.deleteFrom("k12_class_teacher").where("class_id", "=", id).execute();
-      for (const t of teachers)
+        body,
+      );
+      if (!UUID.safeParse(id).success) no("not_found");
+      const h = await need(
+        tx
+          .selectFrom("k12_homeroom")
+          .select(["id", "year_id", "grade_id", "name"])
+          .where("id", "=", id)
+          .executeTakeFirst(),
+      );
+      if (b.name && b.name !== h.name)
+        await taken(
+          tx
+            .selectFrom("k12_homeroom")
+            .select("id")
+            .where("year_id", "=", h.year_id)
+            .where("name", "=", b.name)
+            .executeTakeFirst(),
+          "name_taken",
+        );
+      if (b.teacherId) await teacherExists(tx, b.teacherId);
+      if (b.name !== undefined || b.teacherId !== undefined)
         await tx
-          .insertInto("k12_class_teacher")
-          .values({ org_id: caller.ctx.orgId, class_id: id, teacher_id: t.teacherId, role: t.role })
+          .updateTable("k12_homeroom")
+          .set({
+            ...(b.name ? { name: b.name } : {}),
+            ...(b.teacherId !== undefined ? { teacher_id: b.teacherId } : {}),
+          })
+          .where("id", "=", id)
           .execute();
-    }
-    return {};
-  });
+      for (const l of new Set(b.add ?? [])) {
+        const e = await tx
+          .selectFrom("k12_enrolment")
+          .select("grade_id")
+          .where("year_id", "=", h.year_id)
+          .where("learner_id", "=", l)
+          .executeTakeFirst();
+        if (!e) no("not_enrolled");
+        if (e!.grade_id !== h.grade_id) no("grade_mismatch");
+        await tx
+          .insertInto("k12_homeroom_member")
+          .values({ org_id: caller.ctx.orgId, year_id: h.year_id, learner_id: l, homeroom_id: id })
+          .onConflict((oc) =>
+            oc.columns(["org_id", "year_id", "learner_id"]).doUpdateSet({ homeroom_id: id }),
+          )
+          .execute();
+      }
+      return {};
+    },
+  );
+
+  write(
+    "/v1/school/classes/:id",
+    "class",
+    async (t, b, id) => [
+      await programmeOf.klass(t, id),
+      ...(typeof b.yearId === "string" ? [await programmeOf.year(t, b.yearId)] : []),
+    ],
+    async (tx, caller, body, id) => {
+      const b = parse(
+        z.union([
+          z.object({ unlink: z.literal(true) }).strict(),
+          z
+            .object({
+              yearId: UUID,
+              subjectId: UUID,
+              gradeId: UUID.nullable().optional(),
+              teachers: z
+                .array(
+                  z
+                    .object({
+                      teacherId: Id,
+                      role: z.enum(
+                        CLASS_TEACHER_ROLES as [ClassTeacherRole, ...ClassTeacherRole[]],
+                      ),
+                    })
+                    .strict(),
+                )
+                .max(8)
+                .optional(),
+            })
+            .strict(),
+        ]),
+        body,
+      );
+      const k = await need(
+        tx.selectFrom("class").select(["id", "teacher_id"]).where("id", "=", id).executeTakeFirst(),
+      );
+      if ("unlink" in b) {
+        await tx.deleteFrom("k12_class_teacher").where("class_id", "=", id).execute();
+        await tx.deleteFrom("k12_class").where("class_id", "=", id).execute();
+        return {};
+      }
+      const y = await yearOf(tx, b.yearId);
+      const s = await need(
+        tx
+          .selectFrom("k12_subject")
+          .select("programme_id")
+          .where("id", "=", b.subjectId)
+          .executeTakeFirst(),
+      );
+      if (s.programme_id !== y.programme_id) no("other_programme");
+      if (b.gradeId) await gradeIn(tx, y.programme_id, b.gradeId);
+      const teachers = (b.teachers ?? []).filter((t) => t.teacherId !== k.teacher_id);
+      if (new Set(teachers.map((t) => t.teacherId)).size !== teachers.length) no("invalid");
+      for (const t of teachers) await teacherExists(tx, t.teacherId);
+      await tx
+        .insertInto("k12_class")
+        .values({
+          org_id: caller.ctx.orgId,
+          class_id: id,
+          year_id: b.yearId,
+          subject_id: b.subjectId,
+          grade_id: b.gradeId ?? null,
+        })
+        .onConflict((oc) =>
+          oc
+            .columns(["org_id", "class_id"])
+            .doUpdateSet({
+              year_id: b.yearId,
+              subject_id: b.subjectId,
+              grade_id: b.gradeId ?? null,
+            }),
+        )
+        .execute();
+      if (b.teachers) {
+        await tx.deleteFrom("k12_class_teacher").where("class_id", "=", id).execute();
+        for (const t of teachers)
+          await tx
+            .insertInto("k12_class_teacher")
+            .values({
+              org_id: caller.ctx.orgId,
+              class_id: id,
+              teacher_id: t.teacherId,
+              role: t.role,
+            })
+            .execute();
+      }
+      return {};
+    },
+  );
 
   // year-end promotion: preview (apply false) or run once (apply true)
-  write("/v1/school/years/:id/promote", "promote", async (tx, caller, body, id) => {
+  write("/v1/school/years/:id/promote", "promote", "school", async (tx, caller, body, id) => {
     const b = parse(
       z
         .object({ toYearId: UUID, keep: z.array(Id).max(400).optional(), apply: z.boolean() })
@@ -1494,7 +1600,10 @@ export function registerSchool(
           subjectName: r.subject_name,
           programmeName: r.programme_name,
         })),
-        canManage: mayManage(caller),
+        canManage: await (async () => {
+          const sc = await academicScope(tx, caller);
+          return sc.all || sc.programmes.has(subject.programme_id);
+        })(),
         canPropose: mayPropose(caller),
         canLoadMoet: subject.preset === "gdpt_lower" && moetKey(subject.name) !== null,
       };
@@ -1511,117 +1620,134 @@ export function registerSchool(
       grade: z.number().int().min(0).max(13).nullable().optional(),
     })
     .strict();
-  write("/v1/school/subjects/:id/standards", "standard", async (tx, caller, body, id) => {
-    const b = parse(StandardBody, body);
-    if (!UUID.safeParse(id).success) no("not_found");
-    const subject = await need(subjectOf(tx, id));
-    await taken(
-      tx
-        .selectFrom("k12_standard")
-        .select("id")
-        .where("subject_id", "=", id)
-        .where("code", "=", b.code)
-        .executeTakeFirst(),
-      "code_taken",
-    );
-    const sid = randomUUID();
-    const next = Number(
-      (
-        await sql<{
-          n: number;
-        }>`select coalesce(max(sort), 0) + 1 as n from k12_standard where subject_id = ${id}`.execute(
-          tx,
-        )
-      ).rows[0]?.n ?? 1,
-    );
-    await tx
-      .insertInto("k12_standard")
-      .values({
-        org_id: caller.ctx.orgId,
-        id: sid,
-        sort: next,
-        subject_id: id,
-        grade: b.grade ?? null,
-        code: b.code,
-        description: b.description,
-        topic: b.topic ?? "",
-        framework: frameworkOf(subject.preset),
-        created_by: caller.ctx.principalId,
-        created_at: nowOf(caller),
-      })
-      .execute();
-    return { id: sid };
-  });
-
-  // the MOET lower-secondary requirements of this subject, for the programme's grades (missing codes only)
-  write("/v1/school/subjects/:id/standards/moet", "standard", async (tx, caller, body, id) => {
-    parse(z.object({}).strict(), body);
-    if (!UUID.safeParse(id).success) no("not_found");
-    const subject = await need(subjectOf(tx, id));
-    const key = moetKey(subject.name);
-    if (subject.preset !== "gdpt_lower" || !key) no("not_moet");
-    const grades = new Set(
-      (
-        await tx
-          .selectFrom("k12_grade")
-          .select("number")
-          .where("programme_id", "=", subject.programme_id)
-          .execute()
-      ).map((g) => g.number),
-    );
-    const have = new Set(
-      (
-        await tx.selectFrom("k12_standard").select("code").where("subject_id", "=", id).execute()
-      ).map((x) => x.code),
-    );
-    const rows = MOET2018_THCS.map((r, i) => [r, i] as const)
-      .filter(([[k, g, code]]) => k === key && grades.has(g) && !have.has(code))
-      .map(([[, grade, code, description, topic], i]) => ({
-        org_id: caller.ctx.orgId,
-        sort: i,
-        id: randomUUID(),
-        subject_id: id,
-        grade,
-        code,
-        description: description.slice(0, 600),
-        topic,
-        framework: "moet2018" as const,
-        source: "moet2018" as const,
-        created_by: caller.ctx.principalId,
-        created_at: nowOf(caller),
-      }));
-    for (let i = 0; i < rows.length; i += 400)
+  write(
+    "/v1/school/subjects/:id/standards",
+    "standard",
+    async (t, _b, id) => [await programmeOf.subject(t, id)],
+    async (tx, caller, body, id) => {
+      const b = parse(StandardBody, body);
+      if (!UUID.safeParse(id).success) no("not_found");
+      const subject = await need(subjectOf(tx, id));
+      await taken(
+        tx
+          .selectFrom("k12_standard")
+          .select("id")
+          .where("subject_id", "=", id)
+          .where("code", "=", b.code)
+          .executeTakeFirst(),
+        "code_taken",
+      );
+      const sid = randomUUID();
+      const next = Number(
+        (
+          await sql<{
+            n: number;
+          }>`select coalesce(max(sort), 0) + 1 as n from k12_standard where subject_id = ${id}`.execute(
+            tx,
+          )
+        ).rows[0]?.n ?? 1,
+      );
       await tx
         .insertInto("k12_standard")
-        .values(rows.slice(i, i + 400))
-        .execute();
-    return { added: rows.length };
-  });
-
-  write("/v1/school/standards/:id", "standard", async (tx, _c, body, id) => {
-    const b = parse(
-      z
-        .object({
-          description: Label(600, 2).optional(),
-          topic: Label(160, 0).optional(),
-          grade: z.number().int().min(0).max(13).nullable().optional(),
-          active: z.boolean().optional(),
+        .values({
+          org_id: caller.ctx.orgId,
+          id: sid,
+          sort: next,
+          subject_id: id,
+          grade: b.grade ?? null,
+          code: b.code,
+          description: b.description,
+          topic: b.topic ?? "",
+          framework: frameworkOf(subject.preset),
+          created_by: caller.ctx.principalId,
+          created_at: nowOf(caller),
         })
-        .strict(),
-      body,
-    );
-    if (!UUID.safeParse(id).success) no("not_found");
-    await need(tx.selectFrom("k12_standard").select("id").where("id", "=", id).executeTakeFirst());
-    const set = {
-      ...(b.description !== undefined ? { description: b.description } : {}),
-      ...(b.topic !== undefined ? { topic: b.topic } : {}),
-      ...(b.grade !== undefined ? { grade: b.grade } : {}),
-      ...(b.active !== undefined ? { active: b.active } : {}),
-    };
-    if (Object.keys(set).length)
-      await tx.updateTable("k12_standard").set(set).where("id", "=", id).execute();
-    return {};
-  });
+        .execute();
+      return { id: sid };
+    },
+  );
+
+  // the MOET lower-secondary requirements of this subject, for the programme's grades (missing codes only)
+  write(
+    "/v1/school/subjects/:id/standards/moet",
+    "standard",
+    async (t, _b, id) => [await programmeOf.subject(t, id)],
+    async (tx, caller, body, id) => {
+      parse(z.object({}).strict(), body);
+      if (!UUID.safeParse(id).success) no("not_found");
+      const subject = await need(subjectOf(tx, id));
+      const key = moetKey(subject.name);
+      if (subject.preset !== "gdpt_lower" || !key) no("not_moet");
+      const grades = new Set(
+        (
+          await tx
+            .selectFrom("k12_grade")
+            .select("number")
+            .where("programme_id", "=", subject.programme_id)
+            .execute()
+        ).map((g) => g.number),
+      );
+      const have = new Set(
+        (
+          await tx.selectFrom("k12_standard").select("code").where("subject_id", "=", id).execute()
+        ).map((x) => x.code),
+      );
+      const rows = MOET2018_THCS.map((r, i) => [r, i] as const)
+        .filter(([[k, g, code]]) => k === key && grades.has(g) && !have.has(code))
+        .map(([[, grade, code, description, topic], i]) => ({
+          org_id: caller.ctx.orgId,
+          sort: i,
+          id: randomUUID(),
+          subject_id: id,
+          grade,
+          code,
+          description: description.slice(0, 600),
+          topic,
+          framework: "moet2018" as const,
+          source: "moet2018" as const,
+          created_by: caller.ctx.principalId,
+          created_at: nowOf(caller),
+        }));
+      for (let i = 0; i < rows.length; i += 400)
+        await tx
+          .insertInto("k12_standard")
+          .values(rows.slice(i, i + 400))
+          .execute();
+      return { added: rows.length };
+    },
+  );
+
+  write(
+    "/v1/school/standards/:id",
+    "standard",
+    async (t, _b, id) => [await programmeOf.standard(t, id)],
+    async (tx, _c, body, id) => {
+      const b = parse(
+        z
+          .object({
+            description: Label(600, 2).optional(),
+            topic: Label(160, 0).optional(),
+            grade: z.number().int().min(0).max(13).nullable().optional(),
+            active: z.boolean().optional(),
+          })
+          .strict(),
+        body,
+      );
+      if (!UUID.safeParse(id).success) no("not_found");
+      await need(
+        tx.selectFrom("k12_standard").select("id").where("id", "=", id).executeTakeFirst(),
+      );
+      const set = {
+        ...(b.description !== undefined ? { description: b.description } : {}),
+        ...(b.topic !== undefined ? { topic: b.topic } : {}),
+        ...(b.grade !== undefined ? { grade: b.grade } : {}),
+        ...(b.active !== undefined ? { active: b.active } : {}),
+      };
+      if (Object.keys(set).length)
+        await tx.updateTable("k12_standard").set(set).where("id", "=", id).execute();
+      return {};
+    },
+  );
 
   // ── links between standards: staff (school:manage) or teachers propose; ANOTHER staff member decides
   const linkWrite = (
