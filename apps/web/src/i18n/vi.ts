@@ -3473,6 +3473,33 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Record the signed agreement first.": "Hãy ghi nhận thoả thuận đã ký trước.",
+  "Read from ManageBac first.": "Hãy đọc từ ManageBac trước.",
+  "You imported these parents: another staff member must verify them (a parent's link is never verified by the person who added it).":
+    "Anh/chị là người nhập các phụ huynh này: một nhân viên khác phải xác minh (liên kết phụ huynh không bao giờ do chính người thêm xác minh).",
+  "Only the school's administrator imports students and parents.": "Chỉ quản trị trường được nhập học sinh và phụ huynh.",
+  "programme or current year not in OGC": "chương trình hoặc năm học hiện hành chưa có trong OGC",
+  "e-mail already used by another person": "e-mail đã thuộc về người khác",
+  "over the learner limit": "vượt giới hạn học sinh",
+  "no e-mail in ManageBac": "không có e-mail trong ManageBac",
+  "Reading…": "Đang đọc…",
+  "1. Read from ManageBac": "1. Đọc từ ManageBac",
+  "2. Import": "2. Nhập",
+  "3. Verify the parents (another staff member)": "3. Xác minh phụ huynh (nhân viên khác)",
+  "4. Record consent from the enrolment records": "4. Ghi nhận đồng ý theo hồ sơ nhập học",
+  "Read: {s} students, {p} parents, {m} class places": "Đã đọc: {s} học sinh, {p} phụ huynh, {m} chỗ trong lớp",
+  "page {n} / {of}": "trang {n} / {of}",
+  "Students: {linked} linked · {matched} matched · {create} to add · {waiting} waiting for the queue. Parents: {glinked} linked · {gmatched} matched · {gcreate} to add · {claims} children to link · {gwaiting} waiting for their children.":
+    "Học sinh: {linked} đã nối · {matched} ghép theo e-mail · {create} sẽ thêm · {waiting} đang chờ hàng chờ. Phụ huynh: {glinked} đã nối · {gmatched} ghép theo e-mail · {gcreate} sẽ thêm · {claims} con cần liên kết · {gwaiting} chờ con được thêm.",
+  "{r} students to add to {c} classes · profiles {ps}, enrolments {pe}, homerooms {ph} · learners {now} / {limit} · parent links to verify {v} · consents to record {k}":
+    "{r} học sinh vào {c} lớp · hồ sơ {ps}, ghi danh {pe}, lớp chủ nhiệm {ph} · học sinh {now} / {limit} · liên kết phụ huynh cần xác minh {v} · đồng ý cần ghi nhận {k}",
+  "Left out: {n} ({why})": "Bỏ qua: {n} ({why})",
+  "Stopped to answer in time: press Import again.": "Đã dừng để kịp trả lời: bấm Nhập lần nữa.",
+  "{q} requests queued. The directory queue adds about 200 a minute: import again a few minutes later to add parents, classes and records.":
+    "Đã xếp {q} yêu cầu. Hàng chờ danh bạ xử lý khoảng 200 yêu cầu mỗi phút: vài phút sau bấm Nhập lần nữa để thêm phụ huynh, lớp và hồ sơ.",
+  "{what}: {done} done, {left} left, {failed} not done": "{what}: xong {done}, còn {left}, chưa được {failed}",
+  "Parent links verified": "Liên kết phụ huynh đã xác minh",
+  "Consents recorded": "Đồng ý đã ghi nhận",
   "Students and parents come from ManageBac only once the school and OGC have signed the student data privacy agreement. The school's administrator records it here (kept, never changed).":
     "Học sinh và phụ huynh chỉ được nhập từ ManageBac sau khi trường và OGC ký thoả thuận xử lý dữ liệu học sinh. Quản trị trường ghi nhận thoả thuận ở đây (được lưu lại, không sửa được).",
   "Agreement in force: {version}, signed {date} by {who} ({ref}).":

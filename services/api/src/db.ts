@@ -860,8 +860,19 @@ export interface K12StudentTable {
   learner_id: string;
   status: Generated<"active" | "graduated" | "left">;
   joined_on: string | null;
+  birthday: string | null;
+  gender: "male" | "female" | null;
+  student_no: string | null;
+  mb_consent_at: Date | null;
   updated_by: string;
   updated_at: Date;
+}
+export interface K12MbStageTable {
+  org_id: string;
+  kind: "student" | "parent" | "membership";
+  ext_id: string;
+  data: unknown;
+  fetched_at: Date;
 }
 export interface K12EnrolmentTable {
   org_id: string;
@@ -990,7 +1001,16 @@ export interface K12MbConnectionTable {
 export interface K12ExtTable {
   org_id: string;
   source: Generated<"managebac">;
-  kind: "programme" | "year" | "term" | "subject" | "teacher" | "class" | "homeroom";
+  kind:
+    | "programme"
+    | "year"
+    | "term"
+    | "subject"
+    | "teacher"
+    | "class"
+    | "homeroom"
+    | "student"
+    | "guardian";
   ext_id: string;
   ogc_id: string;
 }
@@ -1342,6 +1362,7 @@ export interface DB {
   k12_term: K12TermTable;
   k12_subject: K12SubjectTable;
   k12_student: K12StudentTable;
+  k12_mb_stage: K12MbStageTable;
   k12_enrolment: K12EnrolmentTable;
   k12_homeroom: K12HomeroomTable;
   k12_homeroom_member: K12HomeroomMemberTable;

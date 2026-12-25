@@ -9,6 +9,7 @@ export const KINDS = [
   "add_class",
   "set_class_teacher",
   "add_to_class",
+  "add_to_class_many", // K12-MB-3b: one class, many learners (ManageBac memberships)
   "remove_from_class",
   "deactivate_person",
   "link_guardian_ogc",

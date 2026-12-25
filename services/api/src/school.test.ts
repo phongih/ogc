@@ -22,6 +22,7 @@ import type {
   StructurePlan,
   PeoplePlan,
   TimetableImportResult,
+  StudentsPlan,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
@@ -1873,14 +1874,71 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         ).reason,
       ).toBe("dpa_future");
       expect((await (await as(SAM))("POST", "/v1/school/managebac/dpa", dpa)).statusCode).toBe(403);
+      // MB-3b: nothing about students before the agreement is recorded
+      const nd = await admin("POST", "/v1/school/managebac/students/read", { next: null });
+      expect(json<{ reason: string }>(nd).reason).toBe("no_dpa");
       expect((await admin("POST", "/v1/school/managebac/dpa", dpa)).statusCode).toBe(200);
       expect(json<{ dpa: unknown }>(await admin("GET", "/v1/school/managebac")).dpa).toMatchObject({
         signedOn: "2026-12-20",
         version: "SDPA-VN v1",
       });
+      // MB-3b: read students, parents and class places (synthetic), then preview
+      Object.assign(MB, {
+        "/v2p3/students": {
+          students: [
+            {
+              id: 901,
+              first_name: "An",
+              last_name: "Le",
+              email: "an.le@student.example",
+              birthday: "2014-10-24",
+              gender: "Male",
+              student_id: "S-1",
+              program: "myp",
+              class_grade_number: 7,
+            },
+            { id: 902, first_name: "Old", last_name: "Gone", archived: true },
+          ],
+          meta: { total_pages: 1 },
+        },
+        "/v2p3/parents": {
+          parents: [
+            {
+              id: 951,
+              first_name: "Binh",
+              last_name: "Le",
+              email: "binh.le@example.com",
+              children: [{ id: 901, relationship: { name: "Mother" } }],
+            },
+          ],
+          meta: { total_pages: 1 },
+        },
+        "/v2p3/memberships": {
+          memberships: [
+            { class_id: 201, user_id: 901, role: "Student" },
+            { class_id: 201, user_id: 9, role: "Teacher" },
+          ],
+          meta: { total_pages: 1 },
+        },
+      });
+      const rd = json<{ read: { next: unknown; counts: Record<string, number> } }>(
+        await admin("POST", "/v1/school/managebac/students/read", { next: null }),
+      ).read;
+      expect(rd).toMatchObject({ next: null, counts: { students: 1, parents: 1, memberships: 1 } });
+      const sp = json<{ students: StudentsPlan }>(
+        await admin("POST", "/v1/school/managebac/students", { apply: false }),
+      ).students;
+      expect(sp.applied).toBe(false);
+      expect(sp.read.students).toBe(1);
+      expect(
+        sp.students.create +
+          sp.students.skipped.reduce((n, x) => n + x.n, 0),
+      ).toBe(1);
+      expect(mbCalls.filter((x) => /students|parents|memberships/.test(x))).toHaveLength(3);
+      await su.query("delete from k12_mb_stage");
 
-      // the GETs never touch students or parents
-      expect(mbCalls.some((x) => /students|parents|memberships/.test(x))).toBe(false);
+      // students and parents were read only after the agreement (the 3 calls above)
+      expect(mbCalls.filter((x) => /students|parents|memberships/.test(x))).toHaveLength(3);
       // staff without org admin cannot run it
       expect(
         (await (await as(SAM))("POST", "/v1/school/managebac/people", { apply: false })).statusCode,

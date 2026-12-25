@@ -10,6 +10,9 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import type {
+  StudentsPlan,
+  StudentsRead,
+  StudentsStepResult,
   ManagebacView,
   PeoplePlan,
   PlanHow,
@@ -151,7 +154,209 @@ function StudentsStep({ v }: { v: ManagebacView }) {
           </div>
         </form>
       ) : null}
+      {d ? <StudentsImport v={v} /> : null}
     </Card>
+  );
+}
+
+const STUDENT_PROBLEM: Record<string, string> = {
+  no_dpa: "Record the signed agreement first.",
+  nothing_read: "Read from ManageBac first.",
+  self_verify:
+    "You imported these parents: another staff member must verify them (a parent's link is never verified by the person who added it).",
+  not_org_admin: "Only the school's administrator imports students and parents.",
+};
+const SKIP_REASON: Record<string, string> = {
+  no_programme: "programme or current year not in OGC",
+  email_in_use: "e-mail already used by another person",
+  over_cap: "over the learner limit",
+  no_email: "no e-mail in ManageBac",
+};
+function StudentsImport({ v }: { v: ManagebacView }) {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState("");
+  const [problem, setProblem] = useState("");
+  const [read, setRead] = useState<StudentsRead | null>(null);
+  const [plan, setPlan] = useState<StudentsPlan | null>(null);
+  const [step, setStep] = useState<{ what: string; r: StudentsStepResult } | null>(null);
+  const fail = (r: { ok: boolean; reason?: string }) =>
+    setProblem(
+      STUDENT_PROBLEM[r.reason ?? ""] ?? CONNECT_PROBLEM[r.reason ?? ""] ?? r.reason ?? "",
+    );
+  const loop = async (what: string, run: () => Promise<boolean>) => {
+    setBusy(what);
+    setProblem("");
+    let tries = 0;
+    try {
+      for (;;) {
+        try {
+          if (!(await run())) break;
+          tries = 0;
+        } catch (e) {
+          if (tries++ < 2 && !(e instanceof ApiError && e.status === 502)) {
+            await new Promise((ok) => setTimeout(ok, 3000));
+            continue;
+          }
+          throw e;
+        }
+      }
+    } catch {
+      setProblem("OGC did not finish answering. Press again: the import goes on where it stopped.");
+    } finally {
+      setBusy("");
+      void qc.invalidateQueries({ queryKey: ["school"] });
+    }
+  };
+  const readAll = () => {
+    let next: StudentsRead["next"] = null;
+    let first = true;
+    return loop("read", async () => {
+      const r = await platformApi.schoolWrite(s, "/managebac/students/read", { next });
+      if (!r.ok || !r.read) {
+        fail(r.ok ? { ok: false, reason: "invalid" } : r);
+        return false;
+      }
+      setRead(r.read);
+      next = r.read.next;
+      const go = first || next !== null;
+      first = false;
+      return go && next !== null;
+    });
+  };
+  const importAll = (apply: boolean) =>
+    loop(apply ? "import" : "preview", async () => {
+      const r = await platformApi.schoolWrite(s, "/managebac/students", { apply });
+      if (!r.ok || !r.students) {
+        fail(r.ok ? { ok: false, reason: "invalid" } : r);
+        return false;
+      }
+      setPlan(r.students);
+      return apply && r.students.more;
+    });
+  const stepAll = (what: "verify" | "consent") => {
+    let acc: StudentsStepResult = { done: 0, left: 0, failed: 0 };
+    return loop(what, async () => {
+      const r = await platformApi.schoolWrite(s, `/managebac/students/${what}`, {});
+      if (!r.ok || !r.step) {
+        fail(r.ok ? { ok: false, reason: "invalid" } : r);
+        return false;
+      }
+      acc = {
+        done: acc.done + r.step.done,
+        left: r.step.left,
+        failed: acc.failed + r.step.failed,
+        reason: r.step.reason,
+      };
+      setStep({ what, r: acc });
+      if (r.step.reason) fail({ ok: false, reason: r.step.reason });
+      return !r.step.reason && r.step.done > 0 && r.step.left > 0;
+    });
+  };
+  const p = plan;
+  return (
+    <div className="mt-4 space-y-3 border-t border-border pt-4 text-sm">
+      {v.canConnect ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={!!busy} onClick={() => void readAll()}>
+            {busy === "read" ? t("Reading…") : t("1. Read from ManageBac")}
+          </Button>
+          <Button variant="ghost" disabled={!!busy} onClick={() => void importAll(false)}>
+            {t("Preview")}
+          </Button>
+          <Button disabled={!!busy} onClick={() => void importAll(true)}>
+            {busy === "import" ? t("Importing…") : t("2. Import")}
+          </Button>
+        </div>
+      ) : null}
+      {v.canImport ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" disabled={!!busy} onClick={() => void stepAll("verify")}>
+            {t("3. Verify the parents (another staff member)")}
+          </Button>
+          <Button variant="ghost" disabled={!!busy} onClick={() => void stepAll("consent")}>
+            {t("4. Record consent from the enrolment records")}
+          </Button>
+        </div>
+      ) : null}
+      {problem ? (
+        <p role="alert" className="text-danger">
+          {t(problem)}
+        </p>
+      ) : null}
+      {read ? (
+        <p role="status">
+          {t("Read: {s} students, {p} parents, {m} class places", {
+            s: read.counts.students,
+            p: read.counts.parents,
+            m: read.counts.memberships,
+          })}
+          {read.next ? ` · ${t("page {n} / {of}", { n: read.page, of: read.pages })}` : ` ✔`}
+        </p>
+      ) : null}
+      {p ? (
+        <div className="space-y-1">
+          <p className={p.applied && !p.more ? "text-success" : ""}>
+            {t(
+              "Students: {linked} linked · {matched} matched · {create} to add · {waiting} waiting for the queue. Parents: {glinked} linked · {gmatched} matched · {gcreate} to add · {claims} children to link · {gwaiting} waiting for their children.",
+              {
+                linked: p.students.linked,
+                matched: p.students.matched,
+                create: p.students.create,
+                waiting: p.students.waiting,
+                glinked: p.guardians.linked,
+                gmatched: p.guardians.matched,
+                gcreate: p.guardians.create,
+                claims: p.guardians.claims,
+                gwaiting: p.guardians.waiting,
+              },
+            )}
+          </p>
+          <p>
+            {t(
+              "{r} students to add to {c} classes · profiles {ps}, enrolments {pe}, homerooms {ph} · learners {now} / {limit} · parent links to verify {v} · consents to record {k}",
+              {
+                r: p.roster.learners,
+                c: p.roster.classes,
+                ps: p.records.students,
+                pe: p.records.enrolments,
+                ph: p.records.homerooms,
+                now: p.cap.now,
+                limit: p.cap.limit,
+                v: p.toVerify,
+                k: p.toConsent,
+              },
+            )}
+          </p>
+          {[...p.students.skipped, ...p.guardians.skipped].map((x) => (
+            <p key={x.reason} className="text-amber">
+              {t("Left out: {n} ({why})", { n: x.n, why: t(SKIP_REASON[x.reason] ?? x.reason) })}
+            </p>
+          ))}
+          {p.applied ? (
+            <p className="text-xs text-muted">
+              {p.more
+                ? t("Stopped to answer in time: press Import again.")
+                : t(
+                    "{q} requests queued. The directory queue adds about 200 a minute: import again a few minutes later to add parents, classes and records.",
+                    { q: p.queued },
+                  )}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {step ? (
+        <p role="status">
+          {t("{what}: {done} done, {left} left, {failed} not done", {
+            what: step.what === "verify" ? t("Parent links verified") : t("Consents recorded"),
+            done: step.r.done,
+            left: step.r.left,
+            failed: step.r.failed,
+          })}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

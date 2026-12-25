@@ -2,6 +2,7 @@
 // the school's AP programme with the same year, terms and holidays (owner 24/12).
 import { describe, expect, it } from "vitest";
 import { planStructure, type OgcState } from "./domains/schoolManagebac.js";
+import { planStudents, type StudentsState } from "./domains/schoolMbStudents.js";
 import {
   mbClient,
   periodNumber,
@@ -236,5 +237,114 @@ describe("ManageBac calls stay under the proxy's timeout (K12-MB-2h)", () => {
       mbClient("api.managebac.com", "t", f, 0, Date.now() + 5000).get("/v2p3/x"),
     ).rejects.toThrow(/rate limited/);
     expect(n).toBe(1);
+  });
+});
+
+describe("ManageBac students and parents (K12-MB-3b)", () => {
+  const base = (over: Partial<StudentsState> = {}): StudentsState => ({
+    programmes: new Map([["myp", "P"]]),
+    currentYear: new Map([["P", "Y"]]),
+    grades: new Map([["P|6", "G6"]]),
+    ext: { student: new Map(), guardian: new Map(), class: new Map([["201", "cls-1"]]) },
+    learners: new Set(),
+    learnerCount: 0,
+    k12Classes: new Map([["cls-1", { year: "Y", grade: "G6" }]]),
+    roster: new Set(),
+    enrolments: new Set(),
+    homeroomMembers: new Set(),
+    homerooms: new Map([["Y|G6", ["H1"]]]),
+    emails: new Map(),
+    roleOf: () => null,
+    claims: new Set(),
+    pending: false,
+    cap: 2,
+    ...over,
+  });
+  const st = (id: string, email: string, code = "myp") => ({
+    id,
+    name: `S ${id}`,
+    email,
+    birthday: "2014-10-24",
+    gender: "male" as const,
+    studentNo: `N${id}`,
+    code,
+    gradeNumber: 7,
+  });
+  const read = {
+    students: [st("1", "a@x"), st("2", "b@x"), st("3", "c@x"), st("4", "d@x", "ps")],
+    parents: [
+      { id: "p1", name: "P One", email: "p@x", children: [{ id: "1", relationship: "Mother" }] },
+    ],
+    memberships: [
+      { classId: "201", userId: "1" },
+      { classId: "999", userId: "1" },
+    ],
+  };
+
+  it("first run: students within the limit are added; parents wait for their children", () => {
+    const { plan, ops } = planStudents(read, base());
+    expect(ops.createLearners.map((x) => x.mbId)).toEqual(["1", "2"]);
+    expect(plan.students.skipped).toEqual(
+      expect.arrayContaining([
+        { reason: "over_cap", n: 1 },
+        { reason: "no_programme", n: 1 },
+      ]),
+    );
+    expect(plan.guardians.waiting).toBe(1);
+    expect(ops.createGuardians).toEqual([]);
+    expect(ops.enrol).toEqual([]);
+  });
+
+  it("second run: records, the class, the parent with the child, a homeroom place", () => {
+    const s = base({
+      ext: {
+        student: new Map([["1", "lrn-1"]]),
+        guardian: new Map(),
+        class: new Map([["201", "cls-1"]]),
+      },
+      learners: new Set(["lrn-1"]),
+      learnerCount: 1,
+    });
+    const { plan, ops } = planStudents({ ...read, students: [st("1", "a@x")] }, s);
+    expect(ops.profiles.map((x) => x.learner)).toEqual(["lrn-1"]);
+    expect(ops.enrolments).toEqual([{ learner: "lrn-1", year: "Y", grade: "G6" }]);
+    expect(ops.homeroomMembers).toEqual([{ learner: "lrn-1", year: "Y", homeroom: "H1" }]);
+    expect(ops.enrol).toEqual([{ class: "cls-1", learners: ["lrn-1"] }]);
+    expect(ops.createGuardians).toEqual([
+      { mbId: "p1", name: "P One", email: "p@x", learners: ["lrn-1"] },
+    ]);
+    expect(plan.roster).toEqual({ learners: 1, classes: 1 });
+  });
+
+  it("an e-mail of a teacher is left out; an existing learner or parent is matched; claims only what is missing", () => {
+    const roles: Record<string, "teacher" | "learner" | "guardian"> = {
+      "tch-1": "teacher",
+      "lrn-9": "learner",
+      "gdn-1": "guardian",
+    };
+    const s = base({
+      emails: new Map([
+        ["a@x", "tch-1"],
+        ["b@x", "lrn-9"],
+        ["p@x", "gdn-1"],
+      ]),
+      roleOf: (p) => roles[p] ?? null,
+      learners: new Set(["lrn-9"]),
+      learnerCount: 1,
+    });
+    const { plan, ops } = planStudents(
+      {
+        students: [st("1", "a@x"), st("2", "b@x")],
+        parents: [
+          { id: "p1", name: "P", email: "p@x", children: [{ id: "2", relationship: null }] },
+        ],
+        memberships: [],
+      },
+      s,
+    );
+    expect(plan.students.skipped).toEqual([{ reason: "email_in_use", n: 1 }]);
+    expect(ops.linkStudents).toEqual([{ mbId: "2", learner: "lrn-9" }]);
+    expect(ops.linkGuardians).toEqual([{ mbId: "p1", guardian: "gdn-1" }]);
+    expect(ops.claims).toEqual([{ guardian: "gdn-1", learners: ["lrn-9"] }]);
   });
 });
