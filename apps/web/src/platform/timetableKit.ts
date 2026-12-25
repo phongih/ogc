@@ -113,6 +113,12 @@ export interface BellRow {
   endsAt: string;
   kind: "lesson" | "break";
 }
+/** The number of a period's name ("Tiết 3", "Tiết 3 (Break)", "Period 3", "P3"), if any. */
+export function periodNumber(label: string): number | null {
+  const m = /(\d{1,2})\s*$/.exec(label.trim()) ?? /^\D*(\d{1,2})\b/.exec(label.trim());
+  return m ? Number(m[1]) : null;
+}
+
 export function bellRowsOfText(text: string): { rows: BellRow[]; unread: number[] } {
   const rows: BellRow[] = [];
   const unread: number[] = [];
@@ -128,7 +134,9 @@ export function bellRowsOfText(text: string): { rows: BellRow[]; unread: number[
         const ap = (m[3] ?? "").toLowerCase();
         if ((ap === "pm" || ap === "ch") && h < 12) h += 12;
         if ((ap === "am" || ap === "sa") && h === 12) h = 0;
-        return h <= 23 && min <= 59 ? `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}` : null;
+        return h <= 23 && min <= 59
+          ? `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`
+          : null;
       });
       const first = line.search(TIME);
       if (times.length < 2 || !times[0] || !times[1] || times[1] <= times[0]) {

@@ -251,12 +251,14 @@ export function registerSchoolTimetable(
       .orderBy("day")
       .execute()
       .then((r) =>
-        r.map((s): TimetableSlot => ({
-          day: s.day,
-          periodId: s.period_id,
-          classId: s.class_id,
-          room: s.room,
-        })),
+        r.map(
+          (s): TimetableSlot => ({
+            day: s.day,
+            periodId: s.period_id,
+            classId: s.class_id,
+            room: s.room,
+          }),
+        ),
       );
   const teachersOf = (tx: TenantTx) =>
     tx.selectFrom("teacher").select(["id", "name"]).orderBy("name").execute();
@@ -309,20 +311,24 @@ export function registerSchoolTimetable(
           endsOn: y.ends_on,
         })),
         yearId: year?.id ?? null,
-        periods: periods.map((x): SchoolPeriod => ({
-          id: x.id,
-          label: x.label,
-          startsAt: x.starts_at,
-          endsAt: x.ends_at,
-          kind: x.kind,
-        })),
-        holidays: holidays.map((h): SchoolHoliday => ({
-          id: h.id,
-          yearId: h.year_id,
-          label: h.label,
-          startsOn: h.starts_on,
-          endsOn: h.ends_on,
-        })),
+        periods: periods.map(
+          (x): SchoolPeriod => ({
+            id: x.id,
+            label: x.label,
+            startsAt: x.starts_at,
+            endsAt: x.ends_at,
+            kind: x.kind,
+          }),
+        ),
+        holidays: holidays.map(
+          (h): SchoolHoliday => ({
+            id: h.id,
+            yearId: h.year_id,
+            label: h.label,
+            startsOn: h.starts_on,
+            endsOn: h.ends_on,
+          }),
+        ),
         timetables: timetables.map(ttOut),
         timetable: tt ? ttOut(tt) : null,
         slots,
@@ -813,7 +819,8 @@ export function registerSchoolTimetable(
         for (const s of slots) {
           if (s.day !== day) continue;
           const p = period.get(s.periodId);
-          if (!p) continue;
+          // a period that became a break (pasted bell schedule) has no lesson
+          if (!p || p.kind === "break") continue;
           const at = vnAt(on, p.starts_at);
           if (at.getTime() <= now || keptKey.has(`${on}|${s.periodId}|${s.classId}`)) continue;
           create.push({ on, day, slot: s, at });
