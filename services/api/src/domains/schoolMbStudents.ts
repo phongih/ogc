@@ -690,8 +690,26 @@ export function registerMbStudents(app: Api, deps: MbStudentsDeps): void {
       }
       return out;
     });
-    const r: StudentsStepResult = { done: 0, left: pending.length, failed: 0 };
-    for (const c of pending) {
+    // The kernel lets only a holder of guardian.verify for the whole school verify (the school's
+    // administrators; staff hold it for their center only) and never the parent themself. OGC adds
+    // the owner's rule (25/12): not the person who imported the parents.
+    const dir = await d!.state(grant, caller.ctx.orgId, []);
+    if (dir === "denied")
+      return reply.send({
+        ok: true,
+        step: { done: 0, left: pending.length, failed: 0, reason: "needs_admin" },
+      });
+    if (!dir) return reply.code(503).send({ ok: false, reason: "iios_unavailable" });
+    const claim = new Map(dir.claims.map((c) => [`${c.guardian}|${c.learner}`, c]));
+    // verified in the kernel, waiting for the queue to copy it into OGC: nothing to do
+    const todo = pending.filter((c) => !claim.get(`${c.guardian}|${c.learner}`)?.verifiedAt);
+    const mine = todo.filter(
+      (c) => claim.get(`${c.guardian}|${c.learner}`)?.claimedBy === caller.ctx.principalId,
+    );
+    const others = todo.filter((c) => !mine.includes(c));
+    const r: StudentsStepResult = { done: 0, left: todo.length, failed: 0 };
+    let denied = 0;
+    for (const c of others) {
       if (Date.now() - started > BUDGET_MS) break;
       const v = await d!
         .verifyGuardian(
@@ -702,15 +720,21 @@ export function registerMbStudents(app: Api, deps: MbStudentsDeps): void {
           "ManageBac: parent in the school's records",
         )
         .catch(() => null);
-      const err = v && v.status !== 200 ? (v.body as { error?: string })?.error : undefined;
+      const body = v && v.status !== 200 ? (v.body as { code?: string }) : undefined;
       if (v?.status === 200) {
         r.done++;
         r.left--;
-      } else if (err === "self_verify") {
-        r.reason = "self_verify";
-        break;
-      } else r.failed++;
+        denied = 0;
+      } else {
+        r.failed++;
+        // refused again and again with nothing verified: the verifier lacks the capability
+        if (body?.code === "AZ_DENIED" && ++denied >= 3 && !r.done) {
+          r.reason = "needs_admin";
+          break;
+        }
+      }
     }
+    if (!r.reason && mine.length && r.left === mine.length) r.reason = "self_verify";
     return reply.send({ ok: true, step: r });
   });
 

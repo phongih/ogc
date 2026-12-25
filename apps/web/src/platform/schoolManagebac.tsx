@@ -162,8 +162,9 @@ function StudentsStep({ v }: { v: ManagebacView }) {
 const STUDENT_PROBLEM: Record<string, string> = {
   no_dpa: "Record the signed agreement first.",
   nothing_read: "Read from ManageBac first.",
-  self_verify:
-    "You imported these parents: another staff member must verify them (a parent's link is never verified by the person who added it).",
+  self_verify: "You imported these parents: another administrator of the school must verify them.",
+  needs_admin:
+    "Only a school administrator (not the importer) can verify parents: staff accounts may verify only within their own center.",
   not_org_admin: "Only the school's administrator imports students and parents.",
 };
 const SKIP_REASON: Record<string, string> = {
@@ -273,7 +274,7 @@ function StudentsImport({ v }: { v: ManagebacView }) {
       {v.canImport ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" disabled={!!busy} onClick={() => void stepAll("verify")}>
-            {t("3. Verify the parents (another staff member)")}
+            {t("3. Verify the parents (another administrator)")}
           </Button>
           <Button variant="ghost" disabled={!!busy} onClick={() => void stepAll("consent")}>
             {t("4. Record consent from the enrolment records")}
