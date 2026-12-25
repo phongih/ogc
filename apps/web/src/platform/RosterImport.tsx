@@ -12,7 +12,7 @@ import { download, ImportError } from "../features/studio/importKit";
 import { platformApi, type MembersView } from "./client";
 import { useSession } from "./App";
 import { learnerCapFor } from "@ogc/contracts";
-import { usePackages } from "./packages";
+import { useOwnLearnerCap, usePackages } from "./packages";
 import {
   planRoster,
   rosterTemplate,
@@ -54,7 +54,8 @@ const IMPORT_ERR: Record<string, string> = {
 export function RosterImport({ v, onClose }: { v: MembersView; onClose: () => void }) {
   const t = useT();
   const { session } = useSession();
-  const cap = learnerCapFor(usePackages(session));
+  const packages = usePackages(session);
+  const cap = learnerCapFor(packages, useOwnLearnerCap(session));
   const qc = useQueryClient();
   const [paste, setPaste] = useState("");
   const [plan, setPlan] = useState<Plan | null>(null);

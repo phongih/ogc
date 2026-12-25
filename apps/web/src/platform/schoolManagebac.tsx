@@ -58,12 +58,100 @@ export function ManagebacTab() {
       {v.connected ? <Structure canImport={v.canImport} last={v.lastImport} /> : null}
       {v.connected ? <People v={v} /> : null}
       {v.connected ? <Timetables canImport={v.canImport} /> : null}
+      {v.connected ? <StudentsStep v={v} /> : null}
       <p className="text-xs text-muted">
         {t(
           "Steps: 1. the structure; 2. teachers, classes, homerooms and timetables; 3. students and parents, after the data processing agreement.",
         )}
       </p>
     </div>
+  );
+}
+
+// ── K12-MB-3a: students and parents wait for the signed data privacy agreement ─────────────────
+const DPA_PROBLEM: Record<string, string> = {
+  invalid: "Fill in every field.",
+  dpa_future: "The signing date cannot be in the future.",
+  not_org_admin: "Only the school's administrator records the agreement.",
+};
+function StudentsStep({ v }: { v: ManagebacView }) {
+  const t = useT();
+  const save = useSchoolWrite();
+  const [f, setF] = useState({ signedOn: "", version: "", reference: "", signatory: "" });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
+    setF({ ...f, [k]: e.target.value });
+  const d = v.dpa;
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Students and parents")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Students and parents come from ManageBac only once the school and OGC have signed the student data privacy agreement. The school's administrator records it here (kept, never changed).",
+        )}
+      </p>
+      {d ? (
+        <p
+          role="status"
+          className="mb-3 rounded-ogc border border-success bg-success/10 px-3 py-2 text-sm"
+        >
+          {t("Agreement in force: {version}, signed {date} by {who} ({ref}).", {
+            version: d.version,
+            date: d.signedOn,
+            who: d.signatory,
+            ref: d.reference,
+          })}
+        </p>
+      ) : (
+        <p className="mb-3 rounded-ogc border border-amber bg-amber/10 px-3 py-2 text-sm">
+          {t("No signed agreement recorded: students and parents cannot be imported yet.")}
+        </p>
+      )}
+      {v.canConnect ? (
+        <form
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate({ path: "/managebac/dpa", body: f });
+          }}
+        >
+          <Field label="Signed on">
+            <input type="date" className={INPUT} value={f.signedOn} onChange={set("signedOn")} />
+          </Field>
+          <Field label="Version of the agreement">
+            <input className={INPUT} value={f.version} onChange={set("version")} maxLength={60} />
+          </Field>
+          <Field label="Reference (number or file of the signed copy)">
+            <input
+              className={INPUT}
+              value={f.reference}
+              onChange={set("reference")}
+              maxLength={200}
+            />
+          </Field>
+          <Field label="Signed for the school by">
+            <input
+              className={INPUT}
+              value={f.signatory}
+              onChange={set("signatory")}
+              maxLength={120}
+            />
+          </Field>
+          <div className="flex items-center gap-3 sm:col-span-2">
+            <Button
+              type="submit"
+              disabled={save.isPending || !f.signedOn || !f.version || !f.reference || !f.signatory}
+            >
+              {d ? t("Record a new agreement") : t("Record the signed agreement")}
+            </Button>
+            {save.data && !save.data.ok ? (
+              <span role="alert" className="text-sm text-danger">
+                {t(DPA_PROBLEM[save.data.reason] ?? save.data.reason)}
+              </span>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+    </Card>
   );
 }
 

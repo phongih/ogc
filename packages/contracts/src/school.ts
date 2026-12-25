@@ -10,7 +10,8 @@ import type { EduPackage } from "./packages.js";
 
 /** How many learners a school may have, by package (owner 23/12: a K-12 pilot school 400). */
 export const LEARNER_CAP: Record<EduPackage, number> = { language_school: 15, k12: 400 };
-export function learnerCapFor(packages: readonly EduPackage[]): number {
+export function learnerCapFor(packages: readonly EduPackage[], own?: number | null): number {
+  if (own) return own;
   return Math.max(
     ...(packages.length ? packages : (["language_school"] as EduPackage[])).map(
       (p) => LEARNER_CAP[p],
@@ -832,6 +833,16 @@ export interface ManagebacView {
   canConnect: boolean;
   canImport: boolean;
   secretsReady: boolean;
+  /** K12-MB-3a: the student data privacy agreement in force (the latest recorded), if any */
+  dpa?: StudentDpa | null;
+}
+/** K12-MB-3a: a signed student data privacy agreement between the school and OGC */
+export interface StudentDpa {
+  signedOn: string;
+  version: string;
+  reference: string;
+  signatory: string;
+  recordedAt: string;
 }
 export type PlanHow = "linked" | "matched" | "create" | "missing" | "outside" | "exists";
 export interface StructurePlan {

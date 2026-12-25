@@ -24,7 +24,7 @@ function OrgDetail({ id }: { id: string }) {
   const d = q.data;
   return (
     <div className="mt-4 space-y-3 border-t border-border pt-4">
-      <PackagesEditor orgId={id} current={d.packages ?? ["language_school"]} />
+      <PackagesEditor orgId={id} current={d.packages ?? ["language_school"]} own={d.maxLearners ?? null} />
       <h3 className="text-sm font-semibold">{t("Centers")}</h3>
       {d.centers.length === 0 ? <p className="text-sm text-muted">{t("No centers yet.")}</p> : null}
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -45,18 +45,22 @@ function OrgDetail({ id }: { id: string }) {
 }
 
 /** PK-0: the school's education packages (OGC's commercial record; the school's words follow). */
-function PackagesEditor({ orgId, current }: { orgId: string; current: EduPackage[] }) {
+function PackagesEditor({ orgId, current, own }: { orgId: string; current: EduPackage[]; own: number | null }) {
   const t = useT();
   const { session } = useSession();
   const qc = useQueryClient();
   const [pick, setPick] = useState<EduPackage[]>(current);
+  // K12-MB-3a: the school's own learner limit ("" = its package's)
+  const [cap, setCap] = useState(own ? String(own) : "");
+  const capN = cap.trim() ? Math.round(Number(cap)) : null;
+  const capOk = capN === null || (Number.isFinite(capN) && capN >= 1 && capN <= 5000);
   const save = useMutation({
-    mutationFn: () => platformApi.setOrgPackages(session!, orgId, pick),
+    mutationFn: () => platformApi.setOrgPackages(session!, orgId, pick, capN),
     onSuccess: (r) => {
       if (r.ok) void qc.invalidateQueries({ queryKey: ["platform-org", orgId] });
     },
   });
-  const changed = pick.slice().sort().join() !== current.slice().sort().join();
+  const changed = pick.slice().sort().join() !== current.slice().sort().join() || capN !== own;
   return (
     <section aria-label={t("Education packages")} className="space-y-2">
       <h3 className="text-sm font-semibold">{t("Education packages")}</h3>
@@ -80,8 +84,21 @@ function PackagesEditor({ orgId, current }: { orgId: string; current: EduPackage
           );
         })}
       </div>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <span>{t("Learner limit of this school")}</span>
+        <input
+          type="number"
+          min={1}
+          max={5000}
+          value={cap}
+          onChange={(e) => setCap(e.target.value)}
+          placeholder={t("package's")}
+          className="w-28 rounded-ogc border border-border bg-surface px-2 py-1"
+        />
+        <span className="text-xs text-muted">{t("Empty: the package's (15; K-12 400).")}</span>
+      </label>
       <div className="flex items-center gap-3">
-        <Button disabled={!changed || !pick.length || save.isPending} onClick={() => save.mutate()}>
+        <Button disabled={!changed || !pick.length || !capOk || save.isPending} onClick={() => save.mutate()}>
           {t("Save packages")}
         </Button>
         {save.data?.ok ? <span className="text-sm text-success-ink">✔ {t("Saved")}</span> : null}

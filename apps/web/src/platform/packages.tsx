@@ -8,6 +8,8 @@ import { platformApi } from "./client";
 import type { PlatformSession } from "./session";
 
 const stores = new Map<string, EduPackage[]>();
+// K12-MB-3a: the school's own learner limit (null = its package's)
+const caps = new Map<string, number | null>();
 const listeners = new Set<() => void>();
 const keyOf = (s: PlatformSession) => `${s.orgId}|${s.principalId}`;
 const loading = new Set<string>();
@@ -19,6 +21,7 @@ async function load(s: PlatformSession) {
   try {
     const r = await platformApi.myPackages(s);
     stores.set(k, r.packages.length ? r.packages : DEFAULT_PACKAGES);
+    caps.set(k, r.maxLearners ?? null);
   } catch {
     stores.set(k, DEFAULT_PACKAGES);
   } finally {
@@ -40,6 +43,12 @@ export function usePackages(s: PlatformSession | null): EduPackage[] {
     if (s && !stores.has(keyOf(s))) void load(s);
   }, [s]);
   return v ?? DEFAULT_PACKAGES;
+}
+
+/** K12-MB-3a: the school's own learner limit, if OGC set one (read after usePackages). */
+export function useOwnLearnerCap(s: PlatformSession | null): number | null {
+  usePackages(s);
+  return s ? (caps.get(keyOf(s)) ?? null) : null;
 }
 
 /** The Shell: set the app's words for the school's packages. */

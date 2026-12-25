@@ -3472,6 +3472,25 @@ export const VI: Record<string, string> = {
   "Class timetables": "Thời khoá biểu của lớp",
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
+  "Students and parents": "Học sinh và phụ huynh",
+  "Students and parents come from ManageBac only once the school and OGC have signed the student data privacy agreement. The school's administrator records it here (kept, never changed).":
+    "Học sinh và phụ huynh chỉ được nhập từ ManageBac sau khi trường và OGC ký thoả thuận xử lý dữ liệu học sinh. Quản trị trường ghi nhận thoả thuận ở đây (được lưu lại, không sửa được).",
+  "Agreement in force: {version}, signed {date} by {who} ({ref}).":
+    "Thoả thuận đang hiệu lực: {version}, ký ngày {date}, người ký {who} ({ref}).",
+  "No signed agreement recorded: students and parents cannot be imported yet.":
+    "Chưa ghi nhận thoả thuận đã ký: chưa nhập được học sinh và phụ huynh.",
+  "Signed on": "Ngày ký",
+  "Version of the agreement": "Phiên bản thoả thuận",
+  "Reference (number or file of the signed copy)": "Số hiệu (số văn bản hoặc tên file bản đã ký)",
+  "Signed for the school by": "Người ký phía trường",
+  "Record a new agreement": "Ghi nhận thoả thuận mới",
+  "Record the signed agreement": "Ghi nhận thoả thuận đã ký",
+  "Fill in every field.": "Điền đủ các ô.",
+  "The signing date cannot be in the future.": "Ngày ký không thể ở tương lai.",
+  "Only the school's administrator records the agreement.": "Chỉ quản trị trường được ghi nhận thoả thuận.",
+  "Learner limit of this school": "Giới hạn học viên của trường này",
+  "package's": "theo gói",
+  "Empty: the package's (15; K-12 400).": "Để trống: theo gói (15; K-12 là 400).",
   "Go on with the import": "Nhập tiếp",
   "OGC did not finish answering. Press again: the import goes on where it stopped.":
     "OGC chưa trả lời xong. Bấm lại: việc nhập sẽ đi tiếp từ chỗ đã dừng.",

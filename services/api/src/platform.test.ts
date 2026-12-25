@@ -116,11 +116,22 @@ describe.skipIf(!hasPg)("api — OGC Platform organization (ADR-056)", () => {
     expect((await get(platform, `/v1/platform/orgs/${SCHOOL}`)).json().packages).toEqual(["language_school", "k12"]);
     // a school admin cannot set packages; a school reads its own row from the platform's record
     expect((await put(school, LUMEN, { packages: ["k12"] })).json().reason).toBe("not_platform_admin");
-    expect((await get(platform, "/v1/me/packages")).json()).toEqual({ packages: ["language_school"] });
+    expect((await get(platform, "/v1/me/packages")).json()).toEqual({ packages: ["language_school"], maxLearners: null });
     await su.query(
       `INSERT INTO org_package (org_id, customer_org, packages, updated_by, updated_at) VALUES ('${LUMEN}', '${NOVA}', '{k12}', 'test', now())`,
     );
-    expect((await get(school, "/v1/me/packages")).json()).toEqual({ packages: ["k12"] });
+    expect((await get(school, "/v1/me/packages")).json()).toEqual({ packages: ["k12"], maxLearners: null });
+    // K12-MB-3a: the school's own learner limit; packages alone keep it; null clears it
+    expect((await put(platform, SCHOOL, { packages: ["k12"], maxLearners: 0 })).json().reason).toBe("invalid");
+    expect((await put(platform, SCHOOL, { packages: ["k12"], maxLearners: 1300 })).json()).toEqual({
+      ok: true,
+      packages: ["k12"],
+      maxLearners: 1300,
+    });
+    await put(platform, SCHOOL, { packages: ["k12", "language_school"] });
+    expect((await get(platform, `/v1/platform/orgs/${SCHOOL}`)).json().maxLearners).toBe(1300);
+    await put(platform, SCHOOL, { packages: ["k12"], maxLearners: null });
+    expect((await get(platform, `/v1/platform/orgs/${SCHOOL}`)).json().maxLearners).toBeNull();
   });
 
   it("monitoring: environment, IIOS, database, payments", async () => {

@@ -1012,8 +1012,19 @@ export interface OrgPackageTable {
   org_id: string;
   customer_org: string;
   packages: string[];
+  max_learners: number | null;
   updated_by: string;
   updated_at: Date;
+}
+export interface K12DpaTable {
+  org_id: string;
+  id: string;
+  signed_on: string;
+  version: string;
+  reference: string;
+  signatory: string;
+  recorded_by: string;
+  recorded_at: Date;
 }
 export interface LiveDisplayTable {
   org_id: string;
@@ -1314,6 +1325,7 @@ export interface DB {
   study_pass: StudyPassTable;
   live_display: LiveDisplayTable;
   org_package: OrgPackageTable;
+  k12_dpa: K12DpaTable;
   member_removed: MemberRemovedTable;
   k12_content_standard: K12ContentStandardTable;
   k12_mb_connection: K12MbConnectionTable;

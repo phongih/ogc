@@ -1856,6 +1856,29 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).toBe(3);
       mbDown = false;
 
+      // MB-3a: the org admin records the signed student data privacy agreement
+      expect(json<{ dpa: unknown }>(await admin("GET", "/v1/school/managebac")).dpa).toBeNull();
+      const dpa = {
+        signedOn: "2026-12-20",
+        version: "SDPA-VN v1",
+        reference: "HD-01/2026",
+        signatory: "Principal",
+      };
+      expect(
+        (await admin("POST", "/v1/school/managebac/dpa", { ...dpa, version: "" })).statusCode,
+      ).toBe(400);
+      expect(
+        json<{ reason: string }>(
+          await admin("POST", "/v1/school/managebac/dpa", { ...dpa, signedOn: "2099-01-01" }),
+        ).reason,
+      ).toBe("dpa_future");
+      expect((await (await as(SAM))("POST", "/v1/school/managebac/dpa", dpa)).statusCode).toBe(403);
+      expect((await admin("POST", "/v1/school/managebac/dpa", dpa)).statusCode).toBe(200);
+      expect(json<{ dpa: unknown }>(await admin("GET", "/v1/school/managebac")).dpa).toMatchObject({
+        signedOn: "2026-12-20",
+        version: "SDPA-VN v1",
+      });
+
       // the GETs never touch students or parents
       expect(mbCalls.some((x) => /students|parents|memberships/.test(x))).toBe(false);
       // staff without org admin cannot run it
