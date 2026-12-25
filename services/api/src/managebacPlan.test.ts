@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { planStructure, type OgcState } from "./domains/schoolManagebac.js";
 import { planStudents, type StudentsState } from "./domains/schoolMbStudents.js";
+import { maskPhone } from "./domains/schoolMbPhotos.js";
+import { MB_AVATAR, phoneOf } from "./managebac.js";
 import {
   mbClient,
   periodNumber,
@@ -346,5 +348,18 @@ describe("ManageBac students and parents (K12-MB-3b)", () => {
     expect(ops.linkStudents).toEqual([{ mbId: "2", learner: "lrn-9" }]);
     expect(ops.linkGuardians).toEqual([{ mbId: "p1", guardian: "gdn-1" }]);
     expect(ops.claims).toEqual([{ guardian: "gdn-1", learners: ["lrn-9"] }]);
+  });
+});
+
+describe("ManageBac photos and phones (K12-MB-3c)", () => {
+  it("keeps only ManageBac's own avatar links, and phone numbers as digits", () => {
+    expect(MB_AVATAR.exec("https://api.managebac.com/v2/avatars/123?x=1")?.[1]).toBe("123");
+    expect(MB_AVATAR.exec("https://evil.example/v2/avatars/123")).toBeNull();
+    expect(MB_AVATAR.exec("http://api.managebac.com/v2/avatars/123")).toBeNull();
+    expect(phoneOf("+84 384 601 670")).toBe("+84384601670");
+    expect(phoneOf("0384-601-670")).toBe("0384601670");
+    expect(phoneOf("123")).toBeNull();
+    expect(phoneOf(null)).toBeNull();
+    expect(maskPhone("+84384601670")).toBe("•••• 670");
   });
 });

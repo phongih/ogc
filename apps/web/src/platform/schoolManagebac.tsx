@@ -243,7 +243,58 @@ function StudentsStep({ v }: { v: ManagebacView }) {
         </form>
       ) : null}
       {d ? <StudentsImport v={v} /> : null}
+      {d ? <PhotoBasis v={v} /> : null}
     </Card>
+  );
+}
+
+/** K12-MB-3c: staff see students' photos once the school recorded the parents' photo consent. */
+function PhotoBasis({ v }: { v: ManagebacView }) {
+  const t = useT();
+  const save = useSchoolWrite();
+  const [source, setSource] = useState("");
+  const b = v.photoBasis;
+  return (
+    <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
+      <h3 className="font-semibold">{t("Students' photos")}</h3>
+      <p className="text-muted">
+        {t(
+          "Staff (not teachers, students or parents) see a student's photo, fetched from ManageBac when they open it; OGC never stores photos. They show once the school records where parents consented (the enrolment agreement). A parent who withdraws: turn that student's photo off.",
+        )}
+      </p>
+      {b ? (
+        <p role="status" className="text-success">
+          {t("Photos shown, on the basis of: {source} (recorded {date}).", {
+            source: b.source,
+            date: b.recordedAt.slice(0, 10),
+          })}
+        </p>
+      ) : (
+        <p className="text-amber">{t("No basis recorded: no photo is shown.")}</p>
+      )}
+      {v.canConnect ? (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate({ path: "/managebac/photo-basis", body: { source } });
+          }}
+        >
+          <Field label="Where parents consented to the photos">
+            <input
+              className={INPUT}
+              value={source}
+              maxLength={200}
+              placeholder={t("e.g. Enrolment agreement, photo clause")}
+              onChange={(e) => setSource(e.target.value)}
+            />
+          </Field>
+          <Button type="submit" disabled={save.isPending || !source.trim()}>
+            {t("Record the basis")}
+          </Button>
+        </form>
+      ) : null}
+    </div>
   );
 }
 

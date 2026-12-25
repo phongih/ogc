@@ -1223,11 +1223,67 @@ function MemberCard({
             </button>
           ) : null
         ) : null}
+        {m.phoneMasked ? <PhoneLine m={m} /> : null}
+        {m.photoOff !== undefined && staffMe ? <PhotoToggle m={m} /> : null}
         <div className="mt-auto pt-1">
           <ZaloLink m={m} />
         </div>
       </div>
     </section>
+  );
+}
+
+/** K12-MB-3c: staff turn a student's photo off (a parent withdrew) or on again. */
+function PhotoToggle({ m }: { m: Member }) {
+  const t = useT();
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  return (
+    <p className="flex items-center gap-2 text-xs">
+      <span className="text-muted">{m.photoOff ? t("Photo off") : t("Photo shown to staff")}</span>
+      <button
+        type="button"
+        disabled={busy}
+        className="font-semibold text-brand hover:underline"
+        onClick={async () => {
+          setBusy(true);
+          await platformApi.studentPhotoOff(session!, m.id, !m.photoOff).catch(() => null);
+          setBusy(false);
+          void qc.invalidateQueries();
+        }}
+      >
+        {m.photoOff ? t("Turn the photo on") : t("Turn the photo off")}
+      </button>
+    </p>
+  );
+}
+
+/** K12-MB-3c: a parent's number from the school's records, masked; shown in full on request (audited). */
+function PhoneLine({ m }: { m: Member }) {
+  const t = useT();
+  const { session } = useSession();
+  const [full, setFull] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm">
+      <span>📞 {full ?? m.phoneMasked}</span>
+      {full ? null : (
+        <button
+          type="button"
+          className="text-xs font-semibold text-brand hover:underline"
+          onClick={async () => {
+            const r = await platformApi.revealPhone(session!, m.id).catch(() => null);
+            if (r?.ok) setFull(r.phone);
+            else setProblem(t("Could not show the number."));
+          }}
+        >
+          {t("Show the number")}
+        </button>
+      )}
+      {full ? <span className="text-xs text-muted">{t("(this view is recorded)")}</span> : null}
+      {problem ? <span className="text-xs text-danger">{problem}</span> : null}
+    </p>
   );
 }
 

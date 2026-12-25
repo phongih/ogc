@@ -4,6 +4,7 @@
  * kernel (D-14). OGC reads its own reference tables under RLS and asks IIOS for sign-in state,
  * guardian claims and the request log; it never writes the directory itself.
  */
+import { maskPhone } from "./schoolMbPhotos.js";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { IiosClient } from "../iios.js";
@@ -60,6 +61,9 @@ export function registerMembers(app: Api, iios: IiosClient): void {
       roster: await tx.selectFrom("roster").select(["class_id", "learner_id"]).execute(),
       links: await tx.selectFrom("guardian_link").select(["guardian_principal_id", "learner_id", "guardian_name"]).execute(),
       removed: (await tx.selectFrom("member_removed").select("principal_id").execute()).map((r) => r.principal_id),
+      // K12-MB-3c: parents' numbers from the school's records, shown masked
+      phones: await tx.selectFrom("k12_guardian_phone").select(["guardian", "phone"]).execute(),
+      photos: await tx.selectFrom("k12_student").select(["learner_id", "photo_off"]).where("mb_photo", "is not", null).execute(),
     }));
     const s = await d.state(grantOf(req), caller.ctx.orgId, ref.learners.map((l) => l.id));
     if (s === "denied") return reply.code(403).send({ error: "not_admin" });
@@ -98,6 +102,9 @@ export function registerMembers(app: Api, iios: IiosClient): void {
       if (r.kind === "add_person" && typeof r.payload.id === "string" && typeof r.payload.name === "string")
         claimName.set(r.payload.id, r.payload.name);
 
+    const phoneOf = new Map(ref.phones.map((p) => [p.guardian, p.phone]));
+    // K12-MB-3c: learners with a ManageBac photo, and whether it is turned off
+    const photoOf = new Map(ref.photos.map((p) => [p.learner_id, p.photo_off]));
     const members = [
       ...ref.staff.map((m) => ({ id: m.principal_id, name: m.display_name, role: m.role, classes: [] as string[], ...who(m.principal_id) })),
       ...ref.teachers.map((t) => ({ id: t.id, name: t.name, role: "teacher", classes: classesOf((c) => c.teacher_id === t.id), ...who(t.principal_id ?? t.id) })),
@@ -105,9 +112,13 @@ export function registerMembers(app: Api, iios: IiosClient): void {
         id: l.id, name: l.display_name, role: "learner",
         classes: ref.roster.filter((r) => r.learner_id === l.id).map((r) => r.class_id),
         consent: consentOf.get(l.id) ?? null,
+        ...(photoOf.has(l.id) ? { photoOff: photoOf.get(l.id)! } : {}),
         ...who(l.principal_id ?? l.id),
       })),
-      ...[...guardians].map(([id, g]) => ({ id, name: g.name || claimName.get(id) || id, role: "guardian", classes: [] as string[], children: g.children, ...who(id) })),
+      ...[...guardians].map(([id, g]) => {
+        const ph = phoneOf.get(id);
+        return { id, name: g.name || claimName.get(id) || id, role: "guardian", classes: [] as string[], children: g.children, ...who(id), ...(ph ? { phoneMasked: maskPhone(ph) } : {}) };
+      }),
     ];
     // people whose access was removed stay in OGC's tables (classes, history) but not on this page
     const gone = new Set(ref.removed);

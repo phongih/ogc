@@ -835,6 +835,8 @@ export interface ManagebacView {
   secretsReady: boolean;
   /** K12-MB-3a: the student data privacy agreement in force (the latest recorded), if any */
   dpa?: StudentDpa | null;
+  /** K12-MB-3c: the basis for showing students' photos to staff (the latest recorded) */
+  photoBasis?: { source: string; recordedAt: string } | null;
   /** K12-MB-sync: the nightly sync is on; its last run (or the run going on) */
   sync?: { nightly: boolean; running: boolean; last: MbSyncRun | null };
 }

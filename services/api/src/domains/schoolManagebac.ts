@@ -27,6 +27,7 @@ import type { Api, Caller } from "../server.js";
 import type { IiosClient } from "../iios.js";
 import { open, seal } from "../secretBox.js";
 import { registerMbStudents } from "./schoolMbStudents.js";
+import { registerMbPhotos } from "./schoolMbPhotos.js";
 import { isSyncRunning } from "./mbSync.js";
 import {
   AP_COURSE,
@@ -666,6 +667,11 @@ export function registerSchoolManagebac(
         .select(["id", "name"])
         .orderBy("name")
         .execute();
+      const photoBasis = await tx
+        .selectFrom("k12_photo_basis")
+        .select(["source", "recorded_at"])
+        .orderBy("recorded_at", "desc")
+        .executeTakeFirst();
       const dpa = await tx
         .selectFrom("k12_dpa")
         .select([
@@ -689,6 +695,9 @@ export function registerSchoolManagebac(
         canConnect: canConnect(caller),
         canImport: canImport(caller),
         secretsReady: !!secretsKey,
+        photoBasis: photoBasis
+          ? { source: photoBasis.source, recordedAt: new Date(photoBasis.recorded_at).toISOString() }
+          : null,
         sync: c
           ? {
               nightly: c.sync_nightly,
@@ -1509,6 +1518,21 @@ export function registerSchoolManagebac(
         },
       };
     });
+  });
+
+  // K12-MB-3c: photos (fetched from ManageBac, never stored) and parents' phone numbers
+  registerMbPhotos(app, {
+    isK12,
+    canConnect,
+    canImport,
+    fetchFn,
+    token: async (caller) => {
+      if (!secretsKey) return null;
+      const conn = await caller.tenant((tx) =>
+        tx.selectFrom("k12_mb_connection").select(["token_box"]).executeTakeFirst(),
+      );
+      return conn ? open(secretsKey, conn.token_box, AAD(caller.ctx.orgId)) : null;
+    },
   });
 
   // K12-MB-3b: students and parents
