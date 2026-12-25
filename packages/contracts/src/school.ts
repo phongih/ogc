@@ -895,6 +895,10 @@ export interface PeoplePlan {
     byProgramme: { programme: string; classes: number }[];
     /** ManageBac subjects of classes that match no OGC subject, by ManageBac programme code */
     unmatchedSubjects?: { code: string; names: string[] }[];
+    /** subjects made for classes (in their programme) because the structure import lacked them */
+    newSubjects?: string[];
+    /** attached classes moved to their right grade */
+    regrade?: number;
   };
   homerooms: {
     create: number;
@@ -902,6 +906,8 @@ export interface PeoplePlan {
     teacher: number;
     skipped: number;
     skippedGroups?: { name: string; code: string; grade: string; reason: "no_programme" | "no_year" | "no_grade" }[];
+    /** homerooms moved to their right grade */
+    regrade?: number;
   };
   /** the directory worker still has requests to apply: run again after it */
   pending: boolean;

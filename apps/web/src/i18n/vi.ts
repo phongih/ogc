@@ -3496,4 +3496,7 @@ export const VI: Record<string, string> = {
   "No line could be read.": "Không đọc được dòng nào.",
   "{n} periods read · lines not read: {lines}": "Đọc được {n} tiết · dòng không đọc được: {lines}",
   "{n} periods read: check them, then save.": "Đọc được {n} tiết: kiểm tra lại rồi lưu.",
+  // K12-MB-2e: grades one too high, subjects made for classes
+  "Moved to their right grade: {c} classes, {h} homerooms (ManageBac's grade number is the grade plus one).": "Đưa về đúng khối: {c} lớp, {h} lớp chủ nhiệm (số khối trong ManageBac lớn hơn khối thật 1 đơn vị).",
+  "Subjects made for these classes: {list}": "Môn được tạo cho các lớp này: {list}",
 };

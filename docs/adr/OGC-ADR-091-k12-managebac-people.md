@@ -33,6 +33,15 @@ class's programme (an AP course of hs → AP); the link is kept. Subjects still 
 name. Year groups left out are listed with the reason (no programme, no current year, no grade), and
 a grade is also matched by its label.
 
+## Amendment (25/12, second SNA run): grades, missing subjects
+- ManageBac's `grade_number` is the grade plus one (Grade 1 = 2, Grade 10 = 11, DP 1 = 12, DP 2 = 13;
+  seen in EduOS's data of the same school). The first import put homerooms and classes one grade
+  too high and left the top grades out. The OGC grade is now `grade_number − 1` (else the label);
+  a later import moves attached classes and homerooms to the right grade (mig 0056 lets the app
+  change a homeroom's grade; homerooms have no member before MB-3).
+- A class whose ManageBac subject the structure import did not bring (SNA's 66 PYP "Homeroom"
+  classes) gets that subject made in its programme (`source = 'managebac'`), so it is imported.
+
 ## Next
 MB-2b: class timetables (one ManageBac call per class, run in chunks) into the timetable of each
 year. MB-3 after the data processing agreement: students, parents, advisors per student.
