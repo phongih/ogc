@@ -3,7 +3,7 @@
 // quiz scores and approved speaking rehearsals; attendance and make-ups come from the schedule.
 // S-1 (owner 22/12): cards link to a letter and to the class; teachers review on Teaching, so here
 // they get a one-line pointer; staff keep the (read-only) review queues.
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { StudentsView } from "../../features/students/StudentsView";
@@ -43,7 +43,51 @@ function ReviewPointer() {
 
 function LearnerAvatar({ id, name }: { id: string; name: string }) {
   const s = useSignedIn();
-  return <Avatar session={s} id={id} name={name} size={44} fallbackClassName="ogc-tone-solid" />;
+  const plain = (
+    <Avatar session={s} id={id} name={name} size={44} fallbackClassName="ogc-tone-solid" />
+  );
+  // K12-MB-3c: staff see the school's photo (from ManageBac, when the school recorded the basis)
+  return s.role === "staff" ? <StudentPhoto id={id} name={name} fallback={plain} /> : plain;
+}
+
+/** A student's photo, asked for once the card is on screen; the avatar when there is none. */
+function StudentPhoto({ id, name, fallback }: { id: string; name: string; fallback: ReactNode }) {
+  const s = useSignedIn();
+  const ref = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    if (typeof IntersectionObserver === "undefined") return setSeen(true);
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setSeen(true));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  const q = useQuery({
+    queryKey: ["student-photo", s.orgId, id],
+    queryFn: async () => {
+      const b = await platformApi.studentPhoto(s, id).catch(() => null);
+      return b ? URL.createObjectURL(b) : null;
+    },
+    enabled: seen,
+    staleTime: 3_600_000,
+    gcTime: 3_600_000,
+  });
+  return (
+    <span ref={ref} className="inline-flex shrink-0">
+      {q.data ? (
+        <img
+          src={q.data}
+          alt={name}
+          width={44}
+          height={44}
+          className="h-11 w-11 rounded-full object-cover"
+        />
+      ) : (
+        fallback
+      )}
+    </span>
+  );
 }
 
 export function PlatformStudentsPage() {

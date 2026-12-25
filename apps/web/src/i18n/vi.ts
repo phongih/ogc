@@ -3473,6 +3473,23 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Students' photos": "Ảnh học sinh",
+  "Staff (not teachers, students or parents) see a student's photo, fetched from ManageBac when they open it; OGC never stores photos. They show once the school records where parents consented (the enrolment agreement). A parent who withdraws: turn that student's photo off.":
+    "Nhân viên (không phải giáo viên, học sinh hay phụ huynh) xem được ảnh học sinh, lấy trực tiếp từ ManageBac khi mở; OGC không lưu ảnh. Ảnh chỉ hiện sau khi trường ghi nhận nơi phụ huynh đã đồng ý (thoả thuận nhập học). Phụ huynh rút đồng ý: tắt ảnh của em đó.",
+  "Photos shown, on the basis of: {source} (recorded {date}).": "Đang hiện ảnh, căn cứ: {source} (ghi nhận ngày {date}).",
+  "No basis recorded: no photo is shown.": "Chưa ghi nhận căn cứ: không hiện ảnh nào.",
+  "Where parents consented to the photos": "Nơi phụ huynh đồng ý cho dùng ảnh",
+  "e.g. Enrolment agreement, photo clause": "vd: Thoả thuận nhập học, điều khoản hình ảnh",
+  "Record the basis": "Ghi nhận căn cứ",
+  "Could not show the number.": "Không hiện được số.",
+  "Show the number": "Xem số",
+  "(this view is recorded)": "(lần xem này được ghi nhật ký)",
+  "Photo off": "Ảnh đã tắt",
+  "Photo shown to staff": "Ảnh hiện cho nhân viên",
+  "Turn the photo on": "Bật ảnh",
+  "Turn the photo off": "Tắt ảnh",
+  "Your number in the school's records: {phone}. Others see it masked; staff and your child's homeroom teacher can show it to call you.":
+    "Số của anh/chị trong hồ sơ trường: {phone}. Người khác chỉ thấy dạng che; nhân viên và giáo viên chủ nhiệm của con có thể xem đầy đủ để gọi cho anh/chị.",
   "Nightly sync": "Đồng bộ mỗi đêm",
   "Between 02:00 and 04:00 every night OGC runs the steps above by itself: structure, teachers, classes, homerooms, students and parents, timetables, and sessions again where a timetable changed (sessions already used stay). Students ManageBac no longer has leave: their sign-in is closed and they leave their classes; their records stay. Parent links still wait for an administrator to verify them.":
     "Mỗi đêm trong khoảng 02:00–04:00, OGC tự chạy các bước trên: cấu trúc, giáo viên, lớp, lớp chủ nhiệm, học sinh và phụ huynh, thời khoá biểu, và sinh lại buổi học nơi thời khoá biểu đổi (buổi đã dùng giữ nguyên). Học sinh không còn trong ManageBac được cho nghỉ: khoá đăng nhập, rời lớp, hồ sơ vẫn giữ. Liên kết phụ huynh mới vẫn chờ quản trị viên xác minh.",

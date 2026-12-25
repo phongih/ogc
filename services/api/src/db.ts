@@ -865,7 +865,23 @@ export interface K12StudentTable {
   student_no: string | null;
   mb_consent_at: Date | null;
   left_on: string | null;
+  mb_photo: string | null;
+  photo_off: Generated<boolean>;
   updated_by: string;
+  updated_at: Date;
+}
+export interface K12PhotoBasisTable {
+  org_id: string;
+  id: string;
+  source: string;
+  recorded_by: string;
+  recorded_at: Date;
+}
+export interface K12GuardianPhoneTable {
+  org_id: string;
+  guardian: string;
+  phone: string;
+  source: Generated<"managebac">;
   updated_at: Date;
 }
 export interface K12MbStageTable {
@@ -1366,6 +1382,8 @@ export interface DB {
   k12_subject: K12SubjectTable;
   k12_student: K12StudentTable;
   k12_mb_stage: K12MbStageTable;
+  k12_photo_basis: K12PhotoBasisTable;
+  k12_guardian_phone: K12GuardianPhoneTable;
   k12_enrolment: K12EnrolmentTable;
   k12_homeroom: K12HomeroomTable;
   k12_homeroom_member: K12HomeroomMemberTable;

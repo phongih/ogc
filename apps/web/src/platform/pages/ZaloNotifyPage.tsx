@@ -362,8 +362,30 @@ export function ZaloNotifyPage() {
         title="Zalo reminders"
         subtitle="Reminders from OGC's Zalo Official Account: new letters, due courses, tuition and schedule changes."
       />
+      {s.role === "guardian" ? <SchoolPhone /> : null}
       {s.role === "staff" ? <Admin /> : <Mine />}
     </section>
+  );
+}
+
+/** K12-MB-3c: the parent's own number as their school has it (others see it masked). */
+function SchoolPhone() {
+  const t = useT();
+  const s = useSignedIn();
+  const q = useQuery({
+    queryKey: ["me", "school-phone"],
+    queryFn: () => platformApi.mySchoolPhone(s),
+  });
+  if (!q.data?.phone) return null;
+  return (
+    <p className="rounded-ogc border border-border bg-surface px-4 py-3 text-sm">
+      {t(
+        "Your number in the school's records: {phone}. Others see it masked; staff and your child's homeroom teacher can show it to call you.",
+        {
+          phone: q.data.phone,
+        },
+      )}
+    </p>
   );
 }
 

@@ -1621,6 +1621,13 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     const fakeFetch = (async (url: string) => {
       const path = new URL(url).pathname;
       mbCalls.push(path);
+      if (path === "/v2/avatars/123/v5")
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "image/jpeg", "content-length": "4" }),
+          arrayBuffer: async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer,
+        };
       if (mbDown && path.endsWith("/timetable"))
         return { ok: false, status: 503, headers: new Headers(), json: async () => ({}) };
       const body = MB[path];
@@ -1934,6 +1941,84 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(sp.students.create + sp.students.skipped.reduce((n, x) => n + x.n, 0)).toBe(1);
       expect(mbCalls.filter((x) => /students|parents|memberships/.test(x))).toHaveLength(3);
       await su.query("delete from k12_mb_stage");
+      // MB-3c: a student's photo — staff only, once the basis is recorded, never stored
+      const kid = (
+        await su.query(`select id from learner where org_id = $1 order by id limit 1`, [NOVA])
+      ).rows[0].id as string;
+      await su.query(
+        `insert into k12_student (org_id, learner_id, status, mb_photo, updated_by, updated_at) values ($1, $2, 'active', '123', 'test', now())
+           on conflict (org_id, learner_id) do update set mb_photo = '123', status = 'active'`,
+        [NOVA, kid],
+      );
+      const asIn3 = async (principalId: string) => {
+        const r2 = await fetch(`${base2}/v1/dev/grants`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+          body: JSON.stringify({ principalId, orgId: NOVA }),
+        });
+        const g2 = ((await r2.json()) as { grant: string }).grant;
+        return (method: "GET" | "POST" | "PUT", url: string, body?: unknown) =>
+          api3.inject({
+            method,
+            url,
+            headers: {
+              authorization: `Bearer ${g2}`,
+              "x-ogc-org": NOVA,
+              ...(method !== "GET" ? { "idempotency-key": key() } : {}),
+            },
+            ...(body !== undefined ? { payload: body as object } : {}),
+          });
+      };
+      const photo = `/v1/school/students/${kid}/photo`;
+      expect((await admin("GET", photo)).statusCode).toBe(404); // no basis yet
+      expect(
+        (
+          await admin("POST", "/v1/school/managebac/photo-basis", {
+            source: "Enrolment agreement, photo clause",
+          })
+        ).statusCode,
+      ).toBe(200);
+      const got = await admin("GET", photo);
+      expect(got.statusCode).toBe(200);
+      expect(got.headers["content-type"]).toBe("image/jpeg");
+      expect(got.headers["cache-control"]).toContain("no-store");
+      expect(
+        json<{ photoBasis: unknown }>(await admin("GET", "/v1/school/managebac")).photoBasis,
+      ).toMatchObject({
+        source: "Enrolment agreement, photo clause",
+      });
+      const tara = await asIn3(TARA_P);
+      expect((await tara("GET", photo)).statusCode).toBe(404); // teachers never
+      expect((await admin("PUT", photo, { off: true })).statusCode).toBe(200);
+      expect((await admin("GET", photo)).statusCode).toBe(404); // turned off
+      await admin("PUT", photo, { off: false });
+      expect(
+        (
+          await su.query(
+            `select count(*)::int n from audit_event where resource->>'step' = 'photo'`,
+          )
+        ).rows[0].n,
+      ).toBe(2);
+      // MB-3c: a parent's number — masked on Members; full to staff on request (audited), not to a teacher
+      await su.query(
+        `insert into k12_guardian_phone (org_id, guardian, phone, updated_at) values ($1, 'gdn-test', '+84384601670', now())`,
+        [NOVA],
+      );
+      expect(
+        json<{ ok: boolean; phone: string }>(
+          await admin("POST", "/v1/school/guardians/gdn-test/phone", {}),
+        ),
+      ).toEqual({
+        ok: true,
+        phone: "+84384601670",
+      });
+      expect((await tara("POST", "/v1/school/guardians/gdn-test/phone", {})).statusCode).toBe(403);
+      expect((await admin("POST", "/v1/school/guardians/nobody/phone", {})).statusCode).toBe(404);
+      expect(
+        (await su.query(`select count(*)::int n from audit_event where action = 'phone:reveal'`))
+          .rows[0].n,
+      ).toBe(1);
+
       // MB-sync: the school's admin turns the nightly sync on; one run as the system actor
       expect((await admin("PUT", "/v1/school/managebac/sync", { nightly: "yes" })).statusCode).toBe(
         400,

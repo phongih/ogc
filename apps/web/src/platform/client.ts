@@ -367,6 +367,10 @@ export interface Member {
   signIn: "linked" | "invited" | "none";
   /** OGC-ADR-059: signs in with Zalo, or a link was sent and not used yet. */
   zalo?: "linked" | "code";
+  /** K12-MB-3c: a parent's number from the school's records, masked ("•••• 670") */
+  phoneMasked?: string;
+  /** K12-MB-3c: the learner has a ManageBac photo; true when staff turned it off */
+  photoOff?: boolean;
   classes: string[];
   children?: { learner: string; name: string; verified: boolean }[];
   /** Learners (ADR-050): the parent's consent, recorded by the center or given from an account. */
@@ -1946,6 +1950,31 @@ export const platformApi = {
       `/v1/school/homeroom-attendance/month?homeroom=${encodeURIComponent(homeroom)}&month=${encodeURIComponent(month)}`,
     ),
   schoolManagebac: (s: PlatformSession) => read<ManagebacView>(s, "/v1/school/managebac"),
+  /** K12-MB-3c: a student's photo (staff only; null: none) */
+  studentPhoto: async (s: PlatformSession, learner: string): Promise<Blob | null> => {
+    const res = await fetch(`${BASE}/v1/school/students/${encodeURIComponent(learner)}/photo`, {
+      headers: { authorization: `Bearer ${s.grant}`, "x-ogc-org": s.orgId },
+    });
+    return res.ok ? await res.blob() : null;
+  },
+  /** K12-MB-3c: turn one student's photo off (a parent withdrew) or on again */
+  studentPhotoOff: (s: PlatformSession, learner: string, off: boolean) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/school/students/${encodeURIComponent(learner)}/photo`,
+      { off },
+    ),
+  /** K12-MB-3c: a parent's number in full (audited) */
+  revealPhone: (s: PlatformSession, guardian: string) =>
+    result<{ ok: true; phone: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/school/guardians/${encodeURIComponent(guardian)}/phone`,
+      {},
+    ),
+  /** K12-MB-3c: the parent's own number in the school's records */
+  mySchoolPhone: (s: PlatformSession) => read<{ phone: string | null }>(s, "/v1/me/school-phone"),
   /** K12-MB-sync: turn the nightly sync on/off, or run it now */
   managebacSync: (s: PlatformSession, path: string, method: "PUT" | "POST", body: object) =>
     result<{ ok: true; running?: boolean } | { ok: false; reason: string }>(s, method, path, body),

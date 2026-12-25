@@ -63,6 +63,8 @@ export interface StudentsOps {
   profiles: { learner: string; s: MbStudent }[];
   enrolments: { learner: string; year: string; grade: string }[];
   homeroomMembers: { learner: string; year: string; homeroom: string }[];
+  /** K12-MB-3c: the parents' phone numbers from the school's records */
+  phones: { guardian: string; phone: string }[];
 }
 
 /** What an import would do now, from what was read and what OGC has. */
@@ -86,6 +88,7 @@ export function planStudents(
     profiles: [],
     enrolments: [],
     homeroomMembers: [],
+    phones: [],
   };
   const skip = new Map<string, number>();
   const gskip = new Map<string, number>();
@@ -205,6 +208,7 @@ export function planStudents(
         continue;
       }
     } else gd.linked++;
+    if (p.phone) ops.phones.push({ guardian, phone: p.phone });
     const missing = kids.filter((l) => !s.claims.has(`${guardian}|${l}`));
     if (missing.length) {
       gd.claims += missing.length;
@@ -579,6 +583,7 @@ export function registerMbStudents(app: Api, deps: MbStudentsDeps): void {
               birthday: p.s.birthday,
               gender: p.s.gender,
               student_no: p.s.studentNo,
+              mb_photo: p.s.photo ?? null,
               updated_by: by,
               updated_at: now,
             };
@@ -608,6 +613,14 @@ export function registerMbStudents(app: Api, deps: MbStudentsDeps): void {
                 })),
               )
               .onConflict((oc) => oc.doNothing())
+              .execute();
+          for (const ph of ops.phones)
+            await tx
+              .insertInto("k12_guardian_phone")
+              .values({ org_id: org, guardian: ph.guardian, phone: ph.phone, updated_at: now })
+              .onConflict((oc) =>
+                oc.columns(["org_id", "guardian"]).doUpdateSet({ phone: ph.phone, updated_at: now }),
+              )
               .execute();
           for (const h of ops.homeroomMembers)
             await tx

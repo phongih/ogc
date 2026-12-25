@@ -453,11 +453,15 @@ export interface MbStudent {
   studentNo: string | null;
   code: string;
   gradeNumber: number | null;
+  /** K12-MB-3c: the ManageBac avatar number (only the api.managebac.com/v2/avatars/<n> form) */
+  photo?: string | null;
 }
 export interface MbParent {
   id: string;
   name: string;
   email: string;
+  /** K12-MB-3c: the mobile number, digits (and a leading +) only */
+  phone?: string | null;
   children: { id: string; relationship: string | null }[];
 }
 export interface MbMembership {
@@ -473,6 +477,15 @@ const cut = (v: any, n: number) =>
 const fullName = (x: any) =>
   cut([x.last_name, x.middle_name, x.first_name].filter(Boolean).join(" "), 120);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** K12-MB-3c: only ManageBac's own avatar links (never a URL of any kind: no SSRF) */
+export const MB_AVATAR = /^https:\/\/api\.managebac\.com\/v2\/avatars\/([0-9]{1,12})(?:[/?#]|$)/i;
+/** a phone number kept as digits, with a leading + if it had one; 8–15 digits or nothing */
+export function phoneOf(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  const digits = s.replace(/[^0-9]/g, "");
+  if (digits.length < 8 || digits.length > 15) return null;
+  return (s.startsWith("+") ? "+" : "") + digits;
+}
 
 /** One page of a kind (200 rows): the rows kept (active only), and how many pages there are. */
 export async function stagePage(
@@ -504,6 +517,7 @@ export async function stagePage(
         studentNo: cut(x.student_id ?? x.identifier, 40) || null,
         code: String(x.program_code ?? x.program ?? ""),
         gradeNumber: num(x.class_grade_number ?? x.grade_number),
+        photo: MB_AVATAR.exec(String(x.photo_url ?? "").trim())?.[1] ?? null,
       };
       if (s.name) rows.push({ extId: s.id, data: s });
     } else if (kind === "parent") {
@@ -512,6 +526,7 @@ export async function stagePage(
         id: String(x.id),
         name: fullName(x),
         email: cut(x.email, 254).toLowerCase(),
+        phone: phoneOf(x.mobile_phone_number ?? x.phone_number),
         children: listOf(x.children).map((k: any) => ({
           id: String(k.id ?? k.student_id),
           relationship: cut(k.relationship?.name ?? k.relationship, 40) || null,
@@ -525,4 +540,59 @@ export async function stagePage(
     }
   }
   return { rows, totalPages };
+}
+
+// ── K12-MB-3c: a student's photo, fetched from ManageBac when a staff member opens it ───────────
+const PHOTO_TTL = 3_600_000;
+const PHOTO_MAX = 400;
+const PHOTO_BYTES = 10 * 1024 * 1024;
+const photoCache = new Map<string, { at: number; v: { type: string; data: Buffer } | null }>();
+// a page of 30 students opens 30 photos at once: ManageBac sees 4 at a time
+let photoBusy = 0;
+const photoWaiting: (() => void)[] = [];
+const photoSlot = async () => {
+  if (photoBusy >= 4) await new Promise<void>((ok) => photoWaiting.push(ok));
+  photoBusy++;
+};
+const photoDone = () => {
+  photoBusy--;
+  photoWaiting.shift()?.();
+};
+/**
+ * The picture of ManageBac avatar `n` (null: none). Only api.managebac.com/v2/avatars/<n>/v5 with
+ * the school's token; kept in memory an hour at most (never on disk), for one school.
+ */
+export async function mbPhoto(
+  token: string,
+  org: string,
+  n: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ type: string; data: Buffer } | null> {
+  if (!/^[0-9]{1,12}$/.test(n)) return null;
+  const key = `${org}:${n}`;
+  const hit = photoCache.get(key);
+  if (hit && Date.now() - hit.at < PHOTO_TTL) return hit.v;
+  let v: { type: string; data: Buffer } | null = null;
+  await photoSlot();
+  let res: Response;
+  try {
+    res = await fetchFn(`https://api.managebac.com/v2/avatars/${n}/v5`, {
+      headers: { "auth-token": token },
+      redirect: "follow",
+      signal: AbortSignal.timeout(8_000),
+    });
+  } finally {
+    photoDone();
+  }
+  if (res.ok) {
+    const type = String(res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const len = Number(res.headers.get("content-length") ?? 0);
+    if (/^image\/(jpeg|png|gif|webp)$/.test(type) && len <= PHOTO_BYTES) {
+      const data = Buffer.from(await res.arrayBuffer());
+      if (data.length <= PHOTO_BYTES) v = { type, data };
+    }
+  } else if (res.status !== 404 && res.status !== 403) throw new MbError(res.status, "avatar");
+  if (photoCache.size >= PHOTO_MAX) photoCache.delete(photoCache.keys().next().value!);
+  photoCache.set(key, { at: Date.now(), v });
+  return v;
 }
