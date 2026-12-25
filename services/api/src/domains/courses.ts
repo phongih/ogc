@@ -109,7 +109,7 @@ async function placeOf(
 }
 
 /** K12-R-2 / K12-CS: the course belongs to a programme `me` coordinates, or to one of its teachers */
-const coordinatorOf = (me: Me, c: Stored) =>
+export const coordinatorOf = (me: Me, c: Stored) =>
   (!!c.ownerTeacherId && !!me.coordinates?.has(c.ownerTeacherId)) ||
   (!!c.school && !!me.coordProgrammes?.has(c.school.programmeId));
 
@@ -281,7 +281,7 @@ export function canEdit(me: Me, c: Stored): boolean {
   if (me.staff) return true;
   return !!me.teacherId && c.ownerTeacherId === me.teacherId;
 }
-function canRead(me: Me, c: Stored): boolean {
+export function canRead(me: Me, c: Stored): boolean {
   if (me.staff) return true;
   if (coordinatorOf(me, c)) return true;
   return !!me.teacherId && (canEdit(me, c) || c.versions.length > 0);

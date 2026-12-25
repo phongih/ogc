@@ -870,6 +870,36 @@ export interface K12StudentTable {
   updated_by: string;
   updated_at: Date;
 }
+export interface K12UnitTemplateTable {
+  org_id: string;
+  programme_id: string;
+  template: unknown;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12UnitTable {
+  org_id: string;
+  id: string;
+  course_ref: string;
+  title: string;
+  position: number;
+  weeks: number | null;
+  answers: unknown;
+  revision: Generated<number>;
+  created_by: string;
+  updated_by: string;
+  updated_by_name: string;
+  updated_at: Date;
+}
+export interface K12UnitCommentTable {
+  org_id: string;
+  id: string;
+  unit_id: string;
+  by_id: string;
+  by_name: string;
+  body: string;
+  at: Date;
+}
 export interface K12CourseTable {
   org_id: string;
   course_ref: string;
@@ -1405,6 +1435,9 @@ export interface DB {
   k12_photo_basis: K12PhotoBasisTable;
   k12_position: K12PositionTable;
   k12_course: K12CourseTable;
+  k12_unit_template: K12UnitTemplateTable;
+  k12_unit: K12UnitTable;
+  k12_unit_comment: K12UnitCommentTable;
   k12_guardian_phone: K12GuardianPhoneTable;
   k12_enrolment: K12EnrolmentTable;
   k12_homeroom: K12HomeroomTable;

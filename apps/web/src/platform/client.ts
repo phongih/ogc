@@ -88,6 +88,9 @@ import type {
   StructurePlan,
   TimetableImportResult,
   StudentsPlan,
+  UnitTemplateView,
+  UnitTemplate,
+  CourseUnitsView,
   SchoolPositions,
   StudentsRead,
   StudentsStepResult,
@@ -1618,6 +1621,26 @@ export const platformApi = {
       level,
       ...(school ? { school: { subject: school.subject, ...(school.grade ? { grade: school.grade } : {}) } } : {}),
     }),
+  /** K12-R-3: a programme's unit planner template */
+  unitTemplate: (s: PlatformSession, programmeId: string) =>
+    read<UnitTemplateView>(s, `/v1/school/unit-templates/${encodeURIComponent(programmeId)}`),
+  saveUnitTemplate: (s: PlatformSession, programmeId: string, template: UnitTemplate | null) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/school/unit-templates/${encodeURIComponent(programmeId)}`,
+      template ? { template } : { reset: true },
+    ),
+  /** K12-R-3: a course's units */
+  courseUnits: (s: PlatformSession, ref: string) =>
+    read<CourseUnitsView>(s, `/v1/courses/${encodeURIComponent(ref)}/units`),
+  unitStep: (s: PlatformSession, ref: string, path: string, body: object) =>
+    result<{ ok: true; id?: string; revision?: number } | { ok: false; reason: string; revision?: number }>(
+      s,
+      "POST",
+      `/v1/courses/${encodeURIComponent(ref)}/units${path}`,
+      body,
+    ),
   /** K12-CS: a course's subject and grade in a K-12 school (null: none) */
   setCourseSchool: (s: PlatformSession, ref: string, school: { subject: string; grade: string | null } | null) =>
     result<AuthoringResult>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/school`, {
