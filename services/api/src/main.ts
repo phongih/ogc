@@ -3,6 +3,7 @@ import { parseSecretsKey } from "./secretBox.js";
 import { connect } from "./db.js";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
+import { startMbSync } from "./domains/mbSync.js";
 import { unsplashClient } from "./unsplash.js";
 
 function need(name: string): string {
@@ -24,6 +25,11 @@ for (const o of corsOrigins)
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(o))
     throw new Error(`OGC_CORS_ORIGINS: not an https origin: ${o}`);
 
+const iios = httpIiosClient({
+  baseUrl: need("IIOS_URL"),
+  clientSecret: need("IIOS_CLIENT_SECRET"),
+  timeoutMs: Number(process.env.IIOS_TIMEOUT_MS ?? 2000),
+});
 const app = buildApi({
   db,
   ...(corsOrigins.length ? { corsOrigins } : {}),
@@ -41,11 +47,7 @@ const app = buildApi({
         };
       })()
     : {}),
-  iios: httpIiosClient({
-    baseUrl: need("IIOS_URL"),
-    clientSecret: need("IIOS_CLIENT_SECRET"),
-    timeoutMs: Number(process.env.IIOS_TIMEOUT_MS ?? 2000),
-  }),
+  iios,
   logger: true,
   devLogin,
   // Observability only (surfaced at /v1/iios/status): which IIOS this deploy is bound to. Default
@@ -102,5 +104,14 @@ const app = buildApi({
 });
 const port = Number(process.env.PORT ?? 8788);
 await app.listen({ host: process.env.HOST ?? "127.0.0.1", port });
+// K12-MB-sync: the nightly ManageBac sync of the schools that turned it on (02:00–04:00 VN)
+if (process.env.OGC_PLATFORM_ORG_ID)
+  startMbSync({
+    app,
+    db,
+    iios,
+    platformOrgId: process.env.OGC_PLATFORM_ORG_ID,
+    log: (m) => app.log.warn(m),
+  });
 for (const sig of ["SIGTERM", "SIGINT"] as const)
   process.once(sig, () => void app.close().then(() => db.destroy()));

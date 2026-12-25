@@ -117,3 +117,26 @@ describe("consent recorded by the center (ADR-050)", () => {
     expect(s.body.consents).toHaveLength(340);
   });
 });
+
+describe("the nightly ManageBac sync as a system actor (K12-MB-sync)", () => {
+  const svc = { grant: "service:managebac-sync", orgId: ORG };
+  it("reads the state, records consent from the school's records, queues the sync's kinds only", async () => {
+    expect((await post("/v1/directory/state", svc)).status).toBe(200);
+    expect(
+      (await post("/v1/directory/consent", { ...svc, learner: "lrn-1", method: "other", guardianName: "Mẹ" })).body,
+    ).toEqual({ ok: true });
+    expect(center.rows[0]).toMatchObject({ learner: "lrn-1", recordedBy: "svc-managebac" });
+    expect((await post("/v1/directory/request", { ...svc, kind: "add_class", payload: { name: "X", center: "c1" } })).status).toBe(200);
+    expect((await post("/v1/directory/request", { ...svc, kind: "open_center", payload: {} })).body).toEqual({ error: "not_for_service" });
+    expect(
+      (await post("/v1/directory/request", { ...svc, kind: "add_person", payload: { role: "staff", name: "S", email: "s@x.vn" } })).body,
+    ).toEqual({ error: "not_for_service" });
+    // only a student leaves through the sync
+    expect((await post("/v1/directory/request", { ...svc, kind: "deactivate_person", payload: { id: "tch-1" } })).body).toEqual({ error: "not_for_service" });
+    expect((await post("/v1/directory/request", { ...svc, kind: "deactivate_person", payload: { id: "lrn-1" } })).status).toBe(200);
+    // never a parent's verification, never another route
+    expect((await post("/v1/directory/verify-guardian", { ...svc, guardian: "g", learner: "lrn-1", evidence: "x" })).status).toBe(403);
+    expect((await post("/v1/identity/zalo-code", { ...svc, principalId: "lrn-1" })).status).not.toBe(200);
+    expect((await post("/v1/directory/state", { ...svc, orgId: "not-a-uuid" })).status).toBe(403);
+  });
+});

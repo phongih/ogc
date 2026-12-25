@@ -542,6 +542,18 @@ export function buildIiosMock(opts: IiosMockOptions): {
       return { org: p.org, sub: p.sub, role: m.role === "admin" ? "staff" : m.role, orgAdmin: m.role === "admin" };
     };
     const LABEL = /^[a-z0-9][a-z0-9-]{0,63}$/;
+    // K12-MB-sync (owner 25/12): the OGC API's nightly ManageBac sync acts as a system actor, not
+    // a person. Only the API holds the client secret every call here already proves, and only three
+    // routes accept it: the directory state, queued changes (the sync's kinds) and consent from the
+    // school's records. It never verifies a parent (D-14 stays with a person).
+    const SERVICE_GRANT = "service:managebac-sync";
+    const SERVICE_SUB = "svc-managebac";
+    const SERVICE_KINDS = new Set(["add_person", "claim_guardian", "add_class", "set_class_teacher", "add_to_class_many", "remove_from_class", "deactivate_person"]);
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const callerOrService = async (b: Record<string, unknown>) =>
+      b.grant === SERVICE_GRANT && typeof b.orgId === "string" && UUID_RE.test(b.orgId)
+        ? { org: b.orgId, sub: SERVICE_SUB, role: "staff", orgAdmin: true, service: true as const }
+        : await callerOfGrant(b);
 
     // OGC-ADR-059: a one-time code that links a Zalo account to a person of the organization.
     // The org admin or staff create it for anyone in the directory; anyone for themselves.
@@ -593,7 +605,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
 
     app.post("/v1/directory/state", async (req, reply) => {
       const b = (req.body ?? {}) as Record<string, unknown>;
-      const c = await callerOfGrant(b);
+      const c = await callerOrService(b);
       if (!c?.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
       // Per learner the caller names: consent recorded by the center, and whether a parent
       // consented from their own account (ADR-050). Up to 2,000 (a K-12 school's whole roll; it
@@ -622,7 +634,7 @@ export function buildIiosMock(opts: IiosMockOptions): {
     // parent needs no account (ADR-050). Staff only; who recorded it and how is kept.
     app.post("/v1/directory/consent", async (req, reply) => {
       const b = (req.body ?? {}) as Record<string, unknown>;
-      const c = await callerOfGrant(b);
+      const c = await callerOrService(b);
       if (!c || c.role !== "staff") return reply.code(403).send({ error: "not_staff" });
       const store = opts.consent?.center;
       if (!store) return reply.code(501).send({ error: "not_configured" });
@@ -660,10 +672,17 @@ export function buildIiosMock(opts: IiosMockOptions): {
 
     app.post("/v1/directory/request", async (req, reply) => {
       const b = (req.body ?? {}) as Record<string, unknown>;
-      const c = await callerOfGrant(b);
+      const c = await callerOrService(b);
       if (!c?.orgAdmin) return reply.code(403).send({ error: "not_org_admin" });
       const kind = b.kind as RequestKind;
       if (!KINDS.includes(kind) || kind === "link_guardian_ogc") return reply.code(400).send({ error: "bad_kind" });
+      if (c && "service" in c && (!SERVICE_KINDS.has(kind) || (kind === "add_person" && !["learner", "guardian", "teacher"].includes(String((b.payload as Record<string, unknown> | undefined)?.role)))))
+        return reply.code(403).send({ error: "not_for_service" });
+      // the sync lets only students go (ManageBac no longer has them)
+      if (c && "service" in c && kind === "deactivate_person") {
+        const id = String((b.payload as Record<string, unknown> | undefined)?.id ?? "");
+        if (!opts.kernel?.holds || !(await opts.kernel.holds(c.org, id, "learner"))) return reply.code(403).send({ error: "not_for_service" });
+      }
       const payload = { ...((b.payload ?? {}) as Record<string, unknown>) };
       // New people and classes get a server-chosen id; the UI never invents principal ids.
       if (kind === "add_person") payload.id = `${PREFIX[String(payload.role)] ?? "usr"}-${randomBytes(4).toString("hex")}`;

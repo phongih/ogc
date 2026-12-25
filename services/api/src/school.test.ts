@@ -28,6 +28,7 @@ import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
+import { runMbSync } from "./domains/mbSync.js";
 import { A2E, A2M, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
 import { schoolDays } from "./domains/schoolTimetable.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
@@ -1930,15 +1931,58 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).students;
       expect(sp.applied).toBe(false);
       expect(sp.read.students).toBe(1);
-      expect(
-        sp.students.create +
-          sp.students.skipped.reduce((n, x) => n + x.n, 0),
-      ).toBe(1);
+      expect(sp.students.create + sp.students.skipped.reduce((n, x) => n + x.n, 0)).toBe(1);
       expect(mbCalls.filter((x) => /students|parents|memberships/.test(x))).toHaveLength(3);
       await su.query("delete from k12_mb_stage");
+      // MB-sync: the school's admin turns the nightly sync on; one run as the system actor
+      expect((await admin("PUT", "/v1/school/managebac/sync", { nightly: "yes" })).statusCode).toBe(
+        400,
+      );
+      expect((await admin("PUT", "/v1/school/managebac/sync", { nightly: true })).statusCode).toBe(
+        200,
+      );
+      const synced = await runMbSync(
+        {
+          app: api3,
+          db: t.app,
+          iios: httpIiosClient({ baseUrl: base2, clientSecret: SECRET }),
+          now: () => NOW,
+          pauseMs: 0,
+        },
+        NOVA,
+        "manual",
+      );
+      expect(synced).toMatchObject({ trigger: "manual", ok: true, finishedAt: expect.any(String) });
+      expect(synced!.steps.map((x) => x.step)).toEqual(
+        expect.arrayContaining([
+          "structure",
+          "teachers, classes, homerooms",
+          "read students and parents",
+          "timetables",
+          "sessions",
+        ]),
+      );
+      expect(synced!.steps.find((x) => x.step === "read students and parents")).toMatchObject({
+        ok: true,
+      });
+      const view = json<ManagebacView>(await admin("GET", "/v1/school/managebac"));
+      expect(view.sync).toMatchObject({
+        nightly: true,
+        running: false,
+        last: { trigger: "manual" },
+      });
+      // the sync's calls are audited under the system actor
+      expect(
+        (
+          await su.query(
+            "select count(*)::int n from audit_event where principal_id = 'svc-managebac'",
+          )
+        ).rows[0].n,
+      ).toBeGreaterThan(3);
+      await su.query("delete from k12_mb_stage");
 
-      // students and parents were read only after the agreement (the 3 calls above)
-      expect(mbCalls.filter((x) => /students|parents|memberships/.test(x))).toHaveLength(3);
+      // students and parents were read only after the agreement (the read above, then the sync's)
+      expect(mbCalls.filter((x) => /students|parents|memberships/.test(x))).toHaveLength(6);
       // staff without org admin cannot run it
       expect(
         (await (await as(SAM))("POST", "/v1/school/managebac/people", { apply: false })).statusCode,

@@ -98,6 +98,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0056_k12_homeroom_regrade.sql",
       "0057_k12_dpa_and_cap.sql",
       "0058_k12_mb_students.sql",
+      "0059_k12_mb_sync.sql",
         ],
       });
     });

@@ -835,6 +835,19 @@ export interface ManagebacView {
   secretsReady: boolean;
   /** K12-MB-3a: the student data privacy agreement in force (the latest recorded), if any */
   dpa?: StudentDpa | null;
+  /** K12-MB-sync: the nightly sync is on; its last run (or the run going on) */
+  sync?: { nightly: boolean; running: boolean; last: MbSyncRun | null };
+}
+/** K12-MB-sync: one run of the ManageBac sync */
+export interface MbSyncRun {
+  startedAt: string;
+  finishedAt: string | null;
+  /** why it ran: the night, or someone's "Run now" */
+  trigger: "night" | "manual";
+  ok: boolean;
+  /** what each step did, in a few words each (counts); the first error if it stopped */
+  steps: { step: string; ok: boolean; detail: string }[];
+  error?: string;
 }
 /** K12-MB-3a: a signed student data privacy agreement between the school and OGC */
 export interface StudentDpa {
