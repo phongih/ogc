@@ -39,6 +39,7 @@ import { registerSchoolHomeroom } from "./domains/schoolHomeroom.js";
 import { registerSchoolManagebac } from "./domains/schoolManagebac.js";
 import { registerMbSyncRoutes } from "./domains/mbSync.js";
 import { registerSchoolPositions } from "./domains/schoolPositions.js";
+import { registerUnitPlanner } from "./domains/unitPlanner.js";
 import { registerSignup } from "./domains/signup.js";
 import { registerSubscription } from "./domains/subscription.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
@@ -795,6 +796,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerSchoolTimetable(app, packagesOf);
   registerSchoolHomeroom(app, packagesOf);
   registerSchoolPositions(app, packagesOf);
+  registerUnitPlanner(app, packagesOf);
   registerSchoolManagebac(app, packagesOf, deps.secretsKey, deps.managebacFetch ?? fetch, deps.managebacFetch ? 0 : 250, deps.iios);
   // K12-MB-sync: the nightly ManageBac sync (main.ts starts the timer)
   registerMbSyncRoutes(

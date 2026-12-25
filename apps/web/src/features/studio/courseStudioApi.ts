@@ -6,6 +6,7 @@
 import { createContext, useContext } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type {
+  CourseUnitsView,
   AuthoredCourseDetail,
   AuthoredCourseSummary,
   AuthoringResult,
@@ -58,6 +59,13 @@ export interface SchoolOptions {
 }
 export interface SchoolCourseApi {
   options(): Promise<SchoolOptions | null>;
+  /** K12-R-3: the course's units along its programme's template */
+  units(ref: string): Promise<CourseUnitsView | null>;
+  unitStep(
+    ref: string,
+    path: string,
+    body: object,
+  ): Promise<{ ok: true; id?: string; revision?: number } | { ok: false; reason: string; revision?: number }>;
   setPlace(ref: string, place: { subject: string; grade: string | null } | null): Promise<AuthoringResult>;
 }
 

@@ -31,6 +31,7 @@ import { TimetableTab } from "./schoolTimetable";
 import { HomeroomTab } from "./schoolHomeroom";
 import { ManagebacTab } from "./schoolManagebac";
 import { PositionsTab } from "./schoolPositions";
+import { UnitTemplatesTab } from "./schoolUnitTemplates";
 import { Field, INPUT, Problem, subjectLabel, useSchoolWrite } from "./schoolKit";
 
 const PRESET_LABEL: Record<ProgrammePreset, string> = {
@@ -76,7 +77,8 @@ type Tab =
   | "managebac"
   | "classes"
   | "promotion"
-  | "positions";
+  | "positions"
+  | "units";
 // staff: staff only; coord: also a coordinator or the academic manager (K12-R-1)
 const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean }[] = [
   { id: "programmes", label: "Programmes & grades" },
@@ -91,6 +93,7 @@ const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean }[] = [
   { id: "classes", label: "Subject classes", staff: true, coord: true },
   { id: "promotion", label: "Year-end promotion", staff: true },
   { id: "managebac", label: "ManageBac", staff: true },
+  { id: "units", label: "Unit planner" },
   { id: "positions", label: "Academic roles" },
 ];
 
@@ -173,11 +176,12 @@ export function SchoolPage() {
       {!o.canManage &&
       tab !== "homeroom-attendance" &&
       tab !== "managebac" &&
-      tab !== "positions" ? (
+      tab !== "positions" &&
+      tab !== "units" ? (
         <p className="text-sm text-muted">
           {t("Read-only: only staff with school:manage change the school.")}
         </p>
-      ) : o.scope && !o.scope.all && o.canManage && tab !== "positions" ? (
+      ) : o.scope && !o.scope.all && o.canManage && tab !== "positions" && tab !== "units" ? (
         <p className="text-sm text-muted">
           {t("As coordinator you change only your programme: {list}.", {
             list: o.programmes
@@ -212,6 +216,8 @@ export function SchoolPage() {
         <ManagebacTab />
       ) : tab === "positions" ? (
         <PositionsTab o={o} />
+      ) : tab === "units" ? (
+        <UnitTemplatesTab o={o} />
       ) : (
         <SubjectsTab o={o} />
       )}

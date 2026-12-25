@@ -25,6 +25,8 @@ import type {
   StudentsPlan,
   SchoolPositions,
   AuthoredCourseSummary,
+  UnitTemplateView,
+  CourseUnitsView,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
@@ -1306,6 +1308,105 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         (c) => c.ref === made.ref,
       ),
     ).toBeUndefined();
+  });
+
+  it("K12-R-3: a programme's unit planner template; a course's units; the coordinator comments", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const sam = await as(SAM);
+    const ben = await as("iios-principal-teacher-2");
+    // OGC's starting template; only the programme's coordinator (or the school's administrators) change it
+    const v = json<UnitTemplateView>(await ben("GET", `/v1/school/unit-templates/${myp}`));
+    expect(v).toMatchObject({ custom: false, canEdit: false });
+    expect(v.template.sections[0]!.components.some((c) => c.key === "soi")).toBe(true);
+    expect(
+      json<{ reason: string }>(
+        await ben("POST", `/v1/school/unit-templates/${myp}`, { template: v.template }),
+      ).reason,
+    ).toBe("not_your_programme");
+    const mine = structuredClone(v.template);
+    mine.sections[0]!.components.find((c) => c.key === "questions")!.on = false;
+    expect(
+      (await sam("POST", `/v1/school/unit-templates/${myp}`, { template: mine })).statusCode,
+    ).toBe(200);
+    expect(
+      json<UnitTemplateView>(await ben("GET", `/v1/school/unit-templates/${myp}`)).custom,
+    ).toBe(true);
+    // a course on MYP: units written along the template
+    const o = await overview(sam);
+    const subj = o.subjects.find((x) => x.programmeId === myp)!;
+    const course = json<{ ref: string }>(
+      await sam("POST", "/v1/courses", { title: "Year plan", school: { subject: subj.id } }),
+    ).ref;
+    const made = json<{ ok: boolean; id: string }>(
+      await sam("POST", `/v1/courses/${course}/units`, { title: "Unit 1: Change" }),
+    );
+    expect(made.ok).toBe(true);
+    const save = (body: object) => sam("POST", `/v1/courses/${course}/units/${made.id}`, body);
+    expect(
+      json<{ reason: string }>(await save({ revision: 1, answers: { key_concept: ["Nope"] } }))
+        .reason,
+    ).toBe("invalid");
+    expect(
+      json<{ revision: number }>(
+        await save({
+          revision: 1,
+          weeks: 6,
+          answers: { key_concept: ["Change"], soi: "Change shapes us" },
+        }),
+      ).revision,
+    ).toBe(2);
+    expect((await save({ revision: 1, title: "late" })).statusCode).toBe(409);
+    // the MYP coordinator reads it and comments; another teacher does not
+    expect(
+      json<{ reason: string }>(
+        await ben("POST", `/v1/courses/${course}/units/${made.id}/comments`, {
+          body: "Add a debatable question",
+        }),
+      ).reason,
+    ).toBe("not_found");
+    await admin("POST", "/v1/school/positions", {
+      principal: "iios-principal-teacher-2",
+      kind: "coordinator",
+      programme: myp,
+    });
+    expect(
+      (
+        await ben("POST", `/v1/courses/${course}/units/${made.id}/comments`, {
+          body: "Add a debatable question",
+        })
+      ).statusCode,
+    ).toBe(200);
+    const units = json<CourseUnitsView>(await ben("GET", `/v1/courses/${course}/units`));
+    expect(units).toMatchObject({
+      canEdit: false,
+      canComment: true,
+      programme: expect.any(String),
+    });
+    expect(units.units[0]).toMatchObject({
+      title: "Unit 1: Change",
+      weeks: 6,
+      answers: { key_concept: ["Change"] },
+    });
+    expect(units.units[0]!.comments.map((c) => c.body)).toEqual(["Add a debatable question"]);
+    expect(
+      json<{ ok: boolean }>(
+        await ben("POST", `/v1/courses/${course}/units/${made.id}`, { revision: 2, title: "x" }),
+      ).ok,
+    ).toBe(false);
+    // back to OGC's template; the unit keeps its answers
+    expect(
+      (await sam("POST", `/v1/school/unit-templates/${myp}`, { reset: true })).statusCode,
+    ).toBe(200);
+    expect(
+      json<UnitTemplateView>(await sam("GET", `/v1/school/unit-templates/${myp}`)).custom,
+    ).toBe(false);
+    expect(
+      (await sam("POST", `/v1/courses/${course}/units/${made.id}/delete`, {})).statusCode,
+    ).toBe(200);
+    const pos = json<SchoolPositions>(await admin("GET", "/v1/school/positions")).positions.find(
+      (p) => p.principalId === "iios-principal-teacher-2",
+    )!;
+    await admin("POST", `/v1/school/positions/${pos.id}/end`, {});
   });
 
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {

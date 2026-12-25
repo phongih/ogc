@@ -3473,6 +3473,80 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Someone saved this unit meanwhile: reload it, then make your change again.":
+    "Có người vừa lưu unit này: tải lại rồi sửa lại thay đổi của anh/chị.",
+  "Something in the unit is not valid.":
+    "Có mục trong unit không hợp lệ.",
+  "A course has at most 60 units.":
+    "Mỗi khoá học có tối đa 60 unit.",
+  "Set the course's subject and grade first.":
+    "Hãy gắn môn và khối cho khoá học trước.",
+  "Units":
+    "Unit",
+  "Planned along the {programme} template":
+    "Theo mẫu kế hoạch của {programme}",
+  "Set the course's subject and grade to plan its units.":
+    "Gắn môn và khối cho khoá học để lập kế hoạch unit.",
+  "No unit yet":
+    "Chưa có unit nào",
+  "{n} weeks":
+    "{n} tuần",
+  "{n} comments":
+    "{n} góp ý",
+  "New unit title":
+    "Tên unit mới",
+  "Add a unit":
+    "Thêm unit",
+  "Nothing at a glance yet.":
+    "Chưa có gì ở phần tóm tắt.",
+  "Weeks":
+    "Số tuần",
+  "at a glance":
+    "tóm tắt",
+  "The subject has no standards yet.":
+    "Môn này chưa có chuẩn.",
+  "Save the unit":
+    "Lưu unit",
+  "Move up":
+    "Lên trên",
+  "Delete this unit?":
+    "Xoá unit này?",
+  "Comments":
+    "Góp ý",
+  "No comment yet.":
+    "Chưa có góp ý.",
+  "Comment":
+    "Góp ý",
+  "Unit planner":
+    "Kế hoạch unit",
+  "Unit planner templates":
+    "Mẫu kế hoạch unit",
+  "What teachers fill in when they plan a unit of a course of this programme. Switch components on or off, rename them, rewrite the hints and choose what shows at a glance. OGC's starting template follows the programme; the programme's coordinator adjusts it.":
+    "Những mục giáo viên điền khi lập kế hoạch một unit của khoá học thuộc chương trình này. Bật/tắt mục, đổi tên, viết lại gợi ý và chọn mục hiện ở phần tóm tắt. Mẫu ban đầu do OGC soạn theo chương trình; Coordinator của chương trình điều chỉnh.",
+  "The school's own template.":
+    "Mẫu riêng của trường.",
+  "OGC's starting template.":
+    "Mẫu ban đầu của OGC.",
+  "Read-only: the programme's coordinator changes it.":
+    "Chỉ xem: Coordinator của chương trình mới sửa được.",
+  "Show at a glance":
+    "Hiện ở phần tóm tắt",
+  "New component":
+    "Mục mới",
+  "+ Text component":
+    "+ Mục văn bản",
+  "Save the template":
+    "Lưu mẫu",
+  "Go back to OGC's starting template? Units keep what they wrote.":
+    "Quay về mẫu ban đầu của OGC? Các unit vẫn giữ nội dung đã viết.",
+  "Back to OGC's template":
+    "Về mẫu của OGC",
+  "Choices":
+    "Lựa chọn",
+  "Standards of the subject":
+    "Chuẩn của môn",
+  "Lessons of the course":
+    "Bài học của khoá",
   "Programme · subject": "Chương trình · môn",
   "Every grade": "Mọi khối",
   "Subject and grade": "Môn và khối",

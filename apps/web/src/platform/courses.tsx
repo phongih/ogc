@@ -65,6 +65,8 @@ export function PlatformCourseStudioApi({ children }: { children: ReactNode }) {
               },
               setPlace: (ref: string, place: { subject: string; grade: string | null } | null) =>
                 platformApi.setCourseSchool(s, ref, place),
+              units: (ref: string) => platformApi.courseUnits(s, ref),
+              unitStep: (ref: string, path: string, body: object) => platformApi.unitStep(s, ref, path, body),
             },
           }
         : {}),
