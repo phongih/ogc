@@ -32,21 +32,26 @@ export function mbClient(
   token: string,
   fetchFn: typeof fetch = fetch,
   pauseMs = 250,
+  /** a time (ms since epoch) no call may run past: the caller's answer must beat the proxy */
+  deadline?: number,
 ): MbClient {
   let calls = 0;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const left = () => (deadline === undefined ? 20_000 : Math.min(20_000, deadline - Date.now()));
   return {
     async get(path: string) {
       if (!path.startsWith("/v2p3/")) throw new Error(`refused path ${path}`);
       for (let attempt = 0; attempt < 5; attempt++) {
         if (calls++ && pauseMs) await sleep(pauseMs);
+        if (left() < 500) throw new MbError(0, `${path.split("?")[0]} → out of time`);
         const res = await fetchFn(`https://${host}${path}`, {
           method: "GET",
           headers: { "auth-token": token, accept: "application/json" },
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.timeout(left()),
         });
         if (res.status === 429) {
           const wait = Number(res.headers.get("retry-after")) * 1000 || 1000 * 2 ** attempt;
+          if (wait > left()) throw new MbError(429, `${path.split("?")[0]} → rate limited`);
           await sleep(Math.min(wait, 20_000));
           continue;
         }
