@@ -38,7 +38,7 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
       INSERT INTO roster (org_id, class_id, learner_id) VALUES ('${NOVA}', 'k1', 'kid-1');
       COMMIT;`);
     await o.end();
-    queue.claimRows.push({ orgId: NOVA, guardian: "gdn-mai", learner: "kid-1", claimedBy: "x", verifiedAt: null, verifiedBy: null });
+    queue.claimRows.push({ orgId: NOVA, guardian: "gdn-mai", learner: "kid-1", claimedBy: "x", verifiedAt: null, verifiedBy: null, guardianName: "Mai Tran" });
     ({ app: iios } = buildIiosMock({
       key: randomBytes(32),
       clientId: "ogc",
@@ -115,7 +115,7 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
         expect.objectContaining({ id: "iios-principal-admin-1", role: "admin", email: "olivia@x.vn", signIn: "linked" }),
         expect.objectContaining({ id: "t1", role: "teacher", classes: ["k1"], signIn: "none" }),
         expect.objectContaining({ id: "kid-1", role: "learner", classes: ["k1"] }),
-        expect.objectContaining({ id: "gdn-mai", role: "guardian", children: [{ learner: "kid-1", name: "Kid One", verified: false }] }),
+        expect.objectContaining({ id: "gdn-mai", name: "Mai Tran", role: "guardian", children: [{ learner: "kid-1", name: "Kid One", verified: false }] }),
       ]),
     );
     expect(b.classes).toEqual([{ id: "k1", name: "Kids 1", center: "c1", teacher: "t1", learners: ["kid-1"] }]);

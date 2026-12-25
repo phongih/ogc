@@ -35,6 +35,8 @@ export interface GuardianClaim {
   claimedBy: string;
   verifiedAt: string | null;
   verifiedBy: string | null;
+  /** the parent's name given when they were added (shown before the link is verified) */
+  guardianName?: string;
 }
 
 export interface DirectoryQueue {
@@ -81,7 +83,7 @@ export function pgDirectoryQueue(pool: pg.Pool): DirectoryQueue {
     },
     async claims(orgId) {
       const r = await pool.query(
-        "select guardian, learner, claimed_by, verified_at, verified_by from iios_guardian_claim where org_id = $1 order by claimed_at",
+        "select guardian, learner, claimed_by, verified_at, verified_by, guardian_name from iios_guardian_claim where org_id = $1 order by claimed_at",
         [orgId],
       );
       return r.rows.map((x) => ({
@@ -90,6 +92,7 @@ export function pgDirectoryQueue(pool: pg.Pool): DirectoryQueue {
         claimedBy: x.claimed_by,
         verifiedAt: x.verified_at ? new Date(x.verified_at).toISOString() : null,
         verifiedBy: x.verified_by ?? null,
+        ...(x.guardian_name ? { guardianName: x.guardian_name } : {}),
       }));
     },
     async markClaimVerified(orgId, guardian, learner, by) {

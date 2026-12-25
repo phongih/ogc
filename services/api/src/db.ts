@@ -1465,9 +1465,13 @@ export type Db = Kysely<DB>;
 export type TenantTx = Transaction<DB>;
 
 export function connect(url: string, max = 10): Db {
-  return new Kysely<DB>({
-    dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: url, max }) }),
+  const pool = new pg.Pool({ connectionString: url, max });
+  // an idle connection the server closes (restart, admin shutdown 57P01, a test dropping its
+  // database) is only logged: the pool replaces it; unhandled, it would stop the process
+  pool.on("error", (e: Error & { code?: string }) => {
+    console.error(`db: idle connection lost (${e.code ?? e.message})`);
   });
+  return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
 }
 
 export interface TenantScope {
