@@ -109,4 +109,11 @@ describe("consent recorded by the center (ADR-050)", () => {
     expect((await signIn("lrn-1")).body).toEqual({ error: "consent_required" });
     expect((await post("/v1/directory/consent-revoke", { grant: admin, orgId: ORG, learner: "lrn-1" })).status).toBe(404);
   });
+
+  it("the state answers for a whole school's roll, not 50 learners", async () => {
+    const admin = await grantOf("adm-1");
+    const many = Array.from({ length: 340 }, (_, i) => `lrn-${i + 1}`);
+    const s = await post("/v1/directory/state", { grant: admin, orgId: ORG, learners: many });
+    expect(s.body.consents).toHaveLength(340);
+  });
 });
