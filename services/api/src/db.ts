@@ -870,6 +870,14 @@ export interface K12StudentTable {
   updated_by: string;
   updated_at: Date;
 }
+export interface K12CourseTable {
+  org_id: string;
+  course_ref: string;
+  subject_id: string;
+  grade_id: string | null;
+  set_by: string;
+  set_at: Date;
+}
 export interface K12PositionTable {
   org_id: string;
   id: string;
@@ -1396,6 +1404,7 @@ export interface DB {
   k12_mb_stage: K12MbStageTable;
   k12_photo_basis: K12PhotoBasisTable;
   k12_position: K12PositionTable;
+  k12_course: K12CourseTable;
   k12_guardian_phone: K12GuardianPhoneTable;
   k12_enrolment: K12EnrolmentTable;
   k12_homeroom: K12HomeroomTable;

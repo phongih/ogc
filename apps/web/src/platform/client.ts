@@ -1607,8 +1607,22 @@ export const platformApi = {
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as AuthoredCourseDetail;
   },
-  createCourse: (s: PlatformSession, title: string, level: string) =>
-    result<AuthoringResult>(s, "POST", "/v1/courses", { title, level }),
+  createCourse: (
+    s: PlatformSession,
+    title: string,
+    level: string,
+    school?: { subject: string; grade: string | null },
+  ) =>
+    result<AuthoringResult>(s, "POST", "/v1/courses", {
+      title,
+      level,
+      ...(school ? { school: { subject: school.subject, ...(school.grade ? { grade: school.grade } : {}) } } : {}),
+    }),
+  /** K12-CS: a course's subject and grade in a K-12 school (null: none) */
+  setCourseSchool: (s: PlatformSession, ref: string, school: { subject: string; grade: string | null } | null) =>
+    result<AuthoringResult>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/school`, {
+      school: school ? { subject: school.subject, ...(school.grade ? { grade: school.grade } : {}) } : null,
+    }),
   saveCourseDraft: (
     s: PlatformSession,
     ref: string,

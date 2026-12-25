@@ -15,6 +15,7 @@
 import { sql } from "kysely";
 import { AUTHORING_LIMITS, authorize, contentIssue, normalizeBlock } from "@ogc/contracts";
 import type {
+  CourseSchoolPlace,
   AuthoredCourseDetail,
   AuthoredCourseSummary,
   AuthoredStatus,
@@ -28,7 +29,7 @@ import type {
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { UnsplashError, type Unsplash } from "../unsplash.js";
-import { scopeClasses } from "./academicScope.js";
+import { academicScope, scopeClasses } from "./academicScope.js";
 
 /** Largest course the API stores (canonical JSON characters); the database checks bytes too. */
 export const MAX_COURSE_CHARS = 200_000;
@@ -68,6 +69,8 @@ export interface Stored {
   reviews: CourseReviewEvent[]; // oldest first
   updatedAt: string;
   cover: CourseCover | null;
+  /** K12-CS: the course's subject and grade in a K-12 school */
+  school: CourseSchoolPlace | null;
 }
 export interface Me {
   person: Person;
@@ -76,7 +79,39 @@ export interface Me {
   authors: boolean;
   /** K12-R-2: the teachers of the programme(s) this teacher coordinates (reviews their courses) */
   coordinates?: Set<string>;
+  /** K12-CS: the programmes this teacher coordinates (reviews their courses) */
+  coordProgrammes?: Set<string>;
 }
+/** K12-CS: `{subject, grade?}` from the school's structure; the grade must be the subject's programme's. */
+async function placeOf(
+  tx: TenantTx,
+  v: unknown,
+): Promise<{ subjectId: string; gradeId: string | null; levelLabel: string } | "invalid" | null> {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== "object") return "invalid";
+  const { subject, grade } = v as { subject?: unknown; grade?: unknown };
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  if (typeof subject !== "string" || !uuid.test(subject)) return "invalid";
+  if (grade !== undefined && grade !== null && (typeof grade !== "string" || !uuid.test(grade))) return "invalid";
+  const s = await tx.selectFrom("k12_subject").select(["programme_id", "name"]).where("id", "=", subject).executeTakeFirst();
+  if (!s) return "invalid";
+  let label = s.name;
+  if (typeof grade === "string") {
+    const g = await tx
+      .selectFrom("k12_grade")
+      .select(["programme_id", "label"])
+      .where("id", "=", grade)
+      .executeTakeFirst();
+    if (!g || g.programme_id !== s.programme_id) return "invalid";
+    label = g.label;
+  }
+  return { subjectId: subject, gradeId: typeof grade === "string" ? grade : null, levelLabel: label.slice(0, 20) };
+}
+
+/** K12-R-2 / K12-CS: the course belongs to a programme `me` coordinates, or to one of its teachers */
+const coordinatorOf = (me: Me, c: Stored) =>
+  (!!c.ownerTeacherId && !!me.coordinates?.has(c.ownerTeacherId)) ||
+  (!!c.school && !!me.coordProgrammes?.has(c.school.programmeId));
 
 /** Key-order-independent JSON (jsonb does not keep the order keys were written in). */
 export function canon(x: unknown): string {
@@ -114,10 +149,26 @@ export async function load(tx: TenantTx, ref?: string): Promise<Stored[]> {
     vq = vq.where("course_ref", "=", ref);
     rq = rq.where("course_ref", "=", ref);
   }
-  const [cs, vs, rs] = await Promise.all([
+  const [cs, vs, rs, places] = await Promise.all([
     cq.execute(),
     vq.orderBy("version").execute(),
     rq.orderBy("seq").execute(),
+    sql<{
+      course_ref: string;
+      programme_id: string;
+      programme: string;
+      subject_id: string;
+      subject: string;
+      grade_id: string | null;
+      grade: string | null;
+    }>`
+      select k.course_ref, p.id as programme_id, p.name as programme, s.id as subject_id, s.name as subject,
+             g.id as grade_id, g.label as grade
+        from k12_course k join k12_subject s on s.id = k.subject_id join k12_programme p on p.id = s.programme_id
+        left join k12_grade g on g.id = k.grade_id
+       ${ref !== undefined ? sql`where k.course_ref = ${ref}` : sql``}`
+      .execute(tx)
+      .then((r) => new Map(r.rows.map((x) => [x.course_ref, x]))),
   ]);
   return cs.map((c) => ({
     ref: c.ref,
@@ -154,6 +205,19 @@ export async function load(tx: TenantTx, ref?: string): Promise<Stored[]> {
       })),
     updatedAt: c.updated_at.toISOString(),
     cover: (c.cover as CourseCover | null) ?? null,
+    school: (() => {
+      const p = places.get(c.ref);
+      return p
+        ? {
+            programmeId: p.programme_id,
+            programme: p.programme,
+            subjectId: p.subject_id,
+            subject: p.subject,
+            gradeId: p.grade_id,
+            grade: p.grade,
+          }
+        : null;
+    })(),
   }));
 }
 
@@ -181,7 +245,10 @@ export async function whoAmI(tx: TenantTx, caller: Caller): Promise<Me> {
   }
   // K12-R-2: a coordinator reviews the courses of the teachers of their programme(s)
   let coordinates: Set<string> | undefined;
+  let coordProgrammes: Set<string> | undefined;
   if (teacherId) {
+    const sc = await academicScope(tx, caller);
+    if (sc.programmes.size) coordProgrammes = sc.programmes;
     const classes = [...(await scopeClasses(tx, caller))];
     if (classes.length) {
       const rows = await sql<{ teacher_id: string }>`
@@ -196,6 +263,7 @@ export async function whoAmI(tx: TenantTx, caller: Caller): Promise<Me> {
     teacherId,
     authors: (staff || !!teacherId) && authorize(ctx, "courses:author", { orgId: ctx.orgId }).allow,
     ...(coordinates ? { coordinates } : {}),
+    ...(coordProgrammes ? { coordProgrammes } : {}),
   };
 }
 
@@ -215,13 +283,13 @@ export function canEdit(me: Me, c: Stored): boolean {
 }
 function canRead(me: Me, c: Stored): boolean {
   if (me.staff) return true;
-  if (c.ownerTeacherId && me.coordinates?.has(c.ownerTeacherId)) return true;
+  if (coordinatorOf(me, c)) return true;
   return !!me.teacherId && (canEdit(me, c) || c.versions.length > 0);
 }
 /** Why `me` may NOT approve this course right now (null = may approve). */
 function reviewBlock(me: Me, c: Stored): string | null {
   if (!c.pending) return "not in review";
-  const coordinator = !!c.ownerTeacherId && !!me.coordinates?.has(c.ownerTeacherId);
+  const coordinator = coordinatorOf(me, c);
   if (!me.staff && !coordinator) return "Org Admin, center staff or the programme's coordinator approve";
   if (!me.authors) return "your access policy does not allow reviewing courses";
   if (c.pending.by.id === me.person.id) return "you submitted it — someone else approves";
@@ -249,13 +317,13 @@ function summaryOf(me: Me, c: Stored): AuthoredCourseSummary {
     updatedAt: c.updatedAt,
     canEdit: canEdit(me, c),
     canReview: reviewBlock(me, c) === null,
+    school: c.school,
   };
 }
 function detailOf(me: Me, c: Stored, linkedClasses: string[]): AuthoredCourseDetail {
   const editable = canEdit(me, c);
   // K12-R-2: the programme's coordinator reviews the draft too
-  const insider =
-    editable || me.staff || (!!c.ownerTeacherId && !!me.coordinates?.has(c.ownerTeacherId));
+  const insider = editable || me.staff || coordinatorOf(me, c);
   return {
     ...summaryOf(me, c),
     // A teacher who only reads someone else's course sees the published version, not the draft.
@@ -383,11 +451,18 @@ export function registerCourses(app: Api, unsplash?: Unsplash): void {
     if (!me.staff && !me.teacherId)
       return no("not_allowed", "teachers and center staff write courses");
     if (!me.authors) return no("access_policy");
-    if (typeof body.title !== "string" || typeof body.level !== "string")
+    // K12-CS: a K-12 school's course names its subject (and grade) instead of a level
+    const place = body.school === undefined ? null : await placeOf(tx, body.school);
+    if (place === "invalid") return no("invalid", "unknown subject or grade");
+    if (typeof body.title !== "string" || (typeof body.level !== "string" && !place))
       return no("invalid", "title and level are required");
+    const level =
+      typeof body.level === "string" && body.level.trim()
+        ? body.level.trim()
+        : (place?.levelLabel ?? "");
     const content: CourseContent = {
       title: body.title.trim(),
-      level: body.level.trim(),
+      level,
       summary: "",
       lessons: [{ id: "l1", title: "Lesson 1", blocks: [] }],
     };
@@ -413,7 +488,50 @@ export function registerCourses(app: Api, unsplash?: Unsplash): void {
         updated_at: now,
       } as never)
       .execute();
+    if (place)
+      await tx
+        .insertInto("k12_course")
+        .values({
+          org_id: sql`ogc_current_org()` as never,
+          course_ref: ref,
+          subject_id: place.subjectId,
+          grade_id: place.gradeId,
+          set_by: me.person.id,
+          set_at: now,
+        })
+        .execute();
     return { ok: true, ref, revision: 1 };
+  });
+
+  // K12-CS: who may edit the course sets (or clears) its subject and grade — not reviewed, like the cover
+  write("/v1/courses/:ref/school", async (tx, me, c, body, now) => {
+    if (!canEdit(me, c!)) return me.authors ? no("not_allowed", "a teacher edits their own courses") : no("access_policy");
+    if (body.school === null) {
+      await tx.deleteFrom("k12_course").where("course_ref", "=", c!.ref).execute();
+      return { ok: true, ref: c!.ref, revision: c!.revision };
+    }
+    const place = await placeOf(tx, body.school);
+    if (!place || place === "invalid") return no("invalid", "unknown subject or grade");
+    await tx
+      .insertInto("k12_course")
+      .values({
+        org_id: sql`ogc_current_org()` as never,
+        course_ref: c!.ref,
+        subject_id: place.subjectId,
+        grade_id: place.gradeId,
+        set_by: me.person.id,
+        set_at: now,
+      })
+      .onConflict((oc) =>
+        oc.columns(["org_id", "course_ref"]).doUpdateSet({
+          subject_id: place.subjectId,
+          grade_id: place.gradeId,
+          set_by: me.person.id,
+          set_at: now,
+        }),
+      )
+      .execute();
+    return { ok: true, ref: c!.ref, revision: c!.revision };
   });
 
   // C-1 (owner 21/12): the cover — presentation only, so no review and no new revision. Anyone who
