@@ -49,6 +49,13 @@ export const unitTemplateOf = async (tx: TenantTx, programmeId: string) => {
   };
 };
 
+/** A `date` column as YYYY-MM-DD (pg gives a Date at local midnight, or a string) */
+export const dayOf = (d: unknown): string | null => {
+  if (d instanceof Date)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
+};
+
 /** K12-MB-4: what a ManageBac unit has beyond the template (its description first) */
 export const moreOf = (extra: unknown): { title: string; text: string }[] => {
   const x = (extra ?? {}) as { description?: string; more?: { title: string; text: string }[] };
@@ -204,7 +211,7 @@ export function registerUnitPlanner(
           ...(u.source === "managebac"
             ? {
                 source: "managebac" as const,
-                startsOn: u.starts_on ? String(u.starts_on).slice(0, 10) : null,
+                startsOn: dayOf(u.starts_on),
                 more: moreOf(u.extra),
                 planned: !!u.detail_at,
               }

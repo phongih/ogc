@@ -2574,6 +2574,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(cu.units[0]).toMatchObject({
         title: "Patterns in nature",
         source: "managebac",
+        startsOn: "2026-08-24",
         planned: true,
       });
       expect(cu.units[0]!.more).toEqual([

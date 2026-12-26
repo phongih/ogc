@@ -13,7 +13,7 @@ import type {
   UnitTemplate,
 } from "@ogc/contracts";
 import { Button, Card, Chip, EmptyState } from "../../ui";
-import { useT } from "../../i18n";
+import { useI18n, useT } from "../../i18n";
 import { useCourseStudioApi } from "./courseStudioApi";
 
 const input = "w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm";
@@ -28,6 +28,7 @@ const REASON: Record<string, string> = {
 
 export function CourseUnits({ courseRef }: { courseRef: string }) {
   const t = useT();
+  const { locale } = useI18n();
   const api = useCourseStudioApi();
   const qc = useQueryClient();
   const key = [...api.key, "units", courseRef];
@@ -75,7 +76,14 @@ export function CourseUnits({ courseRef }: { courseRef: string }) {
                 {u.source === "managebac" ? <Chip tone="info">{t("From ManageBac")}</Chip> : null}
                 {u.startsOn ? (
                   <span className="text-xs text-muted">
-                    {t("from {date}", { date: u.startsOn })}
+                    {t("from {date}", {
+                      date: new Date(`${u.startsOn}T00:00:00Z`).toLocaleDateString(locale, {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      }),
+                    })}
                   </span>
                 ) : null}
                 {u.weeks ? <Chip>{t("{n} weeks", { n: u.weeks })}</Chip> : null}
