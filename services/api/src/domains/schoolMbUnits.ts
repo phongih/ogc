@@ -38,6 +38,7 @@ import { unitTemplateOf } from "./unitPlanner.js";
 const BUDGET_MS = 6_000;
 const DEADLINE_MS = 9_000;
 const ARCHIVE_GUARD = 0.2;
+const LIST_PAGES = 2;
 const ACTOR = "svc-managebac";
 
 export interface MbUnitsDeps {
@@ -121,7 +122,12 @@ export function registerMbUnits(app: Api, deps: MbUnitsDeps): void {
       let page = at.page;
       let pages = 1;
       try {
-        while (page <= pages && (got.length === 0 || Date.now() - started < BUDGET_MS)) {
+        // at most LIST_PAGES pages a call: the writing must fit in the same answer as the reading
+        while (
+          page <= pages &&
+          page < at.page + LIST_PAGES &&
+          (got.length === 0 || Date.now() - started < BUDGET_MS)
+        ) {
           const r = await unitsPage(c, page);
           got.push(...r.units);
           pages = r.totalPages;
@@ -344,7 +350,10 @@ const planLeft = async (tx: TenantTx) =>
     )?.n ?? 0,
   );
 
-/** The units of one list part: their course (made when new), their classes, the classes' course. */
+/**
+ * The units of one list part: their course (made when new), their classes, the classes' course.
+ * Written in a few statements for the whole part (a part is up to 200 units).
+ */
 async function writeUnits(tx: TenantTx, caller: Caller, units: MbUnit[], run: string) {
   const now = new Date(caller.now());
   const [ext, subjects, grades, classes] = await Promise.all([
@@ -365,12 +374,15 @@ async function writeUnits(tx: TenantTx, caller: Caller, units: MbUnit[], run: st
     ext.filter((x) => x.kind === "subject").map((x) => [x.ext_id, x.ogc_id]),
   );
   const classOf = new Map(ext.filter((x) => x.kind === "class").map((x) => [x.ext_id, x.ogc_id]));
-  let seen = 0;
-  let skipped = 0;
+  const subjectById = new Map(subjects.map((x) => [x.id, x]));
+
+  // where each unit goes (units whose subject was not imported are skipped)
+  const placed: { u: MbUnit; ref: string; classes: string[] }[] = [];
   const courseCache = new Map<string, string>();
+  let skipped = 0;
   for (const u of units) {
     const subjectId = u.subjectId ? subjectOf.get(u.subjectId) : undefined;
-    const subject = subjectId ? subjects.find((s) => s.id === subjectId) : undefined;
+    const subject = subjectId ? subjectById.get(subjectId) : undefined;
     if (!subject) {
       skipped++;
       continue;
@@ -388,101 +400,126 @@ async function writeUnits(tx: TenantTx, caller: Caller, units: MbUnit[], run: st
       ref = await courseFor(tx, subject, grade ?? null, now);
       courseCache.set(key, ref);
     }
-    const had = await tx
-      .selectFrom("k12_unit")
-      .select(["id", "ext_updated", "course_ref"])
-      .where("ext_id", "=", u.id)
-      .executeTakeFirst();
-    let id = had?.id;
-    const description = u.description;
-    if (had) {
-      const changed = had.ext_updated !== u.updatedAt || had.course_ref !== ref;
-      await tx
-        .updateTable("k12_unit")
-        .set({
-          course_ref: ref,
-          title: u.title,
-          weeks: u.weeks,
-          starts_on: u.startsOn,
-          ext_updated: u.updatedAt,
-          seen_run: run,
-          archived_at: null,
-          ...(changed
-            ? {
-                detail_at: null,
-                extra: JSON.stringify({ description, more: [] }),
-                updated_at: now,
-              }
-            : {}),
-        })
-        .where("id", "=", had.id)
-        .execute();
-    } else {
-      id = randomUUID();
-      const pos = await tx
-        .selectFrom("k12_unit")
-        .select((eb) => eb.fn.max("position").as("p"))
-        .where("course_ref", "=", ref)
-        .executeTakeFirst();
-      await tx
-        .insertInto("k12_unit")
-        .values({
-          org_id: sql`ogc_current_org()` as never,
-          id,
-          course_ref: ref,
-          title: u.title,
-          position: Number(pos?.p ?? -1) + 1,
-          weeks: u.weeks,
-          answers: JSON.stringify({}),
-          created_by: ACTOR,
-          updated_by: ACTOR,
-          updated_by_name: "ManageBac",
-          updated_at: now,
-          source: "managebac",
-          ext_id: u.id,
-          ext_updated: u.updatedAt,
-          starts_on: u.startsOn,
-          extra: JSON.stringify({ description, more: [] }),
-          seen_run: run,
-        })
-        .execute();
-    }
     // this year's classes using the unit (ManageBac's list also keeps old classes)
     const cls = [
       ...new Set(
         u.classIds.map((x) => classOf.get(x)).filter((x): x is string => !!x && classes.has(x)),
       ),
     ];
-    await tx.deleteFrom("k12_unit_class").where("unit_id", "=", id!).execute();
-    if (cls.length) {
-      await tx
-        .insertInto("k12_unit_class")
-        .values(
-          cls.map((class_id) => ({
-            org_id: sql`ogc_current_org()` as never,
-            unit_id: id!,
-            class_id,
-          })),
-        )
-        .execute();
-      // the classes follow the course, unless their teachers chose another
-      await tx
-        .insertInto("k12_class_course")
-        .values(
-          cls.map((class_id) => ({
-            org_id: sql`ogc_current_org()` as never,
-            class_id,
-            course_ref: ref!,
-            set_by: ACTOR,
-            set_at: now,
-          })),
-        )
-        .onConflict((oc) => oc.columns(["org_id", "class_id"]).doNothing())
-        .execute();
-    }
-    seen++;
+    placed.push({ u, ref, classes: cls });
   }
-  return { seen, skipped };
+  if (!placed.length) return { seen: 0, skipped };
+
+  const had = new Map(
+    (
+      await tx
+        .selectFrom("k12_unit")
+        .select(["id", "ext_id", "ext_updated", "course_ref"])
+        .where(
+          "ext_id",
+          "in",
+          placed.map((p) => p.u.id),
+        )
+        .execute()
+    ).map((x) => [x.ext_id!, x]),
+  );
+  const last = new Map(
+    (
+      await tx
+        .selectFrom("k12_unit")
+        .select(["course_ref", (eb) => eb.fn.max("position").as("p")])
+        .where("course_ref", "in", [...new Set(placed.map((p) => p.ref))])
+        .groupBy("course_ref")
+        .execute()
+    ).map((x) => [x.course_ref, Number(x.p ?? -1)]),
+  );
+  const fresh: Record<string, unknown>[] = [];
+  const ids = new Map<string, string>();
+  for (const p of placed) {
+    const h = had.get(p.u.id);
+    const extra = JSON.stringify({ description: p.u.description, more: [] });
+    if (h) {
+      ids.set(p.u.id, h.id);
+      const changed = h.ext_updated !== p.u.updatedAt || h.course_ref !== p.ref;
+      await tx
+        .updateTable("k12_unit")
+        .set({
+          course_ref: p.ref,
+          title: p.u.title,
+          weeks: p.u.weeks,
+          starts_on: p.u.startsOn,
+          ext_updated: p.u.updatedAt,
+          seen_run: run,
+          archived_at: null,
+          ...(changed ? { detail_at: null, extra, updated_at: now } : {}),
+        })
+        .where("id", "=", h.id)
+        .execute();
+    } else {
+      const id = randomUUID();
+      ids.set(p.u.id, id);
+      const pos = (last.get(p.ref) ?? -1) + 1;
+      last.set(p.ref, pos);
+      fresh.push({
+        org_id: sql`ogc_current_org()`,
+        id,
+        course_ref: p.ref,
+        title: p.u.title,
+        position: pos,
+        weeks: p.u.weeks,
+        answers: JSON.stringify({}),
+        created_by: ACTOR,
+        updated_by: ACTOR,
+        updated_by_name: "ManageBac",
+        updated_at: now,
+        source: "managebac",
+        ext_id: p.u.id,
+        ext_updated: p.u.updatedAt,
+        starts_on: p.u.startsOn,
+        extra,
+        seen_run: run,
+      });
+    }
+  }
+  for (let i = 0; i < fresh.length; i += 200)
+    await tx
+      .insertInto("k12_unit")
+      .values(fresh.slice(i, i + 200) as never)
+      .execute();
+
+  // the classes using each unit, then the classes follow the course unless they follow another
+  const unitIds = [...ids.values()];
+  await tx.deleteFrom("k12_unit_class").where("unit_id", "in", unitIds).execute();
+  const links = placed.flatMap((p) =>
+    p.classes.map((class_id) => ({
+      org_id: sql`ogc_current_org()` as never,
+      unit_id: ids.get(p.u.id)!,
+      class_id,
+    })),
+  );
+  for (let i = 0; i < links.length; i += 500)
+    await tx
+      .insertInto("k12_unit_class")
+      .values(links.slice(i, i + 500))
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+  const follow = new Map<string, string>();
+  for (const p of placed) for (const c of p.classes) if (!follow.has(c)) follow.set(c, p.ref);
+  if (follow.size)
+    await tx
+      .insertInto("k12_class_course")
+      .values(
+        [...follow].map(([class_id, course_ref]) => ({
+          org_id: sql`ogc_current_org()` as never,
+          class_id,
+          course_ref,
+          set_by: ACTOR,
+          set_at: now,
+        })),
+      )
+      .onConflict((oc) => oc.columns(["org_id", "class_id"]).doNothing())
+      .execute();
+  return { seen: placed.length, skipped };
 }
 
 /** The ManageBac course of a subject and grade (made on first use, owned by "ManageBac"). */
