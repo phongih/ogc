@@ -1,4 +1,6 @@
-// One class for its teacher (real API): sessions and the attendance summary (marked sessions only).
+// One class (real API): who teaches it, sessions to mark, coming up and past, and the attendance
+// summary (marked sessions only). Owner 26/12: also for staff, co-teachers and coordinators.
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
@@ -20,6 +22,8 @@ const STATUS_TONE: Record<string, string> = {
   cancelled: "bg-danger-weak text-danger",
 };
 
+const STEP = 10;
+
 export function ClassPage() {
   const { t, locale } = useI18n();
   const session = useSignedIn();
@@ -32,42 +36,110 @@ export function ClassPage() {
     queryKey: ["class-summary", id],
     queryFn: () => platformApi.classSummary(session, id),
   });
+  const info = useQuery({
+    queryKey: ["class-info", id],
+    queryFn: () => platformApi.classInfo(session, id),
+  });
+  const [ahead, setAhead] = useState(STEP);
+  const [back, setBack] = useState(STEP);
   if (sessions.isLoading || summary.isLoading) return <Spinner label="Loading class" />;
   if (sessions.isError || summary.isError)
     return <ErrorState message="This class is not available to you." />;
+  const all = sessions.data ?? [];
+  // owner 26/12: what needs doing first, then what is next (soonest first), then the past
+  const toMark = all.filter((s) => s.status === "to_mark");
+  const upcoming = all.filter((s) => s.status === "upcoming").reverse();
+  const past = all.filter((s) => s.status === "marked" || s.status === "cancelled");
+  const c = info.data;
+  const meta = c
+    ? [
+        c.school
+          ? `${c.school.programme} · ${c.school.subject}${c.school.grade ? ` · ${c.school.grade}` : ""} · ${c.school.year}`
+          : null,
+        c.centerName,
+        c.room ? `${t("Room")} ${c.room}` : null,
+      ].filter(Boolean)
+    : [];
+  const row = (s: (typeof all)[number]) => (
+    <li key={s.id} className="flex flex-wrap items-center gap-2 border-t border-border py-2">
+      {s.status === "to_mark" || s.status === "marked" ? (
+        <Link
+          className="font-medium text-brand underline"
+          to={`/sessions/${encodeURIComponent(s.id)}`}
+        >
+          {formatCenterDateTime(s.at, locale)}
+        </Link>
+      ) : (
+        <span>{formatCenterDateTime(s.at, locale)}</span>
+      )}
+      <span className="min-w-0 truncate text-sm text-muted">{s.title}</span>
+      <span
+        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[s.status] ?? "bg-surface-2 text-muted"}`}
+      >
+        {t(STATUS[s.status] ?? s.status)}
+      </span>
+    </li>
+  );
+  const more = (shown: number, total: number, onMore: () => void) =>
+    total > shown ? (
+      <button type="button" className="mt-2 text-sm text-brand underline" onClick={onMore}>
+        {t("Show {n} more", { n: Math.min(STEP, total - shown) })} ({shown}/{total})
+      </button>
+    ) : null;
   return (
-    <section>
-      <PageHeader title="Class" subtitle="Attendance summary counts marked sessions only." />
+    <section className="min-w-0">
+      <PageHeader title={c?.name ?? t("Class")} subtitle={meta.join(" · ") || undefined} />
+      {c ? (
+        <Card className="mb-4">
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-muted">{t("Teacher")}</dt>
+              <dd className="font-medium">{c.teacherName ?? "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">{t("Co-teachers")}</dt>
+              <dd className="font-medium">
+                {c.coTeachers.length ? c.coTeachers.map((x) => x.name).join(", ") : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">{t("Students")}</dt>
+              <dd className="font-medium">{c.learners}</dd>
+            </div>
+          </dl>
+        </Card>
+      ) : null}
+      {toMark.length ? (
+        <Card className="mb-4">
+          <h2 className="mb-2 font-semibold">
+            {t("To mark")} ({toMark.length})
+          </h2>
+          <ul>{toMark.map(row)}</ul>
+        </Card>
+      ) : null}
       <Card className="mb-4">
-        <h2 className="mb-2 font-semibold">{t("Sessions")}</h2>
-        <ul>
-          {(sessions.data ?? []).map((s) => (
-            <li
-              key={s.id}
-              className="flex flex-wrap items-center gap-2 border-t border-border py-2"
-            >
-              {s.status === "to_mark" || s.status === "marked" ? (
-                <Link
-                  className="font-medium text-brand underline"
-                  to={`/sessions/${encodeURIComponent(s.id)}`}
-                >
-                  {formatCenterDateTime(s.at, locale)}
-                </Link>
-              ) : (
-                <span>{formatCenterDateTime(s.at, locale)}</span>
-              )}
-              <span className="text-sm text-muted">{s.title}</span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[s.status] ?? "bg-surface-2 text-muted"}`}
-              >
-                {t(STATUS[s.status] ?? s.status)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <h2 className="mb-2 font-semibold">{t("Coming up")}</h2>
+        {upcoming.length ? (
+          <>
+            <ul>{upcoming.slice(0, ahead).map(row)}</ul>
+            {more(ahead, upcoming.length, () => setAhead(ahead + STEP))}
+          </>
+        ) : (
+          <p className="text-sm text-muted">{t("No session coming up.")}</p>
+        )}
       </Card>
+      {past.length ? (
+        <Card className="mb-4">
+          <h2 className="mb-2 font-semibold">{t("Past sessions")}</h2>
+          <ul>{past.slice(0, back).map(row)}</ul>
+          {more(back, past.length, () => setBack(back + STEP))}
+        </Card>
+      ) : null}
       <Card>
-        <h2 className="mb-2 font-semibold">{t("Attendance summary")}</h2>
+        <h2 className="font-semibold">{t("Attendance summary")}</h2>
+        <p className="mb-2 text-xs text-muted">
+          {t("Attendance summary counts marked sessions only.")}
+        </p>
         {summary.data?.length ? (
           <div className="-mx-2 overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">

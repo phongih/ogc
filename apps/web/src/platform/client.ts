@@ -159,6 +159,7 @@ import type {
   PolicyResult,
   PolicyRule,
   AttendanceSummaryRow,
+  ClassInfo,
   ClassSession,
   OperationsOverview,
   RecordAttendanceResult,
@@ -1907,6 +1908,8 @@ export const platformApi = {
       s,
       `/v1/classes/${encodeURIComponent(classId)}/attendance-summary`,
     ),
+  classInfo: (s: PlatformSession, classId: string) =>
+    read<ClassInfo>(s, `/v1/classes/${encodeURIComponent(classId)}/info`),
   // AT-1: the Attendance section
   attendanceOverview: (s: PlatformSession, q: { from?: string; to?: string; center?: string }) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]);

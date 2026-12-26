@@ -3473,6 +3473,12 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Room": "Phòng",
+  "Co-teachers": "Giáo viên đồng dạy",
+  "Coming up": "Sắp tới",
+  "No session coming up.": "Chưa có buổi học sắp tới.",
+  "Past sessions": "Buổi đã qua",
+  "Show {n} more": "Xem thêm {n}",
   "Someone saved this unit meanwhile: reload it, then make your change again.":
     "Có người vừa lưu unit này: tải lại rồi sửa lại thay đổi của anh/chị.",
   "Something in the unit is not valid.":
