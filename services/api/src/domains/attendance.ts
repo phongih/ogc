@@ -124,15 +124,40 @@ async function mayMark(tx: TenantTx, caller: Caller, s: SessRow): Promise<boolea
   );
 }
 
+/**
+ * Who reads a class's sessions and attendance summary: its teacher; since owner 26/12 also its
+ * K-12 co-teachers, staff of its center (students:view or schedule:manage), and a coordinator of
+ * its programme (and the academic manager) — the people who reach it from Current students.
+ */
 async function ownsClass(tx: TenantTx, caller: Caller, classId: string): Promise<boolean> {
-  const me = await teacherIdOf(tx, caller);
-  if (!me) return false;
   const c = await tx
     .selectFrom("class")
-    .select("teacher_id")
+    .select(["teacher_id", "center_id"])
     .where("id", "=", classId)
     .executeTakeFirst();
-  return !!c && c.teacher_id === me;
+  if (!c) return false;
+  if (caller.ctx.role === "staff") {
+    const at = { orgId: caller.ctx.orgId, centerId: c.center_id };
+    if (
+      authorize(caller.ctx, "students:view", at).allow ||
+      authorize(caller.ctx, "schedule:manage", at).allow
+    )
+      return true;
+  } else if (caller.ctx.role === "teacher") {
+    const me = await teacherIdOf(tx, caller);
+    if (me && c.teacher_id === me) return true;
+    if (
+      me &&
+      (await tx
+        .selectFrom("k12_class_teacher")
+        .select("class_id")
+        .where("class_id", "=", classId)
+        .where("teacher_id", "=", me)
+        .executeTakeFirst())
+    )
+      return true;
+  } else return false;
+  return coversClass(tx, caller, classId);
 }
 
 async function view(tx: TenantTx, s: SessRow, now: number): Promise<SessionAttendance> {

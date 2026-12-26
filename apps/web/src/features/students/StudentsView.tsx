@@ -84,7 +84,7 @@ export function StudentsView({ back }: { back: { to: string; label: string } | n
         </p>
       </details>
       {api.Banner ? <api.Banner /> : null}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {(["support", "watch", "ok"] as const).map((l) => (
           <button
             key={l}
@@ -127,9 +127,9 @@ export function StudentsView({ back }: { back: { to: string; label: string } | n
       {list.length === 0 ? (
         <EmptyState title="No learners match" />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Students">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Students">
           {list.map((c) => (
-            <li key={c.learnerId}>
+            <li key={c.learnerId} className="min-w-0">
               <StudentCardView
                 card={c}
                 open={open === c.learnerId}

@@ -1447,6 +1447,24 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect(asAm.size).toBeLessThanOrEqual(all.length);
     await admin("POST", `/v1/school/positions/${am}/end`, {});
     expect(await ids()).toEqual(before);
+    // owner 26/12: "Open class" on Current students opens the class for staff and the coordinator
+    // (Tara neither teaches nor co-teaches A2 Evening)
+    const tara = await as(TARA_P);
+    const prog = (
+      await su.query(
+        `select y.programme_id from k12_class k join k12_year y on y.id = k.year_id where k.class_id = $1`,
+        [A2E],
+      )
+    ).rows[0]?.programme_id as string;
+    expect(prog).toBeTruthy();
+    const open = (p: string) => tara("GET", `/v1/classes/${A2E}/${p}`);
+    expect((await open("sessions")).statusCode).toBe(404);
+    expect((await (await as(SAM))("GET", `/v1/classes/${A2E}/sessions`)).statusCode).toBe(200);
+    const c2 = await appoint({ principal: TARA_P, kind: "coordinator", programme: prog });
+    expect((await open("sessions")).statusCode).toBe(200);
+    expect((await open("attendance-summary")).statusCode).toBe(200);
+    await admin("POST", `/v1/school/positions/${c2}/end`, {});
+    expect((await open("sessions")).statusCode).toBe(404);
   });
 
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {
