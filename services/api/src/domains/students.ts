@@ -38,6 +38,8 @@ import type {
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
+import { sql } from "kysely";
+import { academicScope, scopeClasses } from "./academicScope.js";
 import { tuitionByLearner } from "./billing.js";
 import {
   assessableFor,
@@ -359,18 +361,37 @@ export function registerStudents(app: Api): void {
       if (!staff && !teacherId) return reply.code(403).send({ error: "not_allowed" });
       const now = caller.now();
       const x = await loadInputs(tx, caller.ctx.orgId);
+      // K12-R-4 (owner 25/12): the academic manager sees every student, a coordinator the students
+      // of their programmes: the classes attached to its years, and those enrolled in its current
+      // year (with or without a class), but not those who left.
+      const sc = await academicScope(tx, caller);
+      const coordClasses = sc.all ? null : await scopeClasses(tx, caller);
+      const inScope = (classId: string) =>
+        sc.all ? x.ledger.classes.has(classId) : coordClasses!.has(classId);
       const visible = [...x.ledger.classes.entries()]
         .filter(
-          ([, c]) =>
-            may(caller, "students:view", c.centerId) && (staff || c.teacherId === teacherId),
+          ([id, c]) =>
+            inScope(id) ||
+            (may(caller, "students:view", c.centerId) && (staff || c.teacherId === teacherId)),
         )
         .sort((a, z) => a[1].name.localeCompare(z[1].name));
       const byLearner = new Map<string, string[]>();
-      for (const [classId] of visible)
-        for (const key of x.ledger.roster) {
-          const [c, learnerId] = key.split("|");
-          if (c === classId) byLearner.set(learnerId, [...(byLearner.get(learnerId) ?? []), c]);
-        }
+      const shown = new Set(visible.map(([id]) => id));
+      for (const key of x.ledger.roster) {
+        const [c, learnerId] = key.split("|");
+        if (shown.has(c)) byLearner.set(learnerId, [...(byLearner.get(learnerId) ?? []), c]);
+      }
+      if (sc.programmes.size) {
+        const enrolled = await sql<{ learner_id: string }>`
+          select distinct e.learner_id from k12_enrolment e
+            join k12_year y on y.id = e.year_id and y.is_current
+            left join k12_student st on st.learner_id = e.learner_id
+           where y.programme_id = any(${[...sc.programmes]}::uuid[])
+             and coalesce(st.status, 'active') = 'active'`.execute(tx);
+        for (const r of enrolled.rows)
+          if (!byLearner.has(r.learner_id) && x.ledger.learners.has(r.learner_id))
+            byLearner.set(r.learner_id, []);
+      }
       const tuition = staff ? await tuitionByLearner(tx, now) : null;
       const care = await careThresholds(tx);
       const order = { support: 0, watch: 1, ok: 2 } as const;

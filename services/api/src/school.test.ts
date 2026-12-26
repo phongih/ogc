@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
+  StudentCard,
   ContentCourse,
   ContentView,
   CoverageView,
@@ -1407,6 +1408,45 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       (p) => p.principalId === "iios-principal-teacher-2",
     )!;
     await admin("POST", `/v1/school/positions/${pos.id}/end`, {});
+  });
+
+  it("K12-R-4: the academic manager sees every student; a coordinator the students of the programme", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const ben = await as("iios-principal-teacher-2");
+    const ids = async () =>
+      new Set(json<StudentCard[]>(await ben("GET", "/v1/students")).map((c) => c.learnerId));
+    const before = await ids();
+    const inMyp = (
+      await su.query(
+        `select distinct e.learner_id from k12_enrolment e join k12_year y on y.id = e.year_id
+          where y.is_current and y.programme_id = $1`,
+        [myp],
+      )
+    ).rows.map((r) => r.learner_id as string);
+    expect(inMyp.length).toBeGreaterThan(0);
+    const all = (await su.query(`select id from learner where org_id = $1`, [NOVA])).rows.map(
+      (r) => r.id as string,
+    );
+    const appoint = async (body: object) =>
+      json<{ ok: boolean; id: string }>(await admin("POST", "/v1/school/positions", body)).id;
+    const coord = await appoint({
+      principal: "iios-principal-teacher-2",
+      kind: "coordinator",
+      programme: myp,
+    });
+    const asCoord = await ids();
+    for (const l of inMyp) expect(asCoord.has(l)).toBe(true);
+    for (const l of before) expect(asCoord.has(l)).toBe(true);
+    await admin("POST", `/v1/school/positions/${coord}/end`, {});
+    const am = await appoint({ principal: "iios-principal-teacher-2", kind: "academic_manager" });
+    const asAm = await ids();
+    const rostered = (
+      await su.query(`select distinct r.learner_id from roster r where r.org_id = $1`, [NOVA])
+    ).rows.map((r) => r.learner_id as string);
+    for (const l of rostered) expect(asAm.has(l)).toBe(true);
+    expect(asAm.size).toBeLessThanOrEqual(all.length);
+    await admin("POST", `/v1/school/positions/${am}/end`, {});
+    expect(await ids()).toEqual(before);
   });
 
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {
