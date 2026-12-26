@@ -41,7 +41,7 @@ function ReviewPointer() {
   );
 }
 
-function LearnerAvatar({ id, name }: { id: string; name: string }) {
+export function LearnerAvatar({ id, name }: { id: string; name: string }) {
   const s = useSignedIn();
   const plain = (
     <Avatar session={s} id={id} name={name} size={44} fallbackClassName="ogc-tone-solid" />

@@ -6,7 +6,9 @@ import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
+  ClassAttendanceGrid,
   ClassInfo,
+  ClassUnitsView,
   StudentCard,
   ContentCourse,
   ContentView,
@@ -35,7 +37,7 @@ import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { runMbSync } from "./domains/mbSync.js";
-import { A2E, A2M, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
+import { A2E, A2M, B1E, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
 import { schoolDays } from "./domains/schoolTimetable.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
 
@@ -1473,6 +1475,45 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect(info.school!.subject.length).toBeGreaterThan(0);
     await admin("POST", `/v1/school/positions/${c2}/end`, {});
     expect((await open("sessions")).statusCode).toBe(404);
+  });
+
+  it("K12 class page: the class follows a course of its subject; its units, attendance grid", async () => {
+    const sam = await as(SAM);
+    const ben = await as("iios-principal-teacher-2"); // A2 Evening's teacher
+    const tara = await as(TARA_P); // neither teaches nor co-teaches it
+    const k = (
+      await su.query(`select subject_id, grade_id from k12_class where class_id = $1`, [A2E])
+    ).rows[0] as { subject_id: string; grade_id: string | null };
+    const other = (
+      await su.query(`select id from k12_subject where id <> $1 limit 1`, [k.subject_id])
+    ).rows[0]!.id as string;
+    const mk = async (title: string, subject: string) =>
+      json<{ ref: string }>(await sam("POST", "/v1/courses", { title, school: { subject } })).ref;
+    const plan = await mk("Ngữ văn — kế hoạch", k.subject_id);
+    const wrong = await mk("Another subject", other);
+    await sam("POST", `/v1/courses/${plan}/units`, { title: "Unit 1: Truyện", weeks: 4 });
+    const v0 = json<ClassUnitsView>(await ben("GET", `/v1/classes/${A2E}/units`));
+    expect(v0).toMatchObject({ k12: true, course: null, canChoose: true, units: [] });
+    expect(v0.options.map((o) => o.ref)).toContain(plan);
+    expect(v0.options.map((o) => o.ref)).not.toContain(wrong);
+    expect((await tara("GET", `/v1/classes/${A2E}/units`)).statusCode).toBe(404);
+    expect(
+      json<{ reason: string }>(await ben("POST", `/v1/classes/${A2E}/course`, { ref: wrong }))
+        .reason,
+    ).toBe("not_this_subject");
+    expect((await ben("POST", `/v1/classes/${A2E}/course`, { ref: plan })).statusCode).toBe(200);
+    const v = json<ClassUnitsView>(await sam("GET", `/v1/classes/${A2E}/units`));
+    expect(v.course?.ref).toBe(plan);
+    expect(v.units).toMatchObject([{ title: "Unit 1: Truyện", weeks: 4, comments: 0 }]);
+    expect(v.yearStartsOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // a language-school class has no units tab content
+    expect(json<ClassUnitsView>(await sam("GET", `/v1/classes/${B1E}/units`)).k12).toBe(false);
+    expect((await sam("POST", `/v1/classes/${A2E}/course`, { ref: null })).statusCode).toBe(200);
+    expect(json<ClassUnitsView>(await sam("GET", `/v1/classes/${A2E}/units`)).course).toBeNull();
+    const g = json<ClassAttendanceGrid>(await sam("GET", `/v1/classes/${A2E}/attendance-grid`));
+    expect(g.rows.length).toBeGreaterThan(0);
+    for (const r of g.rows) expect(r.marks).toHaveLength(g.sessions.length);
+    expect((await tara("GET", `/v1/classes/${A2E}/attendance-grid`)).statusCode).toBe(404);
   });
 
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {

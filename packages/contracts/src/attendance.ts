@@ -66,6 +66,17 @@ export const ClassInfo = z.object({
 });
 export type ClassInfo = z.infer<typeof ClassInfo>;
 
+/** K12 class page (owner 26/12): learners × the latest held sessions. */
+export interface ClassAttendanceGrid {
+  sessions: { id: string; at: string; status: "to_mark" | "marked" }[];
+  rows: {
+    learnerId: string;
+    displayName: string;
+    /** one per session: the mark, "excused" (accepted request, no mark), or null */
+    marks: (AttendanceMark | "excused" | null)[];
+  }[];
+}
+
 export const AttendanceSummaryRow = z.object({
   learnerId: Id,
   displayName: z.string().min(1),

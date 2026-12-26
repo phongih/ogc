@@ -159,7 +159,9 @@ import type {
   PolicyResult,
   PolicyRule,
   AttendanceSummaryRow,
+  ClassAttendanceGrid,
   ClassInfo,
+  ClassUnitsView,
   ClassSession,
   OperationsOverview,
   RecordAttendanceResult,
@@ -1910,6 +1912,17 @@ export const platformApi = {
     ),
   classInfo: (s: PlatformSession, classId: string) =>
     read<ClassInfo>(s, `/v1/classes/${encodeURIComponent(classId)}/info`),
+  classUnits: (s: PlatformSession, classId: string) =>
+    read<ClassUnitsView>(s, `/v1/classes/${encodeURIComponent(classId)}/units`),
+  setClassCourse: (s: PlatformSession, classId: string, ref: string | null) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/classes/${encodeURIComponent(classId)}/course`,
+      { ref },
+    ),
+  classAttendanceGrid: (s: PlatformSession, classId: string) =>
+    read<ClassAttendanceGrid>(s, `/v1/classes/${encodeURIComponent(classId)}/attendance-grid`),
   // AT-1: the Attendance section
   attendanceOverview: (s: PlatformSession, q: { from?: string; to?: string; center?: string }) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]);

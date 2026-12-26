@@ -28,6 +28,27 @@ import type { Api, Caller } from "../server.js";
 import { academicScope } from "./academicScope.js";
 import { canEdit, canRead, load, whoAmI, type Me, type Stored } from "./courses.js";
 
+/** A programme's unit planner template: the school's own, else OGC's starting one. */
+export const unitTemplateOf = async (tx: TenantTx, programmeId: string) => {
+  const p = await tx
+    .selectFrom("k12_programme")
+    .select(["id", "name", "preset"])
+    .where("id", "=", programmeId)
+    .executeTakeFirst();
+  if (!p) return null;
+  const own = await tx
+    .selectFrom("k12_unit_template")
+    .select("template")
+    .where("programme_id", "=", programmeId)
+    .executeTakeFirst();
+  const t = own ? cleanUnitTemplate(own.template) : null;
+  return {
+    programme: p,
+    template: t ?? unitTemplatePreset(p.preset as ProgrammePreset),
+    custom: !!t,
+  };
+};
+
 export function registerUnitPlanner(
   app: Api,
   packagesOf: (orgId: string, requestId: string) => Promise<EduPackage[]>,
@@ -35,25 +56,7 @@ export function registerUnitPlanner(
   const isK12 = async (c: Caller) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12");
   const UUID = z.string().uuid();
 
-  const templateOf = async (tx: TenantTx, programmeId: string) => {
-    const p = await tx
-      .selectFrom("k12_programme")
-      .select(["id", "name", "preset"])
-      .where("id", "=", programmeId)
-      .executeTakeFirst();
-    if (!p) return null;
-    const own = await tx
-      .selectFrom("k12_unit_template")
-      .select("template")
-      .where("programme_id", "=", programmeId)
-      .executeTakeFirst();
-    const t = own ? cleanUnitTemplate(own.template) : null;
-    return {
-      programme: p,
-      template: t ?? unitTemplatePreset(p.preset as ProgrammePreset),
-      custom: !!t,
-    };
-  };
+  const templateOf = unitTemplateOf;
 
   // ── templates ───────────────────────────────────────────────────────────────────────────────
   app.secured("GET", "/v1/school/unit-templates/:id", async (caller, req, reply) => {
