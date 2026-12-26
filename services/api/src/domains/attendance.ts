@@ -132,7 +132,7 @@ async function mayMark(tx: TenantTx, caller: Caller, s: SessRow): Promise<boolea
  * K-12 co-teachers, staff of its center (students:view or schedule:manage), and a coordinator of
  * its programme (and the academic manager) — the people who reach it from Current students.
  */
-async function ownsClass(tx: TenantTx, caller: Caller, classId: string): Promise<boolean> {
+export async function ownsClass(tx: TenantTx, caller: Caller, classId: string): Promise<boolean> {
   const c = await tx
     .selectFrom("class")
     .select(["teacher_id", "center_id"])

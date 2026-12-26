@@ -3473,6 +3473,54 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Change course":
+    "Đổi khoá học",
+  "Choose a course":
+    "Chọn khoá học",
+  "Co-teacher":
+    "Đồng dạy",
+  "Could not load.":
+    "Không tải được.",
+  "Grid":
+    "Lưới",
+  "Latest sessions":
+    "Các buổi gần đây",
+  "Letter":
+    "Viết thư",
+  "No course yet: choose the subject's course whose units this class follows.":
+    "Chưa có khoá học: chọn khoá học của môn mà lớp này đi theo các unit.",
+  "No session held yet.":
+    "Chưa có buổi nào diễn ra.",
+  "Observer":
+    "Dự giờ",
+  "Open the unit plan":
+    "Mở kế hoạch unit",
+  "Starts week {n}":
+    "Bắt đầu tuần {n}",
+  "Stop following":
+    "Bỏ theo khoá học",
+  "Student teacher":
+    "Giáo sinh",
+  "The class follows":
+    "Lớp đi theo khoá học",
+  "The course has no unit yet.":
+    "Khoá học chưa có unit nào.",
+  "The last {n} sessions held; tap a date to mark or correct it.":
+    "{n} buổi gần nhất đã diễn ra; bấm vào ngày để điểm danh hoặc sửa.",
+  "The subject has no course yet: create one in Courses with this subject and grade.":
+    "Môn này chưa có khoá học: tạo khoá ở mục Khoá học với môn và khối này.",
+  "Units are planned for the subject classes of a K-12 school.":
+    "Unit chỉ có ở lớp môn của trường K-12.",
+  "Week {n}":
+    "Tuần {n}",
+  "Weeks not set":
+    "Chưa đặt số tuần",
+  "Weeks {a}–{b}":
+    "Tuần {a}–{b}",
+  "Year":
+    "Năm",
+  "{a} of {b} weeks of the school year planned.":
+    "Đã lên kế hoạch {a}/{b} tuần của năm học.",
   "Room": "Phòng",
   "Co-teachers": "Giáo viên đồng dạy",
   "Coming up": "Sắp tới",

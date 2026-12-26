@@ -2,7 +2,8 @@
 // summary (marked sessions only). Owner 26/12: also for staff, co-teachers and coordinators.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ClassAttendanceTab, ClassMembersTab, ClassUnitsTab } from "./classTabs";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { formatCenterDateTime } from "../../lib/centerTime";
 import { platformApi } from "../client";
@@ -23,6 +24,13 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 const STEP = 10;
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "units", label: "Units" },
+  { id: "attendance", label: "Attendance" },
+  { id: "members", label: "Members" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 export function ClassPage() {
   const { t, locale } = useI18n();
@@ -40,6 +48,10 @@ export function ClassPage() {
     queryKey: ["class-info", id],
     queryFn: () => platformApi.classInfo(session, id),
   });
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.some((x) => x.id === params.get("tab"))
+    ? (params.get("tab") as Tab)
+    : "overview";
   const [ahead, setAhead] = useState(STEP);
   const [back, setBack] = useState(STEP);
   if (sessions.isLoading || summary.isLoading) return <Spinner label="Loading class" />;
@@ -89,94 +101,127 @@ export function ClassPage() {
   return (
     <section className="min-w-0">
       <PageHeader title={c?.name ?? t("Class")} subtitle={meta.join(" · ") || undefined} />
-      {c ? (
-        <Card className="mb-4">
-          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <div>
-              <dt className="text-muted">{t("Teacher")}</dt>
-              <dd className="font-medium">{c.teacherName ?? "—"}</dd>
-            </div>
-            <div>
-              <dt className="text-muted">{t("Co-teachers")}</dt>
-              <dd className="font-medium">
-                {c.coTeachers.length ? c.coTeachers.map((x) => x.name).join(", ") : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">{t("Students")}</dt>
-              <dd className="font-medium">{c.learners}</dd>
-            </div>
-          </dl>
-        </Card>
-      ) : null}
-      {toMark.length ? (
-        <Card className="mb-4">
-          <h2 className="mb-2 font-semibold">
-            {t("To mark")} ({toMark.length})
-          </h2>
-          <ul>{toMark.map(row)}</ul>
-        </Card>
-      ) : null}
-      <Card className="mb-4">
-        <h2 className="mb-2 font-semibold">{t("Coming up")}</h2>
-        {upcoming.length ? (
-          <>
-            <ul>{upcoming.slice(0, ahead).map(row)}</ul>
-            {more(ahead, upcoming.length, () => setAhead(ahead + STEP))}
-          </>
-        ) : (
-          <p className="text-sm text-muted">{t("No session coming up.")}</p>
-        )}
-      </Card>
-      {past.length ? (
-        <Card className="mb-4">
-          <h2 className="mb-2 font-semibold">{t("Past sessions")}</h2>
-          <ul>{past.slice(0, back).map(row)}</ul>
-          {more(back, past.length, () => setBack(back + STEP))}
-        </Card>
-      ) : null}
-      <Card>
-        <h2 className="font-semibold">{t("Attendance summary")}</h2>
-        <p className="mb-2 text-xs text-muted">
-          {t("Attendance summary counts marked sessions only.")}
-        </p>
-        {summary.data?.length ? (
-          <div className="-mx-2 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
-              <thead>
-                <tr className="text-left text-muted">
-                  <th className="px-2 py-1 font-medium">{t("Learner")}</th>
-                  <th className="px-2 py-1 font-medium">{t("Present")}</th>
-                  <th className="px-2 py-1 font-medium">{t("Late")}</th>
-                  <th className="px-2 py-1 font-medium">{t("Absent")}</th>
-                  <th className="px-2 py-1 font-medium">{t("Attended")}</th>
-                  <th className="px-2 py-1 font-medium">{t("Absent streak")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {summary.data.map((r) => (
-                  <tr key={r.learnerId} className="border-t border-border">
-                    <td className="px-2 py-2 font-medium">{r.displayName}</td>
-                    <td className="px-2 py-2">{r.present}</td>
-                    <td className="px-2 py-2">{r.late}</td>
-                    <td className="px-2 py-2">{r.absent}</td>
-                    <td className="px-2 py-2">
-                      {r.attendedPct === null ? "—" : `${r.attendedPct}%`}
-                    </td>
-                    <td
-                      className={`px-2 py-2 ${r.absentStreak >= 2 ? "font-semibold text-danger" : ""}`}
-                    >
-                      {r.absentStreak}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div role="tablist" aria-label={t("Class")} className="mb-4 flex flex-wrap gap-2">
+        {TABS.filter((x) => x.id !== "units" || !c || c.school).map((x) => (
+          <button
+            key={x.id}
+            role="tab"
+            type="button"
+            aria-selected={tab === x.id}
+            onClick={() => setParams(x.id === "overview" ? {} : { tab: x.id }, { replace: true })}
+            className={`rounded-full border px-4 py-1.5 text-sm transition ${
+              tab === x.id
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface text-muted hover:bg-surface-2"
+            }`}
+          >
+            {t(x.label)}
+            {x.id === "overview" && toMark.length ? ` (${toMark.length})` : ""}
+          </button>
+        ))}
+      </div>
+      {tab === "overview" ? (
+        <>
+          {c ? (
+            <Card className="mb-4">
+              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-muted">{t("Teacher")}</dt>
+                  <dd className="font-medium">{c.teacherName ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">{t("Co-teachers")}</dt>
+                  <dd className="font-medium">
+                    {c.coTeachers.length ? c.coTeachers.map((x) => x.name).join(", ") : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted">{t("Students")}</dt>
+                  <dd className="font-medium">{c.learners}</dd>
+                </div>
+              </dl>
+            </Card>
+          ) : null}
+          {toMark.length ? (
+            <Card className="mb-4">
+              <h2 className="mb-2 font-semibold">
+                {t("To mark")} ({toMark.length})
+              </h2>
+              <ul>{toMark.map(row)}</ul>
+            </Card>
+          ) : null}
+          <Card className="mb-4">
+            <h2 className="mb-2 font-semibold">{t("Coming up")}</h2>
+            {upcoming.length ? (
+              <>
+                <ul>{upcoming.slice(0, ahead).map(row)}</ul>
+                {more(ahead, upcoming.length, () => setAhead(ahead + STEP))}
+              </>
+            ) : (
+              <p className="text-sm text-muted">{t("No session coming up.")}</p>
+            )}
+          </Card>
+          {past.length ? (
+            <Card className="mb-4">
+              <h2 className="mb-2 font-semibold">{t("Past sessions")}</h2>
+              <ul>{past.slice(0, back).map(row)}</ul>
+              {more(back, past.length, () => setBack(back + STEP))}
+            </Card>
+          ) : null}
+        </>
+      ) : tab === "units" ? (
+        <ClassUnitsTab classId={id} />
+      ) : tab === "attendance" ? (
+        <>
+          <ClassAttendanceTab classId={id} summary={summary.data ?? []} />
+          <div className="mt-4">
+            <Card>
+              <h2 className="font-semibold">{t("Attendance summary")}</h2>
+              <p className="mb-2 text-xs text-muted">
+                {t("Attendance summary counts marked sessions only.")}
+              </p>
+              {summary.data?.length ? (
+                <div className="-mx-2 overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-sm">
+                    <thead>
+                      <tr className="text-left text-muted">
+                        <th className="px-2 py-1 font-medium">{t("Learner")}</th>
+                        <th className="px-2 py-1 font-medium">{t("Present")}</th>
+                        <th className="px-2 py-1 font-medium">{t("Late")}</th>
+                        <th className="px-2 py-1 font-medium">{t("Absent")}</th>
+                        <th className="px-2 py-1 font-medium">{t("Attended")}</th>
+                        <th className="px-2 py-1 font-medium">{t("Absent streak")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.data.map((r) => (
+                        <tr key={r.learnerId} className="border-t border-border">
+                          <td className="px-2 py-2 font-medium">{r.displayName}</td>
+                          <td className="px-2 py-2">{r.present}</td>
+                          <td className="px-2 py-2">{r.late}</td>
+                          <td className="px-2 py-2">{r.absent}</td>
+                          <td className="px-2 py-2">
+                            {r.attendedPct === null ? "—" : `${r.attendedPct}%`}
+                          </td>
+                          <td
+                            className={`px-2 py-2 ${r.absentStreak >= 2 ? "font-semibold text-danger" : ""}`}
+                          >
+                            {r.absentStreak}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState title="No learners." />
+              )}
+            </Card>
           </div>
-        ) : (
-          <EmptyState title="No learners." />
-        )}
-      </Card>
+        </>
+      ) : (
+        <ClassMembersTab info={c} summary={summary.data ?? []} />
+      )}
     </section>
   );
 }

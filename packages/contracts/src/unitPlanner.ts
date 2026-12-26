@@ -621,3 +621,34 @@ export interface CourseUnitsView {
   canEdit: boolean;
   canComment: boolean;
 }
+
+/** K12 class page (owner 26/12): a class's units come from the course its teachers chose. */
+export interface ClassUnit {
+  id: string;
+  title: string;
+  position: number;
+  weeks: number | null;
+  comments: number;
+  /** the template's "at a glance" components that have an answer */
+  glance: { title: string; value: string }[];
+}
+export interface ClassCourseOption {
+  ref: string;
+  title: string;
+  ownerName: string;
+  grade: string | null;
+}
+export interface ClassUnitsView {
+  /** false: not a K-12 subject class (no subject to plan along) */
+  k12: boolean;
+  course: ClassCourseOption | null;
+  /** the subject's courses (same grade, or no grade) the class may follow */
+  options: ClassCourseOption[];
+  canChoose: boolean;
+  /** the caller may open the course's plan in Course Studio */
+  canOpen: boolean;
+  programme: string | null;
+  yearStartsOn: string | null;
+  yearEndsOn: string | null;
+  units: ClassUnit[];
+}
