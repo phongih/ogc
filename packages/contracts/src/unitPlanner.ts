@@ -609,6 +609,12 @@ export interface CourseUnit {
   updatedAt: string;
   updatedByName: string;
   comments: UnitComment[];
+  /** K12-MB-4: a ManageBac unit (read-only), when it starts, what its planner has beyond the template */
+  source?: "managebac";
+  startsOn?: string | null;
+  more?: { title: string; text: string }[];
+  /** false while its planner is still to read */
+  planned?: boolean;
 }
 export interface CourseUnitsView {
   /** the course's programme template (null: the course has no subject yet) */
@@ -628,6 +634,9 @@ export interface ClassUnit {
   title: string;
   position: number;
   weeks: number | null;
+  /** K12-MB-4: from ManageBac, with its own start date */
+  source?: "managebac";
+  startsOn?: string | null;
   comments: number;
   /** the template's "at a glance" components that have an answer */
   glance: { title: string; value: string }[];

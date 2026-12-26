@@ -7,6 +7,7 @@
  * verification, which stays with a person, D-14). Each call is audited under that actor.
  *
  * Owner's choices: structure, teachers, classes, homerooms, students and parents; timetables, and
+ * (K12-MB-4) units with their planner and each class's coursework, read only;
  * sessions generated again when a timetable changed (sessions already used stay); students
  * ManageBac no longer has leave (sign-in closed, out of their classes, data kept); new students'
  * consent recorded from the school's enrolment records with the agreement in force.
@@ -17,7 +18,14 @@
  */
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
-import type { IiosGrantedContext, MbSyncRun, StudentsPlan, StudentsRead } from "@ogc/contracts";
+import type {
+  IiosGrantedContext,
+  MbSyncRun,
+  StudentsPlan,
+  StudentsRead,
+  TasksRead,
+  UnitsRead,
+} from "@ogc/contracts";
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import type { IiosClient } from "../iios.js";
 import type { Api } from "../server.js";
@@ -212,6 +220,44 @@ export async function runMbSync(
         ? `${regenerated} timetables changed: sessions generated again`
         : "no timetable changed";
     });
+    // K12-MB-4: units (with their planner) and coursework — a failure here keeps the rest
+    await step(
+      "units",
+      async () => {
+        let next: UnitsRead["next"] = null;
+        let u: UnitsRead | null = null;
+        let planners = 0;
+        for (let i = 0; i < 400; i++) {
+          u = ((await call("POST", "/v1/school/managebac/units", { next })) as { units: UnitsRead })
+            .units;
+          planners += u.details;
+          next = u.next;
+          if (!next) break;
+        }
+        if (next) throw new Error("reading did not finish");
+        const archived = u?.archived;
+        return `${planners} planners read${archived ? ` · ${archived} archived` : archived === null ? " · archiving held (too many missing)" : ""}`;
+      },
+      true,
+    );
+    await step(
+      "coursework",
+      async () => {
+        let offset: number | null = 0;
+        let tasks = 0;
+        let unread = 0;
+        for (let i = 0; i < 400 && offset !== null; i++) {
+          const t: TasksRead = (
+            (await call("POST", "/v1/school/managebac/tasks", { offset })) as { tasks: TasksRead }
+          ).tasks;
+          tasks += t.tasks;
+          unread += t.unread;
+          offset = t.next;
+        }
+        return `${tasks} tasks${unread ? ` · ${unread} classes not read` : ""}`;
+      },
+      true,
+    );
   } catch (e) {
     run.ok = false;
     run.error = String((e as Error).message ?? e).slice(0, 300);

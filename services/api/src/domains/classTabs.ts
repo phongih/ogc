@@ -11,6 +11,7 @@
 import { authorize } from "@ogc/contracts";
 import type {
   ClassAttendanceGrid,
+  ClassTask,
   ClassCourseOption,
   ClassUnitsView,
   UnitAnswers,
@@ -138,12 +139,26 @@ export function registerClassTabs(app: Api): void {
         const [c] = await load(tx, course.ref);
         canOpen = !!c && canRead(me, c);
         const t = await unitTemplateOf(tx, p.programmeId);
-        const rows = await tx
-          .selectFrom("k12_unit")
-          .select(["id", "title", "position", "weeks", "answers"])
-          .where("course_ref", "=", course.ref)
-          .orderBy("position")
-          .execute();
+        // K12-MB-4: a ManageBac unit shows in the classes that use it (all of them when none is said)
+        const rows = (
+          await sql<{
+            id: string;
+            title: string;
+            position: number;
+            weeks: number | null;
+            answers: unknown;
+            source: "ogc" | "managebac";
+            starts_on: string | null;
+          }>`
+            select u.id, u.title, u.position, u.weeks, u.answers, u.source,
+                   to_char(u.starts_on, 'YYYY-MM-DD') as starts_on
+              from k12_unit u
+             where u.course_ref = ${course.ref} and u.archived_at is null
+               and (u.source = 'ogc'
+                    or not exists (select 1 from k12_unit_class x where x.unit_id = u.id)
+                    or exists (select 1 from k12_unit_class x where x.unit_id = u.id and x.class_id = ${id}))
+             order by u.position`.execute(tx)
+        ).rows;
         const counts = rows.length
           ? await tx
               .selectFrom("k12_unit_comment")
@@ -180,6 +195,9 @@ export function registerClassTabs(app: Api): void {
           title: r.title,
           position: r.position,
           weeks: r.weeks,
+          ...(r.source === "managebac"
+            ? { source: "managebac" as const, startsOn: r.starts_on }
+            : {}),
           comments: Number(counts.find((c) => c.unit_id === r.id)?.n ?? 0),
           glance: glanceOf((r.answers ?? {}) as UnitAnswers),
         }));
@@ -261,6 +279,31 @@ export function registerClassTabs(app: Api): void {
         };
       },
     );
+  });
+
+  // K12-MB-4: the class's coursework (ManageBac tasks, read only), soonest due first
+  app.secured("GET", "/v1/classes/:id/tasks", async (caller, req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const out = await caller.tenant(async (tx): Promise<ClassTask[] | null> => {
+      if (!(await ownsClass(tx, caller, id))) return null;
+      const rows = await tx
+        .selectFrom("k12_task")
+        .select(["id", "title", "kind", "category", "due_at", "notes"])
+        .where("class_id", "=", id)
+        .orderBy(sql`due_at nulls last`)
+        .orderBy("title")
+        .limit(500)
+        .execute();
+      return rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        kind: r.kind,
+        category: r.category,
+        dueAt: r.due_at ? new Date(r.due_at).toISOString() : null,
+        notes: r.notes,
+      }));
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
   });
 
   app.secured("GET", "/v1/classes/:id/attendance-grid", async (caller, req, reply) => {

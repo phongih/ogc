@@ -596,3 +596,165 @@ export async function mbPhoto(
   photoCache.set(key, { at: Date.now(), v });
   return v;
 }
+
+// ── K12-MB-4: units (with their planner) and coursework, read only ──────────────────────────────
+export interface MbUnit {
+  id: string;
+  title: string;
+  description: string;
+  subjectId: string | null;
+  gradeNumber: number | null;
+  classIds: string[];
+  startsOn: string | null;
+  weeks: number | null;
+  updatedAt: string;
+}
+/** One page (100) of the school's active units, and how many pages there are. */
+export async function unitsPage(
+  c: MbClient,
+  page: number,
+): Promise<{ units: MbUnit[]; totalPages: number; total: number }> {
+  const d = await c.get(`/v2p3/units?per_page=100&page=${page}`);
+  const totalPages = Math.max(1, Number(d?.meta?.total_pages ?? 1) || 1);
+  const total = Number(d?.meta?.total_count ?? 0) || 0;
+  const units: MbUnit[] = [];
+  for (const x of listOf(d?.units)) {
+    if (!x || x.archived === true || x.id === undefined) continue;
+    const w = num(x.duration_in_weeks);
+    units.push({
+      id: String(x.id),
+      title: cut(x.title, 200) || `Unit ${x.id}`,
+      description: plannerText(x.description).slice(0, 8000),
+      subjectId: x.subject?.id !== undefined ? String(x.subject.id) : null,
+      gradeNumber: num(x.grade_number),
+      classIds: listOf(x.class_ids).map((k: any) => String(k)),
+      startsOn: DATE.test(String(x.start_date ?? "").slice(0, 10))
+        ? String(x.start_date).slice(0, 10)
+        : null,
+      weeks: w !== null && w >= 1 && w <= 52 ? Math.round(w) : null,
+      updatedAt: String(x.updated_at ?? ""),
+    });
+  }
+  return { units, totalPages, total };
+}
+/** The planner fields OGC reads from a unit (nothing else of the payload is kept). */
+export const MB_PLANNER_FIELDS = [
+  "statement_of_inquiry",
+  "guiding_questions",
+  "objectives",
+  "aims",
+  "criteria",
+  "specified_concepts",
+  "global_contexts",
+  "contextual_lens",
+  "approaches_to_learning",
+  "learner_profiles",
+  "differentiation",
+  "community_engagement",
+] as const;
+export type MbPlannerField = (typeof MB_PLANNER_FIELDS)[number];
+export async function unitPlanner(
+  c: MbClient,
+  id: string,
+): Promise<Partial<Record<MbPlannerField, unknown>> | null> {
+  if (!/^[0-9]{1,12}$/.test(id)) return null;
+  const d = await c.get(`/v2p3/units/${id}`);
+  const u = d?.unit ?? d;
+  if (!u || String(u.id) !== id) return null;
+  const out: Partial<Record<MbPlannerField, unknown>> = {};
+  for (const k of MB_PLANNER_FIELDS) if (u[k] !== undefined && u[k] !== null) out[k] = u[k];
+  return out;
+}
+
+const ENTITY: Record<string, string> = {
+  "&nbsp;": " ",
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&apos;": "'",
+};
+/** Plain text of ManageBac rich text: tags out, entities read, one line per paragraph or item. */
+export function richText(s: unknown): string {
+  return String(s ?? "")
+    .replace(/<\s*(br|\/p|\/li|\/div|\/h[1-6])\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&[a-z#0-9]+;/gi, (m) => ENTITY[m.toLowerCase()] ?? " ")
+    .split("\n")
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+const TEXT_KEYS = new Set([
+  "name",
+  "question",
+  "text",
+  "local",
+  "global",
+  "individual",
+  "atl_details",
+  "exploration_to_develop",
+  "description",
+  "comment",
+]);
+/** The human text of a planner value, in order: strings, and inside objects only the text keys. */
+export function plannerLines(v: unknown, inObject = false, out: string[] = []): string[] {
+  if (v === null || v === undefined) return out;
+  if (typeof v === "string") {
+    if (!inObject) for (const l of richText(v).split("\n")) if (l) out.push(l);
+    return out;
+  }
+  if (Array.isArray(v)) {
+    for (const x of v) plannerLines(x, false, out);
+    return out;
+  }
+  if (typeof v === "object")
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (TEXT_KEYS.has(k)) plannerLines(x, false, out);
+      else if (x && typeof x === "object") plannerLines(x, true, out);
+    }
+  return out;
+}
+export const plannerText = (v: unknown) => [...new Set(plannerLines(v))].join("\n");
+/** The names in a planner list (concepts, contexts, ATL, learner profile) */
+export function plannerNames(v: unknown, out: string[] = []): string[] {
+  if (Array.isArray(v)) for (const x of v) plannerNames(x, out);
+  else if (typeof v === "string") {
+    const t = richText(v);
+    if (t && t.length <= 80) out.push(t);
+  } else if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (typeof o.name === "string" && o.name.trim()) out.push(richText(o.name));
+    for (const [k, x] of Object.entries(o)) if (k !== "name" && x && typeof x === "object") plannerNames(x, out);
+  }
+  return [...new Set(out.filter(Boolean))];
+}
+
+export interface MbTask {
+  id: string;
+  title: string;
+  kind: "formative" | "summative" | "other";
+  category: string | null;
+  dueAt: string | null;
+  notes: string | null;
+}
+/** A class's published tasks (drafts are left out). */
+export async function classTasks(c: MbClient, classId: string): Promise<MbTask[]> {
+  if (!/^[0-9]{1,12}$/.test(classId)) return [];
+  const out: MbTask[] = [];
+  for (const x of await pages(c, `/v2p3/classes/${classId}/tasks`, "tasks", 10)) {
+    if (!x || x.id === undefined || x.draft === true) continue;
+    const k = String(x.assessment_type?.kind ?? x.task_type ?? "").toLowerCase();
+    const due = String(x.due_date ?? "");
+    out.push({
+      id: String(x.id),
+      title: cut(x.name ?? x.title, 300) || `Task ${x.id}`,
+      kind: k === "summative" ? "summative" : k === "formative" ? "formative" : "other",
+      category: cut(x.category?.name ?? x.task_category?.name, 80) || null,
+      dueAt: /^\d{4}-\d{2}-\d{2}/.test(due) && !Number.isNaN(Date.parse(due)) ? new Date(due).toISOString() : null,
+      notes: richText(x.notes ?? x.description).slice(0, 8000) || null,
+    });
+  }
+  return out;
+}

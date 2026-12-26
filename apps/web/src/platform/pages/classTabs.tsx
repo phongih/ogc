@@ -20,8 +20,13 @@ function placeUnits(v: ClassUnitsView) {
     start !== null && end !== null ? Math.max(1, Math.ceil((end - start) / DAY / 7)) : 40;
   let cum = 0;
   const placed = v.units.map((u) => {
-    const from = cum;
-    cum += u.weeks ?? 0;
+    // K12-MB-4: a ManageBac unit starts on its own date; an OGC unit follows the one before
+    const own =
+      start !== null && u.startsOn
+        ? Math.floor((Date.parse(`${u.startsOn}T00:00:00Z`) - start) / DAY / 7)
+        : null;
+    const from = own !== null && own >= 0 ? own : cum;
+    cum = Math.max(cum, from + (u.weeks ?? 0));
     return {
       u,
       fromWeek: from + 1,
@@ -30,7 +35,8 @@ function placeUnits(v: ClassUnitsView) {
       endsAt: start !== null && u.weeks ? start + (from + u.weeks) * 7 * DAY - DAY : null,
     };
   });
-  return { placed, totalWeeks, start, planned: cum };
+  const planned = v.units.reduce((n, u) => n + (u.weeks ?? 0), 0);
+  return { placed, totalWeeks, start, planned };
 }
 
 const TONES = [
@@ -204,6 +210,11 @@ function UnitsView({
                 style={{ background: TONES[i % TONES.length] }}
               />
               <h3 className="font-semibold">{p.u.title}</h3>
+              {p.u.source === "managebac" ? (
+                <span className="mt-1 inline-block rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">
+                  {t("From ManageBac")}
+                </span>
+              ) : null}
               <p className="mt-1 text-xs text-muted">
                 {p.u.weeks ? `${t("Starts week {n}", { n: p.fromWeek })} · ${fmt(p.startsAt)}` : ""}
                 {p.u.weeks ? " · " : ""}
@@ -500,6 +511,102 @@ export function ClassMembersTab({
           <EmptyState title="No learners." />
         )}
       </Card>
+    </div>
+  );
+}
+
+const KIND_TONE: Record<string, string> = {
+  summative: "bg-danger-weak text-danger",
+  formative: "bg-brand-weak text-brand",
+  other: "bg-surface-2 text-muted",
+};
+
+/** K12-MB-4: the class's coursework from ManageBac (read only), upcoming first, then past. */
+export function ClassTasksTab({ classId }: { classId: string }) {
+  const { t, locale } = useI18n();
+  const s = useSignedIn();
+  const q = useQuery({
+    queryKey: ["class-tasks", classId],
+    queryFn: () => platformApi.classTasks(s, classId),
+  });
+  const [open, setOpen] = useState<string | null>(null);
+  const [kind, setKind] = useState<"all" | "formative" | "summative">("all");
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  const all = q.data.filter((x) => kind === "all" || x.kind === kind);
+  if (!q.data.length)
+    return <EmptyState title="No task yet. Tasks come from ManageBac with the sync." />;
+  const now = Date.now();
+  const upcoming = all.filter((x) => x.dueAt && Date.parse(x.dueAt) >= now - DAY);
+  const past = all.filter((x) => x.dueAt && Date.parse(x.dueAt) < now - DAY).reverse();
+  const undated = all.filter((x) => !x.dueAt);
+  const list = (title: string, items: typeof all) =>
+    items.length ? (
+      <Card>
+        <h2 className="mb-2 font-semibold">
+          {t(title)} ({items.length})
+        </h2>
+        <ul>
+          {items.map((x) => (
+            <li key={x.id} className="border-t border-border py-2 first:border-t-0">
+              <button
+                type="button"
+                className="flex w-full flex-wrap items-center gap-2 text-left"
+                aria-expanded={open === x.id}
+                onClick={() => setOpen(open === x.id ? null : x.id)}
+              >
+                <span className="min-w-0 flex-1 font-medium">{x.title}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs ${KIND_TONE[x.kind]}`}>
+                  {t(
+                    x.kind === "summative"
+                      ? "Summative"
+                      : x.kind === "formative"
+                        ? "Formative"
+                        : "Other",
+                  )}
+                </span>
+                {x.category ? <span className="text-xs text-muted">{x.category}</span> : null}
+                <span className="text-xs text-muted">
+                  {x.dueAt ? formatCenterDateTime(x.dueAt, locale) : t("No due date")}
+                </span>
+              </button>
+              {open === x.id ? (
+                <p className="mt-2 whitespace-pre-line text-sm text-muted">
+                  {x.notes || t("No description.")}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Card>
+    ) : null;
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label={t("Tasks")} className="flex flex-wrap gap-2">
+        {(["all", "formative", "summative"] as const).map((k) => (
+          <button
+            key={k}
+            role="tab"
+            type="button"
+            aria-selected={kind === k}
+            onClick={() => setKind(k)}
+            className={`rounded-full border px-4 py-1.5 text-sm ${
+              kind === k
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface text-muted hover:bg-surface-2"
+            }`}
+          >
+            {t(k === "all" ? "All" : k === "formative" ? "Formative" : "Summative")}
+          </button>
+        ))}
+      </div>
+      {list("Upcoming", upcoming)}
+      {list("Past", past)}
+      {list("No due date", undated)}
+      <p className="text-xs text-muted">
+        {t("Tasks come from ManageBac (published ones); grades come with the gradebook.")}
+      </p>
     </div>
   );
 }

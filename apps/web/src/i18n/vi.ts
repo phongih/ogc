@@ -3473,6 +3473,84 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Aims":
+    "Mục tiêu chung (Aims)",
+  "Approaches to learning":
+    "Phương pháp học tập (ATL)",
+  "Assessment criteria":
+    "Tiêu chí đánh giá",
+  "Community engagement":
+    "Gắn kết cộng đồng",
+  "Concepts":
+    "Khái niệm",
+  "Contextual lens":
+    "Lăng kính bối cảnh",
+  "Coursework: {done} of {total} classes, {n} tasks":
+    "Coursework: {done}/{total} lớp, {n} task",
+  "Delete":
+    "Xoá",
+  "Differentiation":
+    "Phân hoá",
+  "Formative":
+    "Formative",
+  "Summative":
+    "Summative",
+  "From ManageBac":
+    "Từ ManageBac",
+  "From ManageBac: its planner is still being read.":
+    "Từ ManageBac: nội dung planner đang được đọc.",
+  "From ManageBac: teachers change it in ManageBac; OGC reads it again every sync.":
+    "Từ ManageBac: giáo viên sửa trong ManageBac; OGC đọc lại mỗi lần đồng bộ.",
+  "Global context":
+    "Bối cảnh toàn cầu",
+  "Go on reading coursework":
+    "Đọc tiếp coursework",
+  "Go on reading units":
+    "Đọc tiếp units",
+  "Inquiry questions":
+    "Câu hỏi tìm hiểu",
+  "Learner profile":
+    "Phẩm chất người học IB",
+  "More from ManageBac":
+    "Thêm từ ManageBac",
+  "No description.":
+    "Không có mô tả.",
+  "No due date":
+    "Không có hạn nộp",
+  "No task yet. Tasks come from ManageBac with the sync.":
+    "Chưa có task. Task được lấy từ ManageBac khi đồng bộ.",
+  "Objectives":
+    "Mục tiêu môn học",
+  "Past":
+    "Đã qua",
+  "Planners: {n} read, {left} left":
+    "Planner: đã đọc {n}, còn {left}",
+  "Read coursework":
+    "Đọc coursework",
+  "Read only: ManageBac stays the source. Each subject (and grade) gets a course holding its units, with their planner put into the programme's OGC template; the classes using a unit follow that course unless their teachers chose another. Coursework is each class's published tasks (no grades). The nightly sync reads both again.":
+    "Chỉ đọc: ManageBac là gốc. Mỗi môn (và khối) có một khoá học chứa các unit của môn, nội dung planner được điền vào mẫu OGC của chương trình; lớp dùng unit sẽ đi theo khoá đó trừ khi giáo viên đã chọn khoá khác. Coursework là các task đã công bố của từng lớp (chưa có điểm). Đồng bộ đêm đọc lại cả hai.",
+  "Read units and planners":
+    "Đọc units và planner",
+  "Statement of inquiry":
+    "Statement of inquiry",
+  "Tasks":
+    "Task",
+  "Tasks come from ManageBac (published ones); grades come with the gradebook.":
+    "Task lấy từ ManageBac (task đã công bố); điểm sẽ có cùng sổ điểm.",
+  "This unit comes from ManageBac: change it there.":
+    "Unit này từ ManageBac: hãy sửa trong ManageBac.",
+  "Units and coursework":
+    "Units và coursework",
+  "Units are up to date.":
+    "Units đã cập nhật.",
+  "Units list: page {page} of {pages}":
+    "Danh sách unit: trang {page}/{pages}",
+  "from {date}":
+    "từ {date}",
+  "{n} planners still to read":
+    "còn {n} planner chưa đọc",
+  "{units} units in {courses} courses, used by {classes} classes · {tasks} tasks in {withTasks} classes":
+    "{units} unit trong {courses} khoá học, {classes} lớp đang dùng · {tasks} task ở {withTasks} lớp",
   "Change course":
     "Đổi khoá học",
   "Choose a course":

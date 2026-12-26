@@ -890,6 +890,14 @@ export interface K12UnitTable {
   updated_by: string;
   updated_by_name: string;
   updated_at: Date;
+  source: Generated<"ogc" | "managebac">;
+  ext_id: string | null;
+  ext_updated: string | null;
+  detail_at: Date | null;
+  starts_on: string | null;
+  extra: unknown | null;
+  archived_at: Date | null;
+  seen_run: string | null;
 }
 export interface K12UnitCommentTable {
   org_id: string;
@@ -914,6 +922,30 @@ export interface K12ClassCourseTable {
   course_ref: string;
   set_by: string;
   set_at: Date;
+}
+export interface K12MbCourseTable {
+  org_id: string;
+  subject_id: string;
+  grade_id: string | null;
+  course_ref: string;
+}
+export interface K12UnitClassTable {
+  org_id: string;
+  unit_id: string;
+  class_id: string;
+}
+export interface K12TaskTable {
+  org_id: string;
+  id: string;
+  class_id: string;
+  source: Generated<"managebac">;
+  ext_id: string;
+  title: string;
+  kind: "formative" | "summative" | "other";
+  category: string | null;
+  due_at: Date | null;
+  notes: string | null;
+  fetched_at: Date;
 }
 export interface K12PositionTable {
   org_id: string;
@@ -1443,6 +1475,9 @@ export interface DB {
   k12_position: K12PositionTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;
+  k12_mb_course: K12MbCourseTable;
+  k12_unit_class: K12UnitClassTable;
+  k12_task: K12TaskTable;
   k12_unit_template: K12UnitTemplateTable;
   k12_unit: K12UnitTable;
   k12_unit_comment: K12UnitCommentTable;
