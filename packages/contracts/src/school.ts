@@ -1044,3 +1044,41 @@ export interface SchoolPositions {
   /** the academic manager (or the administrator) appoints coordinators */
   canAppointCoordinators: boolean;
 }
+
+// ── K12-MB-4: ManageBac units (with their planner) and coursework, read only ────────────────────
+export type UnitsReadNext =
+  | { phase: "list"; page: number; run: string }
+  | { phase: "detail"; run: string }
+  | null;
+export interface UnitsRead {
+  next: UnitsReadNext;
+  phase: "list" | "detail" | "done";
+  /** the list: page read, pages in all */
+  page: number;
+  pages: number;
+  /** units of this run so far (list), skipped (subject not imported) */
+  seen: number;
+  skipped: number;
+  /** planners read in this call, and left */
+  details: number;
+  left: number;
+  /** units ManageBac no longer has, archived at the end of the list (null: guard held them) */
+  archived: number | null;
+}
+export interface MbUnitsState {
+  courses: number;
+  units: number;
+  /** units whose planner is still to read */
+  left: number;
+  classes: number;
+  tasks: number;
+  classesWithTasks: number;
+}
+export interface TasksRead {
+  done: number;
+  total: number;
+  next: number | null;
+  tasks: number;
+  /** classes ManageBac did not answer for this time (left as they were) */
+  unread: number;
+}

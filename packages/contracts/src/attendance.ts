@@ -66,6 +66,16 @@ export const ClassInfo = z.object({
 });
 export type ClassInfo = z.infer<typeof ClassInfo>;
 
+/** K12-MB-4: a class's coursework (ManageBac tasks, read only). */
+export interface ClassTask {
+  id: string;
+  title: string;
+  kind: "formative" | "summative" | "other";
+  category: string | null;
+  dueAt: string | null;
+  notes: string | null;
+}
+
 /** K12 class page (owner 26/12): learners × the latest held sessions. */
 export interface ClassAttendanceGrid {
   sessions: { id: string; at: string; status: "to_mark" | "marked" }[];

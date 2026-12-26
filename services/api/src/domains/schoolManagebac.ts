@@ -28,6 +28,7 @@ import type { IiosClient } from "../iios.js";
 import { open, seal } from "../secretBox.js";
 import { registerMbStudents } from "./schoolMbStudents.js";
 import { registerMbPhotos } from "./schoolMbPhotos.js";
+import { registerMbUnits } from "./schoolMbUnits.js";
 import { isSyncRunning } from "./mbSync.js";
 import {
   AP_COURSE,
@@ -1534,6 +1535,17 @@ export function registerSchoolManagebac(
       return conn ? open(secretsKey, conn.token_box, AAD(caller.ctx.orgId)) : null;
     },
   });
+
+  const client = async (caller: Caller, deadline: number) => {
+    if (!secretsKey) return null;
+    const conn = await caller.tenant((tx) =>
+      tx.selectFrom("k12_mb_connection").select(["host", "token_box"]).executeTakeFirst(),
+    );
+    const token = conn ? open(secretsKey, conn.token_box, AAD(caller.ctx.orgId)) : null;
+    return conn && token ? mbClient(conn.host as MbHost, token, fetchFn, pauseMs, deadline) : null;
+  };
+  // K12-MB-4: units (with their planner) and coursework
+  registerMbUnits(app, { isK12, canImport, client });
 
   // K12-MB-3b: students and parents
   registerMbStudents(app, {

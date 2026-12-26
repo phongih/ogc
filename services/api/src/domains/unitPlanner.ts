@@ -49,6 +49,15 @@ export const unitTemplateOf = async (tx: TenantTx, programmeId: string) => {
   };
 };
 
+/** K12-MB-4: what a ManageBac unit has beyond the template (its description first) */
+export const moreOf = (extra: unknown): { title: string; text: string }[] => {
+  const x = (extra ?? {}) as { description?: string; more?: { title: string; text: string }[] };
+  return [
+    ...(x.description ? [{ title: "Description", text: x.description }] : []),
+    ...(Array.isArray(x.more) ? x.more.filter((m) => m.title !== "Description") : []),
+  ];
+};
+
 export function registerUnitPlanner(
   app: Api,
   packagesOf: (orgId: string, requestId: string) => Promise<EduPackage[]>,
@@ -154,6 +163,7 @@ export function registerUnitPlanner(
         .selectFrom("k12_unit")
         .selectAll()
         .where("course_ref", "=", ref)
+        .where("archived_at", "is", null)
         .orderBy("position")
         .execute();
       const comments = units.length
@@ -191,6 +201,14 @@ export function registerUnitPlanner(
           revision: u.revision,
           updatedAt: new Date(u.updated_at).toISOString(),
           updatedByName: u.updated_by_name,
+          ...(u.source === "managebac"
+            ? {
+                source: "managebac" as const,
+                startsOn: u.starts_on ? String(u.starts_on).slice(0, 10) : null,
+                more: moreOf(u.extra),
+                planned: !!u.detail_at,
+              }
+            : {}),
           comments: comments
             .filter((x) => x.unit_id === u.id)
             .map((x) => ({
@@ -251,6 +269,15 @@ export function registerUnitPlanner(
         const t = await templateOf(tx, c.school.programmeId);
         if (!t) return no("no_subject");
         if (id && !UUID.safeParse(id).success) return no("not_found", 404);
+        // K12-MB-4: a ManageBac unit is read-only (ManageBac stays the source); comments are fine
+        if (id && who === "edit") {
+          const src = await tx
+            .selectFrom("k12_unit")
+            .select("source")
+            .where("id", "=", id)
+            .executeTakeFirst();
+          if (src?.source === "managebac") return no("from_managebac", 409);
+        }
         return run(tx, me, c, t.template, body, id);
       });
     });

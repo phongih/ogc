@@ -7,6 +7,10 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   ClassAttendanceGrid,
+  ClassTask,
+  MbUnitsState,
+  TasksRead,
+  UnitsRead,
   ClassInfo,
   ClassUnitsView,
   StudentCard,
@@ -2017,6 +2021,53 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         ],
       },
     };
+    // K12-MB-4: units (with a planner) and a class's tasks
+    MB["/v2p3/units"] = {
+      units: [
+        {
+          id: 7001,
+          title: "Patterns in nature",
+          subject: { id: 1001, name: "Mathematics" },
+          grade_number: 7,
+          class_ids: [201, 999],
+          start_date: "2026-08-24",
+          duration_in_weeks: 6,
+          updated_at: "2026-10-01T00:00:00Z",
+          description: "<p>Number patterns &amp; sequences</p>",
+        },
+        { id: 7002, title: "Archived one", archived: true, subject: { id: 1001 }, grade_number: 7 },
+        { id: 7003, title: "Not imported subject", subject: { id: 4242 }, grade_number: 7 },
+      ],
+      meta: { total_pages: 1, total_count: 3 },
+    };
+    MB["/v2p3/units/7001"] = {
+      unit: {
+        id: 7001,
+        statement_of_inquiry: "<p>Patterns help us predict change.</p>",
+        guiding_questions: { inquiry_questions: [{ id: 3, question: "What is a pattern?" }] },
+        specified_concepts: [{ name: "Relationships" }, { name: "Pattern" }],
+        global_contexts: [{ name: "Scientific and technical innovation" }],
+        approaches_to_learning: [{ name: "Thinking", atl_details: "<p>Compare strategies</p>" }],
+        learner_profiles: [{ name: "Inquirer" }, { name: "Thinker" }],
+        criteria: { criteria: [{ criteria: [{ id: 1, name: "A: Knowing and understanding" }] }] },
+        teacher_notes_not_read: "kept out",
+      },
+    };
+    MB["/v2p3/classes/201/tasks"] = {
+      tasks: [
+        {
+          id: 8001,
+          name: "Quiz 1",
+          assessment_type: { kind: "formative" },
+          category: { name: "Quizzes" },
+          due_date: "2026-09-10T08:00:00+07:00",
+          notes: "<p>Chapter 1</p>",
+        },
+        { id: 8002, name: "Not published yet", draft: true },
+        { id: 8003, name: "Unit test", assessment_type: { kind: "summative" } },
+      ],
+      meta: { total_pages: 1 },
+    };
     const mbCalls: string[] = [];
     let mbDown = false;
     const fakeFetch = (async (url: string) => {
@@ -2473,6 +2524,132 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(
         (await (await as(SAM))("POST", "/v1/school/managebac/people", { apply: false })).statusCode,
       ).toBe(403);
+      // K12-MB-4: units — the list, then the planners; read-only in OGC; coursework per class
+      const list = json<{ units: UnitsRead }>(
+        await admin("POST", "/v1/school/managebac/units", { next: null }),
+      ).units;
+      expect(list).toMatchObject({ phase: "detail", seen: 1, skipped: 1, archived: 0 });
+      const plans = json<{ units: UnitsRead }>(
+        await admin("POST", "/v1/school/managebac/units", { next: list.next }),
+      ).units;
+      expect(plans).toMatchObject({ phase: "done", next: null, left: 0 });
+      const u = (
+        await su.query(
+          `select u.id, u.course_ref, u.answers, u.extra, u.weeks, u.starts_on::text as starts_on
+             from k12_unit u where u.ext_id = '7001'`,
+        )
+      ).rows[0] as {
+        id: string;
+        course_ref: string;
+        answers: Record<string, unknown>;
+        extra: { description: string; more: unknown[] };
+        weeks: number;
+        starts_on: string;
+      };
+      expect(u).toMatchObject({ weeks: 6, starts_on: "2026-08-24" });
+      expect(u.answers).toMatchObject({
+        soi: "Patterns help us predict change.",
+        questions: "What is a pattern?",
+        key_concept: ["Relationships"],
+        related: "Pattern",
+        global_context: ["Scientific and technical innovation"],
+        atl_skills: ["Thinking skills"],
+        atl_how: "Compare strategies",
+        lp: ["Inquirers", "Thinkers"],
+        criteria: "A: Knowing and understanding",
+      });
+      expect(JSON.stringify(u)).not.toContain("kept out");
+      expect(u.extra.description).toBe("Number patterns & sequences");
+      // the class of ManageBac class 201 follows the subject's course and uses the unit
+      const cls201 = (
+        await su.query(
+          "select ogc_id from k12_ext where source = 'managebac' and kind = 'class' and ext_id = '201'",
+        )
+      ).rows[0]?.ogc_id as string;
+      expect(
+        (await su.query("select course_ref from k12_class_course where class_id = $1", [cls201]))
+          .rows[0]?.course_ref,
+      ).toBe(u.course_ref);
+      const cu = json<CourseUnitsView>(await admin("GET", `/v1/courses/${u.course_ref}/units`));
+      expect(cu.units[0]).toMatchObject({
+        title: "Patterns in nature",
+        source: "managebac",
+        planned: true,
+      });
+      expect(cu.units[0]!.more).toEqual([
+        { title: "Description", text: "Number patterns & sequences" },
+      ]);
+      expect(
+        json<{ reason: string }>(
+          await admin("POST", `/v1/courses/${u.course_ref}/units/${u.id}`, {
+            revision: cu.units[0]!.revision,
+            title: "Mine now",
+          }),
+        ).reason,
+      ).toBe("from_managebac");
+      expect(
+        json<{ reason: string }>(
+          await admin("POST", `/v1/courses/${u.course_ref}/units/${u.id}/delete`, {}),
+        ).reason,
+      ).toBe("from_managebac");
+      const cv = json<ClassUnitsView>(await admin("GET", `/v1/classes/${cls201}/units`));
+      expect(cv.units).toMatchObject([
+        { title: "Patterns in nature", source: "managebac", startsOn: "2026-08-24" },
+      ]);
+      // a second list, unchanged: the planner is not read again
+      const before = mbCalls.filter((x) => x === "/v2p3/units/7001").length;
+      const again = json<{ units: UnitsRead }>(
+        await admin("POST", "/v1/school/managebac/units", { next: null }),
+      ).units;
+      expect(again).toMatchObject({ left: 0, archived: 0 });
+      expect(mbCalls.filter((x) => x === "/v2p3/units/7001").length).toBe(before);
+
+      // coursework: published tasks only, plain-text notes
+      const tk = json<{ tasks: TasksRead }>(
+        await admin("POST", "/v1/school/managebac/tasks", { offset: 0 }),
+      ).tasks;
+      expect(tk.next).toBeNull();
+      expect(tk.tasks).toBe(2);
+      const tasks = json<ClassTask[]>(await admin("GET", `/v1/classes/${cls201}/tasks`));
+      expect(tasks).toMatchObject([
+        { title: "Quiz 1", kind: "formative", category: "Quizzes", notes: "Chapter 1" },
+        { title: "Unit test", kind: "summative", dueAt: null },
+      ]);
+      expect(json<MbUnitsState>(await admin("GET", "/v1/school/managebac/units"))).toMatchObject({
+        units: 1,
+        left: 0,
+        tasks: 2,
+        classesWithTasks: 1,
+      });
+      // a unit ManageBac no longer lists is archived (hidden; its comments kept)
+      const keep = MB["/v2p3/units"];
+      MB["/v2p3/units"] = { units: [], meta: { total_pages: 1, total_count: 0 } };
+      expect(
+        json<{ units: UnitsRead }>(
+          await admin("POST", "/v1/school/managebac/units", { next: null }),
+        ).units.archived,
+      ).toBe(1);
+      expect(
+        json<CourseUnitsView>(await admin("GET", `/v1/courses/${u.course_ref}/units`)).units,
+      ).toEqual([]);
+      MB["/v2p3/units"] = keep;
+      // the night sync reads units and coursework too
+      const night = await runMbSync(
+        {
+          app: api3,
+          db: t.app,
+          iios: httpIiosClient({ baseUrl: base2, clientSecret: SECRET }),
+          now: () => NOW,
+          pauseMs: 0,
+        },
+        NOVA,
+        "manual",
+      );
+      expect(night!.steps.find((x) => x.step === "units")).toMatchObject({ ok: true });
+      expect(night!.steps.find((x) => x.step === "coursework")).toMatchObject({ ok: true });
+      expect(
+        json<CourseUnitsView>(await admin("GET", `/v1/courses/${u.course_ref}/units`)).units,
+      ).toHaveLength(1);
     } finally {
       await api3.close();
       await iios2.close();

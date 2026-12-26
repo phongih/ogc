@@ -23,6 +23,7 @@ const REASON: Record<string, string> = {
   invalid: "Something in the unit is not valid.",
   too_many_units: "A course has at most 60 units.",
   no_subject: "Set the course's subject and grade first.",
+  from_managebac: "This unit comes from ManageBac: change it there.",
 };
 
 export function CourseUnits({ courseRef }: { courseRef: string }) {
@@ -71,6 +72,12 @@ export function CourseUnits({ courseRef }: { courseRef: string }) {
                 <span className="font-semibold">
                   {i + 1}. {u.title}
                 </span>
+                {u.source === "managebac" ? <Chip tone="info">{t("From ManageBac")}</Chip> : null}
+                {u.startsOn ? (
+                  <span className="text-xs text-muted">
+                    {t("from {date}", { date: u.startsOn })}
+                  </span>
+                ) : null}
                 {u.weeks ? <Chip>{t("{n} weeks", { n: u.weeks })}</Chip> : null}
                 {u.comments.length ? (
                   <Chip tone="info">{t("{n} comments", { n: u.comments.length })}</Chip>
@@ -178,7 +185,9 @@ function UnitPanel({
   const [answers, setAnswers] = useState<UnitAnswers>(u.answers);
   const [comment, setComment] = useState("");
   const [saved, setSaved] = useState(false);
-  const edit = v.canEdit;
+  // K12-MB-4: a ManageBac unit is read-only (ManageBac stays the source); comments stay open
+  const mb = u.source === "managebac";
+  const edit = v.canEdit && !mb;
   const set = (k: string, x: string | string[]) => {
     setSaved(false);
     setAnswers({ ...answers, [k]: x });
@@ -189,6 +198,13 @@ function UnitPanel({
   };
   return (
     <div className="space-y-4 border-t border-border p-3 text-sm">
+      {mb ? (
+        <p className="rounded-ogc bg-surface-2 px-3 py-2 text-xs text-muted">
+          {u.planned === false
+            ? t("From ManageBac: its planner is still being read.")
+            : t("From ManageBac: teachers change it in ManageBac; OGC reads it again every sync.")}
+        </p>
+      ) : null}
       {edit ? (
         <div className="flex flex-wrap gap-2">
           <input
@@ -273,6 +289,17 @@ function UnitPanel({
               ))}
           </section>
         ))}
+      {mb && u.more?.length ? (
+        <section className="space-y-2">
+          <h3 className="font-semibold">{t("More from ManageBac")}</h3>
+          {u.more.map((m) => (
+            <div key={m.title} className="space-y-1">
+              <p className="text-xs font-semibold">{t(m.title)}</p>
+              <p className="whitespace-pre-line">{m.text}</p>
+            </div>
+          ))}
+        </section>
+      ) : null}
       {edit ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button

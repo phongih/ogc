@@ -161,6 +161,11 @@ import type {
   AttendanceSummaryRow,
   ClassAttendanceGrid,
   ClassInfo,
+  ClassTask,
+  MbUnitsState,
+  TasksRead,
+  UnitsRead,
+  UnitsReadNext,
   ClassUnitsView,
   ClassSession,
   OperationsOverview,
@@ -1920,6 +1925,23 @@ export const platformApi = {
       "POST",
       `/v1/classes/${encodeURIComponent(classId)}/course`,
       { ref },
+    ),
+  classTasks: (s: PlatformSession, classId: string) =>
+    read<ClassTask[]>(s, `/v1/classes/${encodeURIComponent(classId)}/tasks`),
+  mbUnitsState: (s: PlatformSession) => read<MbUnitsState>(s, "/v1/school/managebac/units"),
+  mbUnitsStep: (s: PlatformSession, next: UnitsReadNext) =>
+    result<{ ok: true; units: UnitsRead } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/school/managebac/units",
+      { next },
+    ),
+  mbTasksStep: (s: PlatformSession, offset: number) =>
+    result<{ ok: true; tasks: TasksRead } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/school/managebac/tasks",
+      { offset },
     ),
   classAttendanceGrid: (s: PlatformSession, classId: string) =>
     read<ClassAttendanceGrid>(s, `/v1/classes/${encodeURIComponent(classId)}/attendance-grid`),

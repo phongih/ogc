@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ClassAttendanceTab, ClassMembersTab, ClassUnitsTab } from "./classTabs";
+import { ClassAttendanceTab, ClassMembersTab, ClassTasksTab, ClassUnitsTab } from "./classTabs";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { formatCenterDateTime } from "../../lib/centerTime";
 import { platformApi } from "../client";
@@ -27,6 +27,7 @@ const STEP = 10;
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "units", label: "Units" },
+  { id: "tasks", label: "Tasks" },
   { id: "attendance", label: "Attendance" },
   { id: "members", label: "Members" },
 ] as const;
@@ -102,7 +103,7 @@ export function ClassPage() {
     <section className="min-w-0">
       <PageHeader title={c?.name ?? t("Class")} subtitle={meta.join(" · ") || undefined} />
       <div role="tablist" aria-label={t("Class")} className="mb-4 flex flex-wrap gap-2">
-        {TABS.filter((x) => x.id !== "units" || !c || c.school).map((x) => (
+        {TABS.filter((x) => (x.id !== "units" && x.id !== "tasks") || !c || c.school).map((x) => (
           <button
             key={x.id}
             role="tab"
@@ -171,6 +172,8 @@ export function ClassPage() {
         </>
       ) : tab === "units" ? (
         <ClassUnitsTab classId={id} />
+      ) : tab === "tasks" ? (
+        <ClassTasksTab classId={id} />
       ) : tab === "attendance" ? (
         <>
           <ClassAttendanceTab classId={id} summary={summary.data ?? []} />

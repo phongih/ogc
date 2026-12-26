@@ -17,7 +17,10 @@ import type {
   PeoplePlan,
   PlanHow,
   StructurePlan,
+  TasksRead,
   TimetableImportResult,
+  UnitsRead,
+  UnitsReadNext,
 } from "@ogc/contracts";
 import { Button, Card, Chip, ErrorState, Spinner, StatTile, type ChipTone } from "../ui";
 import { useT } from "../i18n";
@@ -61,6 +64,7 @@ export function ManagebacTab() {
       {v.connected ? <Structure canImport={v.canImport} last={v.lastImport} /> : null}
       {v.connected ? <People v={v} /> : null}
       {v.connected ? <Timetables canImport={v.canImport} /> : null}
+      {v.connected && v.canImport ? <UnitsAndTasks /> : null}
       {v.connected ? <StudentsStep v={v} /> : null}
       {v.connected && v.sync ? <SyncCard v={v} /> : null}
       <p className="text-xs text-muted">
@@ -1248,6 +1252,158 @@ function Timetables({ canImport }: { canImport: boolean }) {
           ) : null}
         </div>
       ) : null}
+    </Card>
+  );
+}
+
+// ── K12-MB-4: units (with their planner) and coursework, read only ────────────────────────────
+function UnitsAndTasks() {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const st = useQuery({
+    queryKey: ["school", "managebac", "units"],
+    queryFn: () => platformApi.mbUnitsState(s),
+  });
+  const [busy, setBusy] = useState<"units" | "tasks" | null>(null);
+  const [line, setLine] = useState("");
+  const [problem, setProblem] = useState("");
+  const [resumeUnits, setResumeUnits] = useState<UnitsReadNext>(null);
+  const [resumeTasks, setResumeTasks] = useState<number | null>(null);
+  const reasonOf = (e: unknown) =>
+    e instanceof ApiError && e.body && typeof e.body === "object" && "reason" in e.body
+      ? String((e.body as { reason: unknown }).reason)
+      : "OGC did not finish answering. Press again: the reading goes on where it stopped.";
+  const runUnits = async () => {
+    setBusy("units");
+    setProblem("");
+    let next: UnitsReadNext = resumeUnits;
+    setResumeUnits(null);
+    let tries = 0;
+    let planners = 0;
+    try {
+      for (let i = 0; i < 1000; i++) {
+        let r;
+        try {
+          r = await platformApi.mbUnitsStep(s, next);
+        } catch (e) {
+          if (tries++ < 2) {
+            await new Promise((ok) => setTimeout(ok, 3000));
+            continue;
+          }
+          throw e;
+        }
+        tries = 0;
+        if (!r.ok) {
+          setResumeUnits(next);
+          setProblem(r.reason);
+          return;
+        }
+        const u: UnitsRead = r.units;
+        planners += u.details;
+        setLine(
+          u.phase === "detail" || u.phase === "done"
+            ? t("Planners: {n} read, {left} left", { n: planners, left: u.left })
+            : t("Units list: page {page} of {pages}", { page: u.page, pages: u.pages }),
+        );
+        next = u.next;
+        if (!next) break;
+      }
+      setLine(t("Units are up to date."));
+    } catch (e) {
+      setResumeUnits(next);
+      setProblem(reasonOf(e));
+    } finally {
+      setBusy(null);
+      void qc.invalidateQueries({ queryKey: ["school", "managebac", "units"] });
+    }
+  };
+  const runTasks = async () => {
+    setBusy("tasks");
+    setProblem("");
+    let offset: number | null = resumeTasks ?? 0;
+    setResumeTasks(null);
+    let tries = 0;
+    let n = 0;
+    try {
+      while (offset !== null) {
+        let r;
+        try {
+          r = await platformApi.mbTasksStep(s, offset);
+        } catch (e) {
+          if (tries++ < 2) {
+            await new Promise((ok) => setTimeout(ok, 3000));
+            continue;
+          }
+          throw e;
+        }
+        tries = 0;
+        if (!r.ok) {
+          setResumeTasks(offset);
+          setProblem(r.reason);
+          return;
+        }
+        const x: TasksRead = r.tasks;
+        n += x.tasks;
+        setLine(
+          t("Coursework: {done} of {total} classes, {n} tasks", {
+            done: x.next ?? x.total,
+            total: x.total,
+            n,
+          }),
+        );
+        offset = x.next;
+      }
+    } catch (e) {
+      setResumeTasks(offset);
+      setProblem(reasonOf(e));
+    } finally {
+      setBusy(null);
+      void qc.invalidateQueries({ queryKey: ["school", "managebac", "units"] });
+    }
+  };
+  const v = st.data;
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Units and coursework")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Read only: ManageBac stays the source. Each subject (and grade) gets a course holding its units, with their planner put into the programme's OGC template; the classes using a unit follow that course unless their teachers chose another. Coursework is each class's published tasks (no grades). The nightly sync reads both again.",
+        )}
+      </p>
+      {v ? (
+        <p className="mb-3 text-sm">
+          {t(
+            "{units} units in {courses} courses, used by {classes} classes · {tasks} tasks in {withTasks} classes",
+            {
+              units: v.units,
+              courses: v.courses,
+              classes: v.classes,
+              tasks: v.tasks,
+              withTasks: v.classesWithTasks,
+            },
+          )}
+          {v.left ? ` · ${t("{n} planners still to read", { n: v.left })}` : ""}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={!!busy} onClick={() => void runUnits()}>
+          {busy === "units"
+            ? t("Reading…")
+            : resumeUnits
+              ? t("Go on reading units")
+              : t("Read units and planners")}
+        </Button>
+        <Button variant="ghost" disabled={!!busy} onClick={() => void runTasks()}>
+          {busy === "tasks"
+            ? t("Reading…")
+            : resumeTasks !== null
+              ? t("Go on reading coursework")
+              : t("Read coursework")}
+        </Button>
+        {line ? <span className="text-sm text-muted">{line}</span> : null}
+      </div>
+      {problem ? <p className="mt-2 text-sm text-danger">{t(problem)}</p> : null}
     </Card>
   );
 }
