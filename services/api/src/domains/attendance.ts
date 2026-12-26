@@ -16,6 +16,7 @@ import { authorize } from "@ogc/contracts";
 import type {
   AttendanceMark,
   AttendanceSummaryRow,
+  ClassInfo,
   ClassSession,
   RecordAttendanceResult,
   SessionAttendance,
@@ -106,7 +107,8 @@ export function canMarkAs(
   if (m.staffCenters) return m.staffCenters.has(cls.center_id);
   if (!m.teacherId) return false;
   const owner = s.held_by ?? cls.teacher_id ?? null;
-  const role = owner === m.teacherId ? "owner" : s.substitute_id === m.teacherId ? "substitute" : null;
+  const role =
+    owner === m.teacherId ? "owner" : s.substitute_id === m.teacherId ? "substitute" : null;
   if (!role) return false;
   return authorize(caller.ctx, "attendance:mark", { orgId: caller.ctx.orgId, sessionRole: role })
     .allow;
@@ -120,7 +122,8 @@ async function mayMark(tx: TenantTx, caller: Caller, s: SessRow): Promise<boolea
   if (!cls) return false;
   // K12-R-2: or a coordinator of the class's programme (and the academic manager)
   return (
-    canMarkAs(caller, await markerOf(tx, caller), s, cls) || (await coversClass(tx, caller, s.class_id))
+    canMarkAs(caller, await markerOf(tx, caller), s, cls) ||
+    (await coversClass(tx, caller, s.class_id))
   );
 }
 
@@ -337,6 +340,62 @@ export function registerAttendance(app: Api): void {
         };
       },
     );
+  });
+
+  // Owner 26/12: the head of the class page, for whoever reads the class.
+  app.secured("GET", "/v1/classes/:id/info", async (caller, req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const out = await caller.tenant(async (tx): Promise<ClassInfo | null> => {
+      if (!(await ownsClass(tx, caller, id))) return null;
+      const c = await tx
+        .selectFrom("class")
+        .innerJoin("center", "center.id", "class.center_id")
+        .leftJoin("teacher", "teacher.id", "class.teacher_id")
+        .select([
+          "class.id as id",
+          "class.name as name",
+          "class.room as room",
+          "center.name as centerName",
+          "teacher.name as teacherName",
+        ])
+        .where("class.id", "=", id)
+        .executeTakeFirstOrThrow();
+      const [co, n, k] = await Promise.all([
+        tx
+          .selectFrom("k12_class_teacher")
+          .innerJoin("teacher", "teacher.id", "k12_class_teacher.teacher_id")
+          .select(["teacher.name as name", "k12_class_teacher.role as role"])
+          .where("k12_class_teacher.class_id", "=", id)
+          .orderBy("teacher.name")
+          .execute(),
+        tx
+          .selectFrom("roster")
+          .select((eb) => eb.fn.countAll<string>().as("n"))
+          .where("class_id", "=", id)
+          .executeTakeFirst(),
+        tx
+          .selectFrom("k12_class")
+          .innerJoin("k12_year", "k12_year.id", "k12_class.year_id")
+          .innerJoin("k12_programme", "k12_programme.id", "k12_year.programme_id")
+          .innerJoin("k12_subject", "k12_subject.id", "k12_class.subject_id")
+          .leftJoin("k12_grade", "k12_grade.id", "k12_class.grade_id")
+          .select([
+            "k12_programme.name as programme",
+            "k12_subject.name as subject",
+            "k12_grade.label as grade",
+            "k12_year.label as year",
+          ])
+          .where("k12_class.class_id", "=", id)
+          .executeTakeFirst(),
+      ]);
+      return {
+        ...c,
+        coTeachers: co,
+        learners: Number(n?.n ?? 0),
+        school: k ? { ...k, grade: k.grade ?? null } : null,
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
   });
 
   app.secured("GET", "/v1/classes/:id/attendance-summary", async (caller, req, reply) => {

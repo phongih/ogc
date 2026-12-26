@@ -46,6 +46,26 @@ export const SessionAttendance = z.object({
 });
 export type SessionAttendance = z.infer<typeof SessionAttendance>;
 
+/** Owner 26/12: the head of a class's page — who teaches it, where it sits in a K-12 school. */
+export const ClassInfo = z.object({
+  id: Id,
+  name: z.string().min(1),
+  centerName: z.string(),
+  room: z.string().nullable(),
+  teacherName: z.string().nullable(),
+  coTeachers: z.array(z.object({ name: z.string(), role: z.string() })),
+  learners: z.number().int().nonnegative(),
+  school: z
+    .object({
+      programme: z.string(),
+      subject: z.string(),
+      grade: z.string().nullable(),
+      year: z.string(),
+    })
+    .nullable(),
+});
+export type ClassInfo = z.infer<typeof ClassInfo>;
+
 export const AttendanceSummaryRow = z.object({
   learnerId: Id,
   displayName: z.string().min(1),

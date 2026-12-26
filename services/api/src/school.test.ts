@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
+  ClassInfo,
   StudentCard,
   ContentCourse,
   ContentView,
@@ -1463,6 +1464,13 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     const c2 = await appoint({ principal: TARA_P, kind: "coordinator", programme: prog });
     expect((await open("sessions")).statusCode).toBe(200);
     expect((await open("attendance-summary")).statusCode).toBe(200);
+    const info = json<ClassInfo>(await open("info"));
+    expect(info).toMatchObject({
+      id: A2E,
+      name: "A2 Evening — Tue/Thu",
+      school: { year: expect.any(String) },
+    });
+    expect(info.school!.subject.length).toBeGreaterThan(0);
     await admin("POST", `/v1/school/positions/${c2}/end`, {});
     expect((await open("sessions")).statusCode).toBe(404);
   });
