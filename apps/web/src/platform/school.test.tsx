@@ -667,6 +667,72 @@ describe("School page", () => {
     ).toBeTruthy();
   });
 
+  it("MB-2i: people who teach no class default to staff (Basic) and are invited by choice", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    vi.spyOn(platformApi, "schoolManagebac").mockResolvedValue({
+      connected: true,
+      host: "api.managebac.com",
+      school: "SNA",
+      grants: 70,
+      setAt: "2026-12-24T07:00:00Z",
+      lastImport: null,
+      lastPeople: null,
+      centers: [{ id: "c1", name: "Campus" }],
+      canConnect: true,
+      canImport: true,
+      secretsReady: true,
+    });
+    const people: PeoplePlan = {
+      at: "2026-12-27T09:00:00Z",
+      applied: false,
+      center: { id: "c1", name: "Campus" },
+      teachers: { linked: 5, matched: 0, invite: 0, waiting: 0, staff: [] },
+      classes: {
+        linked: 1,
+        waiting: 0,
+        create: 0,
+        attach: 0,
+        coTeachers: 0,
+        setTeacher: 0,
+        skipped: { noSubject: 0, pastYear: 0, noProgramme: 0 },
+        byProgramme: [],
+      },
+      homerooms: { create: 0, linked: 1, teacher: 0, skipped: 0 },
+      pending: false,
+      queued: 0,
+      failed: 0,
+      unassigned: {
+        count: 2,
+        skipped: 0,
+        people: [
+          { mbId: "13", name: "Person A", email: "a@school.example" },
+          { mbId: "14", name: "Person B", email: "b@school.example" },
+        ],
+      },
+    };
+    const write = vi
+      .spyOn(platformApi, "schoolWrite")
+      .mockResolvedValueOnce({ ok: true, people })
+      .mockResolvedValueOnce({ ok: true, staff: 1, teachers: 1, skipped: 0, failed: 0 })
+      .mockResolvedValue({ ok: true, people: { ...people, unassigned: { count: 0, skipped: 0, people: [] } } });
+    renderAt("/school?tab=managebac");
+    await screen.findByText(/(Teachers, classes and homerooms|Giáo viên, lớp và lớp chủ nhiệm)/);
+    await userEvent.click(screen.getAllByRole("button", { name: /^(Preview|Xem trước)$/ })[1]!);
+    await screen.findByText("Person A");
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: /Person B/ }),
+      "teacher",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^(Invite|Mời)$/ }));
+    expect(write).toHaveBeenCalledWith(session, "/managebac/unassigned", {
+      center: "c1",
+      choices: [
+        { mbId: "13", as: "staff" },
+        { mbId: "14", as: "teacher" },
+      ],
+    });
+  });
+
   it("K12-MB-2b: the timetables are imported chunk by chunk, with what needs fixing", async () => {
     vi.spyOn(platformApi, "school").mockResolvedValue(overview);
     vi.spyOn(platformApi, "schoolManagebac").mockResolvedValue({

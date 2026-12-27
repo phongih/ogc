@@ -2137,6 +2137,10 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           { id: 10, email: "new.teacher@school.example", first_name: "Nam", last_name: "Nguyen" },
           { id: 11, email: "olivia@school.example", first_name: "Olivia", last_name: "O" },
           { id: 12, email: "support@managebac.com", first_name: "MB", last_name: "Bot" },
+          // MB-2i: staff who teach no class (ManageBac files them as teachers too)
+          { id: 13, email: "office@school.example", first_name: "Lan", last_name: "Office" },
+          { id: 14, email: "library@school.example", first_name: "Bao", last_name: "Library" },
+          { id: 15, email: "former@school.example", first_name: "Cuong", last_name: "Former" },
         ],
         meta: { total_pages: 1 },
       },
@@ -2369,6 +2373,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ]);
       expect(pre.homerooms).toMatchObject({ create: 1, teacher: 1 });
       expect(queue.items).toHaveLength(0); // a preview queues nothing
+      // MB-2i: people with no class are listed for the administrator, never invited by the import
+      expect(pre.unassigned).toMatchObject({ count: 3, skipped: 0 });
+      expect(pre.unassigned!.people!.map((x) => x.mbId)).toEqual(["14", "15", "13"]);
 
       // run 1: Nam is invited, the class queued with Tara (on reports) as its teacher, the homeroom made
       const one = json<{ people: PeoplePlan }>(
@@ -2469,6 +2476,47 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         classes: { attach: 0, coTeachers: 0, create: 0 },
         homerooms: { create: 0 },
       });
+      // the stored result keeps the count, not the people
+      expect(
+        (await su.query("select last_people->'unassigned' u from k12_mb_connection")).rows[0].u,
+      ).toEqual({ count: 3, skipped: 0 });
+      // MB-2i: the administrator chooses: staff (Basic), teacher, skip
+      expect(
+        (
+          await (await as(SAM))("POST", "/v1/school/managebac/unassigned", {
+            choices: [{ mbId: "13", as: "staff" }],
+          })
+        ).statusCode,
+      ).toBe(403);
+      const queuedBefore = queue.items.length;
+      const un = json<{ ok: boolean; staff: number; teachers: number; skipped: number }>(
+        await admin("POST", "/v1/school/managebac/unassigned", {
+          choices: [
+            { mbId: "13", as: "staff" },
+            { mbId: "14", as: "teacher" },
+            { mbId: "15", as: "skip" },
+          ],
+        }),
+      );
+      expect(un).toMatchObject({ ok: true, staff: 1, teachers: 1, skipped: 1, failed: 0 });
+      const added = queue.items.slice(queuedBefore);
+      expect(added.map((x) => [x.payload.role, x.payload.email, x.payload.policy])).toEqual([
+        ["staff", "office@school.example", { name: "Basic (no staff access)", rules: [] }],
+        ["teacher", "library@school.example", undefined],
+      ]);
+      expect(added[0]!.payload.center).toBeTruthy();
+      expect(
+        (
+          await su.query("select roles from staff_access where principal_id = $1", [
+            added[0]!.payload.id,
+          ])
+        ).rows,
+      ).toEqual([{ roles: [] }]);
+      const afterChoice = json<{ people: PeoplePlan }>(
+        await admin("POST", "/v1/school/managebac/people", { apply: false }),
+      ).people;
+      expect(afterChoice.unassigned).toMatchObject({ count: 0, skipped: 1 });
+      await su.query("delete from staff_access where principal_id = $1", [added[0]!.payload.id]);
       // MB-2b: the class timetable, into a "ManageBac" timetable of the year (MYP has no bell schedule yet)
       const tt = json<{ timetable: TimetableImportResult }>(
         await admin("POST", "/v1/school/managebac/timetable", { offset: 0 }),

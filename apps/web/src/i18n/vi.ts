@@ -3907,4 +3907,18 @@ export const VI: Record<string, string> = {
   "CCA (co-curricular)": "Ngoại khoá (CCA)",
   Library: "Thư viện",
   Academic: "Học thuật",
+  // MB-2i: ManageBac people who teach no class
+  "Staff (Basic)": "Nhân viên (Cơ bản)",
+  Skip: "Bỏ qua",
+  Invite: "Mời",
+  "Inviting…": "Đang mời…",
+  "Role for {name}": "Vai trò của {name}",
+  "All: {c}": "Tất cả: {c}",
+  "People who teach no class ({n})": "Người chưa dạy lớp nào ({n})",
+  "Active ManageBac staff who are not in OGC and teach no class. Staff start with Basic access (their own profile) until you give them roles on the Members page. Nothing is sent by e-mail; the nightly sync never invites them.": "Nhân sự đang hoạt động trong ManageBac, chưa có trong OGC và không dạy lớp nào. Nhân viên bắt đầu với quyền Cơ bản (hồ sơ của chính mình) cho tới khi bạn giao vai trò ở trang Thành viên. Không gửi e-mail; đồng bộ đêm không bao giờ tự mời những người này.",
+  "{n} skipped earlier.": "{n} người đã bỏ qua trước đó.",
+  "Queued: {a} staff, {b} teachers; {c} skipped{f}.": "Đã xếp hàng: {a} nhân viên, {b} giáo viên; bỏ qua {c}{f}.",
+  "The first 100 now; the rest after.": "Mời 100 người đầu trước; số còn lại sau.",
+  "{n} ManageBac people teach no class and wait for a role. Preview to choose for each.": "{n} người trong ManageBac chưa dạy lớp nào đang chờ chọn vai trò. Bấm Xem trước để chọn cho từng người.",
+  "Add a campus first: staff belong to a campus.": "Hãy thêm cơ sở trước: nhân viên thuộc một cơ sở.",
 };

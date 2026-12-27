@@ -118,8 +118,10 @@ export async function runMbSync(
       const b = (await call("POST", "/v1/school/managebac/people", {
         apply: true,
         ...(center ? { center: center.id } : {}),
-      })) as { people?: { queued?: number } };
-      return `${b.people?.queued ?? 0} requests queued`;
+      })) as { people?: { queued?: number; unassigned?: { count: number } } };
+      // MB-2i (owner 27/12): people who teach no class are never invited here, only counted
+      const waiting = b.people?.unassigned?.count ?? 0;
+      return `${b.people?.queued ?? 0} requests queued${waiting ? `; ${waiting} new ManageBac people wait for a role` : ""}`;
     };
     await step("teachers, classes, homerooms", people);
     const hasDpa = !!(await tenant((tx) =>

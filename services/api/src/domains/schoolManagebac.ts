@@ -14,6 +14,9 @@ import { sql } from "kysely";
 import { z } from "zod";
 import {
   authorize,
+  BASIC_POLICY,
+  type UnassignedPerson,
+  type UnassignedResult,
   type EduPackage,
   type ManagebacView,
   type PeoplePlan,
@@ -33,6 +36,7 @@ import { isSyncRunning } from "./mbSync.js";
 import {
   AP_COURSE,
   fetchPeople,
+  fetchTeachers,
   periodNumber,
   periodOffset,
   placeholderPeriods,
@@ -531,6 +535,21 @@ export function planPeople(mb: MbPeople, s: PeopleState, centerId: string | null
       plan.teachers.invite++;
     }
   }
+
+  // MB-2i: the others (staff, ManageBac files everyone as an "Advisor"), not in OGC and not chosen yet
+  const unassigned: UnassignedPerson[] = [];
+  let skippedPeople = 0;
+  for (const t of mb.teachers) {
+    if (need.has(t.id) || s.emails.has(t.email)) continue;
+    if (ext("teacher", t.id) || ext("staff", t.id)) continue;
+    if (ext("skip", t.id)) {
+      skippedPeople++;
+      continue;
+    }
+    unassigned.push({ mbId: t.id, name: t.name.slice(0, 120) || t.email, email: t.email });
+  }
+  unassigned.sort((a, b) => a.name.localeCompare(b.name));
+  plan.unassigned = { count: unassigned.length, skipped: skippedPeople, people: unassigned };
 
   const byProgramme = new Map<string, number>();
   for (const w of wanted) {
@@ -1190,9 +1209,13 @@ export function registerSchoolManagebac(
             .set({ teacher_id: h.teacherId })
             .where("id", "=", h.id)
             .execute();
+        // MB-2i: the list of unassigned people is shown with a preview, not kept
+        const kept = out.unassigned
+          ? { ...out, unassigned: { count: out.unassigned.count, skipped: out.unassigned.skipped } }
+          : out;
         await tx
           .updateTable("k12_mb_connection")
-          .set({ last_people: JSON.stringify(out) as never })
+          .set({ last_people: JSON.stringify(kept) as never })
           .execute();
       }
       return {
@@ -1208,12 +1231,155 @@ export function registerSchoolManagebac(
             create: plan.classes.create,
             attach: plan.classes.attach,
             homerooms: plan.homerooms.create,
+            unassigned: plan.unassigned?.count ?? 0,
             queued,
             failed,
           },
         },
       };
     });
+  });
+
+  /*
+   * MB-2i (owner 27/12): the administrator's choice for ManageBac people who teach no class —
+   * staff with Basic access (until given department roles), a teacher with no class yet, or skip.
+   * Invited through the directory queue like the teachers (sign-in with that e-mail; no e-mail sent).
+   */
+  const Choice = z
+    .object({
+      center: z
+        .string()
+        .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+        .optional(),
+      choices: z
+        .array(
+          z.object({
+            mbId: z.string().regex(/^[0-9A-Za-z_-]{1,40}$/),
+            as: z.enum(["staff", "teacher", "skip"]),
+          }),
+        )
+        .min(1)
+        .max(100),
+    })
+    .strict();
+  app.secured("POST", "/v1/school/managebac/unassigned", async (caller, req, reply) => {
+    if (!canConnect(caller)) return reply.code(403).send({ ok: false, reason: "not_org_admin" });
+    if (!(await isK12(caller)))
+      return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    const B = Choice.safeParse(req.body);
+    if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
+    const d = iios?.directory;
+    if (!d) return reply.code(503).send({ ok: false, reason: "iios_unavailable" });
+    if (!secretsKey) return reply.code(501).send({ ok: false, reason: "secrets_key_missing" });
+    const ref = await caller.tenant(async (tx) => ({
+      conn: await tx.selectFrom("k12_mb_connection").select(["host", "token_box"]).executeTakeFirst(),
+      centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
+      ext: await tx
+        .selectFrom("k12_ext")
+        .select(["kind", "ext_id"])
+        .where("source", "=", "managebac")
+        .where("kind", "in", ["teacher", "staff", "skip"])
+        .execute(),
+    }));
+    const token = ref.conn ? open(secretsKey, ref.conn.token_box, AAD(caller.ctx.orgId)) : null;
+    if (!ref.conn || !token) return reply.code(409).send({ ok: false, reason: "not_connected" });
+    const center = B.data.center ?? ref.centers[0]?.id;
+    const wantsStaff = B.data.choices.some((c) => c.as === "staff");
+    if (wantsStaff && (!center || !ref.centers.some((c) => c.id === center)))
+      return reply.code(409).send({ ok: false, reason: "no_center" });
+    const grant = (req.headers.authorization ?? "").slice(7).trim();
+    let teachers: { id: string; email: string; name: string }[];
+    try {
+      teachers = await fetchTeachers(mbClient(ref.conn.host as MbHost, token, fetchFn, pauseMs));
+    } catch (e) {
+      const st = e instanceof MbError ? e.status : 0;
+      return reply.code(502).send({
+        ok: false,
+        reason: st === 401 || st === 403 ? "token_refused" : "managebac_unreachable",
+      });
+    }
+    const dir = await d.state(grant, caller.ctx.orgId, []);
+    if (dir === "denied") return reply.code(403).send({ ok: false, reason: "not_org_admin" });
+    if (!dir) return reply.code(503).send({ ok: false, reason: "iios_unavailable" });
+    const known = new Set(dir.signIn.map((x) => x.email?.toLowerCase()).filter(Boolean));
+    const done = new Set(ref.ext.map((x) => x.ext_id));
+    const byId = new Map(teachers.map((t) => [t.id, t]));
+    const links: { kind: "teacher" | "staff" | "skip"; extId: string; ogcId: string }[] = [];
+    const staffIds: string[] = [];
+    let failed = 0;
+    for (const c of B.data.choices) {
+      const t = byId.get(c.mbId);
+      // gone from ManageBac, already in OGC, or already chosen: nothing to do
+      if (!t || known.has(t.email) || (done.has(c.mbId) && c.as !== "skip")) {
+        if (!t) failed++;
+        continue;
+      }
+      if (c.as === "skip") {
+        links.push({ kind: "skip", extId: c.mbId, ogcId: "-" });
+        continue;
+      }
+      const name = t.name.slice(0, 120) || t.email;
+      const payload =
+        c.as === "staff"
+          ? { role: "staff", name, email: t.email, center: center!, policy: BASIC_POLICY }
+          : { role: "teacher", name, email: t.email };
+      const r = await d.request(grant, caller.ctx.orgId, "add_person", payload).catch(() => null);
+      const id = r && r.status === 200 ? (r.body as { id?: unknown }).id : undefined;
+      if (typeof id !== "string") {
+        failed++;
+        continue;
+      }
+      links.push({ kind: c.as, extId: c.mbId, ogcId: id });
+      if (c.as === "staff") staffIds.push(id);
+      known.add(t.email);
+    }
+    const count = (k: string) => links.filter((l) => l.kind === k).length;
+    await caller.write<UnassignedResult>(
+      "POST /v1/school/managebac/unassigned",
+      B.data,
+      async (tx) => {
+        const org = caller.ctx.orgId;
+        for (const l of links)
+          await tx
+            .insertInto("k12_ext")
+            .values({ org_id: org, kind: l.kind, ext_id: l.extId, ogc_id: l.ogcId })
+            .onConflict((oc) =>
+              oc.columns(["org_id", "source", "kind", "ext_id"]).doUpdateSet({ ogc_id: l.ogcId }),
+            )
+            .execute();
+        for (const id of staffIds)
+          await tx
+            .insertInto("staff_access")
+            .values({
+              org_id: org,
+              principal_id: id,
+              roles: [],
+              centers: [],
+              policy_ref: null,
+              updated_by: caller.ctx.principalId,
+              updated_at: new Date(caller.now()),
+            })
+            .onConflict((oc) => oc.columns(["org_id", "principal_id"]).doNothing())
+            .execute();
+        const body: UnassignedResult = {
+          ok: true,
+          staff: count("staff"),
+          teachers: count("teacher"),
+          skipped: count("skip"),
+          failed,
+        };
+        return {
+          status: 200,
+          body,
+          audit: {
+            action: "school:manage",
+            resource: { step: "managebac-unassigned" },
+            outcome: "allowed" as const,
+            after: { staff: body.staff, teachers: body.teachers, skipped: body.skipped, failed },
+          },
+        };
+      },
+    );
   });
 
   // MB-2b: class timetables, in chunks of 40 classes (one ManageBac call each)
