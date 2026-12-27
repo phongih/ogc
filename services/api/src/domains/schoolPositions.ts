@@ -42,14 +42,21 @@ export function registerSchoolPositions(
         programme_id: string | null;
         moet: boolean;
         programme_name: string | null;
+        subject_id: string | null;
+        subject_name: string | null;
+        subject_group: string | null;
         appointed_by: string;
         appointed_at: Date;
       }>`
         select p.id, p.principal_id, p.kind, p.programme_id, p.moet, g.name as programme_name,
+               p.subject_id, s.name as subject_name, p.subject_group,
                p.appointed_by, p.appointed_at
           from k12_position p left join k12_programme g on g.id = p.programme_id
+          left join k12_subject s on s.id = p.subject_id
          where p.ended_at is null
-         order by p.kind, g.sort nulls first, g.name`.execute(tx);
+         order by p.kind, g.sort nulls first, g.name, coalesce(p.subject_group, s.name)`.execute(
+        tx,
+      );
       return {
         positions: rows.rows.map((r) => ({
           id: r.id,
@@ -60,12 +67,20 @@ export function registerSchoolPositions(
           programmeId: r.programme_id,
           programmeName: r.programme_name,
           moet: r.moet,
+          ...(r.kind === "subject_lead"
+            ? {
+                subjectId: r.subject_id,
+                subjectName: r.subject_name,
+                subjectGroup: r.subject_group,
+              }
+            : {}),
           appointedBy: name.get(r.appointed_by) ?? r.appointed_by,
           appointedAt: new Date(r.appointed_at).toISOString(),
         })),
         people,
         canAppointManager: orgAdmin(caller),
         canAppointCoordinators: sc.manager,
+        subjectLeadProgrammes: [...sc.programmes],
       };
     });
   });
@@ -83,9 +98,12 @@ export function registerSchoolPositions(
     const B = z
       .object({
         principal: z.string().min(1).max(64),
-        kind: z.enum(["academic_manager", "coordinator", "qa"]),
+        kind: z.enum(["academic_manager", "coordinator", "qa", "subject_lead"]),
         programme: z.string().uuid().optional(),
         moet: z.literal(true).optional(),
+        // CP-1: a Subject Lead leads one subject or one subject group of the programme
+        subject: z.string().uuid().optional(),
+        group: z.string().trim().min(1).max(80).optional(),
       })
       .strict()
       .safeParse(req.body);
@@ -98,10 +116,19 @@ export function registerSchoolPositions(
         audit: audit("position", "denied" as const, { reason }),
       });
       const sc = await academicScope(tx, caller);
-      // the school's administrator appoints the academic manager and (QA-0) the QA role
-      if (b.kind !== "coordinator" ? !orgAdmin(caller) : !sc.manager) return no("not_allowed", 403);
-      if (b.kind !== "coordinator" && (b.programme || b.moet)) return no("invalid");
-      if (b.kind === "coordinator" && !b.programme === !b.moet) return no("invalid");
+      // the school's administrator appoints the academic manager and (QA-0) the QA role; the
+      // academic manager the coordinators; (CP-1) a programme's coordinator its Subject Leads
+      const lead = b.kind === "subject_lead";
+      if (lead) {
+        if (!b.programme || b.moet || !b.subject === !b.group) return no("invalid");
+        if (!sc.programmes.has(b.programme)) return no("not_allowed", 403);
+      } else {
+        if (b.kind !== "coordinator" ? !orgAdmin(caller) : !sc.manager)
+          return no("not_allowed", 403);
+        if (b.subject || b.group) return no("invalid");
+        if (b.kind !== "coordinator" && (b.programme || b.moet)) return no("invalid");
+        if (b.kind === "coordinator" && !b.programme === !b.moet) return no("invalid");
+      }
       // a teacher or a staff member of this school
       const who = await sql<{ n: number }>`
         select count(*)::int as n from (
@@ -117,6 +144,27 @@ export function registerSchoolPositions(
           .executeTakeFirst();
         if (!p) return no("not_found", 404);
       }
+      let group: string | null = null;
+      if (lead && b.subject) {
+        const subj = await tx
+          .selectFrom("k12_subject")
+          .select("id")
+          .where("id", "=", b.subject)
+          .where("programme_id", "=", b.programme!)
+          .executeTakeFirst();
+        if (!subj) return no("not_found", 404);
+      }
+      if (lead && b.group) {
+        // the group as the programme's subjects spell it
+        const g = await tx
+          .selectFrom("k12_subject")
+          .select("group_name")
+          .where("programme_id", "=", b.programme!)
+          .where(sql<boolean>`lower(trim(group_name)) = ${b.group.toLowerCase()}`)
+          .executeTakeFirst();
+        if (!g) return no("not_found", 404);
+        group = g.group_name.trim();
+      }
       const dup = await tx
         .selectFrom("k12_position")
         .select("id")
@@ -127,6 +175,14 @@ export function registerSchoolPositions(
           b.programme ? eb("programme_id", "=", b.programme) : eb("programme_id", "is", null),
         )
         .where("moet", "=", !!b.moet)
+        .where((eb) =>
+          b.subject ? eb("subject_id", "=", b.subject) : eb("subject_id", "is", null),
+        )
+        .where((eb) =>
+          group
+            ? eb(sql<string>`lower(subject_group)`, "=", group.toLowerCase())
+            : eb("subject_group", "is", null),
+        )
         .executeTakeFirst();
       if (dup) return no("already_appointed", 409);
       const id = randomUUID();
@@ -139,6 +195,8 @@ export function registerSchoolPositions(
           kind: b.kind,
           programme_id: b.programme ?? null,
           moet: !!b.moet,
+          subject_id: b.subject ?? null,
+          subject_group: group,
           appointed_by: caller.ctx.principalId,
           appointed_at: new Date(caller.now()),
         })
@@ -160,7 +218,7 @@ export function registerSchoolPositions(
     await caller.write<unknown>(`POST /v1/school/positions/${id}/end`, {}, async (tx) => {
       const p = await tx
         .selectFrom("k12_position")
-        .select(["kind", "principal_id"])
+        .select(["kind", "principal_id", "programme_id"])
         .where("id", "=", id)
         .where("ended_at", "is", null)
         .executeTakeFirst();
@@ -171,7 +229,12 @@ export function registerSchoolPositions(
           audit: audit("position-end", "denied" as const, { reason: "not_found" }),
         };
       const sc = await academicScope(tx, caller);
-      const allowed = p.kind !== "coordinator" ? orgAdmin(caller) : sc.manager;
+      const allowed =
+        p.kind === "subject_lead"
+          ? !!p.programme_id && sc.programmes.has(p.programme_id)
+          : p.kind !== "coordinator"
+            ? orgAdmin(caller)
+            : sc.manager;
       if (!allowed)
         return {
           status: 403,

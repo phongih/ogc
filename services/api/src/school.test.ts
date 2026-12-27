@@ -33,6 +33,7 @@ import type {
   TimetableImportResult,
   StudentsPlan,
   SchoolPositions,
+  CriteriaView,
   AuthoredCourseSummary,
   UnitTemplateView,
   CourseUnitsView,
@@ -1525,6 +1526,112 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect(g.rows.length).toBeGreaterThan(0);
     for (const r of g.rows) expect(r.marks).toHaveLength(g.sessions.length);
     expect((await tara("GET", `/v1/classes/${A2E}/attendance-grid`)).statusCode).toBe(404);
+  });
+
+  it("CP-1: criteria by subject (MYP A–D by subject group); a Subject Lead changes their group's", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const tara = await as(TARA_P);
+    const BEN_P = "iios-principal-teacher-2";
+    const coord = json<{ id: string }>(
+      await admin("POST", "/v1/school/positions", {
+        principal: TARA_P,
+        kind: "coordinator",
+        programme: myp,
+      }),
+    ).id;
+    let lead = "";
+    try {
+      const subject = async (name: string, group: string) =>
+        json<{ id: string }>(
+          await tara("POST", "/v1/school/subjects", { programmeId: myp, name, group }),
+        ).id;
+      const litt = await subject("CP1 English", "Language and Literature");
+      const robo = await subject("CP1 Robotics", "Design");
+      await subject("CP1 Club", "CP1 Extra");
+      // a Subject Lead of a group, appointed by the programme's coordinator, not by a teacher
+      const ben0 = await as(BEN_P);
+      expect(
+        (
+          await ben0("POST", "/v1/school/positions", {
+            principal: BEN_P,
+            kind: "subject_lead",
+            programme: myp,
+            group: "language and literature",
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        json<{ reason: string }>(
+          await tara("POST", "/v1/school/positions", {
+            principal: BEN_P,
+            kind: "subject_lead",
+            programme: myp,
+          }),
+        ).reason,
+      ).toBe("invalid");
+      lead = json<{ id: string }>(
+        await tara("POST", "/v1/school/positions", {
+          principal: BEN_P,
+          kind: "subject_lead",
+          programme: myp,
+          group: "language and literature",
+        }),
+      ).id;
+      const list = json<SchoolPositions>(await tara("GET", "/v1/school/positions"));
+      expect(list.positions.find((p) => p.id === lead)).toMatchObject({
+        kind: "subject_lead",
+        subjectGroup: "Language and Literature",
+      });
+      expect(list.subjectLeadProgrammes).toEqual([myp]);
+      const ben = await as(BEN_P);
+      expect((await overview(ben)).scope?.leads).toEqual([
+        { programmeId: myp, subjectId: null, group: "Language and Literature" },
+      ]);
+      // the MYP criteria by subject group, once; a group IB has no criteria for is reported
+      const pre = json<{ added: number; subjects: number; unmatched: string[] }>(
+        await tara("POST", "/v1/school/criteria/myp-preset", { programmeId: myp }),
+      );
+      expect(pre.added).toBeGreaterThanOrEqual(8);
+      expect(pre.unmatched).toContain("CP1 Extra");
+      const again = json<{ added: number }>(
+        await tara("POST", "/v1/school/criteria/myp-preset", { programmeId: myp }),
+      );
+      expect(again.added).toBe(0);
+      const view = json<CriteriaView>(await ben("GET", `/v1/school/criteria?programme=${myp}`));
+      const l = view.subjects.find((x) => x.id === litt)!;
+      expect(l.canEdit).toBe(true);
+      expect(l.criteria.map((c) => [c.code, c.name, c.scale])).toEqual([
+        ["A", "Analysing", "myp_0_8"],
+        ["B", "Organizing", "myp_0_8"],
+        ["C", "Producing text", "myp_0_8"],
+        ["D", "Using language", "myp_0_8"],
+      ]);
+      expect(view.subjects.find((x) => x.id === robo)!.canEdit).toBe(false);
+      // the Subject Lead changes their group's criteria only
+      const add = (c: Call, subjectId: string, code: string) =>
+        c("POST", "/v1/school/criteria", { subjectId, code, name: "Extra", scale: "myp_0_8" });
+      expect((await add(ben, robo, "E")).statusCode).toBe(403);
+      expect((await add(ben, litt, "a")).statusCode).toBe(409);
+      const e = json<{ id: string }>(await add(ben, litt, "E")).id;
+      expect(
+        (await ben("POST", `/v1/school/criteria/${e}`, { name: "Interdisciplinary" })).statusCode,
+      ).toBe(200);
+      expect((await ben("POST", `/v1/school/criteria/${e}`, { remove: true })).statusCode).toBe(
+        200,
+      );
+      expect(
+        json<CriteriaView>(await ben("GET", `/v1/school/criteria?programme=${myp}`))
+          .subjects.find((x) => x.id === litt)!
+          .criteria.map((c) => c.code),
+      ).toEqual(["A", "B", "C", "D"]);
+      // ending the role takes it away
+      expect((await tara("POST", `/v1/school/positions/${lead}/end`, {})).statusCode).toBe(200);
+      lead = "";
+      expect((await add(await as(BEN_P), litt, "F")).statusCode).toBe(403);
+    } finally {
+      if (lead) await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1", [lead]);
+      await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1", [coord]);
+    }
   });
 
   it("QA-0: the QA role reads the compliance board (attendance taken, units planned), changes nothing", async () => {

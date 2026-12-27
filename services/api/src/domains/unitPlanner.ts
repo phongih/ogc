@@ -25,7 +25,7 @@ import {
 import type { TenantTx } from "../db.js";
 import type { AuditEntry } from "../audit.js";
 import type { Api, Caller } from "../server.js";
-import { academicScope } from "./academicScope.js";
+import { academicScope, leadsSubject } from "./academicScope.js";
 import { canEdit, canRead, load, whoAmI, type Me, type Stored } from "./courses.js";
 
 /** A programme's unit planner template: the school's own, else OGC's starting one. */
@@ -154,9 +154,20 @@ export function registerUnitPlanner(
     if (!c || !canRead(me, c)) return null;
     return { me, c };
   };
-  /** the programme's coordinator (and the academic manager, the school's administrators) */
-  const mayComment = async (tx: TenantTx, caller: Caller, c: Stored) =>
-    !!c.school && (await academicScope(tx, caller)).programmes.has(c.school.programmeId);
+  /** the programme's coordinator (and the academic manager, the school's administrators), and
+   *  (CP-1) the Subject Lead of the course's subject */
+  const mayComment = async (tx: TenantTx, caller: Caller, c: Stored) => {
+    if (!c.school) return false;
+    const sc = await academicScope(tx, caller);
+    if (sc.programmes.has(c.school.programmeId)) return true;
+    if (!sc.leads) return false;
+    const s = await tx
+      .selectFrom("k12_subject")
+      .select(["id", "programme_id", "group_name"])
+      .where("id", "=", c.school.subjectId)
+      .executeTakeFirst();
+    return !!s && leadsSubject(sc, s);
+  };
 
   app.secured("GET", "/v1/courses/:ref/units", async (caller, req, reply) => {
     if (!(await isK12(caller))) return reply.code(404).send({ error: "no_k12_package" });

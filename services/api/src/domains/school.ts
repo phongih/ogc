@@ -332,6 +332,7 @@ export function registerSchool(
             manager: sc.manager,
             programmes: [...sc.programmes],
             qa: sc.all || !!sc.qa || sc.programmes.size > 0,
+            ...(sc.leads ? { leads: sc.leads } : {}),
           },
         };
       })()),

@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
+  CriteriaView,
   QaCompliance,
   HomeroomDay,
   PeoplePlan,
@@ -732,6 +733,51 @@ describe("School page", () => {
         { mbId: "13", as: "staff" },
         { mbId: "14", as: "teacher" },
       ],
+    });
+  });
+
+  it("CP-1: criteria by subject group; MYP criteria in one step; a criterion added", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    const view: CriteriaView = {
+      programmeId: "p1",
+      preset: "ib_myp",
+      mypPreset: true,
+      subjects: [
+        {
+          id: "s1",
+          name: "English",
+          group: "Language and literature",
+          grades: [6],
+          canEdit: true,
+          criteria: [
+            { id: "c1", subjectId: "s1", code: "A", name: "Analysing", scale: "myp_0_8", sort: 0, source: "ib_myp" },
+          ],
+        },
+        { id: "s2", name: "Robotics", group: "Design", grades: [6], canEdit: false, criteria: [] },
+      ],
+    };
+    vi.spyOn(platformApi, "schoolCriteria").mockResolvedValue(view);
+    const write = vi
+      .spyOn(platformApi, "schoolWrite")
+      .mockResolvedValueOnce({ ok: true, added: 4, subjects: 1, unmatched: ["Extra"] })
+      .mockResolvedValue({ ok: true, id: "c2" });
+    renderAt("/school?tab=criteria");
+    expect(await screen.findByText("A · Analysing")).toBeTruthy();
+    expect(screen.getByText("Design")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /(Add MYP criteria|Thêm tiêu chí MYP)/ }));
+    expect(write).toHaveBeenCalledWith(session, "/criteria/myp-preset", { programmeId: "p1" });
+    expect(await screen.findByText(/Extra/)).toBeTruthy();
+    // only the subject the caller leads can be changed
+    const adds = screen.getAllByRole("button", { name: /(\+ Criterion|\+ Tiêu chí)/ });
+    expect(adds).toHaveLength(1);
+    await userEvent.click(adds[0]!);
+    await userEvent.type(screen.getByRole("textbox", { name: /(Criterion name|Tên tiêu chí)/ }), "Organizing");
+    await userEvent.click(screen.getByRole("button", { name: /^(Add|Thêm)$/ }));
+    expect(write).toHaveBeenLastCalledWith(session, "/criteria", {
+      subjectId: "s1",
+      code: "B",
+      name: "Organizing",
+      scale: "myp_0_8",
     });
   });
 
