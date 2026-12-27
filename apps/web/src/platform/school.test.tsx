@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   CriteriaView,
+  PlansView,
   QaCompliance,
   HomeroomDay,
   PeoplePlan,
@@ -779,6 +780,69 @@ describe("School page", () => {
       name: "Organizing",
       scale: "myp_0_8",
     });
+  });
+
+  it("CP-2: year plans by subject and grade; the frame and the plan's checks; approve", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    const view: PlansView = {
+      yearId: "y1",
+      programmeId: "p1",
+      yearLabel: "2026-2027",
+      current: true,
+      rows: [{ subjectId: "s1", subject: "Maths", group: "Mathematics", gradeId: "g1", grade: "MYP 1" }],
+      frames: [
+        {
+          id: "f1",
+          subjectId: "s1",
+          gradeId: "g1",
+          unitsMin: 4,
+          unitsMax: 6,
+          weeks: 30,
+          summativeMin: 2,
+          standardsPct: null,
+          submitBy: "2026-09-15",
+          approveBy: null,
+          note: null,
+        },
+      ],
+      plans: [
+        {
+          id: "pl1",
+          subjectId: "s1",
+          gradeId: "g1",
+          courseRef: "CS-1",
+          courseTitle: "MYP 1 Maths 2026",
+          state: "submitted",
+          teaching: false,
+          submittedBy: "Ben",
+          submittedAt: "2026-09-10T00:00:00Z",
+          decidedBy: null,
+          decidedAt: null,
+          returnNote: null,
+          check: {
+            units: { n: 3, min: 4, max: 6, ok: false },
+            weeks: { n: 30, target: 30, ok: true },
+            criteria: [{ id: "c1", code: "A", name: "Knowing", n: 2, min: 2, ok: true }],
+            standards: { covered: 0, total: 0, pct: null, target: null, ok: null },
+            late: { submit: false, approve: false },
+          },
+          classes: 2,
+          following: 0,
+        },
+      ],
+      courses: [{ ref: "CS-1", title: "MYP 1 Maths 2026", subjectId: "s1", gradeId: "g1", ownerName: "Ben" }],
+      canFrame: true,
+      canPlan: ["s1"],
+    };
+    vi.spyOn(platformApi, "schoolPlans").mockResolvedValue(view);
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true, following: 2 });
+    renderAt("/school?tab=plans");
+    expect(await screen.findByText(/(1 of 3 checks to fix|1\/3 mục cần sửa)/)).toBeTruthy();
+    expect(screen.getByText(/(4–6 units|4–6 unit)/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Maths/ }));
+    expect(screen.getByText(/(Units: 3|Số unit: 3)/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^(Approve|Duyệt)$/ }));
+    expect(write).toHaveBeenCalledWith(session, "/plans/pl1", { action: "approve" });
   });
 
   it("QA-0b: a break shows the last school day and the next school week, and says so", async () => {

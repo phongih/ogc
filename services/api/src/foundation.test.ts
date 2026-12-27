@@ -109,6 +109,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0067_staff_access.sql",
       "0068_k12_ext_staff.sql",
       "0069_k12_criteria_subject_lead.sql",
+      "0070_k12_frames_plans.sql",
         ],
       });
     });

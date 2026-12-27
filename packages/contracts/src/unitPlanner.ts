@@ -608,6 +608,8 @@ export interface CourseUnit {
   revision: number;
   updatedAt: string;
   updatedByName: string;
+  /** CP-2: the subject's criteria this unit assesses summatively */
+  summativeCriteria?: string[];
   comments: UnitComment[];
   /** K12-MB-4: a ManageBac unit (read-only), when it starts, what its planner has beyond the template */
   source?: "managebac";
@@ -623,6 +625,8 @@ export interface CourseUnitsView {
   units: CourseUnit[];
   /** the subject's standards and the course's lessons, to choose from */
   standards: { id: string; code: string; text: string }[];
+  /** CP-1/CP-2: the subject's assessment criteria */
+  criteria?: { id: string; code: string; name: string }[];
   lessons: { id: string; title: string }[];
   canEdit: boolean;
   canComment: boolean;

@@ -1,7 +1,7 @@
 // K12-1 (owner 23/12, OGC-ADR-084): the school model of the K-12 package — only for a school with
 // the package; programmes with grades (GDPT subjects preloaded), years with terms, enrolment in
 // two programmes, homerooms and advisors, subject classes, year-end promotion run once.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -34,6 +34,7 @@ import type {
   StudentsPlan,
   SchoolPositions,
   CriteriaView,
+  PlansView,
   AuthoredCourseSummary,
   UnitTemplateView,
   CourseUnitsView,
@@ -1661,6 +1662,109 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     } finally {
       if (lead) await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1", [lead]);
       await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1", [coord]);
+    }
+  });
+
+  it("CP-2: the coordinator's frame, the Subject Lead's year plan, checked, submitted, approved", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const sam = await as(SAM);
+    const tara = await as(TARA_P);
+    const BEN_P = "iios-principal-teacher-2";
+    const coord = json<{ id: string }>(
+      await admin("POST", "/v1/school/positions", { principal: TARA_P, kind: "coordinator", programme: myp }),
+    ).id;
+    let lead = "";
+    try {
+      const o = await overview(sam);
+      const g = o.programmes.find((p) => p.id === myp)!.grades[0]!;
+      const subjectId = json<{ id: string }>(
+        await tara("POST", "/v1/school/subjects", {
+          programmeId: myp,
+          name: "CP2 Maths",
+          group: "Mathematics",
+          grades: [g.number],
+        }),
+      ).id;
+      lead = json<{ id: string }>(
+        await tara("POST", "/v1/school/positions", {
+          principal: BEN_P,
+          kind: "subject_lead",
+          programme: myp,
+          subject: subjectId,
+        }),
+      ).id;
+      const ben = await as(BEN_P);
+      const crit = async (code: string) =>
+        json<{ id: string }>(
+          await tara("POST", "/v1/school/criteria", { subjectId, code, name: `Crit ${code}`, scale: "myp_0_8" }),
+        ).id;
+      const cA = await crit("A");
+      await crit("B");
+      const place = { yearId: myp26, subjectId, gradeId: g.id };
+      // the frame: the coordinator only
+      const frame = { ...place, unitsMin: 2, weeks: 6, summativeMin: 1, submitBy: "2020-01-01" };
+      expect((await ben("POST", "/v1/school/frames", frame)).statusCode).toBe(403);
+      expect((await tara("POST", "/v1/school/frames", frame)).statusCode).toBe(200);
+      expect((await tara("POST", "/v1/school/frames", { ...frame, unitsMax: 1 })).statusCode).toBe(422);
+      // the plan: a course of the subject, picked by the Subject Lead
+      const other = json<{ ref: string }>(
+        await sam("POST", "/v1/courses", { title: "Not this subject", school: { subject: o.subjects.find((x) => x.programmeId === myp && x.id !== subjectId)!.id } }),
+      ).ref;
+      expect(
+        json<{ reason: string }>(await ben("POST", "/v1/school/plans", { ...place, courseRef: other })).reason,
+      ).toBe("course_not_of_subject");
+      const ref = json<{ ref: string }>(
+        await sam("POST", "/v1/courses", { title: "CP2 plan", school: { subject: subjectId, grade: g.id } }),
+      ).ref;
+      const planId = json<{ id: string }>(
+        await ben("POST", "/v1/school/plans", { ...place, courseRef: ref }),
+      ).id;
+      expect((await ben("POST", "/v1/school/plans", { ...place, courseRef: ref })).statusCode).toBe(409);
+      const view = async () =>
+        json<PlansView>(await ben("GET", `/v1/school/plans?year=${myp26}`));
+      let v = await view();
+      expect(v.canFrame).toBe(false);
+      expect(v.canPlan).toEqual([subjectId]);
+      expect(v.rows).toContainEqual(expect.objectContaining({ subjectId, gradeId: g.id }));
+      let p = v.plans.find((x) => x.id === planId)!;
+      expect(p).toMatchObject({ state: "draft", courseTitle: "CP2 plan" });
+      expect(p.check.units).toMatchObject({ n: 0, min: 2, ok: false });
+      expect(p.check.late.submit).toBe(true);
+      // two units of 3 weeks; the first assesses A summatively
+      const u1 = json<{ id: string }>(
+        await sam("POST", `/v1/courses/${ref}/units`, { title: "One", weeks: 3 }),
+      ).id;
+      await sam("POST", `/v1/courses/${ref}/units`, { title: "Two", weeks: 3 });
+      expect(
+        (await sam("POST", `/v1/courses/${ref}/units/${u1}`, { revision: 1, summativeCriteria: [randomUUID()] })).statusCode,
+      ).toBe(422);
+      expect(
+        (await sam("POST", `/v1/courses/${ref}/units/${u1}`, { revision: 1, summativeCriteria: [cA] })).statusCode,
+      ).toBe(200);
+      p = (await view()).plans.find((x) => x.id === planId)!;
+      expect(p.check.units.ok).toBe(true);
+      expect(p.check.weeks).toMatchObject({ n: 6, target: 6, ok: true });
+      expect(p.check.criteria.map((c) => [c.code, c.n, c.ok])).toEqual([
+        ["A", 1, true],
+        ["B", 0, false],
+      ]);
+      // submitted by the lead, sent back by the coordinator (with a note), approved by another
+      const step = (c: Call, body: object) => c("POST", `/v1/school/plans/${planId}`, body);
+      expect((await step(ben, { action: "submit" })).statusCode).toBe(200);
+      expect((await step(ben, { action: "approve" })).statusCode).toBe(403);
+      expect(json<{ reason: string }>(await step(tara, { action: "return" })).reason).toBe("note_required");
+      expect((await step(tara, { action: "return", note: "Add B" })).statusCode).toBe(200);
+      expect((await view()).plans.find((x) => x.id === planId)).toMatchObject({ state: "draft", returnNote: "Add B" });
+      expect((await step(tara, { action: "submit" })).statusCode).toBe(200);
+      expect(json<{ reason: string }>(await step(tara, { action: "approve" })).reason).toBe("own_step");
+      expect(json<{ ok: boolean }>(await step(admin, { action: "approve" })).ok).toBe(true);
+      v = await view();
+      expect(v.plans.find((x) => x.id === planId)).toMatchObject({ state: "approved", returnNote: null });
+      expect((await step(tara, { action: "archive" })).statusCode).toBe(200);
+      expect((await view()).plans.find((x) => x.id === planId)).toBeUndefined();
+    } finally {
+      for (const id of [lead, coord].filter(Boolean))
+        await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1 and ended_at is null", [id]);
     }
   });
 

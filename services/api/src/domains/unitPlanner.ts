@@ -206,6 +206,17 @@ export function registerUnitPlanner(
             .limit(500)
             .execute()
         : [];
+      // CP-2: the subject's criteria, to name the ones a unit assesses summatively
+      const criteria = c.school
+        ? await tx
+            .selectFrom("k12_criterion")
+            .select(["id", "code", "name"])
+            .where("subject_id", "=", c.school.subjectId)
+            .where("active", "=", true)
+            .orderBy("sort")
+            .orderBy("code")
+            .execute()
+        : [];
       const content = canEdit(me, c) ? c.draft : (c.versions.at(-1)?.content ?? c.draft);
       return {
         template: t?.template ?? null,
@@ -219,6 +230,7 @@ export function registerUnitPlanner(
           revision: u.revision,
           updatedAt: new Date(u.updated_at).toISOString(),
           updatedByName: u.updated_by_name,
+          summativeCriteria: u.summative_criteria ?? [],
           ...(u.source === "managebac"
             ? {
                 source: "managebac" as const,
@@ -238,6 +250,7 @@ export function registerUnitPlanner(
             })),
         })),
         standards: standards.map((s) => ({ id: s.id, code: s.code, text: s.description })),
+        criteria: criteria.map((x) => ({ id: x.id, code: x.code, name: x.name })),
         lessons: content.lessons.map((l) => ({ id: l.id, title: l.title })),
         canEdit: canEdit(me, c) && !!t,
         canComment: await mayComment(tx, caller, c),
@@ -358,6 +371,8 @@ export function registerUnitPlanner(
         weeks: z.number().int().min(1).max(52).nullable().optional(),
         answers: z.record(z.unknown()).optional(),
         position: z.number().int().min(1).max(UNIT_LIMITS.units).optional(),
+        // CP-2: the subject's criteria the unit assesses summatively
+        summativeCriteria: z.array(z.string().uuid()).max(20).optional(),
       })
       .strict()
       .safeParse(body);
@@ -376,6 +391,21 @@ export function registerUnitPlanner(
       };
     const answers = B.data.answers === undefined ? undefined : cleanUnitAnswers(t, B.data.answers);
     if (answers === null) return bad(c.ref, "invalid", 422);
+    let summative: string[] | undefined;
+    if (B.data.summativeCriteria !== undefined) {
+      const of = new Set(
+        (
+          await tx
+            .selectFrom("k12_criterion")
+            .select("id")
+            .where("subject_id", "=", c.school!.subjectId)
+            .where("active", "=", true)
+            .execute()
+        ).map((x) => x.id),
+      );
+      summative = [...new Set(B.data.summativeCriteria)];
+      if (summative.some((x) => !of.has(x))) return bad(c.ref, "invalid", 422);
+    }
     if (B.data.position !== undefined && B.data.position !== u.position) {
       // move: the other units shift by one
       const all = await tx
@@ -399,6 +429,7 @@ export function registerUnitPlanner(
         ...(B.data.title !== undefined ? { title: B.data.title } : {}),
         ...(B.data.weeks !== undefined ? { weeks: B.data.weeks } : {}),
         ...(answers !== undefined ? { answers: JSON.stringify(answers) } : {}),
+        ...(summative !== undefined ? { summative_criteria: summative } : {}),
         revision: u.revision + 1,
         updated_by: me.person.id,
         updated_by_name: me.person.name,

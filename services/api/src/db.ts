@@ -898,6 +898,8 @@ export interface K12UnitTable {
   extra: unknown | null;
   archived_at: Date | null;
   seen_run: string | null;
+  /** CP-2: the criteria the unit assesses summatively */
+  summative_criteria: Generated<string[]>;
 }
 export interface K12UnitCommentTable {
   org_id: string;
@@ -955,6 +957,39 @@ export interface StaffAccessTable {
   policy_ref: string | null;
   updated_by: string;
   updated_at: Date;
+}
+export interface K12FrameTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  subject_id: string;
+  grade_id: string | null;
+  units_min: number | null;
+  units_max: number | null;
+  weeks: number | null;
+  summative_min: number | null;
+  standards_pct: number | null;
+  submit_by: string | null;
+  approve_by: string | null;
+  note: string | null;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12PlanTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  subject_id: string;
+  grade_id: string | null;
+  course_ref: string;
+  state: Generated<"draft" | "submitted" | "approved" | "archived">;
+  created_by: string;
+  created_at: Date;
+  submitted_by: string | null;
+  submitted_at: Date | null;
+  decided_by: string | null;
+  decided_at: Date | null;
+  return_note: string | null;
 }
 export interface K12CriterionTable {
   org_id: string;
@@ -1500,6 +1535,8 @@ export interface DB {
   k12_photo_basis: K12PhotoBasisTable;
   k12_position: K12PositionTable;
   k12_criterion: K12CriterionTable;
+  k12_frame: K12FrameTable;
+  k12_plan: K12PlanTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;
   k12_mb_course: K12MbCourseTable;
