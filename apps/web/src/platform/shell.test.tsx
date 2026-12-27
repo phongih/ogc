@@ -45,6 +45,17 @@ describe("navFor", () => {
     expect(labels({ role: "learner", k12: true })).not.toContain("/school");
     expect(labels({ role: "guardian", k12: true })).not.toContain("/school");
   });
+  it("AR-2: a narrowed staff member sees only the pages their roles allow", () => {
+    const basic = labels({ role: "staff", orgAdmin: false, allowed: [] });
+    expect(basic).not.toContain("/students");
+    expect(basic).not.toContain("/billing");
+    const finance = labels({ role: "staff", orgAdmin: false, allowed: ["billing:manage", "students:view"] });
+    expect(finance).toEqual(expect.arrayContaining(["/billing", "/students", "/dashboard"]));
+    expect(finance).not.toContain("/admissions");
+    // not narrowed: everything as before
+    expect(labels({ role: "staff", orgAdmin: false })).toContain("/admissions");
+  });
+
   it("a teacher sees teaching only", () => {
     expect(labels({ role: "teacher" })).toEqual(["/teaching", "/teach", "/attendance", "/courses", "/students", "/letters", "/public-profile"]);
   });

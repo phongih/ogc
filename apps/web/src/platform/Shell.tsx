@@ -38,8 +38,34 @@ export type NavSession = Pick<PlatformSession, "role" | "orgAdmin"> & {
   iiosConsole?: boolean;
   /** K12-1 (ADR-084): the school has the K-12 package — the School pages */
   k12?: boolean;
+  /** AR-2: the staff actions a narrowed staff member holds (undefined: not narrowed) */
+  allowed?: string[];
 };
-type AdminFlags = { platformAdmin: boolean; platformOrg: boolean; iiosConsole: boolean };
+type AdminFlags = { platformAdmin: boolean; platformOrg: boolean; iiosConsole: boolean; allowed?: string[] };
+
+/** AR-2: what a staff page needs (mirrors the API's route table); a page not listed is open. */
+const STAFF_PAGE_NEEDS: Record<string, string[]> = {
+  "/dashboard": ["students:view"],
+  "/schedule": ["schedule:manage"],
+  "/attendance": ["students:view"],
+  "/teach": ["students:view"],
+  "/makeups": ["makeup:manage"],
+  "/courses": ["courses:author", "courses:link"],
+  "/students": ["students:view"],
+  "/letters": ["students:view"],
+  "/admissions": ["admissions:manage"],
+  "/billing": ["billing:manage"],
+  "/partners": ["partners:manage"],
+  "/growth": ["growth:manage"],
+  "/workforce": ["workforce:manage"],
+  "/engine": ["engine:manage"],
+  "/brand": ["brand:manage"],
+  "/zalo-notify": ["students:view"],
+};
+function narrowStaff(groups: NavGroup[], allowed: string[]): NavGroup[] {
+  const ok = (to: string) => !STAFF_PAGE_NEEDS[to] || STAFF_PAGE_NEEDS[to].some((a) => allowed.includes(a));
+  return groups.map((g) => ({ ...g, items: g.items.filter((i) => ok(i.to)) })).filter((g) => g.items.length > 0);
+}
 
 /** The session plus the admin flags the API decides (asked once per account, org admins only). */
 const flagsSeen = new Map<string, AdminFlags>();
@@ -47,7 +73,8 @@ export function useNavSession(session: PlatformSession | null): NavSession | nul
   const key = session ? `${session.orgId}:${session.principalId}` : "";
   const [flags, setFlags] = useState<AdminFlags | null>(() => flagsSeen.get(key) ?? null);
   useEffect(() => {
-    if (!session?.orgAdmin) return undefined;
+    // org admins (their flags) and staff (AR-2: a narrowed menu)
+    if (!session?.orgAdmin && session?.role !== "staff") return undefined;
     if (flagsSeen.has(key)) {
       setFlags(flagsSeen.get(key)!);
       return undefined;
@@ -56,7 +83,12 @@ export function useNavSession(session: PlatformSession | null): NavSession | nul
     platformApi
       .myAccess(session)
       .then((a) => {
-        const f = { platformAdmin: a.platformAdmin === true, platformOrg: a.platformOrg === true, iiosConsole: a.iiosConsole ?? a.orgAdmin === true };
+        const f = {
+          platformAdmin: a.platformAdmin === true,
+          platformOrg: a.platformOrg === true,
+          iiosConsole: a.iiosConsole ?? a.orgAdmin === true,
+          ...(a.narrowing?.state && a.narrowing.state !== "none" ? { allowed: a.allowed ?? [] } : {}),
+        };
         flagsSeen.set(key, f);
         if (live) setFlags(f);
       })
@@ -73,6 +105,7 @@ export function useNavSession(session: PlatformSession | null): NavSession | nul
     platformAdmin: admin && flags?.platformAdmin === true,
     platformOrg: admin && flags?.platformOrg === true,
     iiosConsole: admin && flags?.iiosConsole === true,
+    ...(!admin && flags?.allowed ? { allowed: flags.allowed } : {}),
   };
 }
 
@@ -92,7 +125,8 @@ export function navFor(s: NavSession): NavGroup[] {
         ],
       },
     ];
-  return schoolNav(s);
+  const g = schoolNav(s);
+  return s.role === "staff" && s.allowed ? narrowStaff(g, s.allowed) : g;
 }
 
 function schoolNav(s: NavSession): NavGroup[] {

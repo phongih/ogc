@@ -14,7 +14,10 @@ import type {
   PolicyRefusal,
   PolicyResult,
   RolePolicyResult,
+  StaffAccessRow,
+  StaffAccessView,
 } from "@ogc/contracts";
+import { STAFF_ROLES, isStaffRole, rolesPolicy } from "@ogc/contracts";
 import { z } from "zod";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { audit } from "../audit.js";
@@ -233,6 +236,145 @@ export function registerAccess(app: Api, iios: IiosClient): void {
               ...(result.ok ? {} : { reason: result.reason }),
               after: result.ok
                 ? { policyRef: result.policyRef, rules: parsed.data.rules }
+                : undefined,
+            },
+          };
+        },
+      );
+    } catch (e) {
+      if (e instanceof IiosUnavailable) return reply.code(503).send({ error: "iios_unavailable" });
+      throw e;
+    }
+  });
+
+  /*
+   * AR-2 (owner 27/12): department roles. OGC keeps which roles a staff member holds; the policy
+   * that follows (the union of the roles' actions) is attached in IIOS (AR-1), which decides.
+   */
+  app.secured("GET", "/v1/access/staff-roles", async (caller, _req, reply) => {
+    if (!(await needAdmin(caller, reply, { staffRoles: true }))) return;
+    const ref = await caller.tenant(async (tx) => ({
+      centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
+      staff: await tx
+        .selectFrom("staff_member")
+        .select(["principal_id", "display_name", "role"])
+        .orderBy("display_name")
+        .execute(),
+      access: await tx.selectFrom("staff_access").selectAll().execute(),
+      removed: (await tx.selectFrom("member_removed").select("principal_id").execute()).map(
+        (r) => r.principal_id,
+      ),
+    }));
+    const of = new Map(ref.access.map((a) => [a.principal_id, a]));
+    const gone = new Set(ref.removed);
+    const staff: StaffAccessRow[] = ref.staff
+      .filter((m) => !gone.has(m.principal_id))
+      .map((m) => {
+        const a = of.get(m.principal_id);
+        const roles = (a?.roles ?? []).filter(isStaffRole);
+        const state: StaffAccessRow["state"] =
+          m.role === "admin"
+            ? "admin"
+            : !a
+              ? "legacy"
+              : roles.includes("school_admin")
+                ? "school_admin"
+                : roles.length
+                  ? "roles"
+                  : "basic";
+        return {
+          principalId: m.principal_id,
+          name: m.display_name,
+          state,
+          roles,
+          centers: a?.centers ?? [],
+          updatedBy: a?.updated_by ?? null,
+          updatedAt: a ? new Date(a.updated_at).toISOString() : null,
+        };
+      });
+    const view: StaffAccessView = { roles: STAFF_ROLES, centers: ref.centers, staff };
+    return view;
+  });
+
+  const RolesBody = z.object({
+    roles: z.array(z.string().max(40)).max(STAFF_ROLES.length),
+    centers: z
+      .array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/))
+      .max(50)
+      .default([]),
+  });
+  app.secured("PUT", "/v1/access/staff/:principalId/roles", async (caller, req, reply) => {
+    const principalId = (req.params as { principalId: string }).principalId;
+    const parsed = RolesBody.safeParse(req.body ?? {});
+    if (!parsed.success || !REF.test(principalId) || parsed.data.roles.some((r) => !isStaffRole(r)))
+      return reply.code(400).send({ ok: false, reason: "invalid", detail: "bad request" });
+    const roles = [...new Set(parsed.data.roles)].sort();
+    const scoped = roles.some((r) => STAFF_ROLES.find((x) => x.key === r)?.scoped);
+    const centers = scoped ? [...new Set(parsed.data.centers)].sort() : [];
+    const resource = { member: principalId, roles };
+    if (!(await needAdmin(caller, reply, resource))) return;
+    if (scoped && !centers.length)
+      return reply.code(422).send({ ok: false, reason: "invalid", detail: "centers_required" });
+    const known = await caller.tenant(async (tx) => ({
+      staff: await tx
+        .selectFrom("staff_member")
+        .select("role")
+        .where("principal_id", "=", principalId)
+        .executeTakeFirst(),
+      centers: (await tx.selectFrom("center").select("id").execute()).map((c) => c.id),
+    }));
+    if (!known.staff) return reply.code(404).send({ ok: false, reason: "not_found" });
+    if (known.staff.role === "admin")
+      return reply.code(409).send({ ok: false, reason: "not_applicable" });
+    if (centers.some((c) => !known.centers.includes(c)))
+      return reply.code(422).send({ ok: false, reason: "invalid", detail: "unknown center" });
+    const policy = rolesPolicy(roles, centers);
+    try {
+      await caller.write(
+        `PUT /v1/access/staff/${principalId}/roles`,
+        { roles, centers },
+        async (tx) => {
+          const r = await ask(caller, req, "role-policy", {
+            principalId,
+            name: policy.name,
+            rules: policy.rules,
+          });
+          const b = r.kind === "ok" ? (r.body as RolePolicyResult) : null;
+          if (r.kind !== "ok" && r.kind !== "not_admin") throw new IiosUnavailable();
+          if (b && typeof b.ok !== "boolean") throw new IiosUnavailable();
+          const result: RolePolicyResult = b ?? { ok: false, reason: "not_admin" };
+          if (result.ok) {
+            const row = {
+              roles,
+              centers,
+              policy_ref: result.policyRef,
+              updated_by: caller.ctx.principalId,
+              updated_at: new Date(),
+            };
+            await tx
+              .insertInto("staff_access")
+              .values({ org_id: caller.ctx.orgId, principal_id: principalId, ...row })
+              .onConflict((oc) => oc.columns(["org_id", "principal_id"]).doUpdateSet(row))
+              .execute();
+          }
+          return {
+            status: result.ok
+              ? 200
+              : result.reason === "not_admin"
+                ? 403
+                : result.reason === "not_found"
+                  ? 404
+                  : result.reason === "invalid"
+                    ? 422
+                    : 409,
+            body: result,
+            audit: {
+              action: "access:staff-roles",
+              resource,
+              outcome: result.ok ? "allowed" : "denied",
+              ...(result.ok ? {} : { reason: result.reason }),
+              after: result.ok
+                ? { roles, centers, policy: policy.name, policyRef: result.policyRef }
                 : undefined,
             },
           };

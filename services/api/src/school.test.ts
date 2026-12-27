@@ -1705,6 +1705,48 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect((await (await as(SAM))("GET", "/v1/students")).statusCode).toBe(200);
   });
 
+  it("AR-2: department roles give a staff member the union of their actions; none = Basic", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const setRoles = (c: Call, roles: string[], centers?: string[]) =>
+      c("PUT", `/v1/access/staff/${SAM}/roles`, { roles, ...(centers ? { centers } : {}) });
+    const view = () =>
+      admin("GET", "/v1/access/staff-roles").then((r) =>
+        json<{ roles: { key: string }[]; staff: { principalId: string; state: string; roles: string[] }[] }>(r),
+      );
+    const center = (await su.query("select id from center where org_id = $1 order by id limit 1", [NOVA])).rows[0].id as string;
+    try {
+      expect((await (await as(SAM))("GET", "/v1/access/staff-roles")).statusCode).toBe(403);
+      const v0 = await view();
+      expect(v0.roles.map((r) => r.key)).toContain("front_desk");
+      expect(v0.staff.find((m) => m.principalId === SAM)?.state).toBe("legacy");
+      expect((await setRoles(admin, ["root"])).statusCode).toBe(400);
+      expect((await setRoles(admin, ["campus_coordinator"])).statusCode).toBe(422); // which campus?
+      expect(json<{ ok: boolean }>(await setRoles(admin, ["finance_manager"])).ok).toBe(true);
+      let sam = await as(SAM);
+      expect((await sam("GET", "/v1/me/access")).json().allowed).toEqual(
+        expect.arrayContaining(["billing:manage", "forecast:view"]),
+      );
+      expect((await sam("GET", "/v1/me/access")).json().allowed).not.toContain("admissions:manage");
+      expect((await view()).staff.find((m) => m.principalId === SAM)).toMatchObject({ state: "roles", roles: ["finance_manager"] });
+      expect(json<{ ok: boolean }>(await setRoles(admin, ["campus_coordinator", "front_desk"], [center])).ok).toBe(true);
+      sam = await as(SAM);
+      const me = json<{ narrowing: { rules: { action: string; criteria?: { centerId?: string[] } }[] } }>(await sam("GET", "/v1/me/access"));
+      // front desk gives students:view everywhere; the campus role adds schedules on its campus only
+      expect(me.narrowing.rules.find((r) => r.action === "students:view")?.criteria).toBeUndefined();
+      expect(me.narrowing.rules.find((r) => r.action === "schedule:manage")?.criteria).toEqual({ centerId: [center] });
+      expect(json<{ ok: boolean }>(await setRoles(admin, [])).ok).toBe(true);
+      sam = await as(SAM);
+      expect((await sam("GET", "/v1/students")).statusCode).toBe(403);
+      expect((await view()).staff.find((m) => m.principalId === SAM)?.state).toBe("basic");
+      expect(json<{ ok: boolean }>(await setRoles(admin, ["school_admin"])).ok).toBe(true);
+      expect((await (await as(SAM))("GET", "/v1/students")).statusCode).toBe(200);
+      expect((await view()).staff.find((m) => m.principalId === SAM)?.state).toBe("school_admin");
+    } finally {
+      await admin("PUT", `/v1/access/members/${SAM}/role-policy`, { name: "Basic (no staff access)", rules: null });
+      await su.query("delete from staff_access where principal_id = $1", [SAM]);
+    }
+  });
+
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {
     const admin = await as("iios-principal-admin-1");
     const ben = await as("iios-principal-teacher-2");

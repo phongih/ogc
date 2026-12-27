@@ -947,6 +947,15 @@ export interface K12TaskTable {
   notes: string | null;
   fetched_at: Date;
 }
+export interface StaffAccessTable {
+  org_id: string;
+  principal_id: string;
+  roles: Generated<string[]>;
+  centers: Generated<string[]>;
+  policy_ref: string | null;
+  updated_by: string;
+  updated_at: Date;
+}
 export interface K12PositionTable {
   org_id: string;
   id: string;
@@ -1529,6 +1538,7 @@ export interface DB {
   workforce_settings: WorkforceSettingsTable;
   course: CourseTable;
   staff_member: StaffMemberTable;
+  staff_access: StaffAccessTable;
   lead: LeadTable;
   lead_history: LeadHistoryTable;
   lead_activity: LeadActivityTable;
