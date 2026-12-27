@@ -191,6 +191,9 @@ function UnitPanel({
   const [title, setTitle] = useState(u.title);
   const [weeks, setWeeks] = useState(u.weeks ? String(u.weeks) : "");
   const [answers, setAnswers] = useState<UnitAnswers>(u.answers);
+  // CP-2: the subject's criteria this unit assesses summatively
+  const [crit, setCrit] = useState<string[]>(u.summativeCriteria ?? []);
+  const criteria = v.criteria ?? [];
   const [comment, setComment] = useState("");
   const [saved, setSaved] = useState(false);
   // K12-MB-4: a ManageBac unit is read-only (ManageBac stays the source); comments stay open
@@ -297,6 +300,39 @@ function UnitPanel({
               ))}
           </section>
         ))}
+      {criteria.length ? (
+        <section className="space-y-2">
+          <h3 className="font-semibold">{t("Criteria assessed summatively")}</h3>
+          {edit ? (
+            <div className="flex flex-wrap gap-1.5">
+              {criteria.map((c) => {
+                const on = crit.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={on}
+                    className={`rounded-full border px-2.5 py-1 text-xs ${on ? "border-brand bg-brand text-brand-fg" : "border-border"}`}
+                    onClick={() => {
+                      setSaved(false);
+                      setCrit(on ? crit.filter((x) => x !== c.id) : [...crit, c.id]);
+                    }}
+                  >
+                    {c.code} · {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p>
+              {criteria
+                .filter((c) => crit.includes(c.id))
+                .map((c) => `${c.code} · ${c.name}`)
+                .join(", ") || "—"}
+            </p>
+          )}
+        </section>
+      ) : null}
       {mb && u.more?.length ? (
         <section className="space-y-2">
           <h3 className="font-semibold">{t("More from ManageBac")}</h3>
@@ -317,6 +353,7 @@ function UnitPanel({
                 title: title.trim() || u.title,
                 weeks: weeks ? Number(weeks) : null,
                 answers,
+                ...(criteria.length ? { summativeCriteria: crit } : {}),
               });
               setSaved(r.ok);
             }}

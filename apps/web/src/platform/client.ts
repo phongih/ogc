@@ -4,7 +4,7 @@
  * organization; every write carries a fresh Idempotency-Key. Domain refusals come back in the
  * contract's result shapes (ScheduleResult, RecordAttendanceResult) whatever the HTTP status.
  */
-import type { StaffAccessView, CriteriaView } from "@ogc/contracts";
+import type { StaffAccessView, CriteriaView, PlansView } from "@ogc/contracts";
 import type {
   ActionLogEntry,
   EngineEvent,
@@ -2016,6 +2016,9 @@ export const platformApi = {
   school: (s: PlatformSession) => read<SchoolOverview>(s, "/v1/school"),
   /** K12-R-1: the academic roles */
   schoolPositions: (s: PlatformSession) => read<SchoolPositions>(s, "/v1/school/positions"),
+  // CP-2: a school year's frames and year plans
+  schoolPlans: (s: PlatformSession, year: string) =>
+    read<PlansView>(s, `/v1/school/plans?year=${encodeURIComponent(year)}`),
   // CP-1: assessment criteria of a programme's subjects
   schoolCriteria: (s: PlatformSession, programme: string) =>
     read<CriteriaView>(s, `/v1/school/criteria?programme=${encodeURIComponent(programme)}`),
@@ -2210,7 +2213,7 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult; students?: StudentsPlan; read?: StudentsRead; step?: StudentsStepResult; staff?: number; teachers?: number; skipped?: number; failed?: number; unmatched?: string[] } & Partial<GenerateResult>)
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult; students?: StudentsPlan; read?: StudentsRead; step?: StudentsStepResult; staff?: number; teachers?: number; skipped?: number; failed?: number; unmatched?: string[]; following?: number } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;

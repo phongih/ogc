@@ -940,7 +940,12 @@ export interface PeoplePlan {
     linked: number;
     teacher: number;
     skipped: number;
-    skippedGroups?: { name: string; code: string; grade: string; reason: "no_programme" | "no_year" | "no_grade" }[];
+    skippedGroups?: {
+      name: string;
+      code: string;
+      grade: string;
+      reason: "no_programme" | "no_year" | "no_grade";
+    }[];
     /** homerooms moved to their right grade */
     regrade?: number;
   };
@@ -1075,9 +1080,7 @@ export interface SchoolPositions {
 
 // ── K12-MB-4: ManageBac units (with their planner) and coursework, read only ────────────────────
 export type UnitsReadNext =
-  | { phase: "list"; page: number; run: string }
-  | { phase: "detail"; run: string }
-  | null;
+  { phase: "list"; page: number; run: string } | { phase: "detail"; run: string } | null;
 export interface UnitsRead {
   next: UnitsReadNext;
   phase: "list" | "detail" | "done";
@@ -1141,7 +1144,12 @@ export const IB_MYP_CRITERIA: { group: string; aliases: string[]; criteria: stri
   {
     group: "Individuals and societies",
     aliases: ["individuals and societies", "individuals societies"],
-    criteria: ["Knowing and understanding", "Investigating", "Communicating", "Thinking critically"],
+    criteria: [
+      "Knowing and understanding",
+      "Investigating",
+      "Communicating",
+      "Thinking critically",
+    ],
   },
   {
     group: "Sciences",
@@ -1181,7 +1189,12 @@ export const IB_MYP_CRITERIA: { group: string; aliases: string[]; criteria: stri
   {
     group: "Design",
     aliases: ["design"],
-    criteria: ["Inquiring and analysing", "Developing ideas", "Creating the solution", "Evaluating"],
+    criteria: [
+      "Inquiring and analysing",
+      "Developing ideas",
+      "Creating the solution",
+      "Evaluating",
+    ],
   },
   // CP-1b: the MYP projects (matched by the subject's name; their group is often "Core")
   {
@@ -1246,4 +1259,92 @@ export interface MypPresetResult {
   subjects: number;
   /** subject groups no MYP criteria were found for */
   unmatched: string[];
+}
+
+// ── CP-2: curriculum frames (coordinator) and year plans (Subject Lead) ─────────────────────────
+export interface CurriculumFrame {
+  id: string;
+  subjectId: string;
+  gradeId: string | null;
+  unitsMin: number | null;
+  unitsMax: number | null;
+  /** the weeks the year's units should cover */
+  weeks: number | null;
+  /** each criterion of the subject assessed summatively at least this often in the year */
+  summativeMin: number | null;
+  /** the share (%) of the grade's standards the units must cover */
+  standardsPct: number | null;
+  submitBy: string | null;
+  approveBy: string | null;
+  note: string | null;
+}
+export type PlanState = "draft" | "submitted" | "approved" | "archived";
+/** how a plan stands against its frame (null: the frame does not ask) */
+export interface PlanCheck {
+  units: { n: number; min: number | null; max: number | null; ok: boolean | null };
+  weeks: { n: number; target: number | null; ok: boolean | null };
+  criteria: {
+    id: string;
+    code: string;
+    name: string;
+    n: number;
+    min: number | null;
+    ok: boolean | null;
+  }[];
+  standards: {
+    covered: number;
+    total: number;
+    pct: number | null;
+    target: number | null;
+    ok: boolean | null;
+  };
+  /** the plan is late against the frame's dates */
+  late: { submit: boolean; approve: boolean };
+}
+export interface YearPlan {
+  id: string;
+  subjectId: string;
+  gradeId: string | null;
+  courseRef: string;
+  courseTitle: string;
+  state: PlanState;
+  /** approved and the year is running */
+  teaching: boolean;
+  submittedBy: string | null;
+  submittedAt: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  returnNote: string | null;
+  check: PlanCheck;
+  /** the classes of the subject and grade this year, and how many follow the plan's course */
+  classes: number;
+  following: number;
+}
+export interface PlansView {
+  yearId: string;
+  programmeId: string;
+  yearLabel: string;
+  current: boolean;
+  /** the rows: each active subject with each of its grades (null: a subject without grades) */
+  rows: {
+    subjectId: string;
+    subject: string;
+    group: string;
+    gradeId: string | null;
+    grade: string | null;
+  }[];
+  frames: CurriculumFrame[];
+  plans: YearPlan[];
+  /** the courses a plan can use, by subject (and grade) */
+  courses: {
+    ref: string;
+    title: string;
+    subjectId: string;
+    gradeId: string | null;
+    ownerName: string;
+  }[];
+  /** the caller sets frames and approves plans (coordinator, academic manager, administrators) */
+  canFrame: boolean;
+  /** the subjects whose plans the caller writes (Subject Lead; all when canFrame) */
+  canPlan: string[];
 }
