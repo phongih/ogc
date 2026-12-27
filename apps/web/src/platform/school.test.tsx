@@ -845,6 +845,40 @@ describe("School page", () => {
     expect(write).toHaveBeenCalledWith(session, "/plans/pl1", { action: "approve" });
   });
 
+  it("CP-2b: a plan from this year's ManageBac units (this year's ticked)", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    vi.spyOn(platformApi, "schoolPlans").mockResolvedValue({
+      yearId: "y1",
+      programmeId: "p1",
+      yearLabel: "2026-2027",
+      current: true,
+      rows: [{ subjectId: "s1", subject: "Sciences", group: "Sciences", gradeId: "g1", grade: "MYP 1" }],
+      frames: [],
+      plans: [],
+      courses: [],
+      canFrame: false,
+      canPlan: ["s1"],
+    });
+    vi.spyOn(platformApi, "schoolMbPlanUnits").mockResolvedValue({
+      units: [
+        { id: "u1", title: "Cells", weeks: 6, startsOn: "2026-09-01", classes: 2, planned: true, thisYear: true },
+        { id: "u2", title: "Old unit", weeks: 4, startsOn: "2019-09-01", classes: 0, planned: true, thisYear: false },
+      ],
+    });
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true, id: "pl1" });
+    renderAt("/school?tab=plans");
+    await userEvent.click(await screen.findByRole("button", { name: /Sciences/ }));
+    await userEvent.click(screen.getByRole("button", { name: /(ManageBac units|unit ManageBac)/ }));
+    await screen.findByText("Cells");
+    await userEvent.click(screen.getByRole("button", { name: /(Start the plan from 1 units|Bắt đầu kế hoạch từ 1 unit)/ }));
+    expect(write).toHaveBeenCalledWith(session, "/plans/from-managebac", {
+      yearId: "y1",
+      subjectId: "s1",
+      gradeId: "g1",
+      unitIds: ["u1"],
+    });
+  });
+
   it("QA-0b: a break shows the last school day and the next school week, and says so", async () => {
     vi.spyOn(platformApi, "school").mockResolvedValue({
       ...overview,

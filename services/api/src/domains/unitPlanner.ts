@@ -238,7 +238,11 @@ export function registerUnitPlanner(
                 more: moreOf(u.extra),
                 planned: !!u.detail_at,
               }
-            : {}),
+            : // CP-2b: a unit copied from ManageBac keeps its start and what its planner had beyond the template
+              {
+                ...(u.starts_on ? { startsOn: dayOf(u.starts_on) } : {}),
+                ...(u.extra ? { more: moreOf(u.extra) } : {}),
+              }),
           comments: comments
             .filter((x) => x.unit_id === u.id)
             .map((x) => ({
