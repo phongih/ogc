@@ -2019,7 +2019,7 @@ export const platformApi = {
   qaCompliance: (s: PlatformSession, f: { programme: string; date: string; week: string }) =>
     read<QaCompliance>(
       s,
-      `/v1/school/qa/compliance?${new URLSearchParams({ ...(f.programme ? { programme: f.programme } : {}), date: f.date, week: f.week })}`,
+      `/v1/school/qa/compliance?${new URLSearchParams({ ...(f.programme ? { programme: f.programme } : {}), ...(f.date ? { date: f.date } : {}), ...(f.week ? { week: f.week } : {}) })}`,
     ),
   schoolYear: (s: PlatformSession, id: string) => read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
   schoolStandards: (s: PlatformSession, subjectId: string) =>

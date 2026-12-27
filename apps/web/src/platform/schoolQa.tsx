@@ -50,8 +50,9 @@ export function QaTab() {
   const { t, locale } = useI18n();
   const s = useSignedIn();
   const [programme, setProgramme] = useState("");
-  const [date, setDate] = useState(vnToday());
-  const [week, setWeek] = useState(vnToday());
+  // QA-0b: empty = let OGC choose (the last school day; the next school week in a break)
+  const [date, setDate] = useState("");
+  const [week, setWeek] = useState("");
   const [view, setView] = useState<"attendance" | "units">("units");
   const [filter, setFilter] = useState("attention");
   const q = useQuery({
@@ -145,6 +146,11 @@ export function QaTab() {
           <p className="mt-2 text-3xl font-bold">
             {a.noSchool ? "—" : pct(pDone ? a.periods.marked / pDone : null)}
           </p>
+          {a.shiftedFrom ? (
+            <p className="text-xs text-muted">
+              {t("No lessons on {day}: the last school day is shown.", { day: a.shiftedFrom })}
+            </p>
+          ) : null}
           <p className="text-xs text-muted">
             {a.noSchool
               ? t("No school on {date}", { date: a.date })
@@ -181,6 +187,13 @@ export function QaTab() {
             <Level level={u.level} />
           </div>
           <p className="mt-2 text-3xl font-bold">{pct(u.ratio)}</p>
+          {u.shiftedFrom ? (
+            <p className="text-xs text-muted">
+              {t("No lessons in the week of {week} (a break): the next school week is shown.", {
+                week: u.shiftedFrom,
+              })}
+            </p>
+          ) : null}
           <p className="text-xs text-muted">
             {t(
               "{prepared} of {measured} classes prepared · {none} without a unit · week of {week}",
@@ -203,7 +216,7 @@ export function QaTab() {
               <input
                 type="date"
                 className="rounded-ogc border border-border bg-surface px-2 py-1"
-                value={date}
+                value={date || a.date}
                 max={vnToday()}
                 onChange={(e) => e.target.value && setDate(e.target.value)}
               />
@@ -291,7 +304,7 @@ export function QaTab() {
               <input
                 type="date"
                 className="rounded-ogc border border-border bg-surface px-2 py-1"
-                value={week}
+                value={week || u.week}
                 onChange={(e) => e.target.value && setWeek(e.target.value)}
               />
             </label>

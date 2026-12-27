@@ -66,8 +66,8 @@ export function registerSchoolQa(app: Api, isK12: (c: Caller) => Promise<boolean
     const q = (req.query ?? {}) as { programme?: string; date?: string; week?: string };
     const now = caller.now();
     const today = vnDay(now);
-    const date = q.date && DATE.test(q.date) && q.date <= today ? q.date : today;
-    const week = mondayOf(q.week && DATE.test(q.week) ? q.week : today);
+    const askedDate = q.date && DATE.test(q.date) && q.date <= today ? q.date : null;
+    const askedWeek = q.week && DATE.test(q.week) ? mondayOf(q.week) : null;
     const out = await caller.tenant(async (tx): Promise<QaCompliance | null> => {
       const sc = await academicScope(tx, caller);
       if (!sc.all && !sc.qa && !sc.programmes.size) return null;
@@ -95,12 +95,51 @@ export function registerSchoolQa(app: Api, isK12: (c: Caller) => Promise<boolean
           ).rows
         : [];
       const teachersOf = await teacherNames(tx, classes);
+      /*
+       * QA-0b (owner screenshot 27/12, a Sunday in the winter break): with no day or week asked,
+       * a day without lessons shows the last school day, and a week without lessons (a break) the
+       * next school week — lessons are made from the timetable without holidays, so they tell.
+       */
+      const ids = classes.map((c) => c.class_id);
+      const lessonDay = async (cmp: "<=" | ">=", from: string) =>
+        ids.length
+          ? ((
+              await sql<{ d: string | null }>`
+                select to_char(${sql.raw(cmp === "<=" ? "max" : "min")}((s.at at time zone 'Asia/Ho_Chi_Minh')::date), 'YYYY-MM-DD') as d
+                  from session s
+                 where s.class_id = any(${ids}::text[]) and s.kind = 'regular' and s.state = 'scheduled'
+                   and (s.at at time zone 'Asia/Ho_Chi_Minh')::date ${sql.raw(cmp)} ${from}::date
+                   and (s.at at time zone 'Asia/Ho_Chi_Minh')::date ${sql.raw(cmp === "<=" ? ">" : "<")} ${addDays(from, cmp === "<=" ? -60 : 60)}::date`.execute(
+                tx,
+              )
+            ).rows[0]?.d ?? null)
+          : null;
+      let date = askedDate ?? today;
+      let dateFrom: string | undefined;
+      if (!askedDate) {
+        const last = await lessonDay("<=", today);
+        if (last && last < today) {
+          dateFrom = today;
+          date = last;
+        }
+      }
+      let week = askedWeek ?? mondayOf(today);
+      let weekFrom: string | undefined;
+      if (!askedWeek) {
+        const next = await lessonDay(">=", week);
+        if (next && next > addDays(week, 6)) {
+          weekFrom = week;
+          week = mondayOf(next);
+        }
+      }
+      const attendance = await attendanceOn(tx, date, today, now, classes, teachersOf, inView);
+      const units = await unitsIn(tx, week, classes, teachersOf);
       return {
         thresholds: QA_THRESHOLDS,
         programmes,
         programme: pick,
-        attendance: await attendanceOn(tx, date, today, now, classes, teachersOf, inView),
-        units: await unitsIn(tx, week, classes, teachersOf),
+        attendance: dateFrom ? { ...attendance, shiftedFrom: dateFrom } : attendance,
+        units: weekFrom ? { ...units, shiftedFrom: weekFrom } : units,
         gradebook: { available: false },
         generatedAt: new Date(now).toISOString(),
       };

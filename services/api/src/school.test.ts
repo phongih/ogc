@@ -1612,6 +1612,35 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       .toISOString()
       .slice(0, 10);
     expect((await unitOf(after))!.status).toBe("not_started");
+    // QA-0b: a break (no lessons this week): the last school day, the next school week
+    const paused = (
+      await su.query(
+        `update session set state = 'cancelled'
+          where state = 'scheduled' and (at at time zone 'Asia/Ho_Chi_Minh')::date between '2026-12-17' and '2026-12-27'
+            and class_id in (select k.class_id from k12_class k join k12_year y on y.id = k.year_id where y.programme_id = $1)
+          returning id`,
+        [k.programme_id],
+      )
+    ).rows.map((r) => r.id as string);
+    try {
+      const brk = json<QaCompliance>(
+        await tara("GET", `/v1/school/qa/compliance?programme=${k.programme_id}`),
+      );
+      expect(brk.attendance).toMatchObject({ date: "2026-12-16", shiftedFrom: "2026-12-23" });
+      expect(brk.units).toMatchObject({ week: "2026-12-28", shiftedFrom: "2026-12-21" });
+      // a day or a week asked is kept
+      const asked = json<QaCompliance>(
+        await tara(
+          "GET",
+          `/v1/school/qa/compliance?programme=${k.programme_id}&date=2026-12-22&week=2026-12-21`,
+        ),
+      );
+      expect(asked.attendance.shiftedFrom).toBeUndefined();
+      expect(asked.units).toMatchObject({ week: "2026-12-21" });
+      expect(asked.units.shiftedFrom).toBeUndefined();
+    } finally {
+      await su.query("update session set state = 'scheduled' where id = any($1)", [paused]);
+    }
     // QA changes nothing
     expect((await tara("POST", `/v1/classes/${A2E}/course`, { ref: null })).statusCode).toBe(404);
     await sam("POST", `/v1/classes/${A2E}/course`, { ref: null });
