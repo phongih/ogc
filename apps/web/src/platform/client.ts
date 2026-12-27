@@ -161,6 +161,7 @@ import type {
   AttendanceSummaryRow,
   ClassAttendanceGrid,
   ClassInfo,
+  QaCompliance,
   ClassTask,
   MbUnitsState,
   TasksRead,
@@ -2003,6 +2004,11 @@ export const platformApi = {
   school: (s: PlatformSession) => read<SchoolOverview>(s, "/v1/school"),
   /** K12-R-1: the academic roles */
   schoolPositions: (s: PlatformSession) => read<SchoolPositions>(s, "/v1/school/positions"),
+  qaCompliance: (s: PlatformSession, f: { programme: string; date: string; week: string }) =>
+    read<QaCompliance>(
+      s,
+      `/v1/school/qa/compliance?${new URLSearchParams({ ...(f.programme ? { programme: f.programme } : {}), date: f.date, week: f.week })}`,
+    ),
   schoolYear: (s: PlatformSession, id: string) => read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
   schoolStandards: (s: PlatformSession, subjectId: string) =>
     read<StandardsView>(s, `/v1/school/standards?subjectId=${encodeURIComponent(subjectId)}`),

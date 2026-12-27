@@ -3473,6 +3473,62 @@ export const VI: Record<string, string> = {
   "Each attached class's timetable in ManageBac goes into a weekly timetable called ManageBac in its year (a class's lessons are replaced by ManageBac's each time). ManageBac period n goes to the OGC period numbered n; a programme with no bell schedule gets periods 1…N with placeholder times to correct. No session is generated: check the bell times, then generate sessions on the Timetable tab.": "Thời khoá biểu của mỗi lớp đã gắn trong ManageBac được ghi vào thời khoá biểu theo tuần tên \"ManageBac\" của năm học đó (mỗi lần nhập, các tiết của lớp được thay bằng tiết trong ManageBac). Tiết số n của ManageBac vào tiết mang số n trong OGC; chương trình chưa có khung tiết được tạo tạm Tiết 1…N với giờ tạm cần sửa. OGC không tự sinh buổi học: hãy kiểm tra giờ tiết, rồi sinh buổi học ở tab Thời khoá biểu.",
   "Import the timetables": "Nhập thời khoá biểu",
   "Students and parents": "Học sinh và phụ huynh",
+  "Attendance taken, units planned, gradebooks kept: what needs a follow-up, per class, with the evidence. No teacher is scored or ranked.":
+    "Điểm danh, kế hoạch unit, sổ điểm: những gì cần đôn đốc, theo từng lớp, có bằng chứng. Không chấm điểm hay xếp hạng giáo viên.",
+  "Comes with the gradebook (K12-3): days since the last grade, per class.":
+    "Có khi có sổ điểm (K12-3): số ngày từ lần chấm gần nhất, theo từng lớp.",
+  "Compliance":
+    "Tuân thủ",
+  "Follow up":
+    "Cần can thiệp",
+  "Gradebook":
+    "Sổ điểm",
+  "Homerooms {pct}":
+    "Chủ nhiệm {pct}",
+  "Missing on {n} or more of the last {w} school days":
+    "Thiếu điểm danh từ {n} ngày trở lên trong {w} ngày học gần nhất",
+  "No school on {date}":
+    "Không có buổi học ngày {date}",
+  "No unit at all":
+    "Chưa có unit nào",
+  "No unit this week":
+    "Tuần này không có unit",
+  "Not measured":
+    "Không tính",
+  "Not yet due":
+    "Chưa đến giờ",
+  "Nothing to follow up here.":
+    "Không có gì cần đôn đốc.",
+  "On track":
+    "Đạt",
+  "Partly marked":
+    "Điểm danh một phần",
+  "Prepared":
+    "Đã chuẩn bị",
+  "Prepared: a unit runs this week and has content (an answer of its planner, or a ManageBac description). Thresholds {v}: on track from {g}, remind from {a}.":
+    "Đã chuẩn bị: tuần này có unit đang chạy và unit có nội dung (một mục planner đã điền, hoặc mô tả từ ManageBac). Ngưỡng {v}: đạt từ {g}, cần nhắc từ {a}.",
+  "QA":
+    "QA",
+  "QA (quality assurance)":
+    "QA (đảm bảo chất lượng)",
+  "Remind":
+    "Cần nhắc",
+  "Unit planning":
+    "Kế hoạch unit",
+  "Unit without content":
+    "Unit chưa có nội dung",
+  "Week of":
+    "Tuần của ngày",
+  "not ready":
+    "chưa sẵn sàng",
+  "ready":
+    "sẵn sàng",
+  "{missing} periods not marked · {open} homerooms not marked · {date}":
+    "{missing} tiết chưa điểm danh · {open} lớp chủ nhiệm chưa điểm danh · {date}",
+  "{prepared} of {measured} classes prepared · {none} without a unit · week of {week}":
+    "{prepared}/{measured} lớp đã chuẩn bị · {none} lớp chưa có unit · tuần {week}",
+  "Needs a follow-up":
+    "Cần đôn đốc",
   "Aims":
     "Mục tiêu chung (Aims)",
   "Approaches to learning":
