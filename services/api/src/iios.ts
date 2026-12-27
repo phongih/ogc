@@ -35,7 +35,7 @@ export interface IiosClient {
    * caller's own grant and relays the result. `path` is the IIOS admin operation.
    */
   policyAdmin?(
-    path: "view" | "create" | "revise" | "retire" | "attach",
+    path: "view" | "create" | "revise" | "retire" | "attach" | "role-policy",
     grant: string,
     orgId: string,
     body: Record<string, unknown>,
@@ -172,7 +172,12 @@ export function httpIiosClient(opts: {
   };
   return {
     async policyAdmin(path, grant, orgId, body) {
-      const url = path === "attach" ? "/v1/admin/attach" : `/v1/admin/policies/${path}`;
+      const url =
+        path === "attach"
+          ? "/v1/admin/attach"
+          : path === "role-policy"
+            ? "/v1/admin/role-policy"
+            : `/v1/admin/policies/${path}`;
       let res: Response;
       try {
         res = await fetch(`${opts.baseUrl}${url}`, {

@@ -11,7 +11,7 @@ import { pgEmailCodes } from "./emailCode.js";
 import { pgRevocationStore } from "./revocations.js";
 import { migrate, pgStore, seedIfMissing } from "./pgStore.js";
 import { CENTER_D1, CENTER_HAI_CHAU, ORG_LUMEN, ORG_NOVA, seedPolicies } from "./seed.js";
-import type { PolicyStore } from "./policies.js";
+import { rolePolicy, type PolicyStore } from "./policies.js";
 
 const SECRET = "policies-test-secret-0123456789";
 const OLIVIA = "iios-principal-admin-1";
@@ -52,12 +52,47 @@ function harness(store?: PolicyStore) {
       narrowing: async () =>
         (await call("/v1/grants/resolve", { grant: g, intendedOrgId: orgId })).body.context
           .narrowing,
+      rolePolicy: (principalId: string, name: string, rules: unknown[] | null) =>
+        call("/v1/admin/role-policy", { grant: g, orgId, principalId, name, rules }),
     };
   };
   return { ...mock, call, grant, as };
 }
 const res = (r: { body: unknown }) => r.body as PolicyResult;
 const reason = (r: { body: unknown }) => (res(r) as { reason?: string }).reason;
+
+describe("AR-1: role policies", () => {
+  it("an org admin narrows a staff member to a role's rules; Basic has none; lifting restores", async () => {
+    const h = harness();
+    const olivia = await h.as(OLIVIA);
+    // Basic: no rule — a policy like any other, the grant carries it
+    const b = await olivia.rolePolicy(SAM, "Basic (no staff access)", []);
+    expect(b.body).toMatchObject({ ok: true, version: 1 });
+    const sam = await h.as(SAM);
+    expect(await sam.narrowing()).toMatchObject({ state: "policy", name: "Basic (no staff access)", rules: [] });
+    // a role set: the same name shares one policy, a changed rule set revises it
+    const m1 = await olivia.rolePolicy(SAM, "Marketing Content", [{ action: "brand:manage" }]);
+    const m2 = await olivia.rolePolicy(SAM, "Marketing Content", [{ action: "brand:manage" }]);
+    expect(m2.body).toMatchObject({ ok: true, policyRef: m1.body.policyRef, version: 1 });
+    const m3 = await olivia.rolePolicy(SAM, "Marketing Content", [{ action: "brand:manage" }, { action: "growth:manage" }]);
+    expect(m3.body).toMatchObject({ ok: true, policyRef: m1.body.policyRef, version: 2 });
+    expect((await sam.narrowing()).rules.map((r: { action: string }) => r.action)).toEqual(["brand:manage", "growth:manage"]);
+    // lifted: the staff role's full access again
+    expect((await olivia.rolePolicy(SAM, "Marketing Content", null)).body).toMatchObject({ ok: true, policyRef: null });
+    expect(await sam.narrowing()).toEqual({ state: "none" });
+  });
+  it("only an org admin; never oneself, an org admin or a teacher; the catalogue is closed", async () => {
+    const h = harness();
+    const olivia = await h.as(OLIVIA);
+    const sam = await h.as(SAM);
+    expect((await sam.rolePolicy(SAM, "Basic (no staff access)", [])).body.reason).toBe("not_admin");
+    expect((await olivia.rolePolicy(OLIVIA, "Basic (no staff access)", [])).body.reason).toBe("self");
+    expect((await olivia.rolePolicy(TARA, "Basic (no staff access)", [])).body.reason).toBe("not_applicable");
+    expect((await olivia.rolePolicy("nobody", "Basic (no staff access)", [])).body.reason).toBe("not_found");
+    expect((await olivia.rolePolicy(SAM, "Bad", [{ action: "root:all" }])).body.reason).toBe("invalid");
+    expect((await h.call("/v1/admin/role-policy", { grant: "x.y", orgId: ORG_NOVA })).status).toBe(401);
+  });
+});
 
 describe("policy admin (memory store)", () => {
   let h: ReturnType<typeof harness>;
@@ -120,7 +155,8 @@ describe("policy admin (memory store)", () => {
       [{ action: "students:view", readonlyFields: ["classTeacher"] }],
       "rules[0].readonlyFields[0]",
     );
-    await bad([], "rules");
+    // AR-1: no rule is "Basic" (allowed); more than 20 is not
+    await bad(Array.from({ length: 21 }, () => ({ action: "students:view" })), "rules");
     expect(res(await o.create({ name: "ab", rules: [{ action: "students:view" }] }))).toMatchObject(
       {
         reason: "invalid",
@@ -244,7 +280,7 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
   });
 
   it("migrates once, seeds once, survives a restart, keeps history append-only, serialises writes", async () => {
-    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql", "0003_revocation.sql", "0004_consent_text.sql", "0005_directory_queue.sql", "0006_consent_record.sql", "0007_open_center.sql", "0008_provision_org.sql", "0009_zalo.sql", "0010_claim_guardian.sql", "0011_signin_microsoft_email.sql", "0012_add_to_class_many.sql"]);
+    expect(await migrate(pool)).toEqual(["0001_policies.sql", "0002_identity.sql", "0003_revocation.sql", "0004_consent_text.sql", "0005_directory_queue.sql", "0006_consent_record.sql", "0007_open_center.sql", "0008_provision_org.sql", "0009_zalo.sql", "0010_claim_guardian.sql", "0011_signin_microsoft_email.sql", "0012_add_to_class_many.sql", "0013_attachment_per_org.sql"]);
     expect(await migrate(pool)).toEqual([]);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(2);
     expect(await seedIfMissing(pool, seedPolicies())).toBe(0);
@@ -289,6 +325,31 @@ describe.skipIf(!ADMIN_URL)("policy store on PostgreSQL", () => {
       o2.create({ name: "Race", rules: [{ action: "students:view" }] }),
     ]);
     expect(both.map((r) => (res(r).ok ? "ok" : reason(r))).sort()).toEqual(["name_taken", "ok"]);
+  });
+
+  it("AR-1: an attachment of a member outside the seed directory is kept (a real school's staff)", async () => {
+    const store = pgStore(pool);
+    const r = await store.write(ORG_NOVA, (st) =>
+      rolePolicy(
+        st,
+        {
+          viewer: OLIVIA,
+          orgId: ORG_NOVA,
+          nowIso: new Date().toISOString(),
+          newRef: () => `policy-ar1-${randomBytes(3).toString("hex")}`,
+          viewerIsAdmin: true,
+          target: { principalId: "stf-real-1", role: "staff", orgAdmin: false },
+        },
+        "Basic (no staff access)",
+        [],
+      ),
+    );
+    expect(r.ok).toBe(true);
+    const back = await store.read(ORG_NOVA);
+    expect(back.attachments.get("stf-real-1")).toBe(r.ok ? r.policyRef : "");
+    expect(back.policies.find((p) => p.name === "Basic (no staff access)")?.rules).toEqual([]);
+    // the same label in another organization is another member
+    expect((await store.read(ORG_LUMEN)).attachments.has("stf-real-1")).toBe(false);
   });
 
   it("identity links on PostgreSQL: invite first, bind by sub, one link per principal (ADR-047)", async () => {

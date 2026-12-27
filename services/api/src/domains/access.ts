@@ -9,7 +9,12 @@
  * Results come back as the contract's `PolicyResult` (`ok` true / false) with an HTTP status:
  * 200 ok · 403 not_admin · 404 not_found · 422 invalid · 409 the other refusals.
  */
-import type { AccessAdminView, PolicyRefusal, PolicyResult } from "@ogc/contracts";
+import type {
+  AccessAdminView,
+  PolicyRefusal,
+  PolicyResult,
+  RolePolicyResult,
+} from "@ogc/contracts";
 import { z } from "zod";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { audit } from "../audit.js";
@@ -184,5 +189,58 @@ export function registerAccess(app: Api, iios: IiosClient): void {
       payload: { principalId, policyRef: b.policyRef },
       resource: { member: principalId, policy: b.policyRef },
     };
+  });
+
+  // AR-1 (owner 27/12): narrow a staff member to the rules of their roles ("Basic": no rule), or
+  // lift it (rules null). IIOS decides: an org admin only, never oneself, never an org admin,
+  // staff only. AR-2 computes the rules from the role catalogue.
+  const RoleBody = z.object({
+    name: z.string().min(3).max(100),
+    rules: z.array(z.unknown()).max(20).nullable(),
+  });
+  app.secured("PUT", "/v1/access/members/:principalId/role-policy", async (caller, req, reply) => {
+    const principalId = (req.params as { principalId: string }).principalId;
+    const parsed = RoleBody.safeParse(req.body ?? {});
+    if (!parsed.success || !REF.test(principalId))
+      return reply.code(400).send({ ok: false, reason: "invalid", detail: "bad request" });
+    const resource = { member: principalId, rolePolicy: parsed.data.name };
+    if (!(await needAdmin(caller, reply, resource))) return;
+    try {
+      await caller.write(
+        `PUT /v1/access/members/${principalId}/role-policy`,
+        parsed.data,
+        async () => {
+          const r = await ask(caller, req, "role-policy", { principalId, ...parsed.data });
+          const b = r.kind === "ok" ? (r.body as RolePolicyResult) : null;
+          if (r.kind !== "ok" && r.kind !== "not_admin") throw new IiosUnavailable();
+          if (b && typeof b.ok !== "boolean") throw new IiosUnavailable();
+          const result: RolePolicyResult = b ?? { ok: false, reason: "not_admin" };
+          return {
+            status: result.ok
+              ? 200
+              : result.reason === "not_admin"
+                ? 403
+                : result.reason === "not_found"
+                  ? 404
+                  : result.reason === "invalid"
+                    ? 422
+                    : 409,
+            body: result,
+            audit: {
+              action: "access:role-policy",
+              resource,
+              outcome: result.ok ? "allowed" : "denied",
+              ...(result.ok ? {} : { reason: result.reason }),
+              after: result.ok
+                ? { policyRef: result.policyRef, rules: parsed.data.rules }
+                : undefined,
+            },
+          };
+        },
+      );
+    } catch (e) {
+      if (e instanceof IiosUnavailable) return reply.code(503).send({ error: "iios_unavailable" });
+      throw e;
+    }
   });
 }

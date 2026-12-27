@@ -96,7 +96,8 @@ export const GrantNarrowing = z.discriminatedUnion("state", [
     policyRef: z.string().min(1), // opaque IIOS reference
     version: z.number().int().min(1),
     name: z.string(), // display only
-    rules: z.array(PolicyRule).min(1),
+    // AR-1: a policy with no rule is "Basic" — none of the role's actions (owner 27/12)
+    rules: z.array(PolicyRule),
   }),
   z.object({ state: z.literal("unavailable") }),
 ]);

@@ -11,13 +11,14 @@
  */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
-import { IiosGrantedContext, type IiosContextResolution } from "@ogc/contracts";
+import { IiosGrantedContext, type IiosContextResolution, type PolicyRule } from "@ogc/contracts";
 import {
   adminView,
   isOrgAdmin,
   memoryStore,
   narrowingFor,
   ops,
+  rolePolicy,
   type AdminCall,
   type PolicyRecord,
   type PolicyStore,
@@ -867,6 +868,49 @@ export function buildIiosMock(opts: IiosMockOptions): {
     if (ref === undefined)
       return { ok: false, reason: "invalid", detail: "policyRef", path: "policyRef" };
     return store.write(c.orgId, (s) => ops.attach(s, c, String(b.principalId ?? ""), ref));
+  });
+
+  // AR-1 (owner 27/12): OGC asks to narrow a staff member to the rules of their roles ("Basic":
+  // no rule), or to lift it. IIOS opens the caller's grant itself and decides from its own member
+  // data — the kernel in production — that the caller is an org admin and the target a staff
+  // member (never oneself, never an org admin).
+  app.post("/v1/admin/role-policy", async (req, reply) => {
+    const b = body(req);
+    const p = open(opts.key, typeof b.grant === "string" ? b.grant : "");
+    if (!p || p.cid !== opts.clientId || (await revocations.has(p.jti)) || p.exp * 1000 <= now())
+      return reply.code(401).send({ error: "grant" });
+    if (typeof b.orgId !== "string" || b.orgId !== p.org) return reply.code(401).send({ error: "grant" });
+    const target = typeof b.principalId === "string" ? b.principalId.slice(0, 64) : "";
+    const rules = b.rules === null ? null : Array.isArray(b.rules) ? (b.rules as PolicyRule[]) : undefined;
+    if (!target || rules === undefined || typeof b.name !== "string")
+      return { ok: false, reason: "invalid", detail: "principalId, name, rules" };
+    const who = async (pid: string) => {
+      if (opts.kernel) {
+        const k = await kernelMember(p.org, pid);
+        return k ? { principalId: pid, role: k.role as string, orgAdmin: k.orgAdmin } : null;
+      }
+      const m = MEMBERS.find((x) => x.principalId === pid && x.orgId === p.org);
+      return m && m.role
+        ? { principalId: pid, role: m.role === "admin" ? "staff" : m.role, orgAdmin: m.role === "admin" }
+        : null;
+    };
+    const viewer = await who(p.sub);
+    const t = await who(target);
+    return store.write(p.org, (s) =>
+      rolePolicy(
+        s,
+        {
+          viewer: p.sub,
+          orgId: p.org,
+          nowIso: new Date(now()).toISOString(),
+          newRef: () => `policy-${randomUUID().slice(0, 8)}`,
+          viewerIsAdmin: !!viewer?.orgAdmin,
+          target: t,
+        },
+        b.name as string,
+        rules,
+      ),
+    );
   });
 
   app.get("/v1/orgs/:orgId", async (req, reply) => {

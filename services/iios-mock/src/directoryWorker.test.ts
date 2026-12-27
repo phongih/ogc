@@ -95,6 +95,21 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
   };
   const k1 = async (sql: string, args: unknown[]) => (await w.kernel.query(sql, args)).rows[0];
 
+  it("AR-1: a staff member comes with a role policy (Basic), attached before they can sign in", async () => {
+    expect(await run("add_person", {
+      id: "stf-basic", role: "staff", name: "Basic Bea", email: "bea@example.com", center: "c1",
+      policy: { name: "Basic (no staff access)", rules: [] },
+    })).toMatchObject({ state: "applied" });
+    const a = (await w.iios.query("select a.policy_ref, p.rules from iios_attachment a join iios_policy p on p.ref = a.policy_ref where a.org_id = $1 and a.principal_id = 'stf-basic'", [O])).rows[0];
+    expect(a?.rules).toEqual([]);
+    // a policy goes with a staff member only, and must be in the catalogue
+    expect(await run("add_person", { id: "tch-pol", role: "teacher", name: "T", email: "t-pol@example.com", policy: { name: "Basic (no staff access)", rules: [] } }))
+      .toMatchObject({ state: "rejected", error: "bad_policy" });
+    expect(await run("add_person", { id: "stf-bad", role: "staff", name: "S", email: "s-bad@example.com", center: "c1", policy: { name: "X role", rules: [{ action: "root:all" }] } }))
+      .toMatchObject({ state: "rejected", error: "bad_policy" });
+    expect(await k1("select count(*)::int n from authz.principals where org_id = $1 and principal_id = $2", [O, uuid5("stf-bad")])).toEqual({ n: 0 });
+  });
+
   it("adds a teacher: kernel principal + person, OGC teacher, an open invite", async () => {
     expect(await run("add_person", { id: "tch-ann", role: "teacher", name: "Ann", email: "Ann@Example.com" })).toMatchObject({ state: "applied" });
     expect(await k1("select principal_type, label from authz.principals where org_id = $1 and principal_id = $2", [O, uuid5("tch-ann")]))
