@@ -12,7 +12,9 @@
  */
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { migrate } from "./pgStore.js";
+import { migrate, pgStore } from "./pgStore.js";
+import { rolePolicy, validateRules } from "./policies.js";
+import type { PolicyRule } from "@ogc/contracts";
 import { pgIdentityStore } from "./identity.js";
 // @ts-expect-error — plain .mjs shared with the directory tool (no types)
 import * as P from "../../../ops/pilot/provision.mjs";
@@ -20,7 +22,7 @@ import * as P from "../../../ops/pilot/provision.mjs";
 import { uuid5 } from "../../../ops/iios/gen-seed.mjs";
 // @ts-expect-error — plain .mjs tool (no types)
 import { iiosSql as dirIiosSql, kernelSql as dirKernelSql, ogcSql as dirOgcSql, validate as dirValidate } from "../../../ops/pilot/directory.mjs";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 export interface WorkerPools {
   iios: pg.Pool; // the IIOS database (queue, identity links)
@@ -136,8 +138,24 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
         if (learners.length === 0) refuse("guardian_needs_learner");
         for (const l of learners) if (!(await principal(l, "learner"))) refuse("unknown_learner");
       }
+      // AR-1 (owner 27/12): a staff member may come with a role policy ("Basic": no rule), attached
+      // before they can sign in — never a moment with the staff role's full access
+      const pol = p.policy && typeof p.policy === "object" ? (p.policy as { name?: unknown; rules?: unknown }) : null;
+      if (pol && (person.role !== "staff" || typeof pol.name !== "string" || !Array.isArray(pol.rules) ||
+          validateRules(org, pol.rules)))
+        refuse("bad_policy");
       await tx(w.kernel, P.kernelAddPerson(org, person, personId, uuid5(by)));
       await tx(w.ogc, P.ogcAddPerson(org, person));
+      if (pol) {
+        const r = await pgStore(w.iios).write(org, (st) =>
+          rolePolicy(st, {
+            viewer: by, orgId: org, nowIso: new Date().toISOString(),
+            newRef: () => `policy-${randomUUID().slice(0, 8)}`,
+            viewerIsAdmin: true, // the queue takes requests from org admins only
+            target: { principalId: person.id, role: "staff", orgAdmin: false },
+          }, String(pol.name), pol.rules as PolicyRule[]));
+        if (!r.ok) refuse("bad_policy");
+      }
       if (person.email) await pgIdentityStore(w.iios).invite({ orgId: org, principalId: person.id, email: person.email, invitedBy: `ui:${by}` });
       for (const l of learners)
         await w.iios.query(

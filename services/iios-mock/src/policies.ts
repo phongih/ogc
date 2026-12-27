@@ -22,6 +22,7 @@ import {
   type PolicyRefusal,
   type PolicyResult,
   type PolicyVersion,
+  type RolePolicyResult,
 } from "@ogc/contracts";
 import { MEMBERS, ORGS, type Member } from "./seed.js";
 
@@ -103,7 +104,8 @@ export function narrowingFor(m: Member, s: OrgPolicies): GrantNarrowing {
   const ref = s.attachments.get(m.principalId);
   if (!ref) return { state: "none" };
   const p = s.policies.find((x) => x.ref === ref);
-  if (!p || p.status !== "active" || p.orgId !== m.orgId || p.rules.length === 0)
+  // AR-1: a policy with no rule is "Basic" (none of the role's actions), not an error
+  if (!p || p.status !== "active" || p.orgId !== m.orgId)
     return { state: "unavailable" }; // fail-closed: attached but unresolvable
   return { state: "policy", policyRef: p.ref, version: p.version, name: p.name, rules: p.rules };
 }
@@ -114,9 +116,12 @@ type Invalid = { detail: string; path: string };
 
 export function validateRules(orgId: string, raw: unknown): Invalid | null {
   if (!Array.isArray(raw)) return { detail: "rules must be a list", path: "rules" };
-  if (raw.length < 1 || raw.length > 20)
-    return { detail: "a policy needs 1–20 rules", path: "rules" };
-  const orgCenters = new Set(ORGS.find((o) => o.id === orgId)?.centers.map((c) => c.id) ?? []);
+  // AR-1: 0 rules is "Basic" (none of the role's actions)
+  if (raw.length > 20) return { detail: "a policy has at most 20 rules", path: "rules" };
+  // centers are checked against the seed organizations only (a real school's centers live in the
+  // kernel; a wrong id there only narrows more)
+  const seedOrg = ORGS.find((o) => o.id === orgId);
+  const orgCenters = new Set(seedOrg?.centers.map((c) => c.id) ?? []);
   for (let i = 0; i < raw.length; i++) {
     const parsed = PolicyRule.safeParse(raw[i]);
     if (!parsed.success) {
@@ -136,7 +141,7 @@ export function validateRules(orgId: string, raw: unknown): Invalid | null {
         };
     const cs = rule.criteria?.centerId ?? [];
     for (let j = 0; j < cs.length; j++)
-      if (!orgCenters.has(cs[j]))
+      if (seedOrg && !orgCenters.has(cs[j]))
         return { detail: "unknown center", path: `rules[${i}].criteria.centerId[${j}]` };
     const ro = rule.readonlyFields ?? [];
     for (let j = 0; j < ro.length; j++)
@@ -352,3 +357,70 @@ export const ops = {
     ]);
   },
 };
+
+
+// ── AR-1: role policies (OGC computes a staff member's rules from their roles) ──────────────────
+export interface RolePolicyCall {
+  viewer: string;
+  orgId: string;
+  nowIso: string;
+  newRef: () => string;
+  /** decided by IIOS from its own member data (the kernel in production), never from OGC */
+  viewerIsAdmin: boolean;
+  /** the member to narrow, as IIOS knows them (null: not a member) */
+  target: { principalId: string; role: string; orgAdmin: boolean } | null;
+}
+
+/**
+ * Attach the policy named `name` with `rules` to a staff member (made or brought up to date as
+ * needed; a policy is shared by everyone with the same role set), or detach (`rules` null: the
+ * staff role's full access again). Only an org admin; never oneself; never an org admin; staff only.
+ */
+export function rolePolicy(
+  s: OrgPolicies,
+  c: RolePolicyCall,
+  name: string,
+  rules: PolicyRule[] | null,
+): { result: RolePolicyResult; changes: Change[] } {
+  const no = (reason: Extract<RolePolicyResult, { ok: false }>["reason"], detail?: string) => ({
+    result: { ok: false as const, reason, ...(detail ? { detail } : {}) },
+    changes: [] as Change[],
+  });
+  if (!c.viewerIsAdmin) return no("not_admin");
+  if (!c.target) return no("not_found");
+  if (c.target.principalId === c.viewer) return no("self");
+  if (c.target.orgAdmin || c.target.role !== "staff") return no("not_applicable");
+  const member = c.target.principalId;
+  if (rules === null)
+    return {
+      result: { ok: true, policyRef: null, version: null },
+      changes: [{ kind: "attach", principalId: member, orgId: c.orgId, ref: null }],
+    };
+  const n = name.trim();
+  if (n.length < 3 || n.length > 100) return no("invalid", "name must be 3–100 characters");
+  const bad = validateRules(c.orgId, rules);
+  if (bad) return no("invalid", bad.detail);
+  const clean = cleanRules(rules);
+  const changes: Change[] = [];
+  const cur = s.policies.find((p) => p.name.toLowerCase() === n.toLowerCase());
+  let p: PolicyRecord;
+  if (!cur) {
+    p = {
+      ref: c.newRef(),
+      orgId: c.orgId,
+      name: n,
+      description: "Role policy (OGC)",
+      status: "active",
+      rules: clean,
+      version: 1,
+      updatedAt: c.nowIso,
+      history: [],
+    };
+    changes.push({ kind: "policy", policy: p, entry: entry(p, c.viewer, "created") });
+  } else if (cur.status !== "active" || JSON.stringify(cur.rules) !== JSON.stringify(clean)) {
+    p = { ...cur, history: [], status: "active", rules: clean, version: cur.version + 1, updatedAt: c.nowIso };
+    changes.push({ kind: "policy", policy: p, entry: entry(p, c.viewer, "revised") });
+  } else p = cur;
+  changes.push({ kind: "attach", principalId: member, orgId: c.orgId, ref: p.ref });
+  return { result: { ok: true, policyRef: p.ref, version: p.version }, changes };
+}

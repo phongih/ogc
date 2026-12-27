@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import type { PolicyRule, PolicyVersion } from "@ogc/contracts";
 import type { Change, OrgPolicies, PolicyRecord, PolicyStore } from "./policies.js";
-import { MEMBERS } from "./seed.js";
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations", import.meta.url));
 const NAME = /^\d{4}_[a-z0-9_]+\.sql$/;
@@ -170,12 +169,10 @@ async function load(c: pg.PoolClient, orgId: string): Promise<OrgPolicies> {
           change: h.change,
         })),
     })),
-    // only principals IIOS knows as members of this organization
-    attachments: new Map(
-      at
-        .filter((a) => MEMBERS.some((m) => m.principalId === a.principal_id && m.orgId === orgId))
-        .map((a) => [a.principal_id, a.policy_ref]),
-    ),
+    // AR-1: the organization's attachments (only the admin operations write them, after checking
+    // the member). Before, only the seed directory's members were kept, so a real school's
+    // policies never reached a grant.
+    attachments: new Map(at.map((a) => [a.principal_id, a.policy_ref])),
   };
 }
 
@@ -208,7 +205,7 @@ async function apply(c: pg.PoolClient, changes: Change[]): Promise<void> {
     } else {
       await c.query(
         `insert into iios_attachment (principal_id, org_id, policy_ref) values ($1, $2, $3)
-         on conflict (principal_id) do update set org_id = excluded.org_id, policy_ref = excluded.policy_ref`,
+         on conflict (org_id, principal_id) do update set policy_ref = excluded.policy_ref`,
         [ch.principalId, ch.orgId, ch.ref],
       );
     }

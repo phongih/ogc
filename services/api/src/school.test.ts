@@ -101,7 +101,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       body: JSON.stringify({ principalId, orgId }),
     });
     const g = ((await r.json()) as { grant: string }).grant;
-    return (method: "GET" | "POST", url: string, body?: unknown) =>
+    return (method: "GET" | "POST" | "PUT", url: string, body?: unknown) =>
       api.inject({
         method,
         url,
@@ -1676,6 +1676,32 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       state.policies.delete("pol-basic");
     }
     // without a policy, as before
+    expect((await (await as(SAM))("GET", "/v1/students")).statusCode).toBe(200);
+  });
+
+  it("AR-1: the school's administrator narrows a staff member to Basic through IIOS, and lifts it", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const put = (c: Call, rules: unknown[] | null) =>
+      c("PUT", `/v1/access/members/${SAM}/role-policy`, { name: "Basic (no staff access)", rules });
+    try {
+      expect((await put(await as(SAM), [])).statusCode).toBe(403); // not an org admin
+      expect(json<{ ok: boolean }>(await put(admin, [])).ok).toBe(true);
+      const sam = await as(SAM);
+      const me = json<{ narrowing: { state: string; rules: unknown[] } }>(await sam("GET", "/v1/me/access"));
+      expect(me.narrowing).toMatchObject({ state: "policy", rules: [] });
+      expect((await sam("GET", "/v1/students")).statusCode).toBe(403);
+      expect((await sam("GET", "/v1/avatars")).statusCode).toBe(200);
+      expect(
+        json<{ reason: string }>(
+          await admin("PUT", `/v1/access/members/iios-principal-teacher-1/role-policy`, {
+            name: "Basic (no staff access)",
+            rules: [],
+          }),
+        ).reason,
+      ).toBe("not_applicable");
+    } finally {
+      await put(admin, null);
+    }
     expect((await (await as(SAM))("GET", "/v1/students")).statusCode).toBe(200);
   });
 
