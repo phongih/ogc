@@ -487,7 +487,14 @@ export interface SchoolOverview {
   learners: number;
   canManage: boolean;
   /** K12-R-1: what this person may change: every programme (and the school-wide steps), or some */
-  scope?: { all: boolean; manager: boolean; programmes: string[]; qa?: boolean };
+  scope?: {
+    all: boolean;
+    manager: boolean;
+    programmes: string[];
+    qa?: boolean;
+    /** CP-1: what the caller leads as a Subject Lead */
+    leads?: { programmeId: string; subjectId: string | null; group: string | null }[];
+  };
 }
 
 export interface YearStudent {
@@ -1041,12 +1048,16 @@ export interface SchoolPosition {
   name: string;
   /** K12-R-2: the account the role sits on */
   role: "staff" | "teacher" | null;
-  kind: "academic_manager" | "coordinator" | "qa";
+  kind: "academic_manager" | "coordinator" | "qa" | "subject_lead";
   /** a coordinator's programme (null: the academic manager, or the MOET coordinator) */
   programmeId: string | null;
   programmeName: string | null;
   /** the MOET coordinator: every GDPT 2018 programme */
   moet: boolean;
+  /** CP-1: a Subject Lead leads one subject, or one subject group, of the programme */
+  subjectId?: string | null;
+  subjectName?: string | null;
+  subjectGroup?: string | null;
   appointedBy: string;
   appointedAt: string;
 }
@@ -1058,6 +1069,8 @@ export interface SchoolPositions {
   canAppointManager: boolean;
   /** the academic manager (or the administrator) appoints coordinators */
   canAppointCoordinators: boolean;
+  /** CP-1: the programmes whose Subject Leads the caller appoints (their coordinators, the manager) */
+  subjectLeadProgrammes?: string[];
 }
 
 // ── K12-MB-4: ManageBac units (with their planner) and coursework, read only ────────────────────
@@ -1096,4 +1109,124 @@ export interface TasksRead {
   tasks: number;
   /** classes ManageBac did not answer for this time (left as they were) */
   unread: number;
+}
+
+// ── CP-1: assessment criteria and Subject Leads ─────────────────────────────────────────────────
+/** the scale a criterion is assessed on (versioned scales come with the gradebook, K12-3) */
+export type CriterionScale = "myp_0_8" | "pyp_5" | "dp_1_7" | "letter_a_e";
+export const CRITERION_SCALES: { key: CriterionScale; label: string }[] = [
+  { key: "myp_0_8", label: "Levels 0–8 (MYP)" },
+  { key: "pyp_5", label: "Emerging … Extending (PYP)" },
+  { key: "dp_1_7", label: "Grades 1–7 (DP)" },
+  { key: "letter_a_e", label: "Letters A–E (TOK, EE)" },
+];
+/** PYP's 5-level scale, official from 2026-2027 (owner, 27/12) */
+export const PYP_LEVELS = ["Emerging", "Developing", "Demonstrating", "Connecting", "Extending"];
+
+/**
+ * The MYP assessment criteria by subject group: IB's official criterion names only (no
+ * descriptors, no guide text). Matched to a subject by its group name.
+ */
+export const IB_MYP_CRITERIA: { group: string; aliases: string[]; criteria: string[] }[] = [
+  {
+    group: "Language and literature",
+    aliases: ["language and literature", "language literature", "language a"],
+    criteria: ["Analysing", "Organizing", "Producing text", "Using language"],
+  },
+  {
+    group: "Language acquisition",
+    aliases: ["language acquisition", "language b"],
+    criteria: ["Listening", "Reading", "Speaking", "Writing"],
+  },
+  {
+    group: "Individuals and societies",
+    aliases: ["individuals and societies", "individuals societies"],
+    criteria: ["Knowing and understanding", "Investigating", "Communicating", "Thinking critically"],
+  },
+  {
+    group: "Sciences",
+    aliases: ["sciences", "science"],
+    criteria: [
+      "Knowing and understanding",
+      "Inquiring and designing",
+      "Processing and evaluating",
+      "Reflecting on the impacts of science",
+    ],
+  },
+  {
+    group: "Mathematics",
+    aliases: ["mathematics", "maths", "math"],
+    criteria: [
+      "Knowing and understanding",
+      "Investigating patterns",
+      "Communicating",
+      "Applying mathematics in real-life contexts",
+    ],
+  },
+  {
+    group: "Arts",
+    aliases: ["arts", "the arts", "visual arts", "performing arts"],
+    criteria: ["Investigating", "Developing", "Creating or performing", "Evaluating"],
+  },
+  {
+    group: "Physical and health education",
+    aliases: ["physical and health education", "phe", "physical health education"],
+    criteria: [
+      "Knowing and understanding",
+      "Planning for performance",
+      "Applying and performing",
+      "Reflecting and improving performance",
+    ],
+  },
+  {
+    group: "Design",
+    aliases: ["design"],
+    criteria: ["Inquiring and analysing", "Developing ideas", "Creating the solution", "Evaluating"],
+  },
+];
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+/** the MYP criteria for a subject group name (null: not an MYP subject group) */
+export function mypCriteriaFor(group: string): string[] | null {
+  const g = norm(group);
+  if (!g) return null;
+  const hit = IB_MYP_CRITERIA.find((x) => x.aliases.some((a) => norm(a) === g));
+  return hit ? hit.criteria : null;
+}
+
+export interface SchoolCriterion {
+  id: string;
+  subjectId: string;
+  code: string;
+  name: string;
+  scale: CriterionScale;
+  sort: number;
+  source: "school" | "ib_myp";
+}
+export interface CriteriaSubject {
+  id: string;
+  name: string;
+  group: string;
+  grades: number[];
+  /** the caller may change this subject's criteria (coordinator, academic manager, Subject Lead) */
+  canEdit: boolean;
+  criteria: SchoolCriterion[];
+}
+export interface CriteriaView {
+  programmeId: string;
+  preset: string;
+  subjects: CriteriaSubject[];
+  /** an MYP programme: the official A–D criteria can be added by subject group */
+  mypPreset: boolean;
+}
+export interface MypPresetResult {
+  added: number;
+  subjects: number;
+  /** subject groups no MYP criteria were found for */
+  unmatched: string[];
 }

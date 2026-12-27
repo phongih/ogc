@@ -23,6 +23,25 @@ export interface AcademicScope {
   programmes: Set<string>;
   /** QA-0: holds the QA role (reads every programme's compliance, changes nothing) */
   qa?: boolean;
+  /** CP-1: the subjects or subject groups the caller leads (Subject Lead), by programme */
+  leads?: { programmeId: string; subjectId: string | null; group: string | null }[];
+}
+
+/**
+ * CP-1: may the caller change this subject's own planning material (criteria, unit feedback)?
+ * Its programme's coordinator (and the manager, the administrators), or its Subject Lead.
+ */
+export function leadsSubject(
+  sc: AcademicScope,
+  s: { id: string; programme_id: string; group_name: string },
+): boolean {
+  if (sc.programmes.has(s.programme_id)) return true;
+  const g = s.group_name.trim().toLowerCase();
+  return (sc.leads ?? []).some(
+    (l) =>
+      l.programmeId === s.programme_id &&
+      (l.subjectId ? l.subjectId === s.id : !!g && l.group!.trim().toLowerCase() === g),
+  );
 }
 
 export const NO_SCOPE: AcademicScope = { all: false, manager: false, programmes: new Set() };
@@ -34,7 +53,7 @@ export async function academicScope(tx: TenantTx, c: Caller): Promise<AcademicSc
   if (c.ctx.role !== "staff" && c.ctx.role !== "teacher") return NO_SCOPE;
   const rows = await tx
     .selectFrom("k12_position")
-    .select(["kind", "programme_id", "moet"])
+    .select(["kind", "programme_id", "moet", "subject_id", "subject_group"])
     .where("principal_id", "=", c.ctx.principalId)
     .where("ended_at", "is", null)
     .execute();
@@ -52,7 +71,14 @@ export async function academicScope(tx: TenantTx, c: Caller): Promise<AcademicSc
       else if (coord.some((r) => r.moet) && p.preset.startsWith("gdpt")) ids.add(p.id);
     }
   }
-  return { all, manager, programmes: ids, qa };
+  const leads = rows
+    .filter((r) => r.kind === "subject_lead" && r.programme_id)
+    .map((r) => ({
+      programmeId: r.programme_id!,
+      subjectId: r.subject_id,
+      group: r.subject_group,
+    }));
+  return { all, manager, programmes: ids, qa, ...(leads.length ? { leads } : {}) };
 }
 
 /** The programme of a resource, for the scope check (undefined: not found). */

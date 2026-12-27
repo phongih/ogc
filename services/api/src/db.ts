@@ -956,13 +956,28 @@ export interface StaffAccessTable {
   updated_by: string;
   updated_at: Date;
 }
+export interface K12CriterionTable {
+  org_id: string;
+  id: string;
+  subject_id: string;
+  code: string;
+  name: string;
+  scale: "myp_0_8" | "pyp_5" | "dp_1_7" | "letter_a_e";
+  sort: Generated<number>;
+  source: Generated<"school" | "ib_myp">;
+  active: Generated<boolean>;
+  updated_by: string;
+  updated_at: Date;
+}
 export interface K12PositionTable {
   org_id: string;
   id: string;
   principal_id: string;
-  kind: "academic_manager" | "coordinator" | "qa";
+  kind: "academic_manager" | "coordinator" | "qa" | "subject_lead";
   programme_id: string | null;
   moet: Generated<boolean>;
+  subject_id: string | null;
+  subject_group: string | null;
   appointed_by: string;
   appointed_at: Date;
   ended_by: string | null;
@@ -1484,6 +1499,7 @@ export interface DB {
   k12_mb_stage: K12MbStageTable;
   k12_photo_basis: K12PhotoBasisTable;
   k12_position: K12PositionTable;
+  k12_criterion: K12CriterionTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;
   k12_mb_course: K12MbCourseTable;

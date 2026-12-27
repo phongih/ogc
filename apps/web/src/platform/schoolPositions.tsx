@@ -14,13 +14,15 @@ import { useSignedIn } from "./App";
 import { Field, INPUT, Problem, useSchoolWrite } from "./schoolKit";
 
 const titleOf = (p: SchoolPosition, t: (k: string) => string) =>
-  p.kind === "academic_manager"
-    ? t("Academic Manager")
-    : p.kind === "qa"
-      ? t("QA (quality assurance)")
-      : p.moet
-        ? t("MOET Coordinator")
-        : `${p.programmeName ?? ""} Coordinator`;
+  p.kind === "subject_lead"
+    ? `${p.programmeName ?? ""} ${t("Subject Lead")} · ${p.subjectGroup ?? p.subjectName ?? ""}`
+    : p.kind === "academic_manager"
+      ? t("Academic Manager")
+      : p.kind === "qa"
+        ? t("QA (quality assurance)")
+        : p.moet
+          ? t("MOET Coordinator")
+          : `${p.programmeName ?? ""} Coordinator`;
 
 export function PositionsTab({ o }: { o: SchoolOverview }) {
   const t = useT();
@@ -32,6 +34,8 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
   const save = useSchoolWrite();
   const [who, setWho] = useState("");
   const [what, setWhat] = useState("");
+  // CP-1: what a Subject Lead leads: "g:<group>" or "s:<subject id>"
+  const [led, setLed] = useState("");
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError || !q.data)
     return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
@@ -54,15 +58,28 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
             : []),
         ]
       : []),
+    ...o.programmes
+      .filter((p) => (v.subjectLeadProgrammes ?? []).includes(p.id))
+      .map((p) => ({ id: `sl:${p.id}`, label: `${p.name} ${t("Subject Lead")}` })),
   ];
+  const slProgramme = what.startsWith("sl:") ? what.slice(3) : "";
+  const slSubjects = o.subjects.filter((x) => x.active && x.programmeId === slProgramme);
+  const slGroups = [...new Set(slSubjects.map((x) => x.group.trim()).filter(Boolean))].sort();
   const body = () =>
-    what === "am"
-      ? { principal: who, kind: "academic_manager" }
-      : what === "qa"
-        ? { principal: who, kind: "qa" }
-        : what === "moet"
-          ? { principal: who, kind: "coordinator", moet: true }
-          : { principal: who, kind: "coordinator", programme: what.slice(2) };
+    slProgramme
+      ? {
+          principal: who,
+          kind: "subject_lead",
+          programme: slProgramme,
+          ...(led.startsWith("g:") ? { group: led.slice(2) } : { subject: led.slice(2) }),
+        }
+      : what === "am"
+        ? { principal: who, kind: "academic_manager" }
+        : what === "qa"
+          ? { principal: who, kind: "qa" }
+          : what === "moet"
+            ? { principal: who, kind: "coordinator", moet: true }
+            : { principal: who, kind: "coordinator", programme: what.slice(2) };
   return (
     <div className="space-y-4">
       <Card>
@@ -70,6 +87,9 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
         <p className="mb-3 text-sm text-muted">
           {t(
             "The Academic Manager is responsible for everything academic in the school and appoints the coordinators. A coordinator changes their own programme: subjects, grades, standards, subject classes, homerooms, bell schedules, timetables and sessions. School years, enrolment, promotion and ManageBac stay with the Academic Manager and the school's administrators. A role goes to a teacher or a staff member, on top of their account.",
+          )}{" "}
+          {t(
+            "A coordinator appoints the Subject Leads of their programme: a Subject Lead leads a subject group or a subject, changes its assessment criteria, reads its courses and comments its units.",
           )}
         </p>
         {v.positions.length === 0 ? (
@@ -78,7 +98,11 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
           <ul className="divide-y divide-border">
             {v.positions.map((p) => {
               const mayEnd =
-                p.kind !== "coordinator" ? v.canAppointManager : v.canAppointCoordinators;
+                p.kind === "subject_lead"
+                  ? (v.subjectLeadProgrammes ?? []).includes(p.programmeId ?? "")
+                  : p.kind !== "coordinator"
+                    ? v.canAppointManager
+                    : v.canAppointCoordinators;
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                   <span className="min-w-48 font-semibold">{titleOf(p, t)}</span>
@@ -122,7 +146,14 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
             }}
           >
             <Field label="Role">
-              <select className={INPUT} value={what} onChange={(e) => setWhat(e.target.value)}>
+              <select
+                className={INPUT}
+                value={what}
+                onChange={(e) => {
+                  setWhat(e.target.value);
+                  setLed("");
+                }}
+              >
                 <option value="">—</option>
                 {choices.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -131,6 +162,29 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
                 ))}
               </select>
             </Field>
+            {slProgramme ? (
+              <Field label="Subject group or subject">
+                <select className={INPUT} value={led} onChange={(e) => setLed(e.target.value)}>
+                  <option value="">—</option>
+                  {slGroups.length ? (
+                    <optgroup label={t("Subject groups")}>
+                      {slGroups.map((g) => (
+                        <option key={g} value={`g:${g}`}>
+                          {g}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
+                  <optgroup label={t("Subjects")}>
+                    {slSubjects.map((x) => (
+                      <option key={x.id} value={`s:${x.id}`}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </Field>
+            ) : null}
             <Field label="Teacher or staff member">
               <select className={INPUT} value={who} onChange={(e) => setWho(e.target.value)}>
                 <option value="">—</option>
@@ -141,7 +195,10 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
                 ))}
               </select>
             </Field>
-            <Button type="submit" disabled={!who || !what || save.isPending}>
+            <Button
+              type="submit"
+              disabled={!who || !what || (!!slProgramme && !led) || save.isPending}
+            >
               {t("Appoint")}
             </Button>
             <Problem r={save.data} />

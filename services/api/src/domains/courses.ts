@@ -29,7 +29,7 @@ import type {
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { UnsplashError, type Unsplash } from "../unsplash.js";
-import { academicScope, scopeClasses } from "./academicScope.js";
+import { academicScope, leadsSubject, scopeClasses } from "./academicScope.js";
 
 /** Largest course the API stores (canonical JSON characters); the database checks bytes too. */
 export const MAX_COURSE_CHARS = 200_000;
@@ -81,6 +81,8 @@ export interface Me {
   coordinates?: Set<string>;
   /** K12-CS: the programmes this teacher coordinates (reviews their courses) */
   coordProgrammes?: Set<string>;
+  /** CP-1: the subjects this teacher leads (Subject Lead): reads their courses, comments units */
+  leadSubjects?: Set<string>;
 }
 /** K12-CS: `{subject, grade?}` from the school's structure; the grade must be the subject's programme's. */
 async function placeOf(
@@ -246,9 +248,22 @@ export async function whoAmI(tx: TenantTx, caller: Caller): Promise<Me> {
   // K12-R-2: a coordinator reviews the courses of the teachers of their programme(s)
   let coordinates: Set<string> | undefined;
   let coordProgrammes: Set<string> | undefined;
+  let leadSubjects: Set<string> | undefined;
   if (teacherId) {
     const sc = await academicScope(tx, caller);
     if (sc.programmes.size) coordProgrammes = sc.programmes;
+    if (sc.leads) {
+      const subs = await tx
+        .selectFrom("k12_subject")
+        .select(["id", "programme_id", "group_name"])
+        .where(
+          "programme_id",
+          "in",
+          sc.leads.map((l) => l.programmeId),
+        )
+        .execute();
+      leadSubjects = new Set(subs.filter((x) => leadsSubject(sc, x)).map((x) => x.id));
+    }
     const classes = [...(await scopeClasses(tx, caller))];
     if (classes.length) {
       const rows = await sql<{ teacher_id: string }>`
@@ -264,6 +279,7 @@ export async function whoAmI(tx: TenantTx, caller: Caller): Promise<Me> {
     authors: (staff || !!teacherId) && authorize(ctx, "courses:author", { orgId: ctx.orgId }).allow,
     ...(coordinates ? { coordinates } : {}),
     ...(coordProgrammes ? { coordProgrammes } : {}),
+    ...(leadSubjects?.size ? { leadSubjects } : {}),
   };
 }
 
@@ -284,6 +300,7 @@ export function canEdit(me: Me, c: Stored): boolean {
 export function canRead(me: Me, c: Stored): boolean {
   if (me.staff) return true;
   if (coordinatorOf(me, c)) return true;
+  if (c.school && me.leadSubjects?.has(c.school.subjectId)) return true;
   return !!me.teacherId && (canEdit(me, c) || c.versions.length > 0);
 }
 /** Why `me` may NOT approve this course right now (null = may approve). */
