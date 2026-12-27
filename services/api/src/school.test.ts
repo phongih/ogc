@@ -467,15 +467,21 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect(audit.rows[0].n).toBeGreaterThan(10);
   });
 
-  it("an access policy without school:manage leaves staff read-only", async () => {
+  it("an access policy without school:manage (and no academic position) keeps staff out of the school", async () => {
+    // AR-0 (owner 27/12): a narrowed staff member reaches the school's academic routes with
+    // school:manage or an academic position only (before, a front desk could read the structure)
     state.attachments.set(SAM, "policy-front-desk-d1");
-    const sam = await as(SAM);
-    expect((await overview(sam)).canManage).toBe(false);
-    expect(
-      json<{ reason: string }>(await sam("POST", "/v1/school/programmes", { preset: "cambridge" }))
-        .reason,
-    ).toBe("access_policy");
-    state.attachments.clear();
+    try {
+      const sam = await as(SAM);
+      expect((await sam("GET", "/v1/school")).statusCode).toBe(403);
+      expect(
+        json<{ reason: string }>(
+          await sam("POST", "/v1/school/programmes", { preset: "cambridge" }),
+        ).reason,
+      ).toBe("access_policy");
+    } finally {
+      state.attachments.clear();
+    }
   });
 
   it("K12-R-1: the academic manager and the coordinators; a coordinator changes their programme only", async () => {
@@ -1612,6 +1618,65 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     await su.query(`delete from session where id = 'qa-s1'`);
     await admin("POST", `/v1/school/positions/${qa}/end`, {});
     expect((await tara("GET", "/v1/school/qa/compliance")).statusCode).toBe(403);
+  });
+
+  it("AR-0: a narrowed staff member reaches only what the policy and the route table allow", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const policy = (ref: string, rules: { action: string }[]) =>
+      state.policies.set(ref, {
+        ref,
+        orgId: NOVA,
+        name: ref,
+        description: null,
+        version: 1,
+        status: "active",
+        rules: rules as never,
+        updatedAt: new Date(NOW).toISOString(),
+        history: [],
+      });
+    policy("pol-marketing", [{ action: "brand:manage" }]);
+    policy("pol-basic", []);
+    try {
+      // a marketing role: the brand page, nothing else of the staff's
+      state.attachments.set(SAM, "pol-marketing");
+      let sam = await as(SAM);
+      expect((await sam("GET", "/v1/brand")).statusCode).toBe(200);
+      expect((await sam("GET", "/v1/me/access")).statusCode).toBe(200);
+      const no = await sam("GET", "/v1/students");
+      expect(no.statusCode).toBe(403);
+      expect(json<{ reason: string }>(no).reason).toBe("access_policy");
+      expect((await sam("GET", "/v1/billing/invoices")).statusCode).toBe(403);
+      expect((await sam("GET", "/v1/admissions/leads")).statusCode).toBe(403);
+      expect((await sam("GET", "/v1/school")).statusCode).toBe(403);
+      expect((await sam("GET", "/v1/school/qa/compliance")).statusCode).toBe(403);
+      // an academic position opens the school's academic routes (the handler narrows further)
+      const qa = json<{ id: string }>(
+        await admin("POST", "/v1/school/positions", { principal: SAM, kind: "qa" }),
+      ).id;
+      sam = await as(SAM);
+      expect((await sam("GET", "/v1/school/qa/compliance")).statusCode).toBe(200);
+      expect((await sam("GET", "/v1/school/managebac")).statusCode).toBe(403);
+      await admin("POST", `/v1/school/positions/${qa}/end`, {});
+      // "Basic" (a policy with no rule): only the person's own routes
+      state.attachments.set(SAM, "pol-basic");
+      sam = await as(SAM);
+      expect((await sam("GET", "/v1/me/access")).statusCode).toBe(200);
+      expect((await sam("GET", "/v1/avatars")).statusCode).toBe(200);
+      expect((await sam("GET", "/v1/brand")).statusCode).toBe(403);
+      expect((await sam("GET", "/v1/dashboard")).statusCode).toBe(403);
+      expect((await sam("GET", "/v1/letters")).statusCode).toBe(403);
+      expect((await sam("GET", "/v1/school/qa/compliance")).statusCode).toBe(403);
+      const denied = await su.query(
+        `select count(*)::int as n from audit_event where action = 'route:access' and outcome = 'denied'`,
+      );
+      expect(denied.rows[0].n).toBeGreaterThan(0);
+    } finally {
+      state.attachments.delete(SAM);
+      state.policies.delete("pol-marketing");
+      state.policies.delete("pol-basic");
+    }
+    // without a policy, as before
+    expect((await (await as(SAM))("GET", "/v1/students")).statusCode).toBe(200);
   });
 
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {

@@ -243,7 +243,8 @@ describe.skipIf(!hasPg)("brand & provider profile — API", () => {
     const r = await sam("POST", "/v1/brand/profile", { ...ok, tagline: "Changed" });
     expect(r.statusCode).toBe(403);
     expect(reason(r)).toBe("access_policy");
-    expect((await admin(sam)).canManage).toBe(false);
+    // AR-0: without brand:manage the brand page is closed, reading too
+    expect((await sam("GET", "/v1/brand")).statusCode).toBe(403);
     expect((await brand()).tagline).toBe("Small classes, real progress");
 
     // another organization's staff only touch their own profile

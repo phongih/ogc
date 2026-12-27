@@ -351,10 +351,12 @@ describe.skipIf(!hasPg)("Decision Engine — API", () => {
   it("the access policy decides: no engine:manage → refused; actions read-only → the rest still tunes", async () => {
     state.attachments.set(SAM, "policy-front-desk-d1"); // no engine:manage
     const fd = await as(SAM);
-    const low = await ruleOf(fd, "skill_low");
+    // AR-0: without engine:manage the Engine is closed, reading too
+    expect((await fd("GET", "/v1/engine/rules")).statusCode).toBe(403);
+    const o = await as(OLIVIA);
+    const low = await ruleOf(o, "skill_low");
     const r = await update(fd, low.id, { enabled: false });
     expect([r.statusCode, r.json().reason]).toEqual([403, "access_policy"]);
-    const o = await as(OLIVIA);
     const made = await o("POST", "/v1/access/policies", {
       name: "Engine thresholds",
       rules: [{ action: "engine:manage", readonlyFields: ["actions"] }],
