@@ -951,7 +951,7 @@ export interface K12PositionTable {
   org_id: string;
   id: string;
   principal_id: string;
-  kind: "academic_manager" | "coordinator";
+  kind: "academic_manager" | "coordinator" | "qa";
   programme_id: string | null;
   moet: Generated<boolean>;
   appointed_by: string;

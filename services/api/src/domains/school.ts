@@ -327,7 +327,12 @@ export function registerSchool(
         const sc = await academicScope(tx, caller);
         return {
           canManage: sc.all || sc.programmes.size > 0,
-          scope: { all: sc.all, manager: sc.manager, programmes: [...sc.programmes] },
+          scope: {
+            all: sc.all,
+            manager: sc.manager,
+            programmes: [...sc.programmes],
+            qa: sc.all || !!sc.qa || sc.programmes.size > 0,
+          },
         };
       })()),
     }));

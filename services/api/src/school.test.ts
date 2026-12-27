@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
+  QaCompliance,
   ClassAttendanceGrid,
   ClassTask,
   MbUnitsState,
@@ -508,7 +509,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     // the MYP coordinator (a teacher) changes MYP, nothing else
     const o = await overview(tara);
     expect(o.canManage).toBe(true);
-    expect(o.scope).toEqual({ all: false, manager: false, programmes: [myp] });
+    expect(o.scope).toEqual({ all: false, manager: false, programmes: [myp], qa: true });
     expect(
       (
         await tara("POST", "/v1/school/subjects", {
@@ -1518,6 +1519,99 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     expect(g.rows.length).toBeGreaterThan(0);
     for (const r of g.rows) expect(r.marks).toHaveLength(g.sessions.length);
     expect((await tara("GET", `/v1/classes/${A2E}/attendance-grid`)).statusCode).toBe(404);
+  });
+
+  it("QA-0: the QA role reads the compliance board (attendance taken, units planned), changes nothing", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const sam = await as(SAM);
+    const tara = await as(TARA_P);
+    expect((await tara("GET", "/v1/school/qa/compliance")).statusCode).toBe(403);
+    // only the school's administrator appoints QA
+    const ben = await as("iios-principal-teacher-2");
+    expect(
+      (await ben("POST", "/v1/school/positions", { principal: TARA_P, kind: "qa" })).statusCode,
+    ).toBe(403);
+    const qa = json<{ id: string }>(
+      await admin("POST", "/v1/school/positions", { principal: TARA_P, kind: "qa" }),
+    ).id;
+    expect(
+      json<{ reason: string }>(
+        await admin("POST", "/v1/school/positions", {
+          principal: TARA_P,
+          kind: "qa",
+          programme: myp,
+        }),
+      ).reason,
+    ).toBe("invalid");
+    const o = await overview(tara);
+    expect(o.scope).toMatchObject({ all: false, programmes: [], qa: true });
+    expect(o.canManage).toBe(false);
+    // a period of A2 Evening yesterday nobody marked; the homeroom check runs on school days
+    await su.query(
+      `insert into session (org_id, id, class_id, title, at) values ($1, 'qa-s1', $2, 'QA check', '2026-12-22T02:00:00Z')`,
+      [NOVA, A2E],
+    );
+    const v = json<QaCompliance>(await tara("GET", "/v1/school/qa/compliance?date=2026-12-22"));
+    expect(v.programmes.length).toBeGreaterThan(1);
+    expect(v.gradebook.available).toBe(false);
+    expect(v.attendance.date).toBe("2026-12-22");
+    const p = v.attendance.items.find((x) => x.kind === "period" && x.id === A2E);
+    expect(p).toMatchObject({ status: "missing", marked: 0 });
+    expect(v.attendance.periods.missing).toBeGreaterThan(0);
+    expect(v.attendance.periodsLevel).not.toBeNull();
+    // a future day is refused for today; the window lists past school days only
+    expect(
+      json<QaCompliance>(await tara("GET", "/v1/school/qa/compliance?date=2099-01-01")).attendance
+        .date,
+    ).toBe("2026-12-23");
+    // units: the class follows a course; its first unit runs from the year's start
+    const k = (
+      await su.query(
+        `select k.subject_id, to_char(y.starts_on, 'YYYY-MM-DD') as starts_on, y.programme_id
+           from k12_class k join k12_year y on y.id = k.year_id where k.class_id = $1`,
+        [A2E],
+      )
+    ).rows[0] as { subject_id: string; starts_on: string; programme_id: string };
+    const unitOf = async (week: string) =>
+      json<QaCompliance>(
+        await tara("GET", `/v1/school/qa/compliance?week=${week}`),
+      ).units.items.find((x) => x.classId === A2E);
+    expect((await unitOf(k.starts_on))!.status).toBe("no_unit");
+    const ref = json<{ ref: string }>(
+      await sam("POST", "/v1/courses", { title: "QA plan", school: { subject: k.subject_id } }),
+    ).ref;
+    const u = json<{ id: string }>(
+      await sam("POST", `/v1/courses/${ref}/units`, { title: "First", weeks: 4 }),
+    );
+    await sam("POST", `/v1/courses/${ref}/units`, { title: "Second", weeks: 3 });
+    await sam("POST", `/v1/classes/${A2E}/course`, { ref });
+    expect(await unitOf(k.starts_on)).toMatchObject({
+      status: "partial",
+      unit: { title: "First", source: "ogc" },
+      next: { title: "Second", ready: false },
+    });
+    const t = json<UnitTemplateView>(
+      await sam("GET", `/v1/school/unit-templates/${k.programme_id}`),
+    );
+    const textKey = t.template.sections
+      .flatMap((x) => x.components)
+      .find((c) => c.kind === "text")!.key;
+    await sam("POST", `/v1/courses/${ref}/units/${u.id}`, {
+      revision: 1,
+      answers: { [textKey]: "Planned" },
+    });
+    expect((await unitOf(k.starts_on))!.status).toBe("prepared");
+    // the week after both units: nothing running
+    const after = new Date(Date.parse(`${k.starts_on}T00:00:00Z`) + 8 * 7 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    expect((await unitOf(after))!.status).toBe("not_started");
+    // QA changes nothing
+    expect((await tara("POST", `/v1/classes/${A2E}/course`, { ref: null })).statusCode).toBe(404);
+    await sam("POST", `/v1/classes/${A2E}/course`, { ref: null });
+    await su.query(`delete from session where id = 'qa-s1'`);
+    await admin("POST", `/v1/school/positions/${qa}/end`, {});
+    expect((await tara("GET", "/v1/school/qa/compliance")).statusCode).toBe(403);
   });
 
   it("K12-R-2: the MOET coordinator marks the programme's homerooms and lessons, decides its absences", async () => {

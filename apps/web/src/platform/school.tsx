@@ -32,6 +32,7 @@ import { HomeroomTab } from "./schoolHomeroom";
 import { ManagebacTab } from "./schoolManagebac";
 import { PositionsTab } from "./schoolPositions";
 import { UnitTemplatesTab } from "./schoolUnitTemplates";
+import { QaTab } from "./schoolQa";
 import { Field, INPUT, Problem, subjectLabel, useSchoolWrite } from "./schoolKit";
 
 const PRESET_LABEL: Record<ProgrammePreset, string> = {
@@ -78,9 +79,11 @@ type Tab =
   | "classes"
   | "promotion"
   | "positions"
-  | "units";
+  | "units"
+  | "qa";
 // staff: staff only; coord: also a coordinator or the academic manager (K12-R-1)
-const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean }[] = [
+const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean; qa?: boolean }[] = [
+  { id: "qa", label: "QA", qa: true },
   { id: "programmes", label: "Programmes & grades" },
   { id: "years", label: "School years" },
   { id: "students", label: "Students of the year", staff: true, coord: true },
@@ -108,7 +111,9 @@ export function SchoolPage() {
     retry: false,
   });
   const coord = (q.data?.scope?.programmes.length ?? 0) > 0;
-  const tabs = TABS.filter((x) => staff || !x.staff || (coord && x.coord));
+  // QA-0: the compliance board, for the QA role, the academic manager, admins and coordinators
+  const qa = !!q.data?.scope?.qa;
+  const tabs = TABS.filter((x) => (x.qa ? qa : staff || !x.staff || (coord && x.coord)));
   const tab = (tabs.find((x) => x.id === params.get("tab"))?.id ?? "programmes") as Tab;
   const years = q.data?.years ?? [];
   const current = years.find((y) => y.current) ?? years[0];
@@ -177,11 +182,17 @@ export function SchoolPage() {
       tab !== "homeroom-attendance" &&
       tab !== "managebac" &&
       tab !== "positions" &&
-      tab !== "units" ? (
+      tab !== "units" &&
+      tab !== "qa" ? (
         <p className="text-sm text-muted">
           {t("Read-only: only staff with school:manage change the school.")}
         </p>
-      ) : o.scope && !o.scope.all && o.canManage && tab !== "positions" && tab !== "units" ? (
+      ) : o.scope &&
+        !o.scope.all &&
+        o.canManage &&
+        tab !== "positions" &&
+        tab !== "units" &&
+        tab !== "qa" ? (
         <p className="text-sm text-muted">
           {t("As coordinator you change only your programme: {list}.", {
             list: o.programmes
@@ -216,6 +227,8 @@ export function SchoolPage() {
         <ManagebacTab />
       ) : tab === "positions" ? (
         <PositionsTab o={o} />
+      ) : tab === "qa" ? (
+        <QaTab />
       ) : tab === "units" ? (
         <UnitTemplatesTab o={o} />
       ) : (

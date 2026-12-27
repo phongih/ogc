@@ -21,6 +21,8 @@ export interface AcademicScope {
   manager: boolean;
   /** the programmes a coordinator holds (all of them when `all`) */
   programmes: Set<string>;
+  /** QA-0: holds the QA role (reads every programme's compliance, changes nothing) */
+  qa?: boolean;
 }
 
 export const NO_SCOPE: AcademicScope = { all: false, manager: false, programmes: new Set() };
@@ -37,17 +39,20 @@ export async function academicScope(tx: TenantTx, c: Caller): Promise<AcademicSc
     .where("ended_at", "is", null)
     .execute();
   const manager = admin || rows.some((r) => r.kind === "academic_manager");
+  const qa = rows.some((r) => r.kind === "qa");
+  // a QA role gives no programme to change
+  const coord = rows.filter((r) => r.kind === "coordinator");
   const all = admin || manager;
   const ids = new Set<string>();
-  if (all || rows.length) {
+  if (all || coord.length) {
     const progs = await tx.selectFrom("k12_programme").select(["id", "preset"]).execute();
     for (const p of progs) {
       if (all) ids.add(p.id);
-      else if (rows.some((r) => r.programme_id === p.id)) ids.add(p.id);
-      else if (rows.some((r) => r.moet) && p.preset.startsWith("gdpt")) ids.add(p.id);
+      else if (coord.some((r) => r.programme_id === p.id)) ids.add(p.id);
+      else if (coord.some((r) => r.moet) && p.preset.startsWith("gdpt")) ids.add(p.id);
     }
   }
-  return { all, manager, programmes: ids };
+  return { all, manager, programmes: ids, qa };
 }
 
 /** The programme of a resource, for the scope check (undefined: not found). */

@@ -16,9 +16,11 @@ import { Field, INPUT, Problem, useSchoolWrite } from "./schoolKit";
 const titleOf = (p: SchoolPosition, t: (k: string) => string) =>
   p.kind === "academic_manager"
     ? t("Academic Manager")
-    : p.moet
-      ? t("MOET Coordinator")
-      : `${p.programmeName ?? ""} Coordinator`;
+    : p.kind === "qa"
+      ? t("QA (quality assurance)")
+      : p.moet
+        ? t("MOET Coordinator")
+        : `${p.programmeName ?? ""} Coordinator`;
 
 export function PositionsTab({ o }: { o: SchoolOverview }) {
   const t = useT();
@@ -38,7 +40,12 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
   const ib = core.filter((p) => !p.preset.startsWith("gdpt"));
   const hasMoet = core.some((p) => p.preset.startsWith("gdpt"));
   const choices = [
-    ...(v.canAppointManager ? [{ id: "am", label: t("Academic Manager") }] : []),
+    ...(v.canAppointManager
+      ? [
+          { id: "am", label: t("Academic Manager") },
+          { id: "qa", label: t("QA (quality assurance)") },
+        ]
+      : []),
     ...(v.canAppointCoordinators
       ? [
           ...ib.map((p) => ({ id: `p:${p.id}`, label: `${p.name} Coordinator` })),
@@ -51,9 +58,11 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
   const body = () =>
     what === "am"
       ? { principal: who, kind: "academic_manager" }
-      : what === "moet"
-        ? { principal: who, kind: "coordinator", moet: true }
-        : { principal: who, kind: "coordinator", programme: what.slice(2) };
+      : what === "qa"
+        ? { principal: who, kind: "qa" }
+        : what === "moet"
+          ? { principal: who, kind: "coordinator", moet: true }
+          : { principal: who, kind: "coordinator", programme: what.slice(2) };
   return (
     <div className="space-y-4">
       <Card>
@@ -69,7 +78,7 @@ export function PositionsTab({ o }: { o: SchoolOverview }) {
           <ul className="divide-y divide-border">
             {v.positions.map((p) => {
               const mayEnd =
-                p.kind === "academic_manager" ? v.canAppointManager : v.canAppointCoordinators;
+                p.kind !== "coordinator" ? v.canAppointManager : v.canAppointCoordinators;
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                   <span className="min-w-48 font-semibold">{titleOf(p, t)}</span>

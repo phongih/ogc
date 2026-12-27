@@ -487,7 +487,7 @@ export interface SchoolOverview {
   learners: number;
   canManage: boolean;
   /** K12-R-1: what this person may change: every programme (and the school-wide steps), or some */
-  scope?: { all: boolean; manager: boolean; programmes: string[] };
+  scope?: { all: boolean; manager: boolean; programmes: string[]; qa?: boolean };
 }
 
 export interface YearStudent {
@@ -1026,7 +1026,7 @@ export interface SchoolPosition {
   name: string;
   /** K12-R-2: the account the role sits on */
   role: "staff" | "teacher" | null;
-  kind: "academic_manager" | "coordinator";
+  kind: "academic_manager" | "coordinator" | "qa";
   /** a coordinator's programme (null: the academic manager, or the MOET coordinator) */
   programmeId: string | null;
   programmeName: string | null;

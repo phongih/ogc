@@ -83,7 +83,7 @@ export function registerSchoolPositions(
     const B = z
       .object({
         principal: z.string().min(1).max(64),
-        kind: z.enum(["academic_manager", "coordinator"]),
+        kind: z.enum(["academic_manager", "coordinator", "qa"]),
         programme: z.string().uuid().optional(),
         moet: z.literal(true).optional(),
       })
@@ -98,9 +98,9 @@ export function registerSchoolPositions(
         audit: audit("position", "denied" as const, { reason }),
       });
       const sc = await academicScope(tx, caller);
-      if (b.kind === "academic_manager" ? !orgAdmin(caller) : !sc.manager)
-        return no("not_allowed", 403);
-      if (b.kind === "academic_manager" && (b.programme || b.moet)) return no("invalid");
+      // the school's administrator appoints the academic manager and (QA-0) the QA role
+      if (b.kind !== "coordinator" ? !orgAdmin(caller) : !sc.manager) return no("not_allowed", 403);
+      if (b.kind !== "coordinator" && (b.programme || b.moet)) return no("invalid");
       if (b.kind === "coordinator" && !b.programme === !b.moet) return no("invalid");
       // a teacher or a staff member of this school
       const who = await sql<{ n: number }>`
@@ -171,7 +171,7 @@ export function registerSchoolPositions(
           audit: audit("position-end", "denied" as const, { reason: "not_found" }),
         };
       const sc = await academicScope(tx, caller);
-      const allowed = p.kind === "academic_manager" ? orgAdmin(caller) : sc.manager;
+      const allowed = p.kind !== "coordinator" ? orgAdmin(caller) : sc.manager;
       if (!allowed)
         return {
           status: 403,
