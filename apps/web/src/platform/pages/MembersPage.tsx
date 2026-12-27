@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { Button, Card, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
 import { Card as ToneCard } from "./DashboardPage";
 import { RosterImport } from "../RosterImport";
+import { StaffRolesPanel } from "../StaffRolesPanel";
 import { Avatar } from "../avatars";
 import {
   ApiError,
@@ -1051,6 +1052,7 @@ export function MembersPage() {
         ))}
       </div>
       {!shown.length ? <p className="text-sm text-muted">{t("No member matches.")}</p> : null}
+      <StaffRolesPanel />
       <RequestLog v={v} />
       {session?.orgAdmin ? <MicrosoftTenantsCard /> : null}
     </section>

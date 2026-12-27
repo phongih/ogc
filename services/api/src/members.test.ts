@@ -139,6 +139,24 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
     expect(c.json().id).toMatch(/^cls-[0-9a-f]{8}$/);
   });
 
+  it("AR-2: a new staff member is queued with the Basic policy and starts with no role", async () => {
+    const g = await grantFor("iios-principal-admin-1");
+    const r = await as(g, "POST", "/v1/admin/directory", { kind: "add_person", payload: { role: "staff", name: "Sue", email: "sue@x.vn", center: "c1" } });
+    expect(r.statusCode).toBe(202);
+    const id = r.json().id as string;
+    expect(queue.items.at(-1)).toMatchObject({ kind: "add_person", payload: { role: "staff", policy: { name: "Basic (no staff access)", rules: [] } } });
+    const o = new pg.Client({ connectionString: t.ownerUrl });
+    await o.connect();
+    await o.query(`BEGIN; SELECT set_config('app.org_id', '${NOVA}', true)`);
+    const rows = (await o.query("select roles, centers from staff_access where principal_id = $1", [id])).rows;
+    await o.query("COMMIT");
+    await o.end();
+    expect(rows).toEqual([{ roles: [], centers: [] }]);
+    // a teacher gets no policy
+    await as(g, "POST", "/v1/admin/directory", { kind: "add_person", payload: { role: "teacher", name: "Tom", email: "tom@x.vn" } });
+    expect((queue.items.at(-1)!.payload as Record<string, unknown>).policy).toBeUndefined();
+  });
+
   it("a person whose access was removed is no longer listed (their rows stay)", async () => {
     const g = await grantFor("iios-principal-admin-1");
     const before = (await as(g, "GET", "/v1/admin/members")).json() as { members: { id: string }[] };

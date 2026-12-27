@@ -4,6 +4,7 @@
  * kernel (D-14). OGC reads its own reference tables under RLS and asks IIOS for sign-in state,
  * guardian claims and the request log; it never writes the directory itself.
  */
+import { BASIC_POLICY } from "@ogc/contracts";
 import { maskPhone } from "./schoolMbPhotos.js";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -142,8 +143,20 @@ export function registerMembers(app: Api, iios: IiosClient): void {
     if (!caller.ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
     const b = Change.safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "bad_request" });
-    const r = await d.request(grantOf(req), caller.ctx.orgId, b.data.kind, b.data.payload);
+    // AR-2 (owner 27/12): a new staff member starts with "Basic" until the administrator gives roles
+    const newStaff = b.data.kind === "add_person" && b.data.payload.role === "staff";
+    const payload = newStaff ? { ...b.data.payload, policy: BASIC_POLICY } : b.data.payload;
+    const r = await d.request(grantOf(req), caller.ctx.orgId, b.data.kind, payload);
     if (!r) return reply.code(503).send({ error: "iios_unavailable" });
+    const id = (r.body as { id?: unknown } | null)?.id;
+    if (newStaff && r.status === 200 && typeof id === "string")
+      await caller.tenant((tx) =>
+        tx
+          .insertInto("staff_access")
+          .values({ org_id: caller.ctx.orgId, principal_id: id, roles: [], centers: [], policy_ref: null, updated_by: caller.ctx.principalId, updated_at: new Date() })
+          .onConflict((oc) => oc.columns(["org_id", "principal_id"]).doNothing())
+          .execute(),
+      );
     return reply.code(r.status === 200 ? 202 : r.status).send(r.body);
   });
 

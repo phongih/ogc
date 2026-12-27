@@ -4,6 +4,7 @@
  * organization; every write carries a fresh Idempotency-Key. Domain refusals come back in the
  * contract's result shapes (ScheduleResult, RecordAttendanceResult) whatever the HTTP status.
  */
+import type { StaffAccessView } from "@ogc/contracts";
 import type {
   ActionLogEntry,
   EngineEvent,
@@ -219,6 +220,8 @@ export interface IiosStatus {
   orgAdmin: boolean;
   activeCenter: string | null;
 }
+
+export type { StaffAccessView, StaffAccessRow, StaffRole } from "@ogc/contracts";
 
 export interface MyAccess {
   role: string;
@@ -864,6 +867,15 @@ export const platformApi = {
     return r.body as { grant: string; expiresAt: string; orgId: string };
   },
   myAccess: (s: PlatformSession) => read<MyAccess>(s, "/v1/me/access"),
+  // AR-2: department roles of staff (org admins)
+  staffRoles: (s: PlatformSession) => read<StaffAccessView>(s, "/v1/access/staff-roles"),
+  setStaffRoles: (s: PlatformSession, principalId: string, roles: string[], centers: string[]) =>
+    result<{ ok: boolean; reason?: string; detail?: string }>(
+      s,
+      "PUT",
+      `/v1/access/staff/${encodeURIComponent(principalId)}/roles`,
+      { roles, centers },
+    ),
   /** Sign-out: IIOS revokes the grant. Best effort — the browser forgets the session anyway. */
   signout: async (s: PlatformSession): Promise<void> => {
     await fetch(`${BASE}/v1/auth/signout`, {
