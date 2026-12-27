@@ -257,7 +257,7 @@ export function registerSchoolCriteria(app: Api, isK12: (c: Caller) => Promise<b
       const subjects = (
         await tx
           .selectFrom("k12_subject")
-          .select(["id", "programme_id", "group_name"])
+          .select(["id", "programme_id", "group_name", "name"])
           .where("programme_id", "=", b.programmeId)
           .where("active", "=", true)
           .execute()
@@ -285,7 +285,7 @@ export function registerSchoolCriteria(app: Api, isK12: (c: Caller) => Promise<b
       let touched = 0;
       for (const s of subjects) {
         if (has.has(s.id)) continue;
-        const names = mypCriteriaFor(s.group_name);
+        const names = mypCriteriaFor(s.group_name, s.name);
         if (!names) {
           unmatched.add(s.group_name.trim() || "—");
           continue;

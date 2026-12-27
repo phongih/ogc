@@ -1183,6 +1183,17 @@ export const IB_MYP_CRITERIA: { group: string; aliases: string[]; criteria: stri
     aliases: ["design"],
     criteria: ["Inquiring and analysing", "Developing ideas", "Creating the solution", "Evaluating"],
   },
+  // CP-1b: the MYP projects (matched by the subject's name; their group is often "Core")
+  {
+    group: "Personal project",
+    aliases: ["personal project", "pp"],
+    criteria: ["Planning", "Applying skills", "Reflecting"],
+  },
+  {
+    group: "Community project",
+    aliases: ["community project", "cp"],
+    criteria: ["Planning", "Applying skills", "Reflecting"],
+  },
 ];
 const norm = (s: string) =>
   s
@@ -1191,11 +1202,17 @@ const norm = (s: string) =>
     .replace(/[^a-z ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-/** the MYP criteria for a subject group name (null: not an MYP subject group) */
-export function mypCriteriaFor(group: string): string[] | null {
-  const g = norm(group);
-  if (!g) return null;
-  const hit = IB_MYP_CRITERIA.find((x) => x.aliases.some((a) => norm(a) === g));
+/**
+ * The MYP criteria for a subject: by its group name, else (CP-1b) by its own name — ManageBac
+ * schools may file subjects named after a group ("Sciences") under a group such as "Subject
+ * groups", and the projects under "Core". null: no MYP criteria.
+ */
+export function mypCriteriaFor(group: string, name = ""): string[] | null {
+  const find = (x: string) => {
+    const g = norm(x);
+    return g ? IB_MYP_CRITERIA.find((c) => c.aliases.some((a) => norm(a) === g)) : undefined;
+  };
+  const hit = find(group) ?? find(name);
   return hit ? hit.criteria : null;
 }
 

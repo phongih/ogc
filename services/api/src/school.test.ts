@@ -1548,6 +1548,25 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const litt = await subject("CP1 English", "Language and Literature");
       const robo = await subject("CP1 Robotics", "Design");
       await subject("CP1 Club", "CP1 Extra");
+      // CP-1b: a subject named after its group (ManageBac "Subject groups"), and the projects
+      const named = async (name: string, group: string) => {
+        const had = (
+          await su.query("select id from k12_subject where programme_id = $1 and name = $2", [
+            myp,
+            name,
+          ])
+        ).rows[0]?.id as string | undefined;
+        if (!had) return subject(name, group);
+        await su.query(
+          "update k12_subject set group_name = $2, active = true where id = $1",
+          [had, group],
+        );
+        await su.query("update k12_criterion set active = false where subject_id = $1", [had]);
+        return had;
+      };
+      const sci = await named("Sciences", "CP1 Subject groups");
+      const pp = await named("Personal Project", "CP1 Core");
+      await named("Service as Action", "CP1 Core");
       // a Subject Lead of a group, appointed by the programme's coordinator, not by a teacher
       const ben0 = await as(BEN_P);
       expect(
@@ -1593,6 +1612,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       );
       expect(pre.added).toBeGreaterThanOrEqual(8);
       expect(pre.unmatched).toContain("CP1 Extra");
+      expect(pre.unmatched).toContain("CP1 Core"); // Service as Action has no criteria
+      expect(pre.unmatched).not.toContain("CP1 Subject groups");
       const again = json<{ added: number }>(
         await tara("POST", "/v1/school/criteria/myp-preset", { programmeId: myp }),
       );
@@ -1607,6 +1628,15 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         ["D", "Using language", "myp_0_8"],
       ]);
       expect(view.subjects.find((x) => x.id === robo)!.canEdit).toBe(false);
+      expect(view.subjects.find((x) => x.id === sci)!.criteria.map((c) => c.name)).toEqual([
+        "Knowing and understanding",
+        "Inquiring and designing",
+        "Processing and evaluating",
+        "Reflecting on the impacts of science",
+      ]);
+      expect(view.subjects.find((x) => x.id === pp)!.criteria.map((c) => c.code + c.name)).toEqual(
+        ["APlanning", "BApplying skills", "CReflecting"],
+      );
       // the Subject Lead changes their group's criteria only
       const add = (c: Call, subjectId: string, code: string) =>
         c("POST", "/v1/school/criteria", { subjectId, code, name: "Extra", scale: "myp_0_8" });
