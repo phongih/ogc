@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
+  QaCompliance,
   HomeroomDay,
   PeoplePlan,
   TimetableImportResult,
@@ -14,6 +15,7 @@ import type {
   StructurePlan,
   TimetableView,
 } from "@ogc/contracts";
+import { QA_THRESHOLDS } from "@ogc/contracts";
 import { I18nProvider } from "../i18n";
 import { ApiError, platformApi } from "./client";
 import { advisorRolesFor, SchoolPage } from "./school";
@@ -731,6 +733,44 @@ describe("School page", () => {
         { mbId: "14", as: "teacher" },
       ],
     });
+  });
+
+  it("QA-0b: a break shows the last school day and the next school week, and says so", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue({
+      ...overview,
+      scope: { all: true, manager: false, programmes: [], qa: true },
+    } as typeof overview);
+    const zero = { prepared: 0, partial: 0, not_started: 0, no_unit: 0, not_ready: 0, excluded: 0 };
+    const v = {
+      thresholds: QA_THRESHOLDS,
+      programmes: [],
+      programme: null,
+      attendance: {
+        date: "2026-12-18",
+        shiftedFrom: "2026-12-27",
+        noSchool: false,
+        periods: { total: 0, marked: 0, partial: 0, missing: 0, upcoming: 0 },
+        homerooms: { total: 0, marked: 0, partial: 0, missing: 0, upcoming: 0 },
+        periodsLevel: null,
+        homeroomsLevel: null,
+        items: [],
+        recurring: [],
+        window: [],
+      },
+      units: { week: "2027-01-04", shiftedFrom: "2026-12-21", counts: zero, ratio: null, level: null, items: [] },
+      gradebook: { available: false },
+      generatedAt: "2026-12-27T07:00:00Z",
+    } as unknown as QaCompliance;
+    const get = vi.spyOn(platformApi, "qaCompliance").mockResolvedValue(v);
+    renderAt("/school?tab=qa");
+    expect(
+      await screen.findByText(
+        /(No lessons in the week of 2026-12-21|Tuần 2026-12-21 không có tiết học)/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/(No lessons on 2026-12-27|Không có tiết học ngày 2026-12-27)/)).toBeTruthy();
+    // nothing asked: OGC chooses the day and the week
+    expect(get).toHaveBeenCalledWith(session, { programme: "", date: "", week: "" });
   });
 
   it("K12-MB-2b: the timetables are imported chunk by chunk, with what needs fixing", async () => {

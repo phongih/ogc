@@ -62,6 +62,8 @@ export interface QaAttendance {
   date: string;
   /** the day is not a school day for any programme in view */
   noSchool: boolean;
+  /** QA-0b: today is no school day, so the last school day is shown (this was the day asked) */
+  shiftedFrom?: string;
   periods: { total: number; marked: number; partial: number; missing: number; upcoming: number };
   homerooms: { total: number; marked: number; partial: number; missing: number };
   periodsLevel: QaLevel | null;
@@ -88,6 +90,8 @@ export interface QaUnitItem {
 }
 export interface QaUnits {
   week: string;
+  /** QA-0b: this week has no lesson (a break), so the next school week is shown */
+  shiftedFrom?: string;
   counts: Record<QaUnitStatus, number>;
   ratio: number | null;
   level: QaLevel | null;

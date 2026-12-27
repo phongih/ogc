@@ -3921,4 +3921,7 @@ export const VI: Record<string, string> = {
   "The first 100 now; the rest after.": "Mời 100 người đầu trước; số còn lại sau.",
   "{n} ManageBac people teach no class and wait for a role. Preview to choose for each.": "{n} người trong ManageBac chưa dạy lớp nào đang chờ chọn vai trò. Bấm Xem trước để chọn cho từng người.",
   "Add a campus first: staff belong to a campus.": "Hãy thêm cơ sở trước: nhân viên thuộc một cơ sở.",
+  // QA-0b
+  "No lessons on {day}: the last school day is shown.": "Không có tiết học ngày {day}: hiện ngày học gần nhất.",
+  "No lessons in the week of {week} (a break): the next school week is shown.": "Tuần {week} không có tiết học (kỳ nghỉ): hiện tuần học kế tiếp.",
 };
