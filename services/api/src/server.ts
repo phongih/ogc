@@ -21,6 +21,7 @@ import {
   type CredentialVerifier,
 } from "@ogc/contracts";
 import { audit, type AuditEntry } from "./audit.js";
+import { routeNeed } from "./routeAccess.js";
 import { withTenant, type Db, type TenantTx } from "./db.js";
 import { idempotent, KEY_FORMAT } from "./idempotency.js";
 import type { IiosClient } from "./iios.js";
@@ -186,6 +187,29 @@ export type Handler = (
 ) => Promise<unknown>;
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+/**
+ * AR-0: why a narrowed staff member may not reach a route (null: may). The handler still applies
+ * its own checks (centers, academic scope, ownership).
+ */
+export async function staffGate(
+  ctx: IiosGrantedContext,
+  method: string,
+  url: string,
+  hasPosition: () => Promise<boolean>,
+): Promise<string | null> {
+  const need = routeNeed(method, url);
+  if (need === null) return "route_unlisted";
+  if (need === "basic" || need === "self") return null;
+  const holds = (a: PolicyAction) =>
+    roleHolds(ctx.role, a) &&
+    ctx.narrowing?.state === "policy" &&
+    ctx.narrowing.rules.some((r) => r.action === a);
+  // the same reason the handlers give for a policy refusal (the web knows it)
+  if (need === "academic")
+    return holds("school:manage") || (await hasPosition()) ? null : "access_policy";
+  return need.some(holds) ? null : "access_policy";
+}
+
 export type Api = FastifyInstance & {
   /** Register a route that needs a decided grant; the handler gets a `Caller`. */
   secured: (method: Method, url: string, h: Handler, opts?: { bodyLimit?: number }) => void;
@@ -194,6 +218,8 @@ export type Api = FastifyInstance & {
    * nightly ManageBac sync. `ctx` is the actor's context; `grant` is what the route passes on to
    * IIOS (which accepts the system actor on a few routes only). Audited like any call.
    */
+  /** AR-0: every secured route ("METHOD /url"), for the staff access table's completeness test */
+  securedRoutes: () => string[];
   runService: (
     method: Method,
     url: string,
@@ -270,6 +296,7 @@ export function buildApi(deps: ApiDeps): Api {
   });
 
   const handlers = new Map<string, Handler>();
+  app.securedRoutes = () => [...handlers.keys()].sort();
   app.runService = async (method, url, ctx, grant, body) => {
     const h = handlers.get(`${method} ${url}`);
     if (!h) throw new Error(`no secured route ${method} ${url}`);
@@ -338,6 +365,30 @@ export function buildApi(deps: ApiDeps): Api {
         const ctx = req.grant;
         if (!ctx) return reply.code(401).send({ error: "iios_denied", state: "missing" });
         const scope = { orgId: ctx.orgId, principalId: ctx.principalId, requestId: req.id };
+        // AR-0: a staff member whose access IIOS narrows reaches a route only as the table says
+        if (ctx.role === "staff" && ctx.narrowing && ctx.narrowing.state !== "none") {
+          const why = await staffGate(ctx, method, url, () =>
+            withTenant(deps.db, scope, async (tx) =>
+              !!(await tx
+                .selectFrom("k12_position")
+                .select("id")
+                .where("principal_id", "=", ctx.principalId)
+                .where("ended_at", "is", null)
+                .executeTakeFirst()),
+            ),
+          );
+          if (why) {
+            await withTenant(deps.db, scope, (tx) =>
+              audit(tx, ctx, req.id, {
+                action: "route:access",
+                resource: { route: `${method} ${url}` },
+                outcome: "denied",
+                reason: why,
+              }),
+            );
+            return reply.code(403).send({ ok: false, error: "forbidden", reason: why });
+          }
+        }
         const caller: Caller = {
           ctx,
           requestId: req.id,

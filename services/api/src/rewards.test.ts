@@ -349,6 +349,9 @@ describe.skipIf(!hasPg)("gamification — API", () => {
     const p = await sam("POST", "/v1/rewards/settings", { levelSize: 50 });
     expect(p.statusCode).toBe(403);
     expect(reason(p)).toBe("access_policy");
+    // AR-0: without rewards:manage the settings are closed, reading too; nothing changed
+    expect((await sam("GET", "/v1/rewards/settings")).statusCode).toBe(403);
+    state.attachments.delete(SAM);
     expect(
       ((await sam("GET", "/v1/rewards/settings")).json() as GamificationSettings).levelSize,
     ).toBe(40);
