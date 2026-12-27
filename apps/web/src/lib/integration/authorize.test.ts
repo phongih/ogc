@@ -155,6 +155,7 @@ describe("grant shape (proposed OGC-IIOS-001 change) stays strict", () => {
       IiosGrantedContext.safeParse(ctx({ orgAdmin: true, narrowing: FRONT_DESK })).success,
     ).toBe(true);
     expect(IiosGrantedContext.safeParse({ ...ctx(), hmac: "x" }).success).toBe(false); // no verification material
+    // AR-1 (owner 27/12): a policy with no rule is "Basic" — valid, and allows nothing
     expect(
       GrantNarrowing.safeParse({
         state: "policy",
@@ -163,7 +164,7 @@ describe("grant shape (proposed OGC-IIOS-001 change) stays strict", () => {
         name: "x",
         rules: [],
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       GrantNarrowing.safeParse({
         state: "policy",
