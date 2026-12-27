@@ -107,6 +107,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0065_k12_mb_units_tasks.sql",
       "0066_k12_qa_role.sql",
       "0067_staff_access.sql",
+      "0068_k12_ext_staff.sql",
         ],
       });
     });

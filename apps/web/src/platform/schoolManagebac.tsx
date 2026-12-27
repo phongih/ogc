@@ -15,6 +15,7 @@ import type {
   StudentsStepResult,
   ManagebacView,
   PeoplePlan,
+  UnassignedChoice,
   PlanHow,
   StructurePlan,
   TasksRead,
@@ -37,6 +38,7 @@ const CONNECT_PROBLEM: Record<string, string> = {
   token_too_short: "That does not look like a ManageBac token.",
   secrets_key_missing: "OGC cannot store secrets yet (OGC_SECRETS_KEY): ask OGC.",
   not_connected: "Connect ManageBac first.",
+  no_center: "Add a campus first: staff belong to a campus.",
 };
 const HOW: Record<PlanHow, { label: string; tone: ChipTone }> = {
   create: { label: "new", tone: "success" },
@@ -916,7 +918,141 @@ function People({ v }: { v: ManagebacView }) {
         </p>
       )}
       {shown ? <PeopleView p={shown} /> : null}
+      {v.canConnect && shown?.unassigned ? (
+        <Unassigned
+          u={shown.unassigned}
+          center={center}
+          onDone={() => {
+            run.reset();
+            preview.mutate(body(false));
+          }}
+        />
+      ) : null}
     </Card>
+  );
+}
+
+/*
+ * MB-2i (owner 27/12): ManageBac people who teach no class. Each defaults to staff with Basic
+ * access (no staff page until the administrator gives department roles); teacher or skip instead.
+ */
+const CHOICE_LABEL: Record<UnassignedChoice, string> = {
+  staff: "Staff (Basic)",
+  teacher: "Teacher",
+  skip: "Skip",
+};
+function Unassigned({
+  u,
+  center,
+  onDone,
+}: {
+  u: NonNullable<PeoplePlan["unassigned"]>;
+  center: string;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const send = useSchoolWrite();
+  const [choice, setChoice] = useState<Record<string, UnassignedChoice>>({});
+  const people = u.people;
+  if (!people)
+    return u.count ? (
+      <p className="mt-3 rounded-ogc border border-amber bg-amber/10 px-3 py-2 text-sm">
+        {t("{n} ManageBac people teach no class and wait for a role. Preview to choose for each.", {
+          n: u.count,
+        })}
+      </p>
+    ) : null;
+  const of = (id: string) => choice[id] ?? "staff";
+  const done = send.data?.ok ? send.data : null;
+  return (
+    <section className="mt-4 space-y-2">
+      <h3 className="font-semibold">
+        {t("People who teach no class ({n})", { n: people.length })}
+      </h3>
+      <p className="text-sm text-muted">
+        {t(
+          "Active ManageBac staff who are not in OGC and teach no class. Staff start with Basic access (their own profile) until you give them roles on the Members page. Nothing is sent by e-mail; the nightly sync never invites them.",
+        )}
+        {u.skipped ? ` ${t("{n} skipped earlier.", { n: u.skipped })}` : ""}
+      </p>
+      {done ? (
+        <p role="status" className="text-sm text-success">
+          {t("Queued: {a} staff, {b} teachers; {c} skipped{f}.", {
+            a: done.staff ?? 0,
+            b: done.teachers ?? 0,
+            c: done.skipped ?? 0,
+            f: done.failed ? ` · ${t("{n} refused", { n: done.failed })}` : "",
+          })}
+        </p>
+      ) : null}
+      {people.length ? (
+        <>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {(["staff", "teacher", "skip"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="rounded-full border border-border px-2.5 py-1 hover:bg-surface-2"
+                onClick={() => setChoice(Object.fromEntries(people.map((p) => [p.mbId, c])))}
+              >
+                {t("All: {c}", { c: t(CHOICE_LABEL[c]) })}
+              </button>
+            ))}
+          </div>
+          <ul className="max-h-96 divide-y divide-border overflow-y-auto rounded-ogc border border-border">
+            {people.map((p) => (
+              <li key={p.mbId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="ml-2 text-xs text-muted">{p.email}</span>
+                </span>
+                <select
+                  className={INPUT}
+                  aria-label={t("Role for {name}", { name: p.name })}
+                  value={of(p.mbId)}
+                  onChange={(e) =>
+                    setChoice((x) => ({ ...x, [p.mbId]: e.target.value as UnassignedChoice }))
+                  }
+                >
+                  {(["staff", "teacher", "skip"] as const).map((c) => (
+                    <option key={c} value={c}>
+                      {t(CHOICE_LABEL[c])}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              disabled={send.isPending}
+              onClick={() =>
+                send.mutate(
+                  {
+                    path: "/managebac/unassigned",
+                    body: {
+                      ...(center ? { center } : {}),
+                      choices: people.slice(0, 100).map((p) => ({ mbId: p.mbId, as: of(p.mbId) })),
+                    },
+                  },
+                  { onSuccess: (r) => (r.ok ? onDone() : undefined) },
+                )
+              }
+            >
+              {send.isPending ? t("Inviting…") : t("Invite")}
+            </Button>
+            {people.length > 100 ? (
+              <span className="text-xs text-muted">{t("The first 100 now; the rest after.")}</span>
+            ) : null}
+            {send.data && !send.data.ok ? (
+              <span role="alert" className="text-sm text-danger">
+                {t(CONNECT_PROBLEM[send.data.reason] ?? send.data.reason)}
+              </span>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </section>
   );
 }
 

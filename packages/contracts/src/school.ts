@@ -941,7 +941,22 @@ export interface PeoplePlan {
   pending: boolean;
   queued: number;
   failed: number;
+  /**
+   * MB-2i (owner 27/12): active ManageBac staff who teach no class and advise no homeroom, not in
+   * OGC yet. The administrator chooses for each (staff with Basic access, teacher, or skip); the
+   * nightly sync only counts them. `people` comes with a preview, never stored.
+   */
+  unassigned?: { count: number; skipped: number; people?: UnassignedPerson[] };
 }
+export interface UnassignedPerson {
+  mbId: string;
+  name: string;
+  email: string;
+}
+export type UnassignedChoice = "staff" | "teacher" | "skip";
+export type UnassignedResult =
+  | { ok: true; staff: number; teachers: number; skipped: number; failed: number }
+  | { ok: false; reason: string };
 
 // ── K12-MB-2b: class timetables from ManageBac (ADR-092) ──────────────────────────────────────
 export interface TimetableImportResult {

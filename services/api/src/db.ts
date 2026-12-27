@@ -1127,7 +1127,9 @@ export interface K12ExtTable {
     | "class"
     | "homeroom"
     | "student"
-    | "guardian";
+    | "guardian"
+    | "staff"
+    | "skip";
   ext_id: string;
   ogc_id: string;
 }

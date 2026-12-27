@@ -311,8 +311,9 @@ const num = (v: any) =>
   v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
 const idOf = (v: any) => (v === null || v === undefined || v === "" ? null : String(v));
 
-export async function fetchPeople(c: MbClient): Promise<MbPeople> {
-  const teachers = (await pages(c, "/v2p3/teachers?archived=0", "teachers"))
+/** Active teachers (ManageBac's staff list), without ManageBac's own service accounts. */
+export async function fetchTeachers(c: MbClient): Promise<MbPeople["teachers"]> {
+  return (await pages(c, "/v2p3/teachers?archived=0", "teachers"))
     .map((t: any) => ({
       id: String(t.id),
       email: String(t.email ?? "")
@@ -321,6 +322,10 @@ export async function fetchPeople(c: MbClient): Promise<MbPeople> {
       name: [t.first_name, t.last_name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(),
     }))
     .filter((t) => t.email && !t.email.endsWith("@managebac.com"));
+}
+
+export async function fetchPeople(c: MbClient): Promise<MbPeople> {
+  const teachers = await fetchTeachers(c);
   const classes = (await pages(c, "/v2p3/classes?archived=false", "classes")).map((k: any) => {
     const ts = listOf(k.teachers).filter((t: any) => !t.teacher_archived);
     ts.sort((a: any, b: any) => Number(!!b.show_on_reports) - Number(!!a.show_on_reports));
