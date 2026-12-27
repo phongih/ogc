@@ -1348,3 +1348,16 @@ export interface PlansView {
   /** the subjects whose plans the caller writes (Subject Lead; all when canFrame) */
   canPlan: string[];
 }
+/** CP-2b: a ManageBac unit offered to start a year plan from */
+export interface MbPlanUnit {
+  id: string;
+  title: string;
+  weeks: number | null;
+  startsOn: string | null;
+  /** this year's classes that use it */
+  classes: number;
+  /** its planner has been read */
+  planned: boolean;
+  /** it starts within the year, or runs in one of its classes */
+  thisYear: boolean;
+}

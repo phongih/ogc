@@ -13,10 +13,20 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
-import type { CurriculumFrame, PlanCheck, PlansView, PlanState, YearPlan } from "@ogc/contracts";
+import type {
+  CourseContent,
+  CurriculumFrame,
+  MbPlanUnit,
+  PlanCheck,
+  PlansView,
+  PlanState,
+  YearPlan,
+} from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope, leadsSubject, type AcademicScope } from "./academicScope.js";
+import { whoAmI, type Me } from "./courses.js";
+import { dayOf } from "./unitPlanner.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ZERO = "00000000-0000-0000-0000-000000000000";
@@ -418,6 +428,183 @@ export function registerSchoolPlans(app: Api, isK12: (c: Caller) => Promise<bool
       };
     });
   });
+
+  // ── CP-2b: a plan from this year's ManageBac units; next year's plan from this one ───────────
+  /** this year's ManageBac units of the subject (and grade), to start a plan from */
+  app.secured("GET", "/v1/school/plans/managebac-units", async (caller, req, reply) => {
+    if (caller.ctx.role !== "staff" && caller.ctx.role !== "teacher")
+      return reply.code(403).send({ error: "not_staff" });
+    if (!(await isK12(caller))) return reply.code(404).send({ error: "no_k12_package" });
+    const q = (req.query ?? {}) as { year?: string; subject?: string; grade?: string };
+    const uuid = z.string().uuid();
+    if (
+      !uuid.safeParse(q.year).success ||
+      !uuid.safeParse(q.subject).success ||
+      (q.grade && !uuid.safeParse(q.grade).success)
+    )
+      return reply.code(400).send({ error: "invalid" });
+    const v = await caller.tenant(async (tx) => {
+      const y = await yearOf(tx, q.year!);
+      if (!y) return null;
+      return { units: await mbUnitsFor(tx, y, q.subject!, q.grade || null) };
+    });
+    return v ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  const FromMb = z
+    .object({
+      yearId: z.string().uuid(),
+      subjectId: z.string().uuid(),
+      gradeId: z.string().uuid().nullable(),
+      unitIds: z.array(z.string().uuid()).min(1).max(60),
+      title: z.string().trim().min(1).max(120).optional(),
+    })
+    .strict();
+  app.secured("POST", "/v1/school/plans/from-managebac", async (caller, req, reply) => {
+    if (!(await isK12(caller)))
+      return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    const B = FromMb.safeParse(req.body);
+    if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
+    const b = B.data;
+    await caller.write<unknown>("POST /v1/school/plans/from-managebac", b, async (tx) => {
+      const step = "plan-from-managebac";
+      const y = await yearOf(tx, b.yearId);
+      const s = await subjectOf(tx, b.subjectId);
+      if (!y || !s || s.programme_id !== y.programme_id) return no(step, "not_found", 404);
+      if (!(await gradeOk(tx, y.programme_id, b.gradeId))) return no(step, "not_found", 404);
+      if (!leadsSubject(await academicScope(tx, caller), s)) return no(step, "not_allowed", 403);
+      const me = await whoAmI(tx, caller);
+      if (!me.staff && !me.teacherId) return no(step, "not_allowed", 403);
+      if (await livePlan(tx, b.yearId, b.subjectId, b.gradeId)) return no(step, "plan_exists", 409);
+      // the units must be ManageBac units of this subject (this grade, or no grade)
+      const offered = new Map(
+        (await mbUnitsFor(tx, y, b.subjectId, b.gradeId)).map((u) => [u.id, u]),
+      );
+      if (b.unitIds.some((id) => !offered.has(id))) return no(step, "not_of_subject");
+      const units = await tx
+        .selectFrom("k12_unit")
+        .selectAll()
+        .where("id", "in", b.unitIds)
+        .execute();
+      units.sort(
+        (a, c) =>
+          (dayOf(a.starts_on) ?? "9999").localeCompare(dayOf(c.starts_on) ?? "9999") ||
+          a.position - c.position,
+      );
+      const grade = b.gradeId
+        ? await tx
+            .selectFrom("k12_grade")
+            .select("label")
+            .where("id", "=", b.gradeId)
+            .executeTakeFirst()
+        : null;
+      const title = (b.title ?? `${s.name}${grade ? ` · ${grade.label}` : ""} · ${y.label}`).slice(
+        0,
+        120,
+      );
+      const ref = await newCourse(tx, me, {
+        title,
+        level: grade?.label ?? s.name.slice(0, 40),
+        summary: "Year plan, from this year's ManageBac units.",
+        subjectId: s.id,
+        gradeId: b.gradeId,
+        now: new Date(caller.now()),
+      });
+      await copyUnits(tx, me, units, ref, 0);
+      const id = randomUUID();
+      await tx
+        .insertInto("k12_plan")
+        .values({
+          org_id: caller.ctx.orgId,
+          id,
+          year_id: b.yearId,
+          subject_id: b.subjectId,
+          grade_id: b.gradeId,
+          course_ref: ref,
+          created_by: caller.ctx.principalId,
+          created_at: new Date(caller.now()),
+        })
+        .execute();
+      return {
+        status: 200,
+        body: { ok: true, id, courseRef: ref, units: units.length },
+        audit: audit(step, "allowed", { after: { plan: id, course: ref, units: units.length } }),
+      };
+    });
+  });
+
+  app.secured("POST", "/v1/school/plans/:id/next", async (caller, req, reply) => {
+    if (!(await isK12(caller)))
+      return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    const id = String((req.params as { id?: string }).id ?? "");
+    const B = z.object({ yearId: z.string().uuid() }).strict().safeParse(req.body);
+    if (!B.success || !z.string().uuid().safeParse(id).success)
+      return reply.code(400).send({ ok: false, reason: "invalid" });
+    const b = B.data;
+    await caller.write<unknown>(`POST /v1/school/plans/${id}/next`, b, async (tx) => {
+      const step = "plan-next-year";
+      const p = await tx.selectFrom("k12_plan").selectAll().where("id", "=", id).executeTakeFirst();
+      if (!p) return no(step, "not_found", 404);
+      const from = await yearOf(tx, p.year_id);
+      const to = await yearOf(tx, b.yearId);
+      const s = await subjectOf(tx, p.subject_id);
+      if (!from || !to || !s) return no(step, "not_found", 404);
+      if (to.programme_id !== from.programme_id || to.starts <= from.starts)
+        return no(step, "not_a_later_year");
+      if (!leadsSubject(await academicScope(tx, caller), s)) return no(step, "not_allowed", 403);
+      const me = await whoAmI(tx, caller);
+      if (!me.staff && !me.teacherId) return no(step, "not_allowed", 403);
+      if (await livePlan(tx, b.yearId, p.subject_id, p.grade_id))
+        return no(step, "plan_exists", 409);
+      const src = await tx
+        .selectFrom("authored_course")
+        .select(["draft"])
+        .where("ref", "=", p.course_ref)
+        .executeTakeFirst();
+      if (!src) return no(step, "not_found", 404);
+      const draft = src.draft as CourseContent;
+      const title = (
+        draft.title.includes(from.label)
+          ? draft.title.replace(from.label, to.label)
+          : `${draft.title} · ${to.label}`
+      ).slice(0, 120);
+      const ref = await newCourse(tx, me, {
+        ...draft,
+        title,
+        subjectId: p.subject_id,
+        gradeId: p.grade_id,
+        now: new Date(caller.now()),
+      });
+      const units = await tx
+        .selectFrom("k12_unit")
+        .selectAll()
+        .where("course_ref", "=", p.course_ref)
+        .where("archived_at", "is", null)
+        .orderBy("position")
+        .execute();
+      const shift = Math.round((Date.parse(to.starts) - Date.parse(from.starts)) / 86_400_000);
+      await copyUnits(tx, me, units, ref, shift);
+      const nid = randomUUID();
+      await tx
+        .insertInto("k12_plan")
+        .values({
+          org_id: caller.ctx.orgId,
+          id: nid,
+          year_id: b.yearId,
+          subject_id: p.subject_id,
+          grade_id: p.grade_id,
+          course_ref: ref,
+          created_by: caller.ctx.principalId,
+          created_at: new Date(caller.now()),
+        })
+        .execute();
+      return {
+        status: 200,
+        body: { ok: true, id: nid, courseRef: ref, units: units.length },
+        audit: audit(step, "allowed", { after: { from: id, plan: nid, course: ref } }),
+      };
+    });
+  });
 }
 
 /** the frames of a year */
@@ -602,4 +789,153 @@ export async function checkPlan(
         ctx.today > f.approveBy,
     },
   };
+}
+
+async function livePlan(tx: TenantTx, year: string, subject: string, grade: string | null) {
+  return !!(await tx
+    .selectFrom("k12_plan")
+    .select("id")
+    .where("year_id", "=", year)
+    .where("subject_id", "=", subject)
+    .where(
+      sql<boolean>`coalesce(grade_id, ${ZERO}::uuid) = coalesce(${grade}::uuid, ${ZERO}::uuid)`,
+    )
+    .where("state", "<>", "archived")
+    .executeTakeFirst());
+}
+
+/**
+ * The ManageBac units of a subject (the grade's ManageBac course, or the subject's without a
+ * grade), marked "this year" when they start within the year or run in one of its classes.
+ */
+async function mbUnitsFor(
+  tx: TenantTx,
+  y: { id: string; starts: string; ends: string },
+  subject: string,
+  grade: string | null,
+): Promise<MbPlanUnit[]> {
+  const rows = (
+    await sql<{
+      id: string;
+      title: string;
+      weeks: number | null;
+      starts_on: string | null;
+      classes: number;
+      planned: boolean;
+    }>`
+      select u.id, u.title, u.weeks, to_char(u.starts_on, 'YYYY-MM-DD') as starts_on,
+             (select count(*)::int from k12_unit_class uc join k12_class k on k.class_id = uc.class_id
+               where uc.unit_id = u.id and k.year_id = ${y.id}) as classes,
+             u.detail_at is not null as planned
+        from k12_unit u join k12_mb_course m on m.course_ref = u.course_ref
+       where u.source = 'managebac' and u.archived_at is null and m.subject_id = ${subject}
+         and (m.grade_id is null or m.grade_id = ${grade}::uuid)
+       order by u.starts_on nulls last, u.position`.execute(tx)
+  ).rows;
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    weeks: r.weeks,
+    startsOn: r.starts_on,
+    classes: r.classes,
+    planned: r.planned,
+    thisYear: r.classes > 0 || (!!r.starts_on && r.starts_on >= y.starts && r.starts_on <= y.ends),
+  }));
+}
+
+/** A new Course Studio course of the subject (and grade), owned by the caller. */
+async function newCourse(
+  tx: TenantTx,
+  me: Me,
+  c: Partial<CourseContent> & {
+    title: string;
+    subjectId: string;
+    gradeId: string | null;
+    now: Date;
+  },
+): Promise<string> {
+  const taken = new Set(
+    (await tx.selectFrom("authored_course").select("ref").execute()).map((r) => r.ref),
+  );
+  let n = taken.size + 1;
+  while (taken.has(`CS-${String(n).padStart(3, "0")}`)) n++;
+  const ref = `CS-${String(n).padStart(3, "0")}`;
+  const { subjectId, gradeId, now, ...rest } = c;
+  const content: CourseContent = {
+    level: "",
+    summary: "",
+    lessons: [{ id: "l1", title: "Lesson 1", blocks: [] }],
+    ...rest,
+  } as CourseContent;
+  await tx
+    .insertInto("authored_course")
+    .values({
+      org_id: sql`ogc_current_org()`,
+      ref,
+      owner_teacher_id: me.teacherId,
+      owner_principal_id: me.person.id,
+      owner_name: me.person.name,
+      draft: JSON.stringify(content),
+      revision: 1,
+      editors: JSON.stringify([me.person]),
+      updated_at: now,
+    } as never)
+    .execute();
+  await tx
+    .insertInto("k12_course")
+    .values({
+      org_id: sql`ogc_current_org()` as never,
+      course_ref: ref,
+      subject_id: subjectId,
+      grade_id: gradeId,
+      set_by: me.person.id,
+      set_at: now,
+    })
+    .execute();
+  return ref;
+}
+
+/** Copies units into a course as OGC units (their planner, start shifted by `shiftDays`). */
+async function copyUnits(
+  tx: TenantTx,
+  me: Me,
+  units: {
+    title: string;
+    weeks: number | null;
+    answers: unknown;
+    starts_on: unknown;
+    extra: unknown;
+    summative_criteria: string[];
+  }[],
+  ref: string,
+  shiftDays: number,
+) {
+  const now = new Date();
+  for (const [i, u] of units.entries()) {
+    const start = dayOf(u.starts_on);
+    const moved = start
+      ? new Date(Date.parse(`${start}T00:00:00Z`) + shiftDays * 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+      : null;
+    await tx
+      .insertInto("k12_unit")
+      .values({
+        org_id: sql`ogc_current_org()` as never,
+        id: randomUUID(),
+        course_ref: ref,
+        title: u.title.slice(0, 120),
+        position: i + 1,
+        weeks: u.weeks,
+        answers: JSON.stringify(u.answers ?? {}),
+        starts_on: moved,
+        extra: u.extra == null ? null : JSON.stringify(u.extra),
+        summative_criteria: u.summative_criteria ?? [],
+        created_by: me.person.id,
+        updated_by: me.person.id,
+        updated_by_name: me.person.name,
+        updated_at: now,
+      } as never)
+      .execute();
+  }
 }

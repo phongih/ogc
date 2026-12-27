@@ -3995,4 +3995,14 @@ export const VI: Record<string, string> = {
   "{m} checks met": "Đạt {m} mục kiểm tra",
   "{n} of {m} checks to fix": "{n}/{m} mục cần sửa",
   "{n} of {m} classes follow it": "{n}/{m} lớp đi theo",
+  // CP-2b
+  "Or start from this year's ManageBac units": "Hoặc bắt đầu từ unit ManageBac năm nay",
+  "No ManageBac unit for this subject.": "Môn này chưa có unit ManageBac nào.",
+  "The chosen units are copied, with their planner, into a new course of OGC that becomes the plan. ManageBac keeps its own.": "Các unit được chọn được chép, kèm nội dung planner, vào một khoá OGC mới làm kế hoạch. ManageBac vẫn giữ bản của mình.",
+  "{n} classes this year": "{n} lớp năm nay",
+  "not this year": "không thuộc năm nay",
+  "Start the plan from {n} units": "Bắt đầu kế hoạch từ {n} unit",
+  "Next school year": "Năm học sau",
+  "Create next year's plan from this one": "Tạo kế hoạch năm sau từ kế hoạch này",
+  "Created as a draft in that year.": "Đã tạo bản nháp trong năm học đó.",
 };

@@ -333,7 +333,7 @@ function UnitPanel({
           )}
         </section>
       ) : null}
-      {mb && u.more?.length ? (
+      {u.more?.length ? (
         <section className="space-y-2">
           <h3 className="font-semibold">{t("More from ManageBac")}</h3>
           {u.more.map((m) => (

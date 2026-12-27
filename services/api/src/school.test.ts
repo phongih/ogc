@@ -35,9 +35,9 @@ import type {
   SchoolPositions,
   CriteriaView,
   PlansView,
+  CourseUnitsView,
   AuthoredCourseSummary,
   UnitTemplateView,
-  CourseUnitsView,
 } from "@ogc/contracts";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
@@ -1768,6 +1768,108 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     }
   });
 
+  it("CP-2b: a plan from this year's ManageBac units; next year's plan from it", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const sam = await as(SAM);
+    const tara = await as(TARA_P);
+    const coord = json<{ id: string }>(
+      await admin("POST", "/v1/school/positions", { principal: TARA_P, kind: "coordinator", programme: myp }),
+    ).id;
+    try {
+      const o = await overview(sam);
+      const g = o.programmes.find((p) => p.id === myp)!.grades[1]!;
+      const subjectId = json<{ id: string }>(
+        await tara("POST", "/v1/school/subjects", {
+          programmeId: myp,
+          name: "CP2b Sciences",
+          group: "Sciences",
+          grades: [g.number],
+        }),
+      ).id;
+      const y = (
+        await su.query(
+          "select to_char(starts_on, 'YYYY-MM-DD') s, to_char(ends_on, 'YYYY-MM-DD') e from k12_year where id = $1",
+          [myp26],
+        )
+      ).rows[0] as { s: string; e: string };
+      // the subject's ManageBac course with two units: one of this year, one long gone
+      const mbRef = json<{ ref: string }>(
+        await sam("POST", "/v1/courses", {
+          title: "ManageBac units",
+          school: { subject: subjectId, grade: g.id },
+        }),
+      ).ref;
+      await su.query(
+        "insert into k12_mb_course (org_id, subject_id, grade_id, course_ref) values ($1, $2, $3, $4)",
+        [NOVA, subjectId, g.id, mbRef],
+      );
+      const mbUnit = async (title: string, start: string, n: number) => {
+        const id = randomUUID();
+        await su.query(
+          `insert into k12_unit (org_id, id, course_ref, title, position, weeks, answers, created_by, updated_by,
+             updated_by_name, updated_at, source, ext_id, starts_on, extra)
+           values ($1, $2, $3, $4, $5, 4, '{"soi":"Planned in ManageBac"}', 'mb', 'mb', 'ManageBac', now(),
+             'managebac', $6, $7, '{"more":[{"title":"Notes","text":"From MB"}]}')`,
+          [NOVA, id, mbRef, title, n, `cp2b-${n}`, start],
+        );
+        return id;
+      };
+      const now = await mbUnit("Cells", addDaysTo(y.s, 14), 1);
+      const old = await mbUnit("Old unit", "2018-09-01", 2);
+      const tq = `year=${myp26}&subject=${subjectId}&grade=${g.id}`;
+      const offered = json<{ units: { id: string; thisYear: boolean }[] }>(
+        await tara("GET", `/v1/school/plans/managebac-units?${tq}`),
+      ).units;
+      expect(offered.map((u) => [u.id, u.thisYear])).toEqual([
+        [old, false],
+        [now, true],
+      ]);
+      const place = { yearId: myp26, subjectId, gradeId: g.id };
+      expect(
+        json<{ reason: string }>(
+          await tara("POST", "/v1/school/plans/from-managebac", { ...place, unitIds: [randomUUID()] }),
+        ).reason,
+      ).toBe("not_of_subject");
+      const made = json<{ ok: boolean; id: string; courseRef: string; units: number }>(
+        await tara("POST", "/v1/school/plans/from-managebac", { ...place, unitIds: [now] }),
+      );
+      expect(made).toMatchObject({ ok: true, units: 1 });
+      expect(
+        (await tara("POST", "/v1/school/plans/from-managebac", { ...place, unitIds: [now] })).statusCode,
+      ).toBe(409);
+      // the copy is an OGC unit (editable), with its planner and start
+      const copied = json<CourseUnitsView>(await tara("GET", `/v1/courses/${made.courseRef}/units`))
+        .units;
+      expect(copied).toHaveLength(1);
+      expect(copied[0]).toMatchObject({ title: "Cells", startsOn: addDaysTo(y.s, 14), answers: { soi: "Planned in ManageBac" } });
+      expect(copied[0]!.source).toBeUndefined();
+      expect(copied[0]!.more).toEqual([{ title: "Notes", text: "From MB" }]);
+      // next year: same programme, later; the units move with the year
+      const next = json<{ id: string }>(
+        await admin("POST", "/v1/school/years", {
+          programmeId: myp,
+          label: "CP2b next",
+          startsOn: addDaysTo(y.s, 364),
+          endsOn: addDaysTo(y.e, 364),
+        }),
+      ).id;
+      expect(
+        json<{ reason: string }>(await tara("POST", `/v1/school/plans/${made.id}/next`, { yearId: myp26 }))
+          .reason,
+      ).toBe("not_a_later_year");
+      const n2 = json<{ ok: boolean; courseRef: string }>(
+        await tara("POST", `/v1/school/plans/${made.id}/next`, { yearId: next }),
+      );
+      expect(n2.ok).toBe(true);
+      const moved = json<CourseUnitsView>(await tara("GET", `/v1/courses/${n2.courseRef}/units`)).units;
+      expect(moved[0]).toMatchObject({ title: "Cells", startsOn: addDaysTo(y.s, 14 + 364) });
+      const pv = json<PlansView>(await tara("GET", `/v1/school/plans?year=${next}`));
+      expect(pv.plans.find((p) => p.courseRef === n2.courseRef)).toMatchObject({ state: "draft" });
+    } finally {
+      await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1 and ended_at is null", [coord]);
+    }
+  });
+
   it("QA-0: the QA role reads the compliance board (attendance taken, units planned), changes nothing", async () => {
     const admin = await as("iios-principal-admin-1");
     const sam = await as(SAM);
@@ -3202,3 +3304,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     }
   });
 });
+
+function addDaysTo(d: string, n: number) {
+  return new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}

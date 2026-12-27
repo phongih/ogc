@@ -148,7 +148,9 @@ export function PlansTab({ o }: { o: SchoolOverview }) {
                           {f ? frameLine(f, t) : t("No frame yet")}
                         </span>
                       </button>
-                      {open === k ? <RowPanel v={v} r={r} p={p} f={f} /> : null}
+                      {open === k ? (
+                        <RowPanel v={v} r={r} p={p} f={f} later={laterYears(o, v)} />
+                      ) : null}
                     </li>
                   );
                 })}
@@ -158,6 +160,14 @@ export function PlansTab({ o }: { o: SchoolOverview }) {
       )}
     </div>
   );
+}
+
+/** the later school years of the plan's programme (next year's plan goes there) */
+function laterYears(o: SchoolOverview, v: PlansView) {
+  const here = o.years.find((y) => y.id === v.yearId);
+  return o.years
+    .filter((y) => y.programmeId === v.programmeId && !!here && y.startsOn > here.startsOn)
+    .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
 }
 
 function frameLine(f: CurriculumFrame, t: ReturnType<typeof useT>) {
@@ -200,11 +210,13 @@ function RowPanel({
   r,
   p,
   f,
+  later,
 }: {
   v: PlansView;
   r: Row;
   p: YearPlan | undefined;
   f: CurriculumFrame | undefined;
+  later: SchoolOverview["years"];
 }) {
   const t = useT();
   const canPlan = v.canPlan.includes(r.subjectId);
@@ -226,9 +238,12 @@ function RowPanel({
       <div>
         <h4 className="mb-1 font-semibold">{t("Year plan")}</h4>
         {p ? (
-          <PlanPanel v={v} r={r} p={p} canPlan={canPlan} />
+          <PlanPanel v={v} r={r} p={p} canPlan={canPlan} later={later} />
         ) : canPlan ? (
-          <NewPlan v={v} r={r} />
+          <div className="space-y-3">
+            <NewPlan v={v} r={r} />
+            <FromManagebac v={v} r={r} />
+          </div>
         ) : (
           <p className="text-muted">{t("No plan yet.")}</p>
         )}
@@ -359,7 +374,19 @@ function NewPlan({ v, r }: { v: PlansView; r: Row }) {
   );
 }
 
-function PlanPanel({ v, r, p, canPlan }: { v: PlansView; r: Row; p: YearPlan; canPlan: boolean }) {
+function PlanPanel({
+  v,
+  r,
+  p,
+  canPlan,
+  later,
+}: {
+  v: PlansView;
+  r: Row;
+  p: YearPlan;
+  canPlan: boolean;
+  later: SchoolOverview["years"];
+}) {
   const t = useT();
   const save = useSchoolWrite();
   const [note, setNote] = useState("");
@@ -476,6 +503,7 @@ function PlanPanel({ v, r, p, canPlan }: { v: PlansView; r: Row; p: YearPlan; ca
           </Button>
         ) : null}
       </div>
+      {canPlan && later.length ? <NextYear p={p} later={later} /> : null}
       {(p.state === "submitted" || p.state === "approved") && v.canFrame ? (
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -496,6 +524,129 @@ function PlanPanel({ v, r, p, canPlan }: { v: PlansView; r: Row; p: YearPlan; ca
         </div>
       ) : null}
       <Problem r={save.data} />
+    </div>
+  );
+}
+
+/** CP-2b: start the plan from this year's ManageBac units (copied into a new course of OGC) */
+function FromManagebac({ v, r }: { v: PlansView; r: Row }) {
+  const t = useT();
+  const s = useSignedIn();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const save = useSchoolWrite();
+  const q = useQuery({
+    queryKey: ["school", "plans", "mb", v.yearId, r.subjectId, r.gradeId],
+    queryFn: () => platformApi.schoolMbPlanUnits(s, v.yearId, r.subjectId, r.gradeId),
+    enabled: open,
+  });
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="text-xs font-semibold text-brand hover:underline"
+        onClick={() => setOpen(true)}
+      >
+        {t("Or start from this year's ManageBac units")}
+      </button>
+    );
+  if (q.isLoading) return <Spinner label="Loading" />;
+  const units = q.data?.units ?? [];
+  if (!units.length)
+    return <p className="text-xs text-muted">{t("No ManageBac unit for this subject.")}</p>;
+  const chosen = picked ?? new Set(units.filter((u) => u.thisYear).map((u) => u.id));
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted">
+        {t(
+          "The chosen units are copied, with their planner, into a new course of OGC that becomes the plan. ManageBac keeps its own.",
+        )}
+      </p>
+      <ul className="max-h-64 space-y-1 overflow-y-auto">
+        {units.map((u) => (
+          <li key={u.id}>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={chosen.has(u.id)}
+                onChange={() => {
+                  const n = new Set(chosen);
+                  if (n.has(u.id)) n.delete(u.id);
+                  else n.add(u.id);
+                  setPicked(n);
+                }}
+              />
+              <span className="min-w-0 flex-1">
+                {u.title}
+                <span className="ml-2 text-xs text-muted">
+                  {[
+                    u.startsOn,
+                    u.weeks ? t("{n} weeks", { n: u.weeks }) : null,
+                    u.classes ? t("{n} classes this year", { n: u.classes }) : null,
+                    u.thisYear ? null : t("not this year"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={!chosen.size || save.isPending}
+          onClick={() =>
+            save.mutate({
+              path: "/plans/from-managebac",
+              body: {
+                yearId: v.yearId,
+                subjectId: r.subjectId,
+                gradeId: r.gradeId,
+                unitIds: units.filter((u) => chosen.has(u.id)).map((u) => u.id),
+              },
+            })
+          }
+        >
+          {t("Start the plan from {n} units", { n: chosen.size })}
+        </Button>
+        <Problem r={save.data} />
+      </div>
+    </div>
+  );
+}
+
+/** CP-2b: next year's plan, a copy of this one (its units move with the year) */
+function NextYear({ p, later }: { p: YearPlan; later: SchoolOverview["years"] }) {
+  const t = useT();
+  const save = useSchoolWrite();
+  const [to, setTo] = useState(later[0]?.id ?? "");
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        className={INPUT}
+        aria-label={t("Next school year")}
+        value={to}
+        onChange={(e) => setTo(e.target.value)}
+      >
+        {later.map((y) => (
+          <option key={y.id} value={y.id}>
+            {y.label}
+          </option>
+        ))}
+      </select>
+      <Button
+        variant="ghost"
+        disabled={!to || save.isPending}
+        onClick={() => save.mutate({ path: `/plans/${p.id}/next`, body: { yearId: to } })}
+      >
+        {t("Create next year's plan from this one")}
+      </Button>
+      {save.data?.ok ? (
+        <span className="text-xs text-success">{t("Created as a draft in that year.")}</span>
+      ) : (
+        <Problem r={save.data} />
+      )}
     </div>
   );
 }
