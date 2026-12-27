@@ -289,7 +289,11 @@ export function registerMbUnits(app: Api, deps: MbUnitsDeps): void {
         let n = 0;
         for (const g of got) {
           const keep = g.tasks.map((t) => t.id);
-          let del = tx.deleteFrom("k12_task").where("class_id", "=", g.classId);
+          // CP-3: the class's own OGC tasks are not ManageBac's to remove
+          let del = tx
+            .deleteFrom("k12_task")
+            .where("class_id", "=", g.classId)
+            .where("source", "=", "managebac");
           if (keep.length) del = del.where("ext_id", "not in", keep);
           await del.execute();
           for (const t of g.tasks) {

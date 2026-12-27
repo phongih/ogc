@@ -51,6 +51,8 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
     need: ["students:view"],
   },
   { p: /^\/v1\/classes\/:id\/course$/, need: "academic" },
+  // CP-3: linking a class's tasks to units and criteria (the class's teachers, coordinators, Subject Leads)
+  { m: /^POST$/, p: /^\/v1\/classes\/:id\/tasks(\/|$)/, need: "academic" },
   { p: /^\/v1\/classes\//, need: ["schedule:manage"] },
   { p: /^\/v1\/makeups(\/|$)/, need: ["makeup:manage"] },
   { p: /^\/v1\/excuses(\/|$)/, need: ["makeup:manage"] },

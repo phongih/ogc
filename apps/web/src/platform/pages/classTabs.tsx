@@ -2,7 +2,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AttendanceSummaryRow, ClassInfo, ClassUnit, ClassUnitsView } from "@ogc/contracts";
+import type {
+  AttendanceSummaryRow,
+  ClassInfo,
+  ClassTask,
+  ClassTasksView,
+  ClassUnit,
+  ClassUnitsView,
+} from "@ogc/contracts";
 import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
 import { formatCenterDateTime } from "../../lib/centerTime";
 import { useI18n } from "../../i18n";
@@ -521,22 +528,52 @@ const KIND_TONE: Record<string, string> = {
   other: "bg-surface-2 text-muted",
 };
 
-/** K12-MB-4: the class's coursework from ManageBac (read only), upcoming first, then past. */
+/**
+ * K12-MB-4 / CP-3: the class's tasks (ManageBac's, read only, and the class's own), upcoming first,
+ * then past. Each task belongs to a unit of the plan the class follows and assesses criteria; OGC
+ * suggests them (the unit running at the due date, criteria named in the text), a person accepts.
+ */
 export function ClassTasksTab({ classId }: { classId: string }) {
   const { t, locale } = useI18n();
   const s = useSignedIn();
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["class-tasks", classId],
     queryFn: () => platformApi.classTasks(s, classId),
   });
   const [open, setOpen] = useState<string | null>(null);
-  const [kind, setKind] = useState<"all" | "formative" | "summative">("all");
+  const [kind, setKind] = useState<"all" | "formative" | "summative" | "unlinked">("all");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [adding, setAdding] = useState(false);
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError || !q.data)
     return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
-  const all = q.data.filter((x) => kind === "all" || x.kind === kind);
-  if (!q.data.length)
-    return <EmptyState title="No task yet. Tasks come from ManageBac with the sync." />;
+  const v = q.data;
+  const send = async (path: string, body: object) => {
+    setBusy(true);
+    setProblem("");
+    try {
+      const r = await platformApi.classTaskWrite(s, classId, path, body);
+      if (!r.ok) setProblem(r.reason);
+      await qc.invalidateQueries({ queryKey: ["class-tasks", classId] });
+      return r.ok;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const unitTitle = (id: string | null | undefined) =>
+    id ? (v.units.find((u) => u.id === id)?.title ?? null) : null;
+  const codes = (ids: string[] | undefined) =>
+    (ids ?? [])
+      .map((id) => v.criteria.find((c) => c.id === id)?.code)
+      .filter(Boolean)
+      .join(", ");
+  const unlinked = (x: ClassTask) => !x.unitId && !(x.criteria ?? []).length;
+  const suggested = v.tasks.filter((x) => unlinked(x) && x.suggestion);
+  const all = v.tasks.filter((x) =>
+    kind === "all" ? true : kind === "unlinked" ? unlinked(x) : x.kind === kind,
+  );
   const now = Date.now();
   const upcoming = all.filter((x) => x.dueAt && Date.parse(x.dueAt) >= now - DAY);
   const past = all.filter((x) => x.dueAt && Date.parse(x.dueAt) < now - DAY).reverse();
@@ -567,14 +604,52 @@ export function ClassTasksTab({ classId }: { classId: string }) {
                   )}
                 </span>
                 {x.category ? <span className="text-xs text-muted">{x.category}</span> : null}
+                {unitTitle(x.unitId) ? (
+                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs">
+                    {unitTitle(x.unitId)}
+                  </span>
+                ) : null}
+                {codes(x.criteria) ? (
+                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs">
+                    {t("Criteria {c}", { c: codes(x.criteria) })}
+                  </span>
+                ) : null}
+                {unlinked(x) && x.suggestion ? (
+                  <span className="rounded-full border border-dashed border-brand px-2 py-0.5 text-xs text-brand">
+                    {t("Suggested: {s}", {
+                      s: [unitTitle(x.suggestion.unitId), codes(x.suggestion.criteria)]
+                        .filter(Boolean)
+                        .join(" · "),
+                    })}
+                  </span>
+                ) : null}
                 <span className="text-xs text-muted">
                   {x.dueAt ? formatCenterDateTime(x.dueAt, locale) : t("No due date")}
                 </span>
               </button>
               {open === x.id ? (
-                <p className="mt-2 whitespace-pre-line text-sm text-muted">
-                  {x.notes || t("No description.")}
-                </p>
+                <div className="mt-2 space-y-2">
+                  <p className="whitespace-pre-line text-sm text-muted">
+                    {x.notes || t("No description.")}
+                  </p>
+                  {v.canEdit ? (
+                    <TaskLinkForm
+                      v={v}
+                      x={x}
+                      busy={busy}
+                      onSave={(body) => void send(`/${x.id}`, body)}
+                      onAccept={() => void send("/accept", { taskIds: [x.id] })}
+                      onRemove={
+                        x.source === "ogc"
+                          ? () => {
+                              if (window.confirm(t("Remove this task?")))
+                                void send(`/${x.id}`, { remove: true });
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : null}
+                </div>
               ) : null}
             </li>
           ))}
@@ -583,30 +658,245 @@ export function ClassTasksTab({ classId }: { classId: string }) {
     ) : null;
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label={t("Tasks")} className="flex flex-wrap gap-2">
-        {(["all", "formative", "summative"] as const).map((k) => (
-          <button
-            key={k}
-            role="tab"
-            type="button"
-            aria-selected={kind === k}
-            onClick={() => setKind(k)}
-            className={`rounded-full border px-4 py-1.5 text-sm ${
-              kind === k
-                ? "border-brand bg-brand-weak font-semibold"
-                : "border-border bg-surface text-muted hover:bg-surface-2"
-            }`}
-          >
-            {t(k === "all" ? "All" : k === "formative" ? "Formative" : "Summative")}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label={t("Tasks")} className="flex flex-wrap gap-2">
+          {(["all", "formative", "summative", "unlinked"] as const).map((k) => (
+            <button
+              key={k}
+              role="tab"
+              type="button"
+              aria-selected={kind === k}
+              onClick={() => setKind(k)}
+              className={`rounded-full border px-4 py-1.5 text-sm ${
+                kind === k
+                  ? "border-brand bg-brand-weak font-semibold"
+                  : "border-border bg-surface text-muted hover:bg-surface-2"
+              }`}
+            >
+              {t(
+                k === "all"
+                  ? "All"
+                  : k === "formative"
+                    ? "Formative"
+                    : k === "summative"
+                      ? "Summative"
+                      : "Not linked to a unit",
+              )}
+            </button>
+          ))}
+        </div>
+        {v.canEdit && suggested.length ? (
+          <Button disabled={busy} onClick={() => void send("/accept", {})}>
+            {t("Accept {n} suggestions", { n: suggested.length })}
+          </Button>
+        ) : null}
+        {v.canEdit ? (
+          <Button variant="ghost" onClick={() => setAdding(!adding)}>
+            {t("+ Task")}
+          </Button>
+        ) : null}
+        {problem ? (
+          <span role="alert" className="text-sm text-danger">
+            {t(problem)}
+          </span>
+        ) : null}
       </div>
+      {adding ? (
+        <Card>
+          <NewTaskForm
+            v={v}
+            busy={busy}
+            onSave={async (body) => {
+              if (await send("", body)) setAdding(false);
+            }}
+          />
+        </Card>
+      ) : null}
+      {!v.tasks.length ? (
+        <EmptyState title="No task yet. Tasks come from ManageBac with the sync." />
+      ) : null}
       {list("Upcoming", upcoming)}
       {list("Past", past)}
       {list("No due date", undated)}
       <p className="text-xs text-muted">
-        {t("Tasks come from ManageBac (published ones); grades come with the gradebook.")}
+        {t(
+          "Tasks come from ManageBac (published ones) or are added here. Each belongs to a unit of the plan the class follows and assesses criteria; grades come with the gradebook.",
+        )}
       </p>
     </div>
+  );
+}
+
+const INPUT_CLS = "rounded-ogc border border-border bg-surface px-2 py-1 text-sm";
+
+function CriteriaPicker({
+  v,
+  value,
+  onChange,
+}: {
+  v: ClassTasksView;
+  value: string[];
+  onChange: (x: string[]) => void;
+}) {
+  const { t } = useI18n();
+  if (!v.criteria.length)
+    return <span className="text-xs text-muted">{t("The subject has no criteria yet.")}</span>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {v.criteria.map((c) => {
+        const on = value.includes(c.id);
+        return (
+          <button
+            key={c.id}
+            type="button"
+            aria-pressed={on}
+            title={c.name}
+            className={`rounded-full border px-2.5 py-1 text-xs ${on ? "border-brand bg-brand text-brand-fg" : "border-border"}`}
+            onClick={() => onChange(on ? value.filter((x) => x !== c.id) : [...value, c.id])}
+          >
+            {c.code} · {c.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function UnitSelect({
+  v,
+  value,
+  onChange,
+}: {
+  v: ClassTasksView;
+  value: string;
+  onChange: (x: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <select
+      className={INPUT_CLS}
+      aria-label={t("Unit")}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">{t("No unit")}</option>
+      {v.units.map((u) => (
+        <option key={u.id} value={u.id}>
+          {u.title} ({u.from} → {u.to})
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function TaskLinkForm({
+  v,
+  x,
+  busy,
+  onSave,
+  onAccept,
+  onRemove,
+}: {
+  v: ClassTasksView;
+  x: ClassTask;
+  busy: boolean;
+  onSave: (body: object) => void;
+  onAccept: () => void;
+  onRemove?: () => void;
+}) {
+  const { t } = useI18n();
+  const [unit, setUnit] = useState(x.unitId ?? "");
+  const [crit, setCrit] = useState<string[]>(x.criteria ?? []);
+  return (
+    <div className="space-y-2 rounded-ogc bg-surface-2 p-2">
+      {!v.units.length ? (
+        <p className="text-xs text-muted">
+          {t("The class follows no plan with units yet (Units tab).")}
+        </p>
+      ) : (
+        <UnitSelect v={v} value={unit} onChange={setUnit} />
+      )}
+      <CriteriaPicker v={v} value={crit} onChange={setCrit} />
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => onSave({ unitId: unit || null, criteria: crit })}>
+          {t("Save")}
+        </Button>
+        {x.suggestion && !x.unitId && !(x.criteria ?? []).length ? (
+          <Button variant="ghost" disabled={busy} onClick={onAccept}>
+            {t("Accept the suggestion")}
+          </Button>
+        ) : null}
+        {onRemove ? (
+          <Button variant="ghost" disabled={busy} onClick={onRemove}>
+            {t("Remove")}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function NewTaskForm({
+  v,
+  busy,
+  onSave,
+}: {
+  v: ClassTasksView;
+  busy: boolean;
+  onSave: (body: object) => void;
+}) {
+  const { t } = useI18n();
+  const [title, setTitle] = useState("");
+  const [kind, setKind] = useState<"formative" | "summative">("formative");
+  const [due, setDue] = useState("");
+  const [unit, setUnit] = useState("");
+  const [crit, setCrit] = useState<string[]>([]);
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave({
+          title: title.trim(),
+          kind,
+          dueAt: due ? new Date(`${due}T16:00:00+07:00`).toISOString() : null,
+          unitId: unit || null,
+          criteria: crit,
+        });
+      }}
+    >
+      <h2 className="font-semibold">{t("New task")}</h2>
+      <div className="flex flex-wrap gap-2">
+        <input
+          className={`${INPUT_CLS} min-w-64 flex-1`}
+          aria-label={t("Task title")}
+          placeholder={t("Task title")}
+          value={title}
+          maxLength={300}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <select
+          className={INPUT_CLS}
+          aria-label={t("Kind")}
+          value={kind}
+          onChange={(e) => setKind(e.target.value as "formative" | "summative")}
+        >
+          <option value="formative">{t("Formative")}</option>
+          <option value="summative">{t("Summative")}</option>
+        </select>
+        <input
+          className={INPUT_CLS}
+          type="date"
+          aria-label={t("Due")}
+          value={due}
+          onChange={(e) => setDue(e.target.value)}
+        />
+        {v.units.length ? <UnitSelect v={v} value={unit} onChange={setUnit} /> : null}
+      </div>
+      <CriteriaPicker v={v} value={crit} onChange={setCrit} />
+      <Button type="submit" disabled={!title.trim() || busy}>
+        {t("Add the task")}
+      </Button>
+    </form>
   );
 }

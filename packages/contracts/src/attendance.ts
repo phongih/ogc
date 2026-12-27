@@ -74,6 +74,21 @@ export interface ClassTask {
   category: string | null;
   dueAt: string | null;
   notes: string | null;
+  /** CP-3: from ManageBac (its fields read only) or added in OGC */
+  source?: "managebac" | "ogc";
+  /** CP-3: the unit it belongs to, the criteria it assesses */
+  unitId?: string | null;
+  criteria?: string[];
+  /** CP-3: OGC's suggestion for an unlinked task (the unit running at its due date; criteria named in its text) */
+  suggestion?: { unitId: string | null; criteria: string[] } | null;
+}
+/** CP-3: a class's tasks, with the units of the plan it follows and its subject's criteria. */
+export interface ClassTasksView {
+  tasks: ClassTask[];
+  units: { id: string; title: string; from: string; to: string }[];
+  criteria: { id: string; code: string; name: string }[];
+  /** the class's teachers, the coordinator, the subject's Subject Lead */
+  canEdit: boolean;
 }
 
 /** K12 class page (owner 26/12): learners × the latest held sessions. */
