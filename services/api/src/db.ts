@@ -1115,6 +1115,45 @@ export interface K12QaReportTable {
   created_by: string;
   created_at: Date;
 }
+export interface K12ContactEntryTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  kind: "note" | "daily" | "reply";
+  parent_id: string | null;
+  author_pid: string;
+  author_role: "teacher" | "staff" | "guardian";
+  author_name: string;
+  body: string;
+  on_date: string | null;
+  created_at: Date;
+  hidden_at: Date | null;
+  hidden_by: string | null;
+}
+export interface K12ContactReadTable {
+  org_id: string;
+  entry_id: string;
+  principal_id: string;
+  read_at: Date;
+}
+export interface K12ContactMeetingTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  teacher_id: string;
+  requested_by_pid: string;
+  requested_by_role: "teacher" | "guardian";
+  requested_by_name: string;
+  topic: string;
+  options: Date[] | string[];
+  state: "requested" | "confirmed" | "declined" | "cancelled";
+  chosen_at: Date | null;
+  place: string | null;
+  note: string | null;
+  decided_by: string | null;
+  decided_at: Date | null;
+  created_at: Date;
+}
 export interface K12ReportApprovalTable {
   org_id: string;
   period_id: string;
@@ -1691,6 +1730,9 @@ export interface DB {
   k12_report_approval: K12ReportApprovalTable;
   k12_qa_threshold: K12QaThresholdTable;
   k12_qa_report: K12QaReportTable;
+  k12_contact_entry: K12ContactEntryTable;
+  k12_contact_read: K12ContactReadTable;
+  k12_contact_meeting: K12ContactMeetingTable;
   k12_report_core: K12ReportCoreTable;
   k12_report_atl_skill: K12ReportAtlSkillTable;
   k12_report_atl: K12ReportAtlTable;

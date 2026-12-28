@@ -23,6 +23,9 @@ import type {
   QaPeriodReport,
   QaReportsView,
   QaReportDetail,
+  ContactInbox,
+  ContactBookView,
+  ContactDailyView,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1974,6 +1977,27 @@ export const platformApi = {
   myReportCards: (s: PlatformSession) => read<MyReportCards>(s, "/v1/me/report-cards"),
   myReportCard: (s: PlatformSession, id: string) =>
     read<ReportCard>(s, `/v1/me/report-cards/${encodeURIComponent(id)}`),
+  // K12-4a: the contact book
+  contactInbox: (s: PlatformSession) => read<ContactInbox>(s, "/v1/contact-book"),
+  contactLearners: (s: PlatformSession, q: string) =>
+    read<{ id: string; name: string }[]>(
+      s,
+      `/v1/contact-book/learners?q=${encodeURIComponent(q)}`,
+    ),
+  contactBook: (s: PlatformSession, learnerId: string) =>
+    read<ContactBookView>(s, `/v1/contact-book/${encodeURIComponent(learnerId)}`),
+  contactDaily: (s: PlatformSession, homeroom: string, date: string) =>
+    read<ContactDailyView>(
+      s,
+      `/v1/contact-book/daily?${new URLSearchParams({ homeroom, ...(date ? { date } : {}) })}`,
+    ),
+  contactWrite: (s: PlatformSession, path: string, body: object) =>
+    result<{ ok: true; id?: string; saved?: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/contact-book${path}`,
+      body,
+    ),
   // RC-3a: a class's ATL for a report period; the period's letter goes through schoolWrite
   classAtl: (s: PlatformSession, classId: string, period: string) =>
     read<ClassAtl>(

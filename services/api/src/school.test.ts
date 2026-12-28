@@ -49,6 +49,9 @@ import type {
   ReportCard,
   MyReportCards,
   ClassAtl,
+  ContactBookView,
+  ContactDailyView,
+  ContactInbox,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -2425,7 +2428,95 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ]);
       expect(c6.issues.map((i) => i.code)).not.toContain("units_missing");
       await asPreset("gdpt_lower");
+
+      // K12-4a: the contact book — the school and the family write to each other about a learner
+      const benT = (await su.query("select id from teacher where principal_id = 'iios-principal-teacher-2'")).rows[0]
+        .id as string;
+      const note = json<{ id: string }>(
+        await ben("POST", `/v1/contact-book/${RC}/entries`, { body: "Please bring the lab book" }),
+      ).id;
+      expect((await tara("GET", `/v1/contact-book/${RC}`)).statusCode).toBe(404);
+      expect((await (await as(LINH_P))("GET", "/v1/contact-book")).statusCode).toBe(404);
+      const inboxM = json<ContactInbox>(await mai("GET", "/v1/contact-book"));
+      expect(inboxM.learners.find((l) => l.id === RC)).toMatchObject({ unread: 1 });
+      let bookM = json<ContactBookView>(await mai("GET", `/v1/contact-book/${RC}`));
+      expect(bookM.family).toBe(true);
+      expect(bookM.threads[0]!.entry).toMatchObject({ id: note, seen: false, unread: true, authorRole: "teacher" });
+      expect(bookM.teachers.map((t) => t.id)).toContain(benT);
+      expect((await mai("POST", `/v1/contact-book/${RC}/seen`, {})).statusCode).toBe(200);
+      expect(json<ContactBookView>(await ben("GET", `/v1/contact-book/${RC}`)).threads[0]!.entry.seen).toBe(true);
+      const reply = json<{ id: string }>(
+        await mai("POST", `/v1/contact-book/${RC}/entries`, { body: "Will do, thank you", parentId: note }),
+      ).id;
+      expect(json<ContactInbox>(await ben("GET", "/v1/contact-book")).learners.find((l) => l.id === RC)?.unread).toBe(1);
+      expect((await mai("POST", `/v1/contact-book/entries/${note}/hide`, {})).statusCode).toBe(403);
+      expect((await mai("POST", `/v1/contact-book/entries/${reply}/hide`, {})).statusCode).toBe(200);
+      // a meeting the guardian asks of the learner's teacher
+      const later = new Date(NOW + 3 * 86_400_000).toISOString();
+      expect(
+        json<{ reason: string }>(
+          await mai("POST", `/v1/contact-book/${RC}/meetings`, { teacherId: benT, topic: "Progress", options: [new Date(NOW - 1000).toISOString()] }),
+        ).reason,
+      ).toBe("option_in_past");
+      expect(
+        json<{ reason: string }>(
+          await mai("POST", `/v1/contact-book/${RC}/meetings`, { teacherId: "t-nobody", topic: "Progress", options: [later] }),
+        ).reason,
+      ).toBe("not_a_teacher_of_learner");
+      const meet = json<{ id: string }>(
+        await mai("POST", `/v1/contact-book/${RC}/meetings`, { teacherId: benT, topic: "Progress", options: [later] }),
+      ).id;
+      expect((await mai("POST", `/v1/contact-book/meetings/${meet}`, { action: "confirm", option: 0 })).statusCode).toBe(403);
+      expect(
+        (await ben("POST", `/v1/contact-book/meetings/${meet}`, { action: "confirm", option: 0, place: "Room 2" })).statusCode,
+      ).toBe(200);
+      expect(json<ContactBookView>(await mai("GET", `/v1/contact-book/${RC}`)).meetings[0]).toMatchObject({
+        state: "confirmed",
+        at: later,
+        place: "Room 2",
+        mine: true,
+        canDecide: false,
+      });
+      // the homeroom teacher's daily notes, on one screen
+      const hr = randomUUID();
+      await su.query(
+        "insert into k12_homeroom (org_id, id, year_id, grade_id, name, teacher_id) values ($1, $2, $3, $4, 'CB-HR', $5)",
+        [NOVA, hr, yr, gradeId, benT],
+      );
+      await su.query("insert into k12_homeroom_member (org_id, year_id, learner_id, homeroom_id) values ($1, $2, $3, $4)", [
+        NOVA,
+        yr,
+        RC,
+        hr,
+      ]);
+      expect(json<ContactInbox>(await ben("GET", "/v1/contact-book")).homerooms.map((h) => h.id)).toContain(hr);
+      expect(
+        json<{ reason: string }>(
+          await ben("POST", "/v1/contact-book/daily", { homeroomId: hr, date: "2099-01-01", notes: [] }),
+        ).reason,
+      ).toBe("future_date");
+      expect(
+        json<{ saved: number }>(
+          await ben("POST", "/v1/contact-book/daily", { homeroomId: hr, date: "2026-12-23", notes: [{ learnerId: RC, body: "Good day" }] }),
+        ).saved,
+      ).toBe(1);
+      expect(
+        json<ContactDailyView>(await ben("GET", `/v1/contact-book/daily?homeroom=${hr}&date=2026-12-23`)).learners,
+      ).toEqual([{ id: RC, name: "Rc Two Tester", note: "Good day", seen: false }]);
+      expect((await tara("GET", `/v1/contact-book/daily?homeroom=${hr}`)).statusCode).toBe(404);
+      bookM = json<ContactBookView>(await mai("GET", `/v1/contact-book/${RC}`));
+      expect(bookM.threads.find((x) => x.entry.kind === "daily")!.entry).toMatchObject({
+        onDate: "2026-12-23",
+        body: "Good day",
+      });
+      expect(bookM.threads.find((x) => x.entry.id === note)!.replies).toEqual([]); // the reply was hidden
     } finally {
+      await su.query("delete from k12_contact_read");
+      await su.query("delete from k12_contact_entry where parent_id is not null");
+      await su.query("delete from k12_contact_entry");
+      await su.query("delete from k12_contact_meeting");
+      await su.query("delete from k12_homeroom_member where learner_id = 'l-rc2-test'");
+      await su.query("delete from k12_homeroom where name = 'CB-HR'");
       await su.query(
         "set session_replication_role = replica; delete from k12_report_release; set session_replication_role = origin",
       );
