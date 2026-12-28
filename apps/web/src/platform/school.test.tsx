@@ -993,9 +993,19 @@ describe("School page", () => {
     });
     const learners: ReportLearners = {
       period,
+      canApprove: true,
       homerooms: [{ id: "h1", name: "6A" }],
       rows: [
-        { learnerId: "l1", name: "Linh", homeroom: "6A", subjects: 2, issues: [], canComment: true },
+        { learnerId: "l1", name: "Linh", homeroom: "6A", subjects: 2, issues: [], canComment: true, state: { approved: true, changedSinceApproval: false, version: null, releasedAt: null, changedSinceRelease: false } },
+        {
+          learnerId: "l3",
+          name: "Quân",
+          homeroom: "6A",
+          subjects: 2,
+          issues: [],
+          canComment: true,
+          state: { approved: false, changedSinceApproval: false, version: null, releasedAt: null, changedSinceRelease: false },
+        },
         {
           learnerId: "l2",
           name: "Minh",
@@ -1006,6 +1016,7 @@ describe("School page", () => {
             { code: "homeroom_comment_missing" },
           ],
           canComment: true,
+          state: { approved: false, changedSinceApproval: false, version: null, releasedAt: null, changedSinceRelease: false },
         },
       ],
     };
@@ -1023,7 +1034,12 @@ describe("School page", () => {
     } satisfies ReportCard);
     const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true });
     renderAt("/school?tab=reports");
-    expect(await screen.findByText(/(1 of 2 cards ready|1\/2 phiếu sẵn sàng)/)).toBeTruthy();
+    expect(await screen.findByText(/(2 of 3 cards ready|2\/3 phiếu sẵn sàng)/)).toBeTruthy();
+    // RC-2: the ready cards are approved, the approved ones released
+    await userEvent.click(screen.getByRole("button", { name: /(Approve 1 ready cards|Duyệt 1 phiếu)/ }));
+    expect(write).toHaveBeenLastCalledWith(session, "/report-periods/rp1/approve", { learnerIds: ["l3"] });
+    await userEvent.click(screen.getByRole("button", { name: /(Release 1 to families|Phát hành 1 phiếu)/ }));
+    expect(write).toHaveBeenLastCalledWith(session, "/report-periods/rp1/release", { learnerIds: ["l1"] });
     expect(screen.getByText(/(Toán: term grade not finalised|Toán: điểm học kỳ chưa chốt)/)).toBeTruthy();
     await userEvent.click(screen.getByRole("checkbox", { name: /(Only cards with something to fix|Chỉ phiếu còn cần sửa)/ }));
     expect(screen.queryByText("Linh")).toBeNull();

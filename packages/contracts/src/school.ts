@@ -1602,9 +1602,34 @@ export interface ReportLearnerRow {
   issues: ReportIssue[];
   /** the caller writes this learner's homeroom comment */
   canComment: boolean;
+  /** RC-2: approval and release */
+  state: ReportCardState;
+}
+/** RC-2: where a learner's card stands */
+export interface ReportCardState {
+  /** approved as it stands now */
+  approved: boolean;
+  /** approved once, but the card has changed since */
+  changedSinceApproval: boolean;
+  /** the latest version released to the family */
+  version: number | null;
+  releasedAt: string | null;
+  /** released, and the card has changed since: reissue it */
+  changedSinceRelease: boolean;
+}
+/** RC-2: one released version (newest first on a card) */
+export interface ReportCardVersion {
+  id: string;
+  version: number;
+  releasedAt: string;
+  releasedBy: string;
+  approvedBy: string;
+  reason: string | null;
 }
 export interface ReportLearners {
   period: ReportPeriod;
+  /** RC-2: the programme's coordinator (the academic manager, the administrators) approves and releases */
+  canApprove: boolean;
   homerooms: { id: string; name: string }[];
   rows: ReportLearnerRow[];
 }
@@ -1636,4 +1661,24 @@ export interface ReportCard {
   subjects: ReportCardSubject[];
   boundaries: GradeBoundary[] | null;
   issues: ReportIssue[];
+  /** RC-2, staff: the card's state and its released versions */
+  state?: ReportCardState;
+  versions?: ReportCardVersion[];
+  /** RC-2, a released card: its version and when */
+  released?: { version: number; releasedAt: string };
+}
+/** RC-2: a learner's (a guardian's children's) released report cards, the latest version of each */
+export interface MyReportCards {
+  learners: {
+    id: string;
+    name: string;
+    cards: {
+      id: string;
+      period: string;
+      programme: string;
+      year: string;
+      version: number;
+      releasedAt: string;
+    }[];
+  }[];
 }

@@ -13,9 +13,17 @@
  *    comment missing, sessions of the term not marked.
  *  - Who: the programme's coordinator, the academic manager, the administrators and QA see every
  *    learner; a homeroom teacher sees, and comments for, their homeroom's learners.
- *  Approval, release to families and versions come with RC-2.
+ *
+ * RC-2 (owner 28/12): approval, release, versions.
+ *  - The programme's coordinator (the academic manager, the administrators) approves a card once
+ *    nothing is left to fix; the approval holds the card's content hash, so a card that changes
+ *    afterwards (a grade reopened, a comment edited) needs approving again.
+ *  - Releasing (not before the period's release date, when one is set) freezes the approved card
+ *    as a version the family sees, on the web and in the Zalo Mini App. A released version is
+ *    never changed (the table only takes inserts); a correction is reissued as the next version,
+ *    with a reason, and the family sees the latest.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
 import {
@@ -24,7 +32,10 @@ import {
   MYP_BOUNDARIES,
   type CriterionScale,
   type GradeBoundary,
+  type MyReportCards,
   type ReportCard,
+  type ReportCardState,
+  type ReportCardVersion,
   type ReportCardSubject,
   type ReportIssue,
   type ReportLearners,
@@ -35,6 +46,7 @@ import {
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope } from "./academicScope.js";
+import { centerToday } from "./brand.js";
 
 const DEFAULT_SECTIONS: ReportSections = { homeroom: true, finalGrade: false, attendance: true };
 
@@ -368,6 +380,56 @@ function cardsOf(
   return out;
 }
 
+/** what a card says (not its checks or state): approvals and releases hold its hash */
+export function cardHash(c: ReportCard): string {
+  // the period's dates are not the card's content: moving them keeps approvals
+  const p = c.period;
+  const content = {
+    period: { id: p.id, label: p.label, kind: p.kind, seq: p.seq, sections: p.sections },
+    programme: c.programme,
+    year: c.year,
+    learner: c.learner,
+    homeroom: c.homeroom,
+    subjects: c.subjects,
+    boundaries: c.boundaries,
+  };
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
+/** the approvals and the latest releases of a period's cards */
+async function stateRows(tx: TenantTx, periodId: string) {
+  const approvals = await tx
+    .selectFrom("k12_report_approval")
+    .selectAll()
+    .where("period_id", "=", periodId)
+    .execute();
+  const latest = (
+    await sql<{ learner_id: string; version: number; hash: string; released_at: Date }>`
+      select distinct on (learner_id) learner_id, version, hash, released_at
+        from k12_report_release where period_id = ${periodId}
+       order by learner_id, version desc`.execute(tx)
+  ).rows;
+  return {
+    approval: new Map(approvals.map((a) => [a.learner_id, a])),
+    latest: new Map(latest.map((r) => [r.learner_id, r])),
+  };
+}
+function stateOf(
+  rows: Awaited<ReturnType<typeof stateRows>>,
+  learnerId: string,
+  hash: string,
+): ReportCardState {
+  const a = rows.approval.get(learnerId);
+  const r = rows.latest.get(learnerId);
+  return {
+    approved: !!a && a.hash === hash,
+    changedSinceApproval: !!a && a.hash !== hash,
+    version: r?.version ?? null,
+    releasedAt: r ? new Date(r.released_at).toISOString() : null,
+    changedSinceRelease: !!r && r.hash !== hash,
+  };
+}
+
 export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<boolean>): void {
   const boundariesOf = async (tx: TenantTx, preset: string, programme: string, year: string) => {
     const b = await tx
@@ -409,6 +471,31 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       mine: new Set(mine),
       coordinator: sc.programmes.has(y.programme_id),
     };
+  };
+
+  /** the full cards of a period for some (or all) learners */
+  const fullCards = async (
+    tx: TenantTx,
+    ctx: NonNullable<Awaited<ReturnType<typeof load>>>,
+    only?: string[],
+  ) => {
+    const g = await gather(tx, ctx.period, ctx.term, only);
+    const cards = cardsOf(
+      g,
+      ctx.period,
+      await boundariesOf(tx, ctx.y.preset, ctx.y.programme_id, ctx.y.id),
+      ctx.y.preset,
+    );
+    const out = new Map<string, ReportCard>();
+    for (const [id, c] of cards)
+      out.set(id, {
+        period: ctx.period,
+        school: "",
+        programme: ctx.y.programme,
+        year: ctx.y.label,
+        ...c,
+      });
+    return { g, cards: out };
   };
 
   // ── periods ─────────────────────────────────────────────────────────────────────────────────
@@ -521,16 +608,12 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       const ctx = await load(tx, caller, id);
       if (!ctx) return null;
       if (!ctx.all && !ctx.mine.size) return "denied";
-      const g = await gather(tx, ctx.period, ctx.term, ctx.all ? undefined : [...ctx.mine]);
-      const cards = cardsOf(
-        g,
-        ctx.period,
-        await boundariesOf(tx, ctx.y.preset, ctx.y.programme_id, ctx.y.id),
-        ctx.y.preset,
-      );
+      const { g, cards } = await fullCards(tx, ctx, ctx.all ? undefined : [...ctx.mine]);
+      const st = await stateRows(tx, id);
       const hr = new Map(g.homerooms.map((h) => [h.learner_id, h]));
       return {
         period: ctx.period,
+        canApprove: ctx.coordinator,
         homerooms: [
           ...new Map(
             g.homerooms.map((h) => [h.homeroom_id, { id: h.homeroom_id, name: h.name }]),
@@ -543,6 +626,7 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
           subjects: cards.get(l.id)!.subjects.length,
           issues: cards.get(l.id)!.issues,
           canComment: ctx.coordinator || ctx.mine.has(l.id),
+          state: stateOf(st, l.id, cardHash(cards.get(l.id)!)),
         })),
       };
     });
@@ -564,21 +648,27 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
         const ctx = await load(tx, caller, p.id);
         if (!ctx) return null;
         if (!ctx.all && !ctx.mine.has(p.learnerId)) return "denied";
-        const g = await gather(tx, ctx.period, ctx.term, [p.learnerId]);
-        const card = cardsOf(
-          g,
-          ctx.period,
-          await boundariesOf(tx, ctx.y.preset, ctx.y.programme_id, ctx.y.id),
-          ctx.y.preset,
-        ).get(p.learnerId);
+        const card = (await fullCards(tx, ctx, [p.learnerId])).cards.get(p.learnerId);
         if (!card) return null;
         // the school's name comes from the session (IIOS), filled in by the page
+        const versions = await tx
+          .selectFrom("k12_report_release")
+          .select(["id", "version", "released_at", "released_by", "approved_by", "reason"])
+          .where("period_id", "=", p.id)
+          .where("learner_id", "=", p.learnerId)
+          .orderBy("version", "desc")
+          .execute();
         return {
-          period: ctx.period,
-          school: "",
-          programme: ctx.y.programme,
-          year: ctx.y.label,
           ...card,
+          state: stateOf(await stateRows(tx, p.id), p.learnerId, cardHash(card)),
+          versions: versions.map((v): ReportCardVersion => ({
+            id: v.id,
+            version: v.version,
+            releasedAt: new Date(v.released_at).toISOString(),
+            releasedBy: v.released_by,
+            approvedBy: v.approved_by,
+            reason: v.reason,
+          })),
         };
       });
       if (out === "denied") return reply.code(403).send({ error: "not_allowed" });
@@ -647,6 +737,247 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       );
     },
   );
+
+  // ── RC-2: approve, release ──────────────────────────────────────────────────────────────────
+  const Many = z
+    .object({
+      learnerIds: z.array(z.string().min(1).max(64)).min(1).max(1500),
+      undo: z.boolean().optional(),
+      reason: z.string().trim().min(3).max(500).optional(),
+    })
+    .strict();
+  type Skip = { learnerId: string; reason: string };
+  app.secured("POST", "/v1/school/report-periods/:id/approve", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    const B = Many.safeParse(req.body);
+    if (!B.success || !z.string().uuid().safeParse(id).success)
+      return reply.code(400).send({ ok: false, reason: "invalid" });
+    const b = B.data;
+    await caller.write<unknown>(`POST /v1/school/report-periods/${id}/approve`, b, async (tx) => {
+      const audit = (outcome: "allowed" | "denied", extra: object = {}) => ({
+        action: "school:manage",
+        resource: { step: "report-approve", period: id },
+        outcome,
+        ...extra,
+      });
+      const ctx = await load(tx, caller, id);
+      if (!ctx)
+        return { status: 404, body: { ok: false, reason: "not_found" }, audit: audit("denied") };
+      if (!ctx.coordinator)
+        return { status: 403, body: { ok: false, reason: "not_allowed" }, audit: audit("denied") };
+      const ids = [...new Set(b.learnerIds)];
+      if (b.undo) {
+        const r = await tx
+          .deleteFrom("k12_report_approval")
+          .where("period_id", "=", id)
+          .where("learner_id", "in", ids)
+          .executeTakeFirst();
+        const n = Number(r.numDeletedRows);
+        return {
+          status: 200,
+          body: { ok: true, approved: 0, undone: n, held: [] },
+          audit: audit("allowed", { after: { undone: n } }),
+        };
+      }
+      const { cards } = await fullCards(tx, ctx, ids);
+      const held: Skip[] = [];
+      let approved = 0;
+      const now = new Date(caller.now());
+      for (const learnerId of ids) {
+        const c = cards.get(learnerId);
+        if (!c) held.push({ learnerId, reason: "not_found" });
+        else if (c.issues.length) held.push({ learnerId, reason: "issues" });
+        else {
+          const v = { hash: cardHash(c), approved_by: caller.ctx.principalId, approved_at: now };
+          await tx
+            .insertInto("k12_report_approval")
+            .values({ org_id: caller.ctx.orgId, period_id: id, learner_id: learnerId, ...v })
+            .onConflict((oc) => oc.columns(["org_id", "period_id", "learner_id"]).doUpdateSet(v))
+            .execute();
+          approved++;
+        }
+      }
+      return {
+        status: 200,
+        body: { ok: true, approved, held },
+        audit: audit("allowed", { after: { approved, held: held.length } }),
+      };
+    });
+  });
+
+  app.secured("POST", "/v1/school/report-periods/:id/release", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    const B = Many.safeParse(req.body);
+    if (!B.success || B.data.undo || !z.string().uuid().safeParse(id).success)
+      return reply.code(400).send({ ok: false, reason: "invalid" });
+    const b = B.data;
+    await caller.write<unknown>(`POST /v1/school/report-periods/${id}/release`, b, async (tx) => {
+      const audit = (outcome: "allowed" | "denied", extra: object = {}) => ({
+        action: "school:manage",
+        resource: { step: "report-release", period: id },
+        outcome,
+        ...extra,
+      });
+      const no = (reason: string, status = 422) => ({
+        status,
+        body: { ok: false, reason },
+        audit: audit("denied", { reason }),
+      });
+      const ctx = await load(tx, caller, id);
+      if (!ctx) return no("not_found", 404);
+      if (!ctx.coordinator) return no("not_allowed", 403);
+      // not before the release date the academic manager set (none set: when the coordinator says)
+      if (ctx.period.releasesOn && centerToday(caller.now()) < ctx.period.releasesOn)
+        return no("before_release_date");
+      const ids = [...new Set(b.learnerIds)];
+      const { cards } = await fullCards(tx, ctx, ids);
+      const st = await stateRows(tx, id);
+      const held: Skip[] = [];
+      let released = 0;
+      const now = new Date(caller.now());
+      for (const learnerId of ids) {
+        const c = cards.get(learnerId);
+        const a = st.approval.get(learnerId);
+        const last = st.latest.get(learnerId);
+        if (!c) {
+          held.push({ learnerId, reason: "not_found" });
+          continue;
+        }
+        const hash = cardHash(c);
+        if (c.issues.length) held.push({ learnerId, reason: "issues" });
+        else if (!a) held.push({ learnerId, reason: "not_approved" });
+        else if (a.hash !== hash) held.push({ learnerId, reason: "changed_since_approval" });
+        else if (last && last.hash === hash) held.push({ learnerId, reason: "already_released" });
+        else if (last && !b.reason) held.push({ learnerId, reason: "reason_required" });
+        else {
+          const frozen: ReportCard = { ...c, issues: [] };
+          delete frozen.state;
+          delete frozen.versions;
+          await tx
+            .insertInto("k12_report_release")
+            .values({
+              org_id: caller.ctx.orgId,
+              id: randomUUID(),
+              period_id: id,
+              learner_id: learnerId,
+              version: (last?.version ?? 0) + 1,
+              card: JSON.stringify(frozen),
+              hash,
+              reason: last ? b.reason! : null,
+              approved_by: a.approved_by,
+              approved_at: a.approved_at,
+              released_by: caller.ctx.principalId,
+              released_at: now,
+            })
+            .execute();
+          released++;
+        }
+      }
+      return {
+        status: 200,
+        body: { ok: true, released, held },
+        audit: audit("allowed", {
+          after: { released, held: held.length, reason: b.reason ?? null },
+        }),
+      };
+    });
+  });
+
+  // ── RC-2: the family's released cards (the latest version of each) ──────────────────────────
+  const familyLearners = async (tx: TenantTx, caller: Caller) =>
+    caller.ctx.role === "learner"
+      ? await tx
+          .selectFrom("learner")
+          .select(["id", "display_name"])
+          .where("principal_id", "=", caller.ctx.principalId)
+          .execute()
+      : await tx
+          .selectFrom("guardian_link")
+          .innerJoin("learner", "learner.id", "guardian_link.learner_id")
+          .select(["learner.id as id", "learner.display_name as display_name"])
+          .where("guardian_link.guardian_principal_id", "=", caller.ctx.principalId)
+          .orderBy("learner.display_name")
+          .execute();
+  const latestFor = async (tx: TenantTx, learnerIds: string[]) =>
+    learnerIds.length
+      ? (
+          await sql<{
+            id: string;
+            learner_id: string;
+            period_id: string;
+            version: number;
+            released_at: Date;
+            label: string;
+            seq: number;
+            year: string;
+            programme: string;
+            starts_on: string;
+          }>`
+            select x.*, p.label, p.seq, y.label as year, g.name as programme,
+                   to_char(y.starts_on, 'YYYY-MM-DD') as starts_on
+              from (select distinct on (period_id, learner_id) id, learner_id, period_id, version, released_at
+                      from k12_report_release where learner_id in (${sql.join(learnerIds)})
+                     order by period_id, learner_id, version desc) x
+              join k12_report_period p on p.id = x.period_id
+              join k12_year y on y.id = p.year_id
+              join k12_programme g on g.id = y.programme_id
+             order by y.starts_on desc, p.seq desc, x.released_at desc`.execute(tx)
+        ).rows
+      : [];
+  app.secured("GET", "/v1/me/report-cards", async (caller, _req, reply) => {
+    if (caller.ctx.role !== "learner" && caller.ctx.role !== "guardian")
+      return reply.code(403).send({ error: "not_family" });
+    return caller.tenant(async (tx): Promise<MyReportCards> => {
+      const ls = await familyLearners(tx, caller);
+      const rows = await latestFor(
+        tx,
+        ls.map((l) => l.id),
+      );
+      return {
+        learners: ls.map((l) => ({
+          id: l.id,
+          name: l.display_name,
+          cards: rows
+            .filter((r) => r.learner_id === l.id)
+            .map((r) => ({
+              id: r.id,
+              period: r.label,
+              programme: r.programme,
+              year: r.year,
+              version: r.version,
+              releasedAt: new Date(r.released_at).toISOString(),
+            })),
+        })),
+      };
+    });
+  });
+  app.secured("GET", "/v1/me/report-cards/:id", async (caller, req, reply) => {
+    if (caller.ctx.role !== "learner" && caller.ctx.role !== "guardian")
+      return reply.code(403).send({ error: "not_family" });
+    const id = String((req.params as { id: string }).id);
+    if (!z.string().uuid().safeParse(id).success) return reply.code(400).send({ error: "invalid" });
+    const out = await caller.tenant(async (tx): Promise<ReportCard | null> => {
+      const ls = await familyLearners(tx, caller);
+      // only the latest version of a card of the caller's own (or own children's)
+      const r = (
+        await latestFor(
+          tx,
+          ls.map((l) => l.id),
+        )
+      ).find((x) => x.id === id);
+      if (!r) return null;
+      const row = await tx
+        .selectFrom("k12_report_release")
+        .select(["card", "version", "released_at"])
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+      return {
+        ...(row.card as ReportCard),
+        released: { version: row.version, releasedAt: new Date(row.released_at).toISOString() },
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
 }
 
 export const _test = { namesOf };
