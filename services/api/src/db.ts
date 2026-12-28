@@ -954,6 +954,11 @@ export interface K12TaskTable {
   linked_by: string | null;
   linked_at: Date | null;
   created_by: string | null;
+  /** K12-3b: points, DP boundaries, published to families */
+  max_points: string | number | null;
+  boundaries: unknown;
+  published_at: Date | null;
+  published_by: string | null;
 }
 export interface StaffAccessTable {
   org_id: string;

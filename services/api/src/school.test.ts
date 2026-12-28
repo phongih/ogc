@@ -38,6 +38,7 @@ import type {
   ClassTasksView,
   ClassGradebook,
   GradesRead,
+  MyResults,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -1943,7 +1944,98 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect((await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { title: "Quiz 1" })).statusCode).toBe(200);
       expect((await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { remove: true })).statusCode).toBe(200);
       expect((await view()).tasks.find((x) => x.id === own)).toBeUndefined();
+
+      // K12-3b: grading an OGC task; families see it once published
+      const linh = (
+        await su.query("select id from learner where principal_id = 'iios-principal-learner-1'")
+      ).rows[0].id as string;
+      await su.query(
+        "insert into roster (org_id, class_id, learner_id) values ($1, $2, $3) on conflict do nothing",
+        [NOVA, A2E, linh],
+      );
+      const essay = json<{ id: string }>(
+        await ben("POST", `/v1/classes/${A2E}/tasks`, {
+          title: "Essay",
+          kind: "summative",
+          criteria: [critA],
+        }),
+      ).id;
+      const paper = json<{ id: string }>(
+        await ben("POST", `/v1/classes/${A2E}/tasks`, {
+          title: "Paper 1",
+          kind: "summative",
+          maxPoints: 40,
+          boundaries: [
+            { grade: "7", min: 33 },
+            { grade: "6", min: 28 },
+            { grade: "5", min: 22 },
+          ],
+        }),
+      ).id;
+      const grade = (task: string, results: object[]) =>
+        ben("POST", `/v1/classes/${A2E}/tasks/${task}/results`, { results });
+      const reason = async (r: ReturnType<typeof grade>) => json<{ reason: string }>(await r).reason;
+      expect(
+        await reason(grade(essay, [{ learnerId: linh, status: "graded", levels: [{ code: "A", score: 9 }] }])),
+      ).toBe("level_out_of_scale");
+      expect(
+        await reason(grade(essay, [{ learnerId: linh, status: "graded", levels: [{ code: "B", score: 3 }] }])),
+      ).toBe("criterion_not_of_task");
+      expect(await reason(grade(essay, [{ learnerId: "nobody", status: "na" }]))).toBe("not_in_class");
+      expect(await reason(grade(mbTask, [{ learnerId: linh, status: "na" }]))).toBe("from_managebac");
+      expect(await reason(grade(paper, [{ learnerId: linh, status: "graded", points: 41 }]))).toBe(
+        "points_over_max",
+      );
+      expect(
+        (
+          await grade(essay, [
+            { learnerId: linh, status: "graded", levels: [{ code: "a", score: 6 }], comment: "Clear" },
+          ])
+        ).statusCode,
+      ).toBe(200);
+      expect((await grade(paper, [{ learnerId: linh, status: "graded", points: 35 }])).statusCode).toBe(200);
+      const book = json<ClassGradebook>(await ben("GET", `/v1/classes/${A2E}/gradebook`));
+      expect(book.tasks.find((x) => x.id === essay)).toMatchObject({
+        criteria: [{ code: "A", scale: "myp_0_8" }],
+        publishedAt: null,
+      });
+      expect(book.cells.find((c) => c.taskId === paper && c.learnerId === linh)).toMatchObject({
+        points: 35,
+        maxPoints: 40,
+        mark: "7",
+        source: "ogc",
+      });
+      // nothing shows before the teacher publishes; then the learner and their guardian see it
+      const me = await as("iios-principal-learner-1");
+      const mai = await as("iios-principal-guardian-1");
+      const mine = async (c: Call) =>
+        json<MyResults>(await c("GET", "/v1/me/results")).learners.find((l) => l.id === linh)!.results;
+      expect(await mine(me)).toEqual([]);
+      expect((await tara("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: true })).statusCode).toBe(
+        403,
+      );
+      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: true })).statusCode).toBe(
+        200,
+      );
+      expect(await mine(me)).toEqual([
+        expect.objectContaining({
+          title: "Essay",
+          levels: [{ code: "A", name: "CP3 Analysing", label: "6" }],
+          comment: "Clear",
+        }),
+      ]);
+      expect((await mine(mai)).map((x) => x.title)).toEqual(["Essay"]);
+      expect((await sam("GET", "/v1/me/results")).statusCode).toBe(403);
+      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: false })).statusCode).toBe(
+        200,
+      );
+      expect(await mine(mai)).toEqual([]);
     } finally {
+      await su.query("delete from k12_result where task_id in (select id from k12_task where class_id = $1)", [A2E]);
+      await su.query(
+        "delete from roster where class_id = $1 and learner_id = (select id from learner where principal_id = 'iios-principal-learner-1')",
+        [A2E],
+      );
       await su.query("delete from k12_task where class_id = $1", [A2E]);
       await sam("POST", `/v1/classes/${A2E}/course`, { ref: null });
     }

@@ -13,7 +13,18 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
-import type { ClassGradebook, ClassTask, ClassTasksView, GradebookCell } from "@ogc/contracts";
+import {
+  gradeFor,
+  levelLabel,
+  SCALE_RANGE,
+  type ClassGradebook,
+  type ClassTask,
+  type ClassTasksView,
+  type CriterionScale,
+  type GradeBoundary,
+  type GradebookCell,
+  type MyResults,
+} from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope, leadsSubject } from "./academicScope.js";
@@ -171,12 +182,24 @@ export function registerClassTaskLinks(app: Api): void {
       ).rows;
       const tasks = await tx
         .selectFrom("k12_task")
-        .select(["id", "title", "kind", "due_at", "source", "unit_id"])
+        .select([
+          "id",
+          "title",
+          "kind",
+          "due_at",
+          "source",
+          "unit_id",
+          "criteria",
+          "max_points",
+          "boundaries",
+          "published_at",
+        ])
         .where("class_id", "=", id)
         .orderBy(sql`due_at nulls last`)
         .orderBy("title")
         .limit(500)
         .execute();
+      const scales = await criteriaScales(tx, plan.subject.id);
       const results = tasks.length
         ? await tx
             .selectFrom("k12_result")
@@ -225,8 +248,16 @@ export function registerClassTaskLinks(app: Api): void {
           dueAt: t.due_at ? new Date(t.due_at).toISOString() : null,
           source: t.source,
           unitId: t.unit_id,
+          criteria: (t.criteria ?? [])
+            .map((c) => scales.get(c))
+            .filter((c): c is NonNullable<typeof c> => !!c)
+            .map((c) => ({ code: c.code, name: c.name, scale: c.scale })),
+          maxPoints: t.max_points === null ? null : Number(t.max_points),
+          boundaries: (t.boundaries as GradeBoundary[] | null) ?? null,
+          publishedAt: t.published_at ? new Date(t.published_at).toISOString() : null,
         })),
         learners,
+        canGrade: true,
         cells,
         criteria: plan.criteria.map((c) => ({ code: c.code, name: c.name })),
         lastGradedAt: last ?? null,
@@ -339,6 +370,15 @@ export function registerClassTaskLinks(app: Api): void {
     kind: z.enum(["formative", "summative", "other"]),
     dueAt: z.string().datetime({ offset: true }).nullable().optional(),
     notes: z.string().trim().max(8000).nullable().optional(),
+    // K12-3b: points and the DP boundaries (the lowest points for each grade)
+    maxPoints: z.number().positive().max(10_000).nullable().optional(),
+    boundaries: z
+      .array(
+        z.object({ grade: z.string().trim().min(1).max(4), min: z.number().min(0).max(10_000) }),
+      )
+      .max(12)
+      .nullable()
+      .optional(),
   };
   const checkLinks = (plan: TaskPlan, b: { unitId?: string | null; criteria?: string[] }) =>
     (b.unitId == null || plan.units.some((u) => u.id === b.unitId)) &&
@@ -373,6 +413,8 @@ export function registerClassTaskLinks(app: Api): void {
           category: null,
           due_at: b.dueAt ? new Date(b.dueAt) : null,
           notes: b.notes || null,
+          max_points: b.maxPoints ?? null,
+          boundaries: b.boundaries ? JSON.stringify(b.boundaries) : null,
           fetched_at: now,
           unit_id: b.unitId ?? null,
           criteria: b.criteria ?? [],
@@ -436,6 +478,8 @@ export function registerClassTaskLinks(app: Api): void {
           kind: Own.kind.optional(),
           dueAt: Own.dueAt,
           notes: Own.notes,
+          maxPoints: Own.maxPoints,
+          boundaries: Own.boundaries,
           remove: z.literal(true).optional(),
         })
         .strict()
@@ -447,6 +491,8 @@ export function registerClassTaskLinks(app: Api): void {
         b.kind !== undefined ||
         b.dueAt !== undefined ||
         b.notes !== undefined ||
+        b.maxPoints !== undefined ||
+        b.boundaries !== undefined ||
         b.remove;
       // ManageBac's own fields stay ManageBac's
       if (own && t.source !== "ogc") return bad(classId, "task-link", "from_managebac", 409);
@@ -468,6 +514,10 @@ export function registerClassTaskLinks(app: Api): void {
           ...(b.kind !== undefined ? { kind: b.kind } : {}),
           ...(b.dueAt !== undefined ? { due_at: b.dueAt ? new Date(b.dueAt) : null } : {}),
           ...(b.notes !== undefined ? { notes: b.notes || null } : {}),
+          ...(b.maxPoints !== undefined ? { max_points: b.maxPoints } : {}),
+          ...(b.boundaries !== undefined
+            ? { boundaries: b.boundaries ? JSON.stringify(b.boundaries) : null }
+            : {}),
           linked_by: caller.ctx.principalId,
           linked_at: now,
         })
@@ -482,4 +532,254 @@ export function registerClassTaskLinks(app: Api): void {
       };
     },
   );
+
+  /*
+   * K12-3b (owner 28/12): the class's teachers (coordinator, Subject Lead) grade an OGC task —
+   * levels on the task's criteria within each criterion's scale, or points (a grade from the
+   * task's boundaries), or a grade; a comment. ManageBac's tasks keep ManageBac's grades.
+   */
+  const Result = z
+    .object({
+      learnerId: z.string().min(1).max(64),
+      status: z.enum(["graded", "na", "exempt", "complete", "incomplete"]),
+      levels: z
+        .array(z.object({ code: z.string().min(1).max(12), score: z.number().int() }))
+        .max(12)
+        .optional(),
+      points: z.number().min(0).max(10_000).nullable().optional(),
+      mark: z.string().trim().max(20).nullable().optional(),
+      comment: z.string().trim().max(8000).nullable().optional(),
+    })
+    .strict();
+  guarded(
+    "/v1/classes/:id/tasks/:taskId/results",
+    "task-grade",
+    async (tx, classId, plan, taskId, body, caller) => {
+      const B = z
+        .object({ results: z.array(Result).min(1).max(200) })
+        .strict()
+        .safeParse(body);
+      if (!B.success || !z.string().uuid().safeParse(taskId).success)
+        return bad(classId, "task-grade", "invalid");
+      const t = await tx
+        .selectFrom("k12_task")
+        .select(["source", "criteria", "max_points", "boundaries"])
+        .where("id", "=", taskId)
+        .where("class_id", "=", classId)
+        .executeTakeFirst();
+      if (!t) return bad(classId, "task-grade", "not_found", 404);
+      if (t.source !== "ogc") return bad(classId, "task-grade", "from_managebac", 409);
+      const scales = await criteriaScales(tx, plan.subject!.id);
+      const allowed = new Map(
+        (t.criteria ?? [])
+          .map((c) => scales.get(c))
+          .filter((c): c is NonNullable<typeof c> => !!c)
+          .map((c) => [c.code.toUpperCase(), c.scale]),
+      );
+      const roster = new Set(
+        (
+          await tx
+            .selectFrom("roster")
+            .select("learner_id")
+            .where("class_id", "=", classId)
+            .execute()
+        ).map((r) => r.learner_id),
+      );
+      const max = t.max_points === null ? null : Number(t.max_points);
+      for (const r of B.data.results) {
+        if (!roster.has(r.learnerId)) return bad(classId, "task-grade", "not_in_class");
+        for (const l of r.levels ?? []) {
+          const scale = allowed.get(l.code.toUpperCase());
+          if (!scale) return bad(classId, "task-grade", "criterion_not_of_task");
+          const rg = SCALE_RANGE[scale];
+          if (l.score < rg.min || l.score > rg.max)
+            return bad(classId, "task-grade", "level_out_of_scale");
+        }
+        if (r.points != null && max !== null && r.points > max)
+          return bad(classId, "task-grade", "points_over_max");
+      }
+      const now = new Date(caller.now());
+      for (const r of B.data.results) {
+        const graded = r.status === "graded";
+        const points = graded ? (r.points ?? null) : null;
+        const mark = graded
+          ? (gradeFor(points, t.boundaries as GradeBoundary[] | null) ?? r.mark ?? null)
+          : null;
+        const v = {
+          points,
+          max_points: points !== null ? max : null,
+          mark,
+          levels: JSON.stringify(
+            graded
+              ? (r.levels ?? []).map((l) => ({ code: l.code.toUpperCase(), score: l.score }))
+              : [],
+          ),
+          status: r.status,
+          comment: r.comment || null,
+          graded_at: now,
+          updated_by: caller.ctx.principalId,
+          updated_at: now,
+        };
+        await tx
+          .insertInto("k12_result")
+          .values({
+            org_id: caller.ctx.orgId,
+            id: randomUUID(),
+            task_id: taskId,
+            learner_id: r.learnerId,
+            source: "ogc",
+            ...v,
+          })
+          .onConflict((oc) => oc.columns(["org_id", "task_id", "learner_id"]).doUpdateSet(v))
+          .execute();
+      }
+      return {
+        status: 200,
+        body: { ok: true, saved: B.data.results.length },
+        audit: audit(classId, "task-grade", "allowed", {
+          after: { task: taskId, results: B.data.results.length },
+        }),
+      };
+    },
+  );
+
+  // families see an OGC task's results once it is published (unpublishing hides them again)
+  guarded(
+    "/v1/classes/:id/tasks/:taskId/publish",
+    "task-publish",
+    async (tx, classId, _plan, taskId, body, caller) => {
+      const B = z.object({ publish: z.boolean() }).strict().safeParse(body);
+      if (!B.success || !z.string().uuid().safeParse(taskId).success)
+        return bad(classId, "task-publish", "invalid");
+      const t = await tx
+        .selectFrom("k12_task")
+        .select("source")
+        .where("id", "=", taskId)
+        .where("class_id", "=", classId)
+        .executeTakeFirst();
+      if (!t) return bad(classId, "task-publish", "not_found", 404);
+      if (t.source !== "ogc") return bad(classId, "task-publish", "from_managebac", 409);
+      await tx
+        .updateTable("k12_task")
+        .set(
+          B.data.publish
+            ? { published_at: new Date(caller.now()), published_by: caller.ctx.principalId }
+            : { published_at: null, published_by: null },
+        )
+        .where("id", "=", taskId)
+        .execute();
+      return {
+        status: 200,
+        body: { ok: true },
+        audit: audit(classId, B.data.publish ? "task-publish" : "task-unpublish", "allowed", {
+          after: { task: taskId },
+        }),
+      };
+    },
+  );
+
+  /*
+   * K12-3b: a learner's (a guardian's children's) published results: OGC tasks whose teacher
+   * published them, never a draft, never another learner's.
+   */
+  app.secured("GET", "/v1/me/results", async (caller, _req, reply) => {
+    const role = caller.ctx.role;
+    if (role !== "learner" && role !== "guardian")
+      return reply.code(403).send({ error: "not_family" });
+    return caller.tenant(async (tx): Promise<MyResults> => {
+      const learners =
+        role === "learner"
+          ? await tx
+              .selectFrom("learner")
+              .select(["id", "display_name"])
+              .where("principal_id", "=", caller.ctx.principalId)
+              .execute()
+          : await tx
+              .selectFrom("guardian_link")
+              .innerJoin("learner", "learner.id", "guardian_link.learner_id")
+              .select(["learner.id as id", "learner.display_name as display_name"])
+              .where("guardian_link.guardian_principal_id", "=", caller.ctx.principalId)
+              .orderBy("learner.display_name")
+              .execute();
+      const out: MyResults["learners"] = [];
+      for (const l of learners) {
+        const rows = (
+          await sql<{
+            task_id: string;
+            title: string;
+            kind: "formative" | "summative" | "other";
+            due_at: Date | null;
+            published_at: Date;
+            class_name: string;
+            subject: string;
+            subject_id: string;
+            status: GradebookCell["status"];
+            levels: unknown;
+            points: string | null;
+            max_points: string | null;
+            mark: string | null;
+            comment: string | null;
+          }>`
+            select t.id as task_id, t.title, t.kind, t.due_at, t.published_at, c.name as class_name,
+                   s.name as subject, s.id as subject_id, r.status, r.levels, r.points, r.max_points,
+                   r.mark, r.comment
+              from k12_result r
+              join k12_task t on t.id = r.task_id
+              join class c on c.id = t.class_id
+              join k12_class k on k.class_id = t.class_id
+              join k12_subject s on s.id = k.subject_id
+             where r.learner_id = ${l.id} and t.source = 'ogc' and t.published_at is not null
+             order by t.published_at desc
+             limit 200`.execute(tx)
+        ).rows;
+        const crit = new Map<string, Map<string, { name: string; scale: CriterionScale }>>();
+        for (const sid of new Set(rows.map((r) => r.subject_id))) {
+          const m = new Map<string, { name: string; scale: CriterionScale }>();
+          for (const c of (await criteriaScales(tx, sid)).values())
+            m.set(c.code.toUpperCase(), { name: c.name, scale: c.scale });
+          crit.set(sid, m);
+        }
+        out.push({
+          id: l.id,
+          name: l.display_name,
+          results: rows.map((r) => ({
+            taskId: r.task_id,
+            title: r.title,
+            kind: r.kind,
+            className: r.class_name,
+            subject: r.subject,
+            dueAt: r.due_at ? new Date(r.due_at).toISOString() : null,
+            publishedAt: new Date(r.published_at).toISOString(),
+            status: r.status,
+            levels: (Array.isArray(r.levels)
+              ? (r.levels as { code: string; score: number }[])
+              : []
+            ).map((x) => {
+              const c = crit.get(r.subject_id)?.get(x.code.toUpperCase());
+              return {
+                code: x.code,
+                name: c?.name ?? x.code,
+                label: levelLabel(c?.scale, x.score),
+              };
+            }),
+            points: r.points === null ? null : Number(r.points),
+            maxPoints: r.max_points === null ? null : Number(r.max_points),
+            mark: r.mark,
+            comment: r.comment,
+          })),
+        });
+      }
+      return { learners: out };
+    });
+  });
+}
+
+/** a subject's criteria by id: code, name, scale (removed ones too, so old results still read) */
+async function criteriaScales(tx: TenantTx, subjectId: string) {
+  const rows = await tx
+    .selectFrom("k12_criterion")
+    .select(["id", "code", "name", "scale"])
+    .where("subject_id", "=", subjectId)
+    .execute();
+  return new Map(rows.map((r) => [r.id, r]));
 }
