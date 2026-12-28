@@ -81,7 +81,12 @@ describe("My report cards", () => {
         seq: 1,
         closesOn: null,
         releasesOn: null,
-        sections: { homeroom: true, finalGrade: false, attendance: true },
+        sections: { homeroom: true, finalGrade: false, attendance: true, atl: true },
+        letter: {
+          en: "Dear families,",
+          vi: "Kính gửi Quý phụ huynh,",
+          signers: [{ name: "A. Head", title: "Principal" }],
+        },
       },
       school: "",
       programme: "IB MYP",
@@ -101,6 +106,7 @@ describe("My report cards", () => {
           comment: "Bold ideas in the portfolio",
           state: "final",
           attendance: { present: 10, late: 0, absent: 0, sessions: 10 },
+          atl: [{ skill: "communication", level: "practitioner" }],
         },
       ],
       boundaries: null,
@@ -113,5 +119,10 @@ describe("My report cards", () => {
     expect(screen.getByText("Bold ideas in the portfolio")).toBeTruthy();
     expect(screen.getByText(/(Version 1|Bản 1)/)).toBeTruthy();
     expect(screen.queryByText(/(Draft|Nháp)/)).toBeNull();
+    // RC-3a: the bilingual letter with who signs it, and the subject's ATL
+    expect(screen.getByText("Dear families,")).toBeTruthy();
+    expect(screen.getByText("Kính gửi Quý phụ huynh,")).toBeTruthy();
+    expect(screen.getByText("A. Head")).toBeTruthy();
+    expect(screen.getByText(/(Communication: Practitioner|Giao tiếp: Thực hành)/)).toBeTruthy();
   });
 });

@@ -359,4 +359,57 @@ describe("term grades (K12-3c)", () => {
       finalise: true,
     });
   });
+
+  it("RC-3a: picks up to two ATL skills for the period and records each learner's level", async () => {
+    vi.spyOn(platformApi, "classGradebook").mockResolvedValue({
+      classId: "k1",
+      preset: "ib_myp",
+      terms: [],
+      tasks: [],
+      learners: [],
+      cells: [],
+      criteria: [],
+      lastGradedAt: null,
+    });
+    vi.spyOn(platformApi, "classAtl").mockResolvedValue({
+      periods: [{ id: "p1", label: "Quarter 1", termLabel: "Semester 1" }],
+      periodId: "p1",
+      released: false,
+      skills: ["communication"],
+      learners: [{ id: "l1", name: "Learner One", levels: { communication: "learner" } }],
+    });
+    const set = vi.spyOn(platformApi, "setClassAtl").mockResolvedValue({ ok: true, set: 2 });
+    render(
+      <I18nProvider>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <MemoryRouter>
+            <ClassGradebookTab classId="k1" />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+    await userEvent.click(screen.getByRole("tab", { name: /^ATL$/ }));
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: /(Critical thinking|Tư duy phản biện)/ }),
+    );
+    // a third skill cannot be added
+    expect(
+      (screen.getByRole("checkbox", { name: /(Transfer|Vận dụng)/ }) as HTMLInputElement).disabled,
+    ).toBe(true);
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: /Learner One · (Critical thinking|Tư duy phản biện)/ }),
+      "expert",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /(Save ATL|Lưu ATL)/ }));
+    expect(set).toHaveBeenCalledWith(session, "k1", {
+      periodId: "p1",
+      skills: ["communication", "critical-thinking"],
+      levels: [
+        { learnerId: "l1", skill: "communication", level: "learner" },
+        { learnerId: "l1", skill: "critical-thinking", level: "expert" },
+      ],
+    });
+  });
 });

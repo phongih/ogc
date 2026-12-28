@@ -22,6 +22,7 @@ import { useI18n } from "../../i18n";
 import { ApiError, platformApi } from "../client";
 import { useSignedIn } from "../App";
 import { ClassTermGradesView } from "./classTermGrades";
+import { ClassAtlView } from "./classAtl";
 
 const KIND_TONE: Record<string, string> = {
   summative: "bg-brand-weak text-brand",
@@ -593,11 +594,11 @@ function GradePanel({
 /** K12-3c: the gradebook's two views — task results, and the term grades the teacher sets */
 export function ClassGradebookTab({ classId }: { classId: string }) {
   const { t } = useI18n();
-  const [view, setView] = useState<"tasks" | "term">("tasks");
+  const [view, setView] = useState<"tasks" | "term" | "atl">("tasks");
   return (
     <div className="space-y-4">
       <div role="tablist" aria-label={t("Gradebook")} className="flex gap-2">
-        {(["tasks", "term"] as const).map((k) => (
+        {(["tasks", "term", "atl"] as const).map((k) => (
           <button
             key={k}
             role="tab"
@@ -610,14 +611,16 @@ export function ClassGradebookTab({ classId }: { classId: string }) {
                 : "border-border bg-surface text-muted hover:bg-surface-2"
             }`}
           >
-            {t(k === "tasks" ? "Tasks" : "Term grades")}
+            {t(k === "tasks" ? "Tasks" : k === "term" ? "Term grades" : "ATL")}
           </button>
         ))}
       </div>
       {view === "tasks" ? (
         <TasksGradebook classId={classId} />
-      ) : (
+      ) : view === "term" ? (
         <ClassTermGradesView classId={classId} />
+      ) : (
+        <ClassAtlView classId={classId} />
       )}
     </div>
   );

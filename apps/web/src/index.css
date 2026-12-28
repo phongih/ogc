@@ -374,3 +374,15 @@ body {
     var(--ogc-bg) 60%
   );
 }
+
+/* RC-3a: report cards print on A4 (the browser's "Save as PDF") */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+}

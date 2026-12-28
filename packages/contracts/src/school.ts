@@ -1556,6 +1556,48 @@ export interface TermGradesStatus {
 }
 
 // ── RC-1: report periods, checks before the cards, the card ─────────────────────────────────
+/**
+ * RC-3 (owner 28/12): IB approaches to learning — the five skill categories and their ten
+ * clusters (IB's official names; no IB descriptor text). A subject picks 1–2 a period and the
+ * teacher records each learner's level.
+ */
+export const ATL_CLUSTERS = [
+  { code: "communication", category: "Communication", name: "Communication" },
+  { code: "collaboration", category: "Social", name: "Collaboration" },
+  { code: "organization", category: "Self-management", name: "Organization" },
+  { code: "affective", category: "Self-management", name: "Affective" },
+  { code: "reflection", category: "Self-management", name: "Reflection" },
+  { code: "information-literacy", category: "Research", name: "Information literacy" },
+  { code: "media-literacy", category: "Research", name: "Media literacy" },
+  { code: "critical-thinking", category: "Thinking", name: "Critical thinking" },
+  { code: "creative-thinking", category: "Thinking", name: "Creative thinking" },
+  { code: "transfer", category: "Thinking", name: "Transfer" },
+] as const;
+export type AtlSkill = (typeof ATL_CLUSTERS)[number]["code"];
+export const ATL_LEVELS = ["novice", "learner", "practitioner", "expert"] as const;
+export type AtlLevel = (typeof ATL_LEVELS)[number];
+export const ATL_LEVEL_LABEL: Record<AtlLevel, string> = {
+  novice: "Novice",
+  learner: "Learner",
+  practitioner: "Practitioner",
+  expert: "Expert",
+};
+/** RC-3: the period's letter to families, in English and Vietnamese, and who signs it */
+export interface ReportLetter {
+  en: string;
+  vi: string;
+  signers: { name: string; title: string }[];
+}
+/** RC-3: a class's ATL for a report period (the class's teachers, the coordinator, the subject lead) */
+export interface ClassAtl {
+  periods: { id: string; label: string; termLabel: string }[];
+  periodId: string | null;
+  /** the period's report card is released for some learner: changes go to a reissue */
+  released: boolean;
+  skills: AtlSkill[];
+  learners: { id: string; name: string; levels: Partial<Record<AtlSkill, AtlLevel>> }[];
+}
+
 export interface ReportSections {
   /** the homeroom teacher's comment and the homeroom's attendance */
   homeroom: boolean;
@@ -1563,6 +1605,8 @@ export interface ReportSections {
   finalGrade: boolean;
   /** each subject's attendance */
   attendance: boolean;
+  /** RC-3: each subject's ATL skills of the period, with the learner's level (IB programmes) */
+  atl?: boolean;
 }
 export interface ReportPeriod {
   id: string;
@@ -1576,6 +1620,8 @@ export interface ReportPeriod {
   closesOn: string | null;
   releasesOn: string | null;
   sections: ReportSections;
+  /** RC-3: the letter to families (null: none yet) */
+  letter: ReportLetter | null;
 }
 export interface ReportPeriodsView {
   yearId: string;
@@ -1593,7 +1639,8 @@ export type ReportIssue =
   | { code: "no_level"; subject: string }
   | { code: "criteria_incomplete"; subject: string }
   | { code: "homeroom_comment_missing" }
-  | { code: "attendance_unmarked"; sessions: number };
+  | { code: "attendance_unmarked"; sessions: number }
+  | { code: "atl_missing"; subject: string };
 export interface ReportLearnerRow {
   learnerId: string;
   name: string;
@@ -1645,6 +1692,8 @@ export interface ReportCardSubject {
   comment: string | null;
   state: "draft" | "final" | null;
   attendance: { present: number; late: number; absent: number; sessions: number };
+  /** RC-3: the class's ATL skills of the period and the learner's level (absent before RC-3) */
+  atl?: { skill: AtlSkill; level: AtlLevel | null }[];
 }
 export interface ReportCard {
   period: ReportPeriod;

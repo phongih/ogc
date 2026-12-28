@@ -19,6 +19,7 @@ import type {
   ReportLearners,
   ReportCard,
   MyReportCards,
+  ClassAtl,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1970,6 +1971,19 @@ export const platformApi = {
   myReportCards: (s: PlatformSession) => read<MyReportCards>(s, "/v1/me/report-cards"),
   myReportCard: (s: PlatformSession, id: string) =>
     read<ReportCard>(s, `/v1/me/report-cards/${encodeURIComponent(id)}`),
+  // RC-3a: a class's ATL for a report period; the period's letter goes through schoolWrite
+  classAtl: (s: PlatformSession, classId: string, period: string) =>
+    read<ClassAtl>(
+      s,
+      `/v1/classes/${encodeURIComponent(classId)}/report-atl${period ? `?period=${encodeURIComponent(period)}` : ""}`,
+    ),
+  setClassAtl: (s: PlatformSession, classId: string, body: object) =>
+    result<{ ok: true; set: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/classes/${encodeURIComponent(classId)}/report-atl`,
+      body,
+    ),
   // K12-3c: term grades — a class's (teachers, academic roles), the school's progress
   classTermGrades: (s: PlatformSession, classId: string, term: string) =>
     read<ClassTermGrades>(
