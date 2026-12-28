@@ -65,6 +65,8 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/(letters|notify)(\/|$)/, need: ["students:view"] },
   // K12-4a: the contact book (the handler narrows to the learners the caller reaches)
   { p: /^\/v1\/contact-book(\/|$)/, need: ["students:view"] },
+  // K12-4b: conduct (the handler narrows to the learners the caller reaches)
+  { p: /^\/v1\/conduct(\/|$)/, need: ["students:view"] },
   { p: /^\/v1\/live(\/|$)/, need: ["students:view"] },
   { p: /^\/v1\/(mission-reviews|speaking-reviews)(\/|$)/, need: ["students:view"] },
   // ── departments ───────────────────────────────────────────────────────────────────────────

@@ -26,6 +26,9 @@ import type {
   ContactInbox,
   ContactBookView,
   ContactDailyView,
+  ConductOverview,
+  LearnerConductView,
+  ConductRatingsView,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1977,6 +1980,22 @@ export const platformApi = {
   myReportCards: (s: PlatformSession) => read<MyReportCards>(s, "/v1/me/report-cards"),
   myReportCard: (s: PlatformSession, id: string) =>
     read<ReportCard>(s, `/v1/me/report-cards/${encodeURIComponent(id)}`),
+  // K12-4b: conduct
+  conduct: (s: PlatformSession) => read<ConductOverview>(s, "/v1/conduct"),
+  conductLearner: (s: PlatformSession, learnerId: string) =>
+    read<LearnerConductView>(s, `/v1/conduct/learners/${encodeURIComponent(learnerId)}`),
+  conductRatings: (s: PlatformSession, homeroom: string, term: string) =>
+    read<ConductRatingsView>(
+      s,
+      `/v1/conduct/ratings?${new URLSearchParams({ homeroom, ...(term ? { term } : {}) })}`,
+    ),
+  conductWrite: (s: PlatformSession, path: string, body: object) =>
+    result<{ ok: true; id?: string; saved?: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/conduct${path}`,
+      body,
+    ),
   // K12-4a: the contact book
   contactInbox: (s: PlatformSession) => read<ContactInbox>(s, "/v1/contact-book"),
   contactLearners: (s: PlatformSession, q: string) =>

@@ -50,6 +50,9 @@ import type {
   MyReportCards,
   ClassAtl,
   ContactBookView,
+  ConductOverview,
+  ConductRatingsView,
+  LearnerConductView,
   ContactDailyView,
   ContactInbox,
   AuthoredCourseSummary,
@@ -2510,11 +2513,65 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         body: "Good day",
       });
       expect(bookM.threads.find((x) => x.entry.id === note)!.replies).toEqual([]); // the reply was hidden
+
+      // K12-4b: conduct — behaviour records (shared with the family on choice), GDPT ratings
+      const rec = (body: object) => ben("POST", `/v1/conduct/learners/${RC}/records`, body);
+      expect(
+        json<{ reason: string }>(
+          await rec({ kind: "positive", category: "Nope", onDate: "2026-12-22", body: "x", shared: true }),
+        ).reason,
+      ).toBe("unknown_category");
+      const pos = json<{ id: string }>(
+        await rec({ kind: "positive", category: "Kindness", onDate: "2026-12-22", body: "Helped a classmate", shared: true }),
+      ).id;
+      const con = json<{ id: string }>(
+        await rec({ kind: "concern", category: "Punctuality", onDate: "2026-12-22", body: "Late three times", shared: false }),
+      ).id;
+      expect(
+        (await rec({ kind: "profile", category: "Caring", onDate: "2026-12-21", body: "Looked after the class plant", shared: true }))
+          .statusCode,
+      ).toBe(200);
+      expect((await mai("POST", `/v1/conduct/learners/${RC}/records`, { kind: "positive", category: "Kindness", onDate: "2026-12-22", body: "x", shared: true })).statusCode).toBe(404);
+      const fam = json<LearnerConductView>(await mai("GET", `/v1/conduct/learners/${RC}`));
+      expect(fam.family).toBe(true);
+      expect(fam.records.map((r) => r.id)).not.toContain(con);
+      expect(fam.records.map((r) => r.category).sort()).toEqual(["Caring", "Kindness"]);
+      expect((await tara("GET", `/v1/conduct/learners/${RC}`)).statusCode).toBe(404);
+      const ov = json<ConductOverview>(await ben("GET", "/v1/conduct"));
+      expect(ov.records[0]).toMatchObject({ id: con, state: "open" });
+      expect(ov.homerooms).toContainEqual({ id: hr, name: "CB-HR", gdpt: true });
+      expect((await ben("POST", `/v1/conduct/records/${pos}`, { action: "resolve" })).statusCode).toBe(422);
+      expect(
+        (await ben("POST", `/v1/conduct/records/${con}`, { action: "resolve", followUp: "Talked with the family" })).statusCode,
+      ).toBe(200);
+      expect(json<ConductOverview>(await ben("GET", "/v1/conduct")).records.find((r) => r.id === con)).toMatchObject({
+        state: "resolved",
+        followUp: "Talked with the family",
+      });
+      // GDPT ratings: the homeroom teacher rates the homeroom for a term and for the year
+      const rv = json<ConductRatingsView>(await ben("GET", `/v1/conduct/ratings?homeroom=${hr}&term=${termId}`));
+      expect(rv).toMatchObject({ gdpt: true, term: termId, learners: [{ id: RC, rating: null }] });
+      expect(
+        (await ben("POST", "/v1/conduct/ratings", { homeroomId: hr, term: termId, rows: [{ learnerId: RC, rating: "tot", comment: "Polite" }] }))
+          .statusCode,
+      ).toBe(200);
+      expect(
+        (await ben("POST", "/v1/conduct/ratings", { homeroomId: hr, term: null, rows: [{ learnerId: RC, rating: "kha" }] })).statusCode,
+      ).toBe(200);
+      // saving again replaces
+      await ben("POST", "/v1/conduct/ratings", { homeroomId: hr, term: termId, rows: [{ learnerId: RC, rating: "tot", comment: "Very polite" }] });
+      expect((await tara("POST", "/v1/conduct/ratings", { homeroomId: hr, term: null, rows: [] })).statusCode).toBe(403);
+      expect(json<LearnerConductView>(await mai("GET", `/v1/conduct/learners/${RC}`)).ratings).toEqual([
+        expect.objectContaining({ term: termId, rating: "tot", comment: "Very polite" }),
+        expect.objectContaining({ term: null, rating: "kha" }),
+      ]);
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
       await su.query("delete from k12_contact_entry");
       await su.query("delete from k12_contact_meeting");
+      await su.query("delete from k12_behaviour");
+      await su.query("delete from k12_conduct");
       await su.query("delete from k12_homeroom_member where learner_id = 'l-rc2-test'");
       await su.query("delete from k12_homeroom where name = 'CB-HR'");
       await su.query(
