@@ -15,6 +15,9 @@ import type {
   ResultInput,
   ClassTermGrades,
   TermGradesStatus,
+  ReportPeriodsView,
+  ReportLearners,
+  ReportCard,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1952,6 +1955,16 @@ export const platformApi = {
     ),
   classTasks: (s: PlatformSession, classId: string) =>
     read<ClassTasksView>(s, `/v1/classes/${encodeURIComponent(classId)}/tasks`),
+  // RC-1: report periods, the checks before the cards, a card
+  reportPeriods: (s: PlatformSession, year: string) =>
+    read<ReportPeriodsView>(s, `/v1/school/report-periods?year=${encodeURIComponent(year)}`),
+  reportLearners: (s: PlatformSession, period: string) =>
+    read<ReportLearners>(s, `/v1/school/report-periods/${encodeURIComponent(period)}/learners`),
+  reportCard: (s: PlatformSession, period: string, learner: string) =>
+    read<ReportCard>(
+      s,
+      `/v1/school/report-periods/${encodeURIComponent(period)}/cards/${encodeURIComponent(learner)}`,
+    ),
   // K12-3c: term grades — a class's (teachers, academic roles), the school's progress
   classTermGrades: (s: PlatformSession, classId: string, term: string) =>
     read<ClassTermGrades>(

@@ -41,6 +41,9 @@ import type {
   MyResults,
   ClassTermGrades,
   TermGradesStatus,
+  ReportPeriodsView,
+  ReportLearners,
+  ReportCard,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -2093,7 +2096,96 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const st = json<TermGradesStatus>(await admin("GET", `/v1/school/term-grades?year=${yr}&term=${termId}`));
       expect(st.classes.find((c) => c.classId === A2E)).toMatchObject({ draft: 1, final: 0 });
       expect((await tara("GET", `/v1/school/term-grades?year=${yr}`)).statusCode).toBe(403);
+
+      // RC-1: a report period set by the academic manager; the checks before the cards; a card
+      const rp = json<{ id: string }>(
+        await admin("POST", "/v1/school/report-periods", {
+          yearId: yr,
+          termId,
+          label: "Quarter 1",
+          kind: "interim",
+          closesOn: "2027-01-10",
+          releasesOn: "2027-01-15",
+        }),
+      ).id;
+      expect(
+        (await ben("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "x", kind: "interim" }))
+          .statusCode,
+      ).toBe(403);
+      expect(
+        json<{ reason: string }>(
+          await admin("POST", "/v1/school/report-periods", {
+            yearId: yr,
+            termId,
+            label: "Bad",
+            kind: "term",
+            closesOn: "2027-01-10",
+            releasesOn: "2027-01-01",
+          }),
+        ).reason,
+      ).toBe("release_before_close");
+      const pv = json<ReportPeriodsView>(await admin("GET", `/v1/school/report-periods?year=${yr}`));
+      expect(pv.canManage).toBe(true);
+      expect(pv.periods.find((p) => p.id === rp)).toMatchObject({
+        label: "Quarter 1",
+        closesOn: "2027-01-10",
+        sections: { homeroom: true, finalGrade: false, attendance: true },
+      });
+      const gradeId = (
+        await su.query(
+          "select g.id from k12_grade g join k12_year y on y.programme_id = g.programme_id where y.id = $1 order by g.number limit 1",
+          [yr],
+        )
+      ).rows[0].id as string;
+      await su.query(
+        "insert into k12_enrolment (org_id, learner_id, year_id, grade_id, created_by, created_at) values ($1, $2, $3, $4, 'test', now()) on conflict do nothing",
+        [NOVA, linh, yr, gradeId],
+      );
+      const subjectName = (
+        await su.query("select s.name from k12_class k join k12_subject s on s.id = k.subject_id where k.class_id = $1", [A2E])
+      ).rows[0].name as string;
+      const issuesOf = async () =>
+        json<ReportLearners>(await admin("GET", `/v1/school/report-periods/${rp}/learners`)).rows.find(
+          (r) => r.learnerId === linh,
+        )!.issues;
+      expect(await issuesOf()).toEqual(
+        expect.arrayContaining([
+          { code: "grade_not_final", subject: subjectName },
+          { code: "comment_missing", subject: subjectName },
+        ]),
+      );
+      // a comment naming another learner of the class is caught
+      const other = (
+        await su.query(
+          "select l.display_name from roster r join learner l on l.id = r.learner_id where r.class_id = $1 and l.id <> $2 limit 1",
+          [A2E, linh],
+        )
+      ).rows[0].display_name as string;
+      await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }], comment: `Works well with ${other}` }], finalise: true });
+      const after = await issuesOf();
+      expect(after).toContainEqual({ code: "other_name", subject: subjectName, name: other });
+      expect(after.filter((i) => "subject" in i && i.subject === subjectName)).toHaveLength(1);
+      // the homeroom comment, the learner's other classes and unmarked sessions are checked too
+      expect(after.map((i) => i.code)).toEqual(
+        expect.arrayContaining(["homeroom_comment_missing", "attendance_unmarked"]),
+      );
+      const card = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp}/cards/${linh}`));
+      expect(card.subjects.find((x) => x.classId === A2E)).toMatchObject({
+        criteria: [{ code: "A", level: "5" }],
+        state: "final",
+      });
+      expect((await ben("GET", `/v1/school/report-periods/${rp}/learners`)).statusCode).toBe(403);
+      expect(
+        (await admin("POST", `/v1/school/report-periods/${rp}/homeroom-comment`, { learnerId: linh, comment: "A kind classmate" }))
+          .statusCode,
+      ).toBe(200);
+      expect((await issuesOf()).map((i) => i.code)).not.toContain("homeroom_comment_missing");
+      expect(
+        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp}/cards/${linh}`)).homeroom?.comment,
+      ).toBe("A kind classmate");
     } finally {
+      await su.query("delete from k12_report_comment");
+      await su.query("delete from k12_report_period");
       await su.query("delete from k12_term_grade where class_id = $1", [A2E]);
       await su.query("delete from k12_result where task_id in (select id from k12_task where class_id = $1)", [A2E]);
       await su.query(

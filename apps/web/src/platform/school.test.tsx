@@ -9,6 +9,9 @@ import type {
   CriteriaView,
   PlansView,
   QaCompliance,
+  ReportCard,
+  ReportLearners,
+  ReportPeriod,
   HomeroomDay,
   PeoplePlan,
   TimetableImportResult,
@@ -967,4 +970,78 @@ describe("School page", () => {
     expect(screen.getByText(/IB MYP\. (Correct them|Hãy sửa)/)).toBeTruthy();
     expect(screen.getByText(/IB DP: .*12/)).toBeTruthy();
   });
+
+  it("RC-1: report periods set by the academic manager; the checks per learner; the homeroom comment", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue(overview);
+    const period: ReportPeriod = {
+      id: "rp1",
+      yearId: "y1",
+      termId: "t1",
+      termLabel: "Semester 1",
+      label: "Semester 1 – Quarter 1",
+      kind: "interim",
+      seq: 1,
+      closesOn: "2026-11-20",
+      releasesOn: null,
+      sections: { homeroom: true, finalGrade: false, attendance: true },
+    };
+    vi.spyOn(platformApi, "reportPeriods").mockResolvedValue({
+      yearId: "y1",
+      terms: [{ id: "t1", label: "Semester 1", from: "2026-09-05", to: "2027-01-15" }],
+      periods: [period],
+      canManage: true,
+    });
+    const learners: ReportLearners = {
+      period,
+      homerooms: [{ id: "h1", name: "6A" }],
+      rows: [
+        { learnerId: "l1", name: "Linh", homeroom: "6A", subjects: 2, issues: [], canComment: true },
+        {
+          learnerId: "l2",
+          name: "Minh",
+          homeroom: "6A",
+          subjects: 2,
+          issues: [
+            { code: "grade_not_final", subject: "Toán" },
+            { code: "homeroom_comment_missing" },
+          ],
+          canComment: true,
+        },
+      ],
+    };
+    vi.spyOn(platformApi, "reportLearners").mockResolvedValue(learners);
+    vi.spyOn(platformApi, "reportCard").mockResolvedValue({
+      period,
+      school: "",
+      programme: "THCS",
+      year: "2026-2027",
+      learner: { id: "l2", name: "Minh", grade: "Lớp 6" },
+      homeroom: null,
+      subjects: [],
+      boundaries: null,
+      issues: [],
+    } satisfies ReportCard);
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true });
+    renderAt("/school?tab=reports");
+    expect(await screen.findByText(/(1 of 2 cards ready|1\/2 phiếu sẵn sàng)/)).toBeTruthy();
+    expect(screen.getByText(/(Toán: term grade not finalised|Toán: điểm học kỳ chưa chốt)/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: /(Only cards with something to fix|Chỉ phiếu còn cần sửa)/ }));
+    expect(screen.queryByText("Linh")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^(Homeroom comment|Nhận xét chủ nhiệm)$/ }));
+    await userEvent.type(await screen.findByRole("textbox", { name: /Minh/ }), "Chăm chỉ");
+    await userEvent.click(screen.getByRole("button", { name: /^(Save|Lưu)$/ }));
+    expect(write).toHaveBeenCalledWith(session, "/report-periods/rp1/homeroom-comment", {
+      learnerId: "l2",
+      comment: "Chăm chỉ",
+    });
+    await userEvent.click(screen.getByRole("button", { name: /(\+ Report period|\+ Kỳ báo cáo)/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: /(Name on the card|Tên trên phiếu)/ }), "Giữa kỳ 2");
+    await userEvent.click(screen.getByRole("button", { name: /(Save the period|Lưu kỳ báo cáo)/ }));
+    expect(write).toHaveBeenLastCalledWith(
+      session,
+      "/report-periods",
+      expect.objectContaining({ yearId: "y1", termId: "t1", label: "Giữa kỳ 2", seq: 2, closesOn: null }),
+    );
+  });
+
 });

@@ -1554,3 +1554,86 @@ export interface TermGradesStatus {
   boundaries: GradeBoundary[] | null;
   canSetBoundaries: boolean;
 }
+
+// ── RC-1: report periods, checks before the cards, the card ─────────────────────────────────
+export interface ReportSections {
+  /** the homeroom teacher's comment and the homeroom's attendance */
+  homeroom: boolean;
+  /** MYP: all four criteria, the total /32 and the 1–7 grade (the year's last card) */
+  finalGrade: boolean;
+  /** each subject's attendance */
+  attendance: boolean;
+}
+export interface ReportPeriod {
+  id: string;
+  yearId: string;
+  termId: string;
+  termLabel: string;
+  label: string;
+  kind: "interim" | "term" | "final";
+  /** its number (DP counts on over two years: Interim 3, Semester 3 …) */
+  seq: number;
+  closesOn: string | null;
+  releasesOn: string | null;
+  sections: ReportSections;
+}
+export interface ReportPeriodsView {
+  yearId: string;
+  terms: { id: string; label: string; from: string; to: string }[];
+  periods: ReportPeriod[];
+  /** the academic manager (and the administrators) set the periods */
+  canManage: boolean;
+}
+/** what the QA check finds before a card goes out (design §5.6) */
+export type ReportIssue =
+  | { code: "grade_missing"; subject: string }
+  | { code: "grade_not_final"; subject: string }
+  | { code: "comment_missing"; subject: string }
+  | { code: "other_name"; subject: string; name: string }
+  | { code: "no_level"; subject: string }
+  | { code: "criteria_incomplete"; subject: string }
+  | { code: "homeroom_comment_missing" }
+  | { code: "attendance_unmarked"; sessions: number };
+export interface ReportLearnerRow {
+  learnerId: string;
+  name: string;
+  homeroom: string | null;
+  subjects: number;
+  issues: ReportIssue[];
+  /** the caller writes this learner's homeroom comment */
+  canComment: boolean;
+}
+export interface ReportLearners {
+  period: ReportPeriod;
+  homerooms: { id: string; name: string }[];
+  rows: ReportLearnerRow[];
+}
+export interface ReportCardSubject {
+  classId: string;
+  className: string;
+  subject: string;
+  group: string;
+  teachers: string[];
+  criteria: { code: string; name: string; level: string | null }[];
+  total: number | null;
+  grade: string | null;
+  comment: string | null;
+  state: "draft" | "final" | null;
+  attendance: { present: number; late: number; absent: number; sessions: number };
+}
+export interface ReportCard {
+  period: ReportPeriod;
+  school: string;
+  programme: string;
+  year: string;
+  learner: { id: string; name: string; grade: string | null };
+  homeroom: {
+    name: string;
+    teacher: string | null;
+    comment: string | null;
+    attendance: { present: number; late: number; absent: number; excused: number; days: number };
+  } | null;
+  subjects: ReportCardSubject[];
+  boundaries: GradeBoundary[] | null;
+  issues: ReportIssue[];
+}
