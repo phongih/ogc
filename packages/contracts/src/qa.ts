@@ -161,6 +161,16 @@ export interface QaPeriodThresholds {
   reflection: { green: number; amber: number };
   /** a semester: parallel classes' summative counts differ by at most green, at most amber */
   parallel: { green: number; amber: number };
+  /** QA-1b, the year (§5.4): MYP summative assessments of each criterion, at least */
+  criterionPerYear: number;
+  /** GDPT: the grade's standards met by the plans' lessons and units */
+  standardsCoverage: { green: number; amber: number };
+  /** IB: ATL categories (of 5) in a grade's units, at least */
+  atlCategories: { green: number; amber: number };
+  /** MYP: the most-used key concept's share of a subject's units, at most */
+  keyConceptShare: { green: number; amber: number };
+  /** the year's ended lessons with attendance taken */
+  attendanceTaken: { green: number; amber: number };
 }
 export const QA_PERIOD_THRESHOLDS: QaPeriodThresholds = {
   version: "2026-12-v1",
@@ -174,6 +184,11 @@ export const QA_PERIOD_THRESHOLDS: QaPeriodThresholds = {
   gradebookComplete: { green: 1, amber: 0.95 },
   reflection: { green: 0.8, amber: 0.6 },
   parallel: { green: 1, amber: 2 },
+  criterionPerYear: 2,
+  standardsCoverage: { green: 0.95, amber: 0.85 },
+  atlCategories: { green: 5, amber: 4 },
+  keyConceptShare: { green: 0.25, amber: 0.35 },
+  attendanceTaken: { green: 0.98, amber: 0.95 },
 };
 /** at most green → green, at most amber → amber (counts where fewer is better) */
 export const levelAtMost = (
@@ -191,7 +206,15 @@ export type QaPeriodMetricKey =
   | "mypCriteria"
   | "gradebookComplete"
   | "reflection"
-  | "parallel";
+  | "parallel"
+  | "frames"
+  | "plansApproved"
+  | "mypCriteriaYear"
+  | "standardsCoverage"
+  | "atlCategories"
+  | "keyConcepts"
+  | "attendanceTaken"
+  | "nextYearPlans";
 export interface QaPeriodItem {
   /** a class, a grade (weeklyLoad) or a subject × grade (parallel) */
   id: string;
@@ -205,8 +228,8 @@ export interface QaPeriodItem {
 }
 export interface QaPeriodMetric {
   key: QaPeriodMetricKey;
-  /** §5.2 a quarter's (any term) or §5.3 a semester's */
-  scope: "quarter" | "semester";
+  /** §5.2 a quarter's (any term), §5.3 a semester's, §5.4 the school year's */
+  scope: "quarter" | "semester" | "year";
   counts: Record<QaLevel | "none", number>;
   items: QaPeriodItem[];
 }
@@ -216,10 +239,46 @@ export interface QaPeriodReport {
   terms: { id: string; label: string; from: string; to: string; semester: boolean }[];
   term: string | null;
   semester: boolean;
+  /** QA-1b: the school year's measures (§5.4) instead of a term's */
+  year: { id: string; label: string; from: string; to: string } | null;
   thresholds: QaPeriodThresholds;
   /** the versions on record, newest first; who may set a new one */
   versions: { version: string; from: string; current: boolean }[];
   canSetThresholds: boolean;
   metrics: QaPeriodMetric[];
   generatedAt: string;
+}
+
+/*
+ * QA-1b (owner 28/12): a QA report — the measures of a term or of the school year frozen as they
+ * stood, with QA's comment, for the coordinators and the academic manager. Never changed; the
+ * next one compares with the one before.
+ */
+export interface QaReportSummary {
+  id: string;
+  programme: string;
+  programmeName: string;
+  scope: "term" | "year";
+  label: string;
+  version: string;
+  createdAt: string;
+  createdBy: string;
+  note: string;
+  /** red / amber / green / none over all measures */
+  counts: Record<QaLevel | "none", number>;
+}
+export interface QaReportsView {
+  reports: QaReportSummary[];
+  canWrite: boolean;
+}
+export interface QaReportDetail extends QaReportSummary {
+  metrics: QaPeriodMetric[];
+  thresholds: QaPeriodThresholds;
+  /** the report before it for the same programme and scope: its counts per measure */
+  previous: {
+    id: string;
+    label: string;
+    createdAt: string;
+    counts: Partial<Record<QaPeriodMetricKey, Record<QaLevel | "none", number>>>;
+  } | null;
 }

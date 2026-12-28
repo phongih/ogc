@@ -21,6 +21,8 @@ import type {
   MyReportCards,
   ClassAtl,
   QaPeriodReport,
+  QaReportsView,
+  QaReportDetail,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2120,11 +2122,15 @@ export const platformApi = {
   schoolCriteria: (s: PlatformSession, programme: string) =>
     read<CriteriaView>(s, `/v1/school/criteria?programme=${encodeURIComponent(programme)}`),
   // QA-1a: the term's QA measures, with versioned thresholds
-  qaPeriod: (s: PlatformSession, f: { programme: string; term: string }) =>
+  qaPeriod: (s: PlatformSession, f: { programme: string; term: string; year?: boolean }) =>
     read<QaPeriodReport>(
       s,
-      `/v1/school/qa/period?${new URLSearchParams({ ...(f.programme ? { programme: f.programme } : {}), ...(f.term ? { term: f.term } : {}) })}`,
+      `/v1/school/qa/period?${new URLSearchParams({ ...(f.programme ? { programme: f.programme } : {}), ...(f.term ? { term: f.term } : {}), ...(f.year ? { scope: "year" } : {}) })}`,
     ),
+  // QA-1b: saved QA reports
+  qaReports: (s: PlatformSession) => read<QaReportsView>(s, "/v1/school/qa/reports"),
+  qaReport: (s: PlatformSession, id: string) =>
+    read<QaReportDetail>(s, `/v1/school/qa/reports/${encodeURIComponent(id)}`),
   qaCompliance: (s: PlatformSession, f: { programme: string; date: string; week: string }) =>
     read<QaCompliance>(
       s,

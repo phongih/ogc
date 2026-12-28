@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   QaCompliance,
   QaPeriodReport,
+  QaReportDetail,
+  QaReportsView,
   ClassAttendanceGrid,
   MbUnitsState,
   TasksRead,
@@ -2630,6 +2632,36 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         await tara("POST", "/v1/school/qa/thresholds", { version: "2026-12-v2", from: "2027-02-01", ...vals }),
       ).reason,
     ).toBe("in_force");
+    // QA-1b: the school year's measures (§5.4)
+    const yv = json<QaPeriodReport>(
+      await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}&scope=year`),
+    );
+    expect(yv.year).toBeTruthy();
+    expect(yv.metrics.every((m) => m.scope === "year")).toBe(true);
+    expect(yv.metrics.map((m) => m.key)).toEqual(
+      expect.arrayContaining(["frames", "plansApproved", "attendanceTaken", "nextYearPlans"]),
+    );
+    // QA-1b: a report frozen with QA's comment; the next compares with the one before
+    const rep = (who: typeof tara, body: object) => who("POST", "/v1/school/qa/reports", body);
+    expect((await rep(ben, { programme: k.programme_id, year: true, note: "" })).statusCode).toBe(403);
+    expect((await rep(tara, { programme: k.programme_id, note: "" })).statusCode).toBe(400);
+    const r1 = json<{ id: string }>(
+      await rep(tara, { programme: k.programme_id, term: per.term!, note: "Plans thin in week 3" }),
+    ).id;
+    const r2 = json<{ id: string }>(
+      await rep(tara, { programme: k.programme_id, term: per.term!, note: "Better" }),
+    ).id;
+    const list = json<QaReportsView>(await tara("GET", "/v1/school/qa/reports"));
+    expect(list.canWrite).toBe(true);
+    expect(list.reports.map((r) => r.id)).toEqual(expect.arrayContaining([r1, r2]));
+    const d2 = json<QaReportDetail>(await tara("GET", `/v1/school/qa/reports/${r2}`));
+    expect(d2).toMatchObject({ scope: "term", note: "Better", previous: { id: r1 } });
+    expect(d2.metrics.length).toBe(per.metrics.length);
+    expect(d2.previous!.counts.summative).toEqual(per.metrics.find((m) => m.key === "summative")!.counts);
+    await expect(su.query("update k12_qa_report set note = 'x'")).rejects.toThrow(/new one/);
+    await su.query(
+      "set session_replication_role = replica; delete from k12_qa_report; set session_replication_role = origin",
+    );
     await su.query("delete from k12_qa_threshold");
     // QA changes nothing
     expect((await tara("POST", `/v1/classes/${A2E}/course`, { ref: null })).statusCode).toBe(404);

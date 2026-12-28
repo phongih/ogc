@@ -20,7 +20,7 @@ import type {
   StructurePlan,
   TimetableView,
 } from "@ogc/contracts";
-import { QA_THRESHOLDS } from "@ogc/contracts";
+import { QA_PERIOD_THRESHOLDS, QA_THRESHOLDS } from "@ogc/contracts";
 import { I18nProvider } from "../i18n";
 import { ApiError, platformApi } from "./client";
 import { advisorRolesFor, SchoolPage } from "./school";
@@ -951,6 +951,7 @@ describe("School page", () => {
       generatedAt: "2026-12-23T07:00:00Z",
     } as unknown as QaCompliance);
     const th = {
+      ...QA_PERIOD_THRESHOLDS,
       version: "2026-12-v1",
       planWeeks: { green: 0.9, amber: 0.75 },
       summativeMin: 1,
@@ -969,6 +970,7 @@ describe("School page", () => {
       terms: [{ id: "t1", label: "Quarter 1", from: "2026-08-10", to: "2026-10-16", semester: false }],
       term: "t1",
       semester: false,
+      year: null,
       thresholds: th,
       versions: [],
       canSetThresholds: true,
@@ -1002,6 +1004,49 @@ describe("School page", () => {
       "/qa/thresholds",
       expect.objectContaining({ version: "2027-v2", planWeeks: { green: 0.9, amber: 0.75 }, gradingDays: 14 }),
     );
+    // QA-1b: the term saved as a QA report with QA's comment; the reports listed and opened
+    await userEvent.type(screen.getByRole("textbox", { name: /(QA's comment|Nhận xét của QA)/ }), "Plans thin");
+    await userEvent.click(screen.getByRole("button", { name: /(Save as a QA report|Lưu thành báo cáo QA)/ }));
+    expect(write).toHaveBeenLastCalledWith(session, "/qa/reports", {
+      programme: "g1",
+      term: "t1",
+      note: "Plans thin",
+    });
+    const summary = {
+      id: "r1",
+      programme: "g1",
+      programmeName: "IB MYP",
+      scope: "term" as const,
+      label: "Quarter 1 · 2026-08-10",
+      version: "2026-12-v1",
+      createdAt: "2026-12-23T07:00:00Z",
+      createdBy: "Tara",
+      note: "Plans thin",
+      counts: { green: 1, amber: 0, red: 1, none: 0 },
+    };
+    vi.spyOn(platformApi, "qaReports").mockResolvedValue({ reports: [summary], canWrite: true });
+    vi.spyOn(platformApi, "qaReport").mockResolvedValue({
+      ...summary,
+      thresholds: th,
+      metrics: [
+        {
+          key: "planWeeks",
+          scope: "quarter",
+          counts: { green: 1, amber: 0, red: 1, none: 0 },
+          items: [],
+        },
+      ],
+      previous: {
+        id: "r0",
+        label: "Quarter 1 · 2026-08-10",
+        createdAt: "2026-11-01T07:00:00Z",
+        counts: { planWeeks: { green: 0, amber: 0, red: 2, none: 0 } },
+      },
+    });
+    await userEvent.click(screen.getByRole("tab", { name: /^(QA reports|Báo cáo QA)$/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /IB MYP · Quarter 1/ }));
+    expect(await screen.findByText(/(before: 2 follow up|trước: 2 cần đôn đốc)/)).toBeTruthy();
+    expect(screen.getByText("Plans thin")).toBeTruthy();
   });
 
   it("K12-MB-2b: the timetables are imported chunk by chunk, with what needs fixing", async () => {
