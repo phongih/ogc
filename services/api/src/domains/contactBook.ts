@@ -31,9 +31,9 @@ const VN = 7 * 3600_000;
 const PER_DAY = 30;
 const vnDay = (ms: number) => new Date(ms + VN).toISOString().slice(0, 10);
 
-type Me = { pid: string; role: ContactAuthorRole; name: string; teacherId: string | null };
+export type Me = { pid: string; role: ContactAuthorRole; name: string; teacherId: string | null };
 
-async function whoAmI(tx: TenantTx, c: Caller): Promise<Me | null> {
+export async function whoAmI(tx: TenantTx, c: Caller): Promise<Me | null> {
   const pid = c.ctx.principalId;
   if (c.ctx.role === "teacher") {
     const t = await tx
@@ -63,7 +63,7 @@ async function whoAmI(tx: TenantTx, c: Caller): Promise<Me | null> {
 }
 
 /** the learners the school-side caller reaches (null: every learner of the school) */
-async function schoolLearners(tx: TenantTx, c: Caller, me: Me): Promise<Set<string> | null> {
+export async function schoolLearners(tx: TenantTx, c: Caller, me: Me): Promise<Set<string> | null> {
   const sc = await academicScope(tx, c);
   if (sc.all) return null;
   const out = new Set<string>();
@@ -97,7 +97,7 @@ async function schoolLearners(tx: TenantTx, c: Caller, me: Me): Promise<Set<stri
 }
 
 /** the caller's side for a learner: "family", "school" or no access */
-async function sideFor(
+export async function sideFor(
   tx: TenantTx,
   c: Caller,
   me: Me,

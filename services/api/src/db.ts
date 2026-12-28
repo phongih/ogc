@@ -1154,6 +1154,34 @@ export interface K12ContactMeetingTable {
   decided_at: Date | null;
   created_at: Date;
 }
+export interface K12ConductTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  year_id: string;
+  term_id: string | null;
+  rating: string;
+  comment: string | null;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12BehaviourTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  kind: "positive" | "concern" | "profile";
+  category: string;
+  on_date: string | Date;
+  body: string;
+  follow_up: string | null;
+  state: "open" | "resolved" | null;
+  shared: boolean;
+  author_pid: string;
+  author_name: string;
+  created_at: Date;
+  updated_at: Date;
+  hidden_at: Date | null;
+}
 export interface K12ReportApprovalTable {
   org_id: string;
   period_id: string;
@@ -1733,6 +1761,8 @@ export interface DB {
   k12_contact_entry: K12ContactEntryTable;
   k12_contact_read: K12ContactReadTable;
   k12_contact_meeting: K12ContactMeetingTable;
+  k12_conduct: K12ConductTable;
+  k12_behaviour: K12BehaviourTable;
   k12_report_core: K12ReportCoreTable;
   k12_report_atl_skill: K12ReportAtlSkillTable;
   k12_report_atl: K12ReportAtlTable;
