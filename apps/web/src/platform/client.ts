@@ -20,6 +20,7 @@ import type {
   ReportCard,
   MyReportCards,
   ClassAtl,
+  QaPeriodReport,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2118,6 +2119,12 @@ export const platformApi = {
   // CP-1: assessment criteria of a programme's subjects
   schoolCriteria: (s: PlatformSession, programme: string) =>
     read<CriteriaView>(s, `/v1/school/criteria?programme=${encodeURIComponent(programme)}`),
+  // QA-1a: the term's QA measures, with versioned thresholds
+  qaPeriod: (s: PlatformSession, f: { programme: string; term: string }) =>
+    read<QaPeriodReport>(
+      s,
+      `/v1/school/qa/period?${new URLSearchParams({ ...(f.programme ? { programme: f.programme } : {}), ...(f.term ? { term: f.term } : {}) })}`,
+    ),
   qaCompliance: (s: PlatformSession, f: { programme: string; date: string; week: string }) =>
     read<QaCompliance>(
       s,

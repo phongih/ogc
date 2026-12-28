@@ -48,6 +48,7 @@ import { registerSchoolPlans } from "./domains/schoolPlans.js";
 import { registerSchoolTermGrades } from "./domains/schoolTermGrades.js";
 import { registerSchoolReports } from "./domains/schoolReports.js";
 import { registerSchoolReportAtl } from "./domains/schoolReportAtl.js";
+import { registerSchoolQaPeriod } from "./domains/schoolQaPeriod.js";
 import { registerClassTaskLinks } from "./domains/classTaskLinks.js";
 import { registerSignup } from "./domains/signup.js";
 import { registerSubscription } from "./domains/subscription.js";
@@ -868,6 +869,7 @@ export function buildApi(deps: ApiDeps): Api {
   );
   registerSchoolReports(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
   registerSchoolReportAtl(app);
+  registerSchoolQaPeriod(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
   registerSchoolManagebac(app, packagesOf, deps.secretsKey, deps.managebacFetch ?? fetch, deps.managebacFetch ? 0 : 250, deps.iios);
   // K12-MB-sync: the nightly ManageBac sync (main.ts starts the timer)
   registerMbSyncRoutes(

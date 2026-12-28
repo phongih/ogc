@@ -118,6 +118,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0076_k12_report_release.sql",
       "0077_k12_report_atl_letter.sql",
       "0078_k12_report_core.sql",
+      "0079_k12_qa_thresholds.sql",
         ],
       });
     });

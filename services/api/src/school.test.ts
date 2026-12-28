@@ -7,6 +7,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   QaCompliance,
+  QaPeriodReport,
   ClassAttendanceGrid,
   MbUnitsState,
   TasksRead,
@@ -2567,6 +2568,69 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     } finally {
       await su.query("update session set state = 'scheduled' where id = any($1)", [paused]);
     }
+    // QA-1a: the term's measures, per class, with versioned thresholds
+    const per = json<QaPeriodReport>(await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}`));
+    expect(per.programme).toBe(k.programme_id);
+    expect(per.terms.length).toBeGreaterThan(0);
+    expect(per.thresholds.version).toBe("2026-12-v1");
+    expect(per.metrics.map((m) => m.key)).toEqual(
+      expect.arrayContaining(["planWeeks", "summative", "formativeRatio", "weeklyLoad", "unitReview", "gradedOnTime"]),
+    );
+    const a2e = per.metrics.find((m) => m.key === "summative")!.items.find((i) => i.id === A2E);
+    expect(a2e).toMatchObject({ value: 0, level: "red" });
+    const plan = per.metrics.find((m) => m.key === "planWeeks")!.items.find((i) => i.id === A2E);
+    expect(plan).toBeTruthy();
+    // a semester (a term holding another) adds §5.3
+    const sem = per.terms.find((x) => x.semester);
+    if (sem) {
+      const sv = json<QaPeriodReport>(
+        await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}&term=${sem.id}`),
+      );
+      expect(sv.semester).toBe(true);
+      expect(sv.metrics.map((m) => m.key)).toEqual(
+        expect.arrayContaining(["gradebookComplete", "reflection", "parallel"]),
+      );
+    }
+    // thresholds: QA or the academic manager sets a new version from today or later
+    const vals = {
+      planWeeks: { green: 0.5, amber: 0.25 },
+      summativeMin: 1,
+      formativeRatio: { green: 2, amber: 1 },
+      weeklyLoad: { green: 3, amber: 4 },
+      unitReview: { green: 0.8, amber: 0.6 },
+      gradedOnTime: { green: 0.9, amber: 0.75 },
+      gradingDays: 14,
+      gradebookComplete: { green: 1, amber: 0.95 },
+      reflection: { green: 0.8, amber: 0.6 },
+      parallel: { green: 1, amber: 2 },
+    };
+    expect(
+      (await ben("POST", "/v1/school/qa/thresholds", { version: "x", from: "2027-01-01", ...vals })).statusCode,
+    ).toBe(403);
+    expect(
+      json<{ reason: string }>(
+        await tara("POST", "/v1/school/qa/thresholds", { version: "old", from: "2026-12-01", ...vals }),
+      ).reason,
+    ).toBe("from_in_past");
+    expect(
+      (await tara("POST", "/v1/school/qa/thresholds", { version: "2027-v2", from: "2027-01-04", ...vals })).statusCode,
+    ).toBe(200);
+    // not in force yet: replaced by the same name
+    expect(
+      (await tara("POST", "/v1/school/qa/thresholds", { version: "2027-v2", from: "2027-01-05", ...vals })).statusCode,
+    ).toBe(200);
+    const vs = json<QaPeriodReport>(await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}`)).versions;
+    expect(vs).toEqual([{ version: "2027-v2", from: "2027-01-05", current: false }]);
+    // from today: in force at once, never changed afterwards
+    expect(
+      (await tara("POST", "/v1/school/qa/thresholds", { version: "2026-12-v2", from: "2026-12-23", ...vals })).statusCode,
+    ).toBe(200);
+    expect(
+      json<{ reason: string }>(
+        await tara("POST", "/v1/school/qa/thresholds", { version: "2026-12-v2", from: "2027-02-01", ...vals }),
+      ).reason,
+    ).toBe("in_force");
+    await su.query("delete from k12_qa_threshold");
     // QA changes nothing
     expect((await tara("POST", `/v1/classes/${A2E}/course`, { ref: null })).statusCode).toBe(404);
     await sam("POST", `/v1/classes/${A2E}/course`, { ref: null });
