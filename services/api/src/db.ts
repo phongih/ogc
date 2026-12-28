@@ -1019,6 +1019,27 @@ export interface K12ResultTable {
   updated_by: string | null;
   updated_at: Date;
 }
+export interface K12TermGradeTable {
+  org_id: string;
+  id: string;
+  class_id: string;
+  term_id: string;
+  learner_id: string;
+  levels: Generated<unknown>;
+  grade: string | null;
+  comment: string | null;
+  state: Generated<"draft" | "final">;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12BoundariesTable {
+  org_id: string;
+  programme_id: string;
+  year_id: string;
+  bands: unknown;
+  set_by: string;
+  set_at: Date;
+}
 export interface K12CriterionTable {
   org_id: string;
   id: string;
@@ -1566,6 +1587,8 @@ export interface DB {
   k12_frame: K12FrameTable;
   k12_plan: K12PlanTable;
   k12_result: K12ResultTable;
+  k12_term_grade: K12TermGradeTable;
+  k12_boundaries: K12BoundariesTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;
   k12_mb_course: K12MbCourseTable;

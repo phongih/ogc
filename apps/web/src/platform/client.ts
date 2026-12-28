@@ -13,6 +13,8 @@ import type {
   ClassGradebook,
   MyResults,
   ResultInput,
+  ClassTermGrades,
+  TermGradesStatus,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1950,6 +1952,24 @@ export const platformApi = {
     ),
   classTasks: (s: PlatformSession, classId: string) =>
     read<ClassTasksView>(s, `/v1/classes/${encodeURIComponent(classId)}/tasks`),
+  // K12-3c: term grades — a class's (teachers, academic roles), the school's progress
+  classTermGrades: (s: PlatformSession, classId: string, term: string) =>
+    read<ClassTermGrades>(
+      s,
+      `/v1/classes/${encodeURIComponent(classId)}/term-grades${term ? `?term=${encodeURIComponent(term)}` : ""}`,
+    ),
+  setTermGrades: (s: PlatformSession, classId: string, body: object) =>
+    result<{ ok: true; saved: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/classes/${encodeURIComponent(classId)}/term-grades`,
+      body,
+    ),
+  schoolTermGrades: (s: PlatformSession, year: string, term: string) =>
+    read<TermGradesStatus>(
+      s,
+      `/v1/school/term-grades?${new URLSearchParams({ year, ...(term ? { term } : {}) })}`,
+    ),
   // K12-3b: the learner's (a guardian's children's) published results
   myResults: (s: PlatformSession) => read<MyResults>(s, "/v1/me/results"),
   // K12-3b: grade an OGC task; publish it to families

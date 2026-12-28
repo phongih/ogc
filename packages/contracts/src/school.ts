@@ -1478,3 +1478,79 @@ export interface MyResults {
     }[];
   }[];
 }
+
+// ── K12-3c: term grades (the teacher sets them, OGC suggests) ─────────────────────────────────
+/** MYP: the four criteria's total (0–32) → 1–7, as SNA's report cards print them (IB's bands) */
+export const MYP_BOUNDARIES: GradeBoundary[] = [
+  { grade: "7", min: 28 },
+  { grade: "6", min: 24 },
+  { grade: "5", min: 19 },
+  { grade: "4", min: 15 },
+  { grade: "3", min: 10 },
+  { grade: "2", min: 6 },
+  { grade: "1", min: 0 },
+];
+/**
+ * OGC's suggestion from a term's levels (oldest first): the level met most often, and among
+ * equals the most recent — the teacher's judgement decides, OGC never averages for them.
+ */
+export function suggestLevel(levels: number[]): number | null {
+  if (!levels.length) return null;
+  const count = new Map<number, number>();
+  for (const l of levels) count.set(l, (count.get(l) ?? 0) + 1);
+  const top = Math.max(...count.values());
+  for (let i = levels.length - 1; i >= 0; i--) if (count.get(levels[i]!) === top) return levels[i]!;
+  return null;
+}
+export interface TermGradeEvidence {
+  task: string;
+  due: string | null;
+  score: number;
+}
+export interface TermGradeRow {
+  learnerId: string;
+  name: string;
+  state: "draft" | "final" | null;
+  /** per criterion / strand code: what is set, what OGC suggests, the term's evidence */
+  levels: Record<
+    string,
+    { set: number | null; suggested: number | null; evidence: TermGradeEvidence[] }
+  >;
+  /** the grade set (DP 1–7, MYP's from the total), and OGC's suggestion */
+  grade: { set: string | null; suggested: string | null };
+  /** MYP: the total of the four criteria when all are set */
+  total: number | null;
+  comment: string | null;
+  setBy: string | null;
+  setAt: string | null;
+}
+export interface ClassTermGrades {
+  classId: string;
+  preset: string;
+  terms: { id: string; label: string; from: string; to: string }[];
+  term: { id: string; label: string; from: string; to: string } | null;
+  criteria: { code: string; name: string; scale: CriterionScale }[];
+  /** MYP: the total → grade boundaries of the year */
+  boundaries: GradeBoundary[] | null;
+  /** the class grades with a 1–7 grade (DP) rather than levels only */
+  gradeScale: "myp" | "dp" | "levels";
+  rows: TermGradeRow[];
+  canSet: boolean;
+}
+export interface TermGradesStatus {
+  yearId: string;
+  terms: { id: string; label: string; from: string; to: string }[];
+  term: string | null;
+  classes: {
+    classId: string;
+    name: string;
+    subject: string;
+    teachers: string[];
+    learners: number;
+    final: number;
+    draft: number;
+  }[];
+  /** MYP: the year's boundaries, and whether the caller sets them */
+  boundaries: GradeBoundary[] | null;
+  canSetBoundaries: boolean;
+}

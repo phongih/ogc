@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClassGradebook, ClassTasksView } from "@ogc/contracts";
+import type { ClassGradebook, ClassTasksView, ClassTermGrades } from "@ogc/contracts";
 import { I18nProvider } from "../../i18n";
 import { ApiError, platformApi } from "../client";
 import { ClassTasksTab } from "./classTabs";
@@ -274,5 +274,89 @@ describe("grading an OGC task (K12-3b)", () => {
       }),
     );
     expect(pub).toHaveBeenCalledWith(session, "k1", "/p1/publish", { publish: true });
+  });
+});
+
+describe("term grades (K12-3c)", () => {
+  const tg: ClassTermGrades = {
+    classId: "k1",
+    preset: "ib_myp",
+    terms: [{ id: "t1", label: "First Semester", from: "2099-08-01", to: "2099-12-31" }],
+    term: { id: "t1", label: "First Semester", from: "2099-08-01", to: "2099-12-31" },
+    criteria: ["A", "B", "C", "D"].map((code) => ({
+      code,
+      name: `Crit ${code}`,
+      scale: "myp_0_8" as const,
+    })),
+    boundaries: [
+      { grade: "7", min: 28 },
+      { grade: "6", min: 24 },
+      { grade: "5", min: 19 },
+      { grade: "1", min: 0 },
+    ],
+    gradeScale: "myp",
+    rows: [
+      {
+        learnerId: "l1",
+        name: "Learner One",
+        state: null,
+        levels: Object.fromEntries(
+          ["A", "B", "C", "D"].map((c) => [
+            c,
+            { set: null, suggested: 6, evidence: [{ task: "Essay", due: "2099-09-10", score: 6 }] },
+          ]),
+        ),
+        grade: { set: null, suggested: "6" },
+        total: null,
+        comment: null,
+        setBy: null,
+        setAt: null,
+      },
+    ],
+    canSet: true,
+  };
+  it("fills in OGC's suggestions, shows the total /32 and its grade, finalises", async () => {
+    vi.spyOn(platformApi, "classTermGrades").mockResolvedValue(tg);
+    const set = vi.spyOn(platformApi, "setTermGrades").mockResolvedValue({ ok: true, saved: 1 });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(
+      <I18nProvider>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <MemoryRouter>
+            <ClassGradebookTab classId="k1" />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+    vi.spyOn(platformApi, "classGradebook").mockResolvedValue({
+      classId: "k1",
+      preset: "ib_myp",
+      terms: [],
+      tasks: [],
+      learners: [],
+      cells: [],
+      criteria: [],
+      lastGradedAt: null,
+    });
+    await userEvent.click(screen.getByRole("tab", { name: /^(Term grades|Điểm kỳ)$/ }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /(Fill in OGC's suggestions|Điền gợi ý)/ }),
+    );
+    expect(screen.getByText("24")).toBeTruthy();
+    expect(screen.getAllByText("6").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: /^(Finalise|Chốt)$/ }));
+    expect(set).toHaveBeenCalledWith(session, "k1", {
+      term: "t1",
+      rows: [
+        {
+          learnerId: "l1",
+          levels: ["A", "B", "C", "D"].map((code) => ({ code, score: 6 })),
+          comment: null,
+        },
+      ],
+      finalise: true,
+    });
   });
 });

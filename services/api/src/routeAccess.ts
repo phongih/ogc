@@ -53,6 +53,8 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/classes\/:id\/course$/, need: "academic" },
   // K12-3a: a class's gradebook (personal data; the API checks teachers and academic roles)
   { m: /^GET$/, p: /^\/v1\/classes\/:id\/gradebook$/, need: "academic" },
+  // K12-3c: a class's term grades (the API checks teachers and academic roles)
+  { p: /^\/v1\/classes\/:id\/term-grades$/, need: "academic" },
   // CP-3: linking a class's tasks to units and criteria (the class's teachers, coordinators, Subject Leads)
   { m: /^POST$/, p: /^\/v1\/classes\/:id\/tasks(\/|$)/, need: "academic" },
   { p: /^\/v1\/classes\//, need: ["schedule:manage"] },
