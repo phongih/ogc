@@ -1040,6 +1040,29 @@ export interface K12BoundariesTable {
   set_by: string;
   set_at: Date;
 }
+export interface K12ReportPeriodTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  term_id: string;
+  label: string;
+  kind: "interim" | "term" | "final";
+  seq: Generated<number>;
+  closes_on: string | null;
+  releases_on: string | null;
+  sections: Generated<unknown>;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12ReportCommentTable {
+  org_id: string;
+  period_id: string;
+  learner_id: string;
+  kind: Generated<"homeroom">;
+  comment: string;
+  set_by: string;
+  set_at: Date;
+}
 export interface K12CriterionTable {
   org_id: string;
   id: string;
@@ -1589,6 +1612,8 @@ export interface DB {
   k12_result: K12ResultTable;
   k12_term_grade: K12TermGradeTable;
   k12_boundaries: K12BoundariesTable;
+  k12_report_period: K12ReportPeriodTable;
+  k12_report_comment: K12ReportCommentTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;
   k12_mb_course: K12MbCourseTable;

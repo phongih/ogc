@@ -1,0 +1,620 @@
+/*
+ * RC-1 (owner 28/12): report cards. The academic manager sets the year's report periods (the term
+ * reported, the dates — chosen when they decide — and the card's parts); for a period, each
+ * learner's card is checked (design §5.6) before it goes out; homeroom teachers write their
+ * comment; a card opens as a page to read or print. Approval and release come with RC-2.
+ */
+import { useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  ReportIssue,
+  ReportLearnerRow,
+  ReportPeriod,
+  ReportPeriodsView,
+  ReportSections,
+  SchoolOverview,
+} from "@ogc/contracts";
+import { Button, Card, EmptyState, ErrorState, Spinner } from "../ui";
+import { useT } from "../i18n";
+import { ApiError, platformApi } from "./client";
+import { useSignedIn } from "./App";
+import { Field, INPUT, Problem, useSchoolWrite } from "./schoolKit";
+
+export function issueText(i: ReportIssue, t: ReturnType<typeof useT>): string {
+  switch (i.code) {
+    case "grade_missing":
+      return t("{s}: no term grade", { s: i.subject });
+    case "grade_not_final":
+      return t("{s}: term grade not finalised", { s: i.subject });
+    case "comment_missing":
+      return t("{s}: no comment", { s: i.subject });
+    case "other_name":
+      return t("{s}: the comment names {n}", { s: i.subject, n: i.name });
+    case "no_level":
+      return t("{s}: no criterion level", { s: i.subject });
+    case "criteria_incomplete":
+      return t("{s}: not all criteria have a level", { s: i.subject });
+    case "homeroom_comment_missing":
+      return t("No homeroom comment");
+    case "attendance_unmarked":
+      return t("{n} sessions of the term not marked", { n: i.sessions });
+  }
+}
+
+export function ReportCardsTab({ o }: { o: SchoolOverview }) {
+  const t = useT();
+  const s = useSignedIn();
+  const years = useMemo(
+    () =>
+      o.years
+        .filter((y) => o.programmes.find((p) => p.id === y.programmeId)?.kind === "core")
+        .map((y) => ({
+          ...y,
+          name: `${o.programmes.find((p) => p.id === y.programmeId)?.name ?? ""} · ${y.label}`,
+        })),
+    [o],
+  );
+  const [yearId, setYearId] = useState(
+    () => years.find((y) => y.current)?.id ?? years[0]?.id ?? "",
+  );
+  const [periodId, setPeriodId] = useState("");
+  const [editing, setEditing] = useState<ReportPeriod | "new" | null>(null);
+  const q = useQuery({
+    queryKey: ["school", "report-periods", yearId],
+    queryFn: () => platformApi.reportPeriods(s, yearId),
+    enabled: !!yearId,
+  });
+  if (!years.length) return <p className="text-sm text-muted">{t("No school year yet.")}</p>;
+  const v = q.data;
+  const period = v?.periods.find((p) => p.id === periodId) ?? v?.periods[0];
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 max-w-3xl">
+            <h2 className="font-semibold">{t("Report cards")}</h2>
+            <p className="text-sm text-muted">
+              {t(
+                "The academic manager sets the report periods and their dates. Before a card goes out, OGC checks it: term grades finalised, comments written (and naming the right learner), criteria levels, the homeroom comment, attendance marked.",
+              )}
+            </p>
+          </div>
+          <select
+            className={INPUT}
+            aria-label={t("School year")}
+            value={yearId}
+            onChange={(e) => {
+              setYearId(e.target.value);
+              setPeriodId("");
+              setEditing(null);
+            }}
+          >
+            {years.map((y) => (
+              <option key={y.id} value={y.id}>
+                {y.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        {v ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {v.periods.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriodId(p.id)}
+                className={`rounded-full border px-3 py-1 text-sm ${
+                  period?.id === p.id
+                    ? "border-brand bg-brand-weak font-semibold"
+                    : "border-border bg-surface text-muted hover:bg-surface-2"
+                }`}
+              >
+                {p.label}
+                {p.closesOn ? (
+                  <span className="ml-1 text-xs text-muted">· {p.closesOn}</span>
+                ) : null}
+              </button>
+            ))}
+            {v.canManage ? (
+              <Button variant="ghost" onClick={() => setEditing("new")}>
+                {t("+ Report period")}
+              </Button>
+            ) : null}
+            {v.canManage && period ? (
+              <Button variant="ghost" onClick={() => setEditing(period)}>
+                {t("Edit this period")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </Card>
+      {q.isLoading ? (
+        <Spinner label="Loading" />
+      ) : q.isError || !v ? (
+        <ErrorState message="Could not load." onRetry={() => q.refetch()} />
+      ) : (
+        <>
+          {editing ? (
+            <PeriodForm
+              v={v}
+              p={editing === "new" ? null : editing}
+              onDone={(id) => {
+                setEditing(null);
+                if (id) setPeriodId(id);
+              }}
+            />
+          ) : null}
+          {period ? (
+            <PeriodLearners period={period} />
+          ) : (
+            <EmptyState
+              title={
+                v.canManage
+                  ? "No report period yet: add the first one."
+                  : "No report period yet: the academic manager sets them."
+              }
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PeriodForm({
+  v,
+  p,
+  onDone,
+}: {
+  v: ReportPeriodsView;
+  p: ReportPeriod | null;
+  onDone: (id?: string) => void;
+}) {
+  const t = useT();
+  const save = useSchoolWrite();
+  const qc = useQueryClient();
+  const [x, setX] = useState({
+    label: p?.label ?? "",
+    termId: p?.termId ?? v.terms[0]?.id ?? "",
+    kind: p?.kind ?? ("interim" as ReportPeriod["kind"]),
+    seq: String(p?.seq ?? v.periods.length + 1),
+    closesOn: p?.closesOn ?? "",
+    releasesOn: p?.releasesOn ?? "",
+  });
+  const [sections, setSections] = useState<ReportSections>(
+    p?.sections ?? { homeroom: true, finalGrade: false, attendance: true },
+  );
+  if (!v.terms.length) return <EmptyState title="The school year has no term yet." />;
+  return (
+    <Card>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate(
+            {
+              path: "/report-periods",
+              body: {
+                ...(p ? { id: p.id } : {}),
+                yearId: v.yearId,
+                termId: x.termId,
+                label: x.label.trim(),
+                kind: x.kind,
+                seq: Number(x.seq) || 1,
+                closesOn: x.closesOn || null,
+                releasesOn: x.releasesOn || null,
+                sections,
+              },
+            },
+            {
+              onSuccess: async (r) => {
+                if (r.ok) {
+                  await qc.invalidateQueries({ queryKey: ["school", "report-periods"] });
+                  onDone((r as { id?: string }).id);
+                }
+              },
+            },
+          );
+        }}
+      >
+        <h3 className="font-semibold">
+          {p ? t("Edit the report period") : t("New report period")}
+        </h3>
+        <div className="flex flex-wrap gap-3">
+          <Field label="Name on the card">
+            <input
+              className={`${INPUT} min-w-56`}
+              maxLength={80}
+              placeholder={t("Semester 1 – Quarter 1")}
+              value={x.label}
+              onChange={(e) => setX({ ...x, label: e.target.value })}
+            />
+          </Field>
+          <Field label="Term reported">
+            <select
+              className={INPUT}
+              value={x.termId}
+              onChange={(e) => setX({ ...x, termId: e.target.value })}
+            >
+              {v.terms.map((tm) => (
+                <option key={tm.id} value={tm.id}>
+                  {tm.label} ({tm.from} → {tm.to})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Kind">
+            <select
+              className={INPUT}
+              value={x.kind}
+              onChange={(e) => {
+                const kind = e.target.value as ReportPeriod["kind"];
+                setX({ ...x, kind });
+                setSections({ ...sections, finalGrade: kind === "final" });
+              }}
+            >
+              <option value="interim">{t("Interim (quarter)")}</option>
+              <option value="term">{t("Semester")}</option>
+              <option value="final">{t("End of year")}</option>
+            </select>
+          </Field>
+          <Field label="Number">
+            <input
+              className={`${INPUT} w-20`}
+              type="number"
+              min={1}
+              max={20}
+              value={x.seq}
+              onChange={(e) => setX({ ...x, seq: e.target.value })}
+            />
+          </Field>
+          <Field label="Closes on">
+            <input
+              className={INPUT}
+              type="date"
+              value={x.closesOn}
+              onChange={(e) => setX({ ...x, closesOn: e.target.value })}
+            />
+          </Field>
+          <Field label="Released on">
+            <input
+              className={INPUT}
+              type="date"
+              value={x.releasesOn}
+              onChange={(e) => setX({ ...x, releasesOn: e.target.value })}
+            />
+          </Field>
+        </div>
+        <div className="flex flex-wrap gap-4 text-sm">
+          {(
+            [
+              ["homeroom", "Homeroom comment and attendance"],
+              ["attendance", "Each subject's attendance"],
+              ["finalGrade", "MYP: all criteria, total and 1–7 grade"],
+            ] as const
+          ).map(([k, label]) => (
+            <label key={k} className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={sections[k]}
+                onChange={(e) => setSections({ ...sections, [k]: e.target.checked })}
+              />
+              {t(label)}
+            </label>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button type="submit" disabled={!x.label.trim() || save.isPending}>
+            {t("Save the period")}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => onDone()}>
+            {t("Cancel")}
+          </Button>
+          <Problem r={save.data} />
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+function PeriodLearners({ period }: { period: ReportPeriod }) {
+  const t = useT();
+  const s = useSignedIn();
+  const [homeroom, setHomeroom] = useState("");
+  const [onlyIssues, setOnlyIssues] = useState(false);
+  const q = useQuery({
+    queryKey: ["school", "report-learners", period.id],
+    queryFn: () => platformApi.reportLearners(s, period.id),
+    retry: false,
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.error instanceof ApiError && q.error.status === 403)
+    return (
+      <EmptyState title="Coordinators, the academic manager, QA and homeroom teachers (for their homeroom) see the cards." />
+    );
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  const v = q.data;
+  const rows = v.rows.filter(
+    (r) => (!homeroom || r.homeroom === homeroom) && (!onlyIssues || r.issues.length),
+  );
+  const ready = v.rows.filter((r) => !r.issues.length).length;
+  return (
+    <Card>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h3 className="font-semibold">{period.label}</h3>
+        <span className="text-sm text-muted">
+          {t("{r} of {n} cards ready", { r: ready, n: v.rows.length })}
+          {period.closesOn ? ` · ${t("closes {d}", { d: period.closesOn })}` : ""}
+          {period.releasesOn ? ` · ${t("released {d}", { d: period.releasesOn })}` : ""}
+        </span>
+        {v.homerooms.length ? (
+          <select
+            className={INPUT}
+            aria-label={t("Homeroom")}
+            value={homeroom}
+            onChange={(e) => setHomeroom(e.target.value)}
+          >
+            <option value="">{t("All homerooms")}</option>
+            {v.homerooms.map((h) => (
+              <option key={h.id} value={h.name}>
+                {h.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={onlyIssues}
+            onChange={(e) => setOnlyIssues(e.target.checked)}
+          />
+          {t("Only cards with something to fix")}
+        </label>
+      </div>
+      {!rows.length ? (
+        <EmptyState title="No learner here." />
+      ) : (
+        <ul>
+          {rows.map((r) => (
+            <LearnerRow
+              key={r.learnerId}
+              r={r}
+              periodId={period.id}
+              homeroomOn={period.sections.homeroom}
+            />
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function LearnerRow({
+  r,
+  periodId,
+  homeroomOn,
+}: {
+  r: ReportLearnerRow;
+  periodId: string;
+  homeroomOn: boolean;
+}) {
+  const t = useT();
+  const save = useSchoolWrite();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [comment, setComment] = useState<string | null>(null); // null: not edited yet
+  const s = useSignedIn();
+  const card = useQuery({
+    queryKey: ["school", "report-card", periodId, r.learnerId],
+    queryFn: () => platformApi.reportCard(s, periodId, r.learnerId),
+    enabled: open && homeroomOn && r.canComment,
+  });
+  return (
+    <li className="border-t border-border py-2 text-sm first:border-t-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56 font-medium">{r.name}</span>
+        {r.homeroom ? <span className="text-xs text-muted">{r.homeroom}</span> : null}
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs ${r.issues.length ? "bg-amber-weak text-amber-ink" : "bg-success-weak text-success-ink"}`}
+          title={r.issues.map((i) => issueText(i, t)).join("\n")}
+        >
+          {r.issues.length ? t("{n} to fix", { n: r.issues.length }) : t("Ready")}
+        </span>
+        <span className="ml-auto flex items-center gap-3">
+          {homeroomOn && r.canComment ? (
+            <button
+              type="button"
+              className="text-xs font-semibold text-brand hover:underline"
+              onClick={() => setOpen(!open)}
+            >
+              {t("Homeroom comment")}
+            </button>
+          ) : null}
+          <Link
+            className="text-xs font-semibold text-brand hover:underline"
+            to={`/report-cards/${periodId}/${encodeURIComponent(r.learnerId)}`}
+          >
+            {t("Open the card")}
+          </Link>
+        </span>
+      </div>
+      {r.issues.length ? (
+        <ul className="mt-1 list-disc pl-5 text-xs text-muted">
+          {r.issues.map((i, n) => (
+            <li key={n}>{issueText(i, t)}</li>
+          ))}
+        </ul>
+      ) : null}
+      {open ? (
+        card.isLoading ? (
+          <Spinner label="Loading" />
+        ) : (
+          <div className="mt-2 flex flex-wrap items-start gap-2">
+            <textarea
+              className={`${INPUT} min-w-80 flex-1`}
+              rows={3}
+              maxLength={8000}
+              aria-label={t("Homeroom comment for {name}", { name: r.name })}
+              defaultValue={card.data?.homeroom?.comment ?? ""}
+              onChange={(e) => setComment(e.target.value)}
+            />
+            <Button
+              disabled={save.isPending}
+              onClick={() =>
+                save.mutate(
+                  {
+                    path: `/report-periods/${periodId}/homeroom-comment`,
+                    body: {
+                      learnerId: r.learnerId,
+                      comment: (comment ?? card.data?.homeroom?.comment ?? "").trim(),
+                    },
+                  },
+                  {
+                    onSuccess: (x) => {
+                      if (x.ok)
+                        void qc.invalidateQueries({
+                          queryKey: ["school", "report-learners", periodId],
+                        });
+                    },
+                  },
+                )
+              }
+            >
+              {t("Save")}
+            </Button>
+            <Problem r={save.data} />
+          </div>
+        )
+      ) : null}
+    </li>
+  );
+}
+
+/** /report-cards/:periodId/:learnerId — one learner's card, to read and print (draft until RC-2). */
+export function ReportCardPage() {
+  const t = useT();
+  const s = useSignedIn();
+  const { periodId = "", learnerId = "" } = useParams();
+  const q = useQuery({
+    queryKey: ["school", "report-card", periodId, learnerId],
+    queryFn: () => platformApi.reportCard(s, periodId, learnerId),
+    retry: false,
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404))
+    return <EmptyState title="This card is not yours to see." />;
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  const c = q.data;
+  const p = c.period;
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <Link to="/school?tab=reports" className="text-sm text-brand-ink underline">
+          {t("← Report cards")}
+        </Link>
+        <Button variant="ghost" type="button" onClick={() => window.print()}>
+          {t("Print")}
+        </Button>
+      </div>
+      {c.issues.length ? (
+        <Card className="border-amber bg-amber-weak print:hidden">
+          <p className="text-sm font-semibold text-amber-ink">
+            {t("Still to fix before this card goes out")}
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-sm text-amber-ink">
+            {c.issues.map((i, n) => (
+              <li key={n}>{issueText(i, t)}</li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+      <Card className="space-y-4 print:border-0 print:shadow-none">
+        <header className="border-b border-border pb-3">
+          <p className="text-xs uppercase tracking-wide text-muted">
+            {c.school || s.orgName} · {c.programme} · {c.year}
+          </p>
+          <h1 className="text-xl font-semibold">{p.label}</h1>
+          <p className="text-sm">
+            <span className="font-semibold">{c.learner.name}</span>
+            {c.learner.grade ? ` · ${c.learner.grade}` : ""}
+            {c.homeroom ? ` · ${t("Homeroom")} ${c.homeroom.name}` : ""}
+            {c.homeroom?.teacher ? ` · ${c.homeroom.teacher}` : ""}
+          </p>
+          <p className="text-xs text-muted">
+            {p.termLabel}
+            {p.releasesOn ? ` · ${t("released {d}", { d: p.releasesOn })}` : ""} · {t("Draft")}
+          </p>
+        </header>
+        {!c.subjects.length ? (
+          <p className="text-sm text-muted">{t("No subject class this term.")}</p>
+        ) : null}
+        {c.subjects.map((x) => (
+          <article
+            key={x.classId}
+            className="break-inside-avoid border-b border-border pb-3 last:border-b-0"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold">{x.subject}</h2>
+              <span className="text-xs text-muted">{x.teachers.join(", ")}</span>
+            </div>
+            {x.criteria.length ? (
+              <table className="mt-1 text-sm">
+                <tbody>
+                  {x.criteria.map((k) => (
+                    <tr key={k.code}>
+                      <td className="pr-3 font-medium">{k.code}</td>
+                      <td className="pr-4">{k.name}</td>
+                      <td className="font-semibold">{k.level ?? "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {x.total != null || x.grade ? (
+              <p className="mt-1 text-sm">
+                {x.total != null ? `${t("Total")}: ${x.total} · ` : ""}
+                {t("Grade (mark)")}: <span className="font-semibold">{x.grade ?? "–"}</span>
+              </p>
+            ) : null}
+            {p.sections.attendance && x.attendance.sessions ? (
+              <p className="text-xs text-muted">
+                {t("Attendance: {p} present, {l} late, {a} absent of {n}", {
+                  p: x.attendance.present,
+                  l: x.attendance.late,
+                  a: x.attendance.absent,
+                  n: x.attendance.sessions,
+                })}
+              </p>
+            ) : null}
+            {x.comment ? <p className="mt-1 whitespace-pre-line text-sm">{x.comment}</p> : null}
+          </article>
+        ))}
+        {p.sections.homeroom && c.homeroom ? (
+          <article className="break-inside-avoid">
+            <h2 className="font-semibold">{t("Homeroom")}</h2>
+            <p className="text-xs text-muted">
+              {t("Days: {p} present, {l} late, {a} absent, {e} excused of {n}", {
+                p: c.homeroom.attendance.present,
+                l: c.homeroom.attendance.late,
+                a: c.homeroom.attendance.absent,
+                e: c.homeroom.attendance.excused,
+                n: c.homeroom.attendance.days,
+              })}
+            </p>
+            {c.homeroom.comment ? (
+              <p className="mt-1 whitespace-pre-line text-sm">{c.homeroom.comment}</p>
+            ) : null}
+          </article>
+        ) : null}
+        {c.boundaries?.length ? (
+          <p className="text-xs text-muted">
+            {t("Grade boundaries")}: {c.boundaries.map((b) => `${b.grade} ≥ ${b.min}`).join(" · ")}
+          </p>
+        ) : null}
+      </Card>
+    </section>
+  );
+}

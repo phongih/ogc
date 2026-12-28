@@ -33,6 +33,7 @@ import { ManagebacTab } from "./schoolManagebac";
 import { CriteriaTab } from "./schoolCriteria";
 import { PlansTab } from "./schoolPlans";
 import { TermGradesTab } from "./schoolTermGrades";
+import { ReportCardsTab } from "./schoolReports";
 import { PositionsTab } from "./schoolPositions";
 import { UnitTemplatesTab } from "./schoolUnitTemplates";
 import { QaTab } from "./schoolQa";
@@ -86,7 +87,8 @@ type Tab =
   | "qa"
   | "criteria"
   | "plans"
-  | "termGrades";
+  | "termGrades"
+  | "reports";
 // staff: staff only; coord: also a coordinator or the academic manager (K12-R-1)
 const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean; qa?: boolean }[] = [
   { id: "qa", label: "QA", qa: true },
@@ -99,6 +101,7 @@ const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean; qa?: boo
   { id: "criteria", label: "Criteria" },
   { id: "plans", label: "Year plans" },
   { id: "termGrades", label: "Term grades" },
+  { id: "reports", label: "Report cards" },
   { id: "matrix", label: "Matrix" },
   { id: "timetable", label: "Timetable" },
   { id: "homeroom-attendance", label: "Homeroom attendance" },
@@ -244,6 +247,8 @@ export function SchoolPage() {
         <PlansTab o={o} />
       ) : tab === "termGrades" ? (
         <TermGradesTab o={o} />
+      ) : tab === "reports" ? (
+        <ReportCardsTab o={o} />
       ) : tab === "units" ? (
         <UnitTemplatesTab o={o} />
       ) : (
