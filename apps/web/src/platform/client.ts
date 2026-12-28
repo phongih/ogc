@@ -4,7 +4,14 @@
  * organization; every write carries a fresh Idempotency-Key. Domain refusals come back in the
  * contract's result shapes (ScheduleResult, RecordAttendanceResult) whatever the HTTP status.
  */
-import type { StaffAccessView, CriteriaView, PlansView, MbPlanUnit } from "@ogc/contracts";
+import type {
+  StaffAccessView,
+  CriteriaView,
+  PlansView,
+  MbPlanUnit,
+  GradesRead,
+  ClassGradebook,
+} from "@ogc/contracts";
 import type {
   ActionLogEntry,
   EngineEvent,
@@ -1941,6 +1948,9 @@ export const platformApi = {
     ),
   classTasks: (s: PlatformSession, classId: string) =>
     read<ClassTasksView>(s, `/v1/classes/${encodeURIComponent(classId)}/tasks`),
+  // K12-3a: a class's gradebook (the class's teachers and the academic roles)
+  classGradebook: (s: PlatformSession, classId: string) =>
+    read<ClassGradebook>(s, `/v1/classes/${encodeURIComponent(classId)}/gradebook`),
   // CP-3: a class's tasks: add, link to a unit and criteria, accept OGC's suggestions
   classTaskWrite: (s: PlatformSession, classId: string, path: string, body: object) =>
     result<{ ok: true; id?: string; linked?: number } | { ok: false; reason: string }>(
@@ -1950,6 +1960,14 @@ export const platformApi = {
       body,
     ),
   mbUnitsState: (s: PlatformSession) => read<MbUnitsState>(s, "/v1/school/managebac/units"),
+  // K12-3a: read ManageBac's gradebooks, class × term, from an offset
+  mbGradesStep: (s: PlatformSession, offset: number) =>
+    result<{ ok: true; grades: GradesRead } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/school/managebac/grades",
+      { offset },
+    ),
   mbUnitsStep: (s: PlatformSession, next: UnitsReadNext) =>
     result<{ ok: true; units: UnitsRead } | { ok: false; reason: string }>(
       s,

@@ -997,6 +997,23 @@ export interface K12PlanTable {
   decided_at: Date | null;
   return_note: string | null;
 }
+export interface K12ResultTable {
+  org_id: string;
+  id: string;
+  task_id: string;
+  learner_id: string;
+  source: Generated<"managebac" | "ogc">;
+  points: string | number | null;
+  max_points: string | number | null;
+  mark: string | null;
+  levels: Generated<unknown>;
+  status: "graded" | "na" | "exempt" | "complete" | "incomplete" | "submitted";
+  comment: string | null;
+  graded_at: Date | null;
+  fetched_at: Date | null;
+  updated_by: string | null;
+  updated_at: Date;
+}
 export interface K12CriterionTable {
   org_id: string;
   id: string;
@@ -1543,6 +1560,7 @@ export interface DB {
   k12_criterion: K12CriterionTable;
   k12_frame: K12FrameTable;
   k12_plan: K12PlanTable;
+  k12_result: K12ResultTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;
   k12_mb_course: K12MbCourseTable;

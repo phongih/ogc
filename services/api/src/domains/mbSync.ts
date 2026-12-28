@@ -19,6 +19,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type {
+  GradesRead,
   IiosGrantedContext,
   MbSyncRun,
   StudentsPlan,
@@ -257,6 +258,27 @@ export async function runMbSync(
           offset = t.next;
         }
         return `${tasks} tasks${unread ? ` · ${unread} classes not read` : ""}`;
+      },
+      true,
+    );
+    // K12-3a: the gradebooks (read only; results entered in OGC are kept)
+    await step(
+      "grades",
+      async () => {
+        let offset: number | null = 0;
+        let results = 0;
+        let unread = 0;
+        for (let i = 0; i < 1000 && offset !== null; i++) {
+          const g: GradesRead = (
+            (await call("POST", "/v1/school/managebac/grades", { offset })) as {
+              grades: GradesRead;
+            }
+          ).grades;
+          results += g.results;
+          unread += g.unread;
+          offset = g.next;
+        }
+        return `${results} results${unread ? ` · ${unread} class-terms not read` : ""}`;
       },
       true,
     );

@@ -13,7 +13,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
-import type { ClassTask, ClassTasksView } from "@ogc/contracts";
+import type { ClassGradebook, ClassTask, ClassTasksView, GradebookCell } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope, leadsSubject } from "./academicScope.js";
@@ -145,6 +145,97 @@ export async function acceptSuggestions(
 }
 
 export function registerClassTaskLinks(app: Api): void {
+  /*
+   * K12-3a (owner 28/12): the class's gradebook — learners × tasks, read from ManageBac this year.
+   * Grades are personal data: the class's teachers, the coordinator (manager, administrators) and
+   * the subject's Subject Lead read them; not every staff member.
+   */
+  app.secured("GET", "/v1/classes/:id/gradebook", async (caller, req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const out = await caller.tenant(async (tx): Promise<ClassGradebook | "denied" | null> => {
+      if (!(await ownsClass(tx, caller, id))) return null;
+      const plan = await taskPlanOf(tx, id);
+      if (!plan.subject) return null;
+      if (!(await mayLinkTasks(tx, caller, id, plan))) return "denied";
+      const meta = (
+        await sql<{ preset: string; year_id: string }>`
+          select g.preset, k.year_id from k12_class k join k12_year y on y.id = k.year_id
+            join k12_programme g on g.id = y.programme_id where k.class_id = ${id}`.execute(tx)
+      ).rows[0]!;
+      const terms = (
+        await sql<{ id: string; label: string; from: string; to: string }>`
+          select id, label, to_char(starts_on, 'YYYY-MM-DD') as "from", to_char(ends_on, 'YYYY-MM-DD') as "to"
+            from k12_term where year_id = ${meta.year_id} order by starts_on, ends_on desc`.execute(
+          tx,
+        )
+      ).rows;
+      const tasks = await tx
+        .selectFrom("k12_task")
+        .select(["id", "title", "kind", "due_at", "source", "unit_id"])
+        .where("class_id", "=", id)
+        .orderBy(sql`due_at nulls last`)
+        .orderBy("title")
+        .limit(500)
+        .execute();
+      const results = tasks.length
+        ? await tx
+            .selectFrom("k12_result")
+            .selectAll()
+            .where(
+              "task_id",
+              "in",
+              tasks.map((t) => t.id),
+            )
+            .execute()
+        : [];
+      const learners = (
+        await sql<{ id: string; name: string }>`
+          select l.id, l.display_name as name from learner l
+           where l.id in (select learner_id from roster where class_id = ${id})
+              or l.id in (select r.learner_id from k12_result r join k12_task t on t.id = r.task_id
+                           where t.class_id = ${id})
+           order by l.display_name`.execute(tx)
+      ).rows;
+      const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+      const cells: GradebookCell[] = results.map((r) => ({
+        taskId: r.task_id,
+        learnerId: r.learner_id,
+        points: num(r.points),
+        maxPoints: num(r.max_points),
+        mark: r.mark,
+        levels: Array.isArray(r.levels) ? (r.levels as GradebookCell["levels"]) : [],
+        status: r.status,
+        comment: r.comment,
+        gradedAt: r.graded_at ? new Date(r.graded_at).toISOString() : null,
+        source: r.source,
+      }));
+      const last = cells
+        .filter((c) => c.status === "graded" && c.gradedAt)
+        .map((c) => c.gradedAt!)
+        .sort()
+        .at(-1);
+      return {
+        classId: id,
+        preset: meta.preset,
+        terms,
+        tasks: tasks.map((t) => ({
+          id: t.id,
+          title: t.title,
+          kind: t.kind,
+          dueAt: t.due_at ? new Date(t.due_at).toISOString() : null,
+          source: t.source,
+          unitId: t.unit_id,
+        })),
+        learners,
+        cells,
+        criteria: plan.criteria.map((c) => ({ code: c.code, name: c.name })),
+        lastGradedAt: last ?? null,
+      };
+    });
+    if (out === "denied") return reply.code(403).send({ error: "not_allowed" });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
   // the class's tasks (ManageBac's and OGC's), soonest due first, with their unit and criteria
   app.secured("GET", "/v1/classes/:id/tasks", async (caller, req, reply) => {
     const id = (req.params as { id: string }).id;

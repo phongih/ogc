@@ -1104,6 +1104,17 @@ export interface MbUnitsState {
   classes: number;
   tasks: number;
   classesWithTasks: number;
+  /** K12-3a: results read from ManageBac's gradebooks */
+  results?: number;
+}
+/** K12-3a: a part of reading ManageBac's gradebooks (class × term, from an offset) */
+export interface GradesRead {
+  done: number;
+  total: number;
+  next: number | null;
+  results: number;
+  /** class-terms ManageBac did not answer for this time (left as they were) */
+  unread: number;
 }
 export interface TasksRead {
   done: number;
@@ -1362,4 +1373,41 @@ export interface MbPlanUnit {
   planned: boolean;
   /** it starts within the year, or runs in one of its classes */
   thisYear: boolean;
+}
+
+// ── K12-3a: a class's gradebook ───────────────────────────────────────────────────────────────
+export type ResultStatus = "graded" | "na" | "exempt" | "complete" | "incomplete" | "submitted";
+export interface GradebookCell {
+  taskId: string;
+  learnerId: string;
+  points: number | null;
+  maxPoints: number | null;
+  /** the grade given: 7, B-, … */
+  mark: string | null;
+  /** MYP criterion levels, PYP strand levels */
+  levels: { code: string; score: number }[];
+  status: ResultStatus;
+  comment: string | null;
+  gradedAt: string | null;
+  source: "managebac" | "ogc";
+}
+export interface ClassGradebook {
+  classId: string;
+  /** the programme's preset (ib_myp, ib_dp, ib_pyp, …): how cells read */
+  preset: string;
+  terms: { id: string; label: string; from: string; to: string }[];
+  tasks: {
+    id: string;
+    title: string;
+    kind: "formative" | "summative" | "other";
+    dueAt: string | null;
+    source: "managebac" | "ogc";
+    unitId: string | null;
+  }[];
+  learners: { id: string; name: string }[];
+  cells: GradebookCell[];
+  /** the subject's criteria, to name the levels */
+  criteria: { code: string; name: string }[];
+  /** when the class last had a result */
+  lastGradedAt: string | null;
 }

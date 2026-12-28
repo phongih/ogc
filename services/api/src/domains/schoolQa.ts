@@ -8,7 +8,8 @@
  *  - Units planned: in a week, does each class have a unit running (from the course it follows:
  *    ManageBac's dated units, OGC units placed week after week from the year's start), and has
  *    that unit any content; is the next unit ready ahead of time.
- *  - Gradebooks: wait for the gradebook (K12-3).
+ *  - Gradebooks (K12-3a): days since each class's last grade; stale from 14 days, "not started"
+ *    with none yet; CAS, TOK, EE, Personal Project and classes without a teacher not measured.
  *
  * Who: the school's administrators and the academic manager (every programme), the QA role (every
  * programme, read only), a coordinator (their programmes). Thresholds: QA_THRESHOLDS (weekly set).
@@ -24,6 +25,9 @@ import {
   type QaLevel,
   type QaUnitItem,
   type QaUnitStatus,
+  type QaGradebook,
+  type QaGradebookItem,
+  type QaGradebookStatus,
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
@@ -140,7 +144,7 @@ export function registerSchoolQa(app: Api, isK12: (c: Caller) => Promise<boolean
         programme: pick,
         attendance: dateFrom ? { ...attendance, shiftedFrom: dateFrom } : attendance,
         units: weekFrom ? { ...units, shiftedFrom: weekFrom } : units,
-        gradebook: { available: false },
+        gradebook: await gradebookOf(tx, today, classes, teachersOf),
         generatedAt: new Date(now).toISOString(),
       };
     });
@@ -479,4 +483,86 @@ async function unitsIn(
   const measured = counts.prepared + counts.partial + counts.not_started + counts.no_unit;
   const ratio = measured ? counts.prepared / measured : null;
   return { week, counts, ratio, level: levelOf(ratio, QA_THRESHOLDS.units), items };
+}
+
+/** K12-3a: each class's days since its last grade (results read from ManageBac, or OGC's) */
+async function gradebookOf(
+  tx: TenantTx,
+  today: string,
+  classes: ClassRow[],
+  teachersOf: Map<string, string[]>,
+): Promise<QaGradebook | { available: false }> {
+  const ids = classes.map((c) => c.class_id);
+  const any = await tx.selectFrom("k12_result").select("id").limit(1).executeTakeFirst();
+  if (!any) return { available: false };
+  const rows = ids.length
+    ? (
+        await sql<{ class_id: string; last: string | null; n: number }>`
+          select t.class_id,
+                 to_char(max(r.graded_at) filter (where r.status = 'graded') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as last,
+                 count(r.id)::int as n
+            from k12_task t left join k12_result r on r.task_id = t.id
+           where t.class_id = any(${ids}::text[])
+           group by t.class_id`.execute(tx)
+      ).rows
+    : [];
+  const of = new Map(rows.map((r) => [r.class_id, r]));
+  const excluded = new Set(QA_EXCLUDED_SUBJECTS.map((x) => x.toLowerCase()));
+  const counts: Record<QaGradebookStatus, number> = {
+    current: 0,
+    stale: 0,
+    not_started: 0,
+    not_ready: 0,
+    excluded: 0,
+  };
+  const items: QaGradebookItem[] = [];
+  for (const c of classes) {
+    const teachers = teachersOf.get(c.class_id) ?? [];
+    const r = of.get(c.class_id);
+    const last = r?.last ?? null;
+    const days = last ? Math.round((Date.parse(today) - Date.parse(last)) / DAY) : null;
+    const status: QaGradebookStatus = excluded.has(c.subject.toLowerCase())
+      ? "excluded"
+      : !teachers.length
+        ? "not_ready"
+        : days === null
+          ? "not_started"
+          : days >= QA_THRESHOLDS.gradebookStaleDays
+            ? "stale"
+            : "current";
+    counts[status]++;
+    items.push({
+      classId: c.class_id,
+      name: c.name,
+      programme: c.programme,
+      subject: c.subject,
+      teachers,
+      status,
+      lastGradedAt: last,
+      days,
+      results: r?.n ?? 0,
+    });
+  }
+  const measured = counts.current + counts.stale + counts.not_started;
+  const ratio = measured ? counts.current / measured : null;
+  const rank: Record<QaGradebookStatus, number> = {
+    not_started: 0,
+    stale: 1,
+    current: 2,
+    not_ready: 3,
+    excluded: 4,
+  };
+  items.sort(
+    (a, b) =>
+      rank[a.status] - rank[b.status] ||
+      (b.days ?? 0) - (a.days ?? 0) ||
+      a.name.localeCompare(b.name),
+  );
+  return {
+    available: true,
+    counts,
+    ratio,
+    level: levelOf(ratio, QA_THRESHOLDS.gradebook),
+    items,
+  };
 }
