@@ -48,6 +48,7 @@ export * from "./attendanceBoard.js";
 export * from "./live.js";
 export * from "./packages.js";
 export * from "./school.js";
+export * from "./contactBook.js";
 export * from "./unitPlanner.js";
 export * from "./qa.js";
 export * from "./staffRoles.js";
