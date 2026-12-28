@@ -1100,6 +1100,21 @@ export interface K12QaThresholdTable {
   set_by: string;
   set_at: Date;
 }
+export interface K12QaReportTable {
+  org_id: string;
+  id: string;
+  programme_id: string;
+  scope: "term" | "year";
+  year_id: string;
+  term_id: string | null;
+  label: string;
+  version: string;
+  thresholds: unknown;
+  metrics: unknown;
+  note: string;
+  created_by: string;
+  created_at: Date;
+}
 export interface K12ReportApprovalTable {
   org_id: string;
   period_id: string;
@@ -1675,6 +1690,7 @@ export interface DB {
   k12_report_comment: K12ReportCommentTable;
   k12_report_approval: K12ReportApprovalTable;
   k12_qa_threshold: K12QaThresholdTable;
+  k12_qa_report: K12QaReportTable;
   k12_report_core: K12ReportCoreTable;
   k12_report_atl_skill: K12ReportAtlSkillTable;
   k12_report_atl: K12ReportAtlTable;

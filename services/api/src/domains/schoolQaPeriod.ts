@@ -18,6 +18,7 @@
  * The academic manager or QA sets a new version from today or a later date; a version in force is
  * never changed.
  */
+import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
 import {
@@ -31,6 +32,10 @@ import {
   type QaPeriodMetricKey,
   type QaPeriodReport,
   type QaPeriodThresholds,
+  type QaReportDetail,
+  type QaReportSummary,
+  type QaReportsView,
+  ATL_SKILLS,
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
@@ -67,88 +72,121 @@ export async function thresholdsOn(tx: TenantTx, day: string): Promise<QaPeriodT
     : QA_PERIOD_THRESHOLDS;
 }
 
+/** a programme's measures of a term (or of its school year), as the caller may see them */
+export async function periodReport(
+  tx: TenantTx,
+  caller: Caller,
+  q: { programme?: string; term?: string; year?: boolean },
+  now: number,
+): Promise<QaPeriodReport | null> {
+  const today = vnDay(now);
+  const sc = await academicScope(tx, caller);
+  if (!sc.all && !sc.qa && !sc.programmes.size) return null;
+  const programmes = (
+    await sql<{ id: string; name: string; preset: string }>`
+      select g.id, g.name, g.preset from k12_programme g
+       where exists (select 1 from k12_year y where y.programme_id = g.id and y.is_current)
+       order by g.sort, g.name`.execute(tx)
+  ).rows.filter((p) => sc.all || sc.qa || sc.programmes.has(p.id));
+  const prog = programmes.find((p) => p.id === q.programme) ?? programmes[0] ?? null;
+  const versions = (
+    await sql<{ version: string; from: string }>`
+      select version, to_char(from_date, 'YYYY-MM-DD') as "from"
+        from k12_qa_threshold order by from_date desc`.execute(tx)
+  ).rows;
+  const base = {
+    year: null,
+    programmes,
+    programme: prog?.id ?? null,
+    versions: versions.map((v, i, all) => ({
+      ...v,
+      current: v.from <= today && !all.slice(0, i).some((x) => x.from <= today),
+    })),
+    canSetThresholds: sc.manager || !!sc.qa,
+    generatedAt: new Date(now).toISOString(),
+  };
+  if (!prog)
+    return {
+      ...base,
+      terms: [],
+      term: null,
+      semester: false,
+      thresholds: await thresholdsOn(tx, today),
+      metrics: [],
+    };
+  if (q.year) {
+    const y = (
+      await sql<{ id: string; label: string; from: string; to: string }>`
+        select id, label, to_char(starts_on, 'YYYY-MM-DD') as "from", to_char(ends_on, 'YYYY-MM-DD') as "to"
+          from k12_year where programme_id = ${prog.id} and is_current`.execute(tx)
+    ).rows[0]!;
+    const th = await thresholdsOn(tx, y.from);
+    return {
+      ...base,
+      terms: [],
+      term: null,
+      semester: false,
+      year: y,
+      thresholds: th,
+      metrics: await measureYear(tx, y, prog, th, today),
+    };
+  }
+  const terms = (
+    await sql<Term>`
+      select t.id, t.label, to_char(t.starts_on, 'YYYY-MM-DD') as "from",
+             to_char(t.ends_on, 'YYYY-MM-DD') as "to", t.year_id
+        from k12_term t join k12_year y on y.id = t.year_id
+       where y.programme_id = ${prog.id} and y.is_current
+       order by t.starts_on, t.ends_on desc`.execute(tx)
+  ).rows;
+  const isSemester = (t: Term) =>
+    terms.some((o) => o.id !== t.id && o.from >= t.from && o.to <= t.to);
+  // the asked term, else the last one begun (the shortest running: a quarter first)
+  const running = terms
+    .filter((t) => t.from <= today && t.to >= today)
+    .sort((a, b) => Date.parse(a.to) - Date.parse(b.to));
+  const term =
+    terms.find((t) => t.id === q.term) ??
+    running[0] ??
+    terms.filter((t) => t.from <= today).at(-1) ??
+    terms[0];
+  const termList = terms.map((t) => ({
+    id: t.id,
+    label: t.label,
+    from: t.from,
+    to: t.to,
+    semester: isSemester(t),
+  }));
+  if (!term)
+    return {
+      ...base,
+      terms: termList,
+      term: null,
+      semester: false,
+      thresholds: await thresholdsOn(tx, today),
+      metrics: [],
+    };
+  const th = await thresholdsOn(tx, term.from);
+  const semester = isSemester(term);
+  const metrics = await measure(tx, term, semester, prog.preset, th, today);
+  return { ...base, terms: termList, term: term.id, semester, thresholds: th, metrics };
+}
+
 export function registerSchoolQaPeriod(app: Api, isK12: (c: Caller) => Promise<boolean>): void {
   app.secured("GET", "/v1/school/qa/period", async (caller, req, reply) => {
     if (caller.ctx.role !== "staff" && caller.ctx.role !== "teacher")
       return reply.code(403).send({ error: "not_allowed" });
     if (!(await isK12(caller))) return reply.code(404).send({ error: "no_k12_package" });
-    const q = (req.query ?? {}) as { programme?: string; term?: string };
+    const q = (req.query ?? {}) as { programme?: string; term?: string; scope?: string };
     const now = caller.now();
-    const today = vnDay(now);
-    const out = await caller.tenant(async (tx): Promise<QaPeriodReport | null> => {
-      const sc = await academicScope(tx, caller);
-      if (!sc.all && !sc.qa && !sc.programmes.size) return null;
-      const programmes = (
-        await sql<{ id: string; name: string; preset: string }>`
-          select g.id, g.name, g.preset from k12_programme g
-           where exists (select 1 from k12_year y where y.programme_id = g.id and y.is_current)
-           order by g.sort, g.name`.execute(tx)
-      ).rows.filter((p) => sc.all || sc.qa || sc.programmes.has(p.id));
-      const prog = programmes.find((p) => p.id === q.programme) ?? programmes[0] ?? null;
-      const versions = (
-        await sql<{ version: string; from: string }>`
-          select version, to_char(from_date, 'YYYY-MM-DD') as "from"
-            from k12_qa_threshold order by from_date desc`.execute(tx)
-      ).rows;
-      const base = {
-        programmes,
-        programme: prog?.id ?? null,
-        versions: versions.map((v, i, all) => ({
-          ...v,
-          current: v.from <= today && !all.slice(0, i).some((x) => x.from <= today),
-        })),
-        canSetThresholds: sc.manager || !!sc.qa,
-        generatedAt: new Date(now).toISOString(),
-      };
-      if (!prog)
-        return {
-          ...base,
-          terms: [],
-          term: null,
-          semester: false,
-          thresholds: await thresholdsOn(tx, today),
-          metrics: [],
-        };
-      const terms = (
-        await sql<Term>`
-          select t.id, t.label, to_char(t.starts_on, 'YYYY-MM-DD') as "from",
-                 to_char(t.ends_on, 'YYYY-MM-DD') as "to", t.year_id
-            from k12_term t join k12_year y on y.id = t.year_id
-           where y.programme_id = ${prog.id} and y.is_current
-           order by t.starts_on, t.ends_on desc`.execute(tx)
-      ).rows;
-      const isSemester = (t: Term) =>
-        terms.some((o) => o.id !== t.id && o.from >= t.from && o.to <= t.to);
-      // the asked term, else the last one begun (the shortest running: a quarter first)
-      const running = terms
-        .filter((t) => t.from <= today && t.to >= today)
-        .sort((a, b) => Date.parse(a.to) - Date.parse(b.to));
-      const term =
-        terms.find((t) => t.id === q.term) ??
-        running[0] ??
-        terms.filter((t) => t.from <= today).at(-1) ??
-        terms[0];
-      const termList = terms.map((t) => ({
-        id: t.id,
-        label: t.label,
-        from: t.from,
-        to: t.to,
-        semester: isSemester(t),
-      }));
-      if (!term)
-        return {
-          ...base,
-          terms: termList,
-          term: null,
-          semester: false,
-          thresholds: await thresholdsOn(tx, today),
-          metrics: [],
-        };
-      const th = await thresholdsOn(tx, term.from);
-      const semester = isSemester(term);
-      const metrics = await measure(tx, term, semester, prog.preset, th, today);
-      return { ...base, terms: termList, term: term.id, semester, thresholds: th, metrics };
-    });
+    const out = await caller.tenant((tx) =>
+      periodReport(
+        tx,
+        caller,
+        { programme: q.programme, term: q.term, year: q.scope === "year" },
+        now,
+      ),
+    );
     return out ?? reply.code(403).send({ error: "not_allowed" });
   });
 
@@ -169,6 +207,11 @@ export function registerSchoolQaPeriod(app: Api, isK12: (c: Caller) => Promise<b
       gradebookComplete: Range,
       reflection: Range,
       parallel: Range,
+      criterionPerYear: z.number().int().min(0).max(20).optional(),
+      standardsCoverage: Range.optional(),
+      atlCategories: Range.optional(),
+      keyConceptShare: Range.optional(),
+      attendanceTaken: Range.optional(),
     })
     .strict();
   app.secured("POST", "/v1/school/qa/thresholds", async (caller, req, reply) => {
@@ -220,6 +263,185 @@ export function registerSchoolQaPeriod(app: Api, isK12: (c: Caller) => Promise<b
       return { status: 200, body: { ok: true }, audit: audit("allowed", { after: B.data }) };
     });
   });
+
+  // ── QA-1b: QA reports — a term's or the year's measures frozen, with QA's comment ────────────
+  const ReportBody = z
+    .object({
+      programme: z.string().uuid(),
+      term: z.string().uuid().optional(),
+      year: z.boolean().optional(),
+      note: z.string().trim().max(8000),
+    })
+    .strict();
+  const summaryOf = (r: {
+    id: string;
+    programme_id: string;
+    programme: string;
+    scope: "term" | "year";
+    label: string;
+    version: string;
+    created_at: Date;
+    created_by: string;
+    note: string;
+    metrics: unknown;
+  }): QaReportSummary => {
+    const counts = { green: 0, amber: 0, red: 0, none: 0 };
+    for (const m of r.metrics as QaPeriodMetric[])
+      for (const k of ["green", "amber", "red", "none"] as const) counts[k] += m.counts[k];
+    return {
+      id: r.id,
+      programme: r.programme_id,
+      programmeName: r.programme,
+      scope: r.scope,
+      label: r.label,
+      version: r.version,
+      createdAt: new Date(r.created_at).toISOString(),
+      createdBy: r.created_by,
+      note: r.note,
+      counts,
+    };
+  };
+  const reportRows = (tx: TenantTx) =>
+    tx
+      .selectFrom("k12_qa_report as r")
+      .innerJoin("k12_programme as g", "g.id", "r.programme_id")
+      .select([
+        "r.id",
+        "r.programme_id",
+        "g.name as programme",
+        "r.scope",
+        "r.label",
+        "r.version",
+        "r.created_at",
+        "r.created_by",
+        "r.note",
+        "r.metrics",
+        "r.thresholds",
+      ]);
+  app.secured("GET", "/v1/school/qa/reports", async (caller, _req, reply) => {
+    if (!(await isK12(caller))) return reply.code(404).send({ error: "no_k12_package" });
+    const out = await caller.tenant(async (tx): Promise<QaReportsView | null> => {
+      const sc = await academicScope(tx, caller);
+      if (!sc.all && !sc.qa && !sc.programmes.size) return null;
+      const rows = await reportRows(tx).orderBy("r.created_at", "desc").limit(200).execute();
+      const names = await namesOf(tx);
+      return {
+        reports: rows
+          .filter((r) => sc.all || sc.qa || sc.programmes.has(r.programme_id))
+          .map((r) => summaryOf({ ...r, created_by: names.get(r.created_by) ?? r.created_by })),
+        canWrite: sc.manager || !!sc.qa,
+      };
+    });
+    return out ?? reply.code(403).send({ error: "not_allowed" });
+  });
+  app.secured("GET", "/v1/school/qa/reports/:id", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    if (!z.string().uuid().safeParse(id).success) return reply.code(400).send({ error: "invalid" });
+    const out = await caller.tenant(async (tx): Promise<QaReportDetail | "denied" | null> => {
+      const sc = await academicScope(tx, caller);
+      const r = await reportRows(tx).where("r.id", "=", id).executeTakeFirst();
+      if (!r) return null;
+      if (!sc.all && !sc.qa && !sc.programmes.has(r.programme_id)) return "denied";
+      const prev = await reportRows(tx)
+        .where("r.programme_id", "=", r.programme_id)
+        .where("r.scope", "=", r.scope)
+        .where("r.created_at", "<", r.created_at)
+        .orderBy("r.created_at", "desc")
+        .executeTakeFirst();
+      const names = await namesOf(tx);
+      return {
+        ...summaryOf({ ...r, created_by: names.get(r.created_by) ?? r.created_by }),
+        metrics: r.metrics as QaPeriodMetric[],
+        thresholds: r.thresholds as QaPeriodThresholds,
+        previous: prev
+          ? {
+              id: prev.id,
+              label: prev.label,
+              createdAt: new Date(prev.created_at).toISOString(),
+              counts: Object.fromEntries(
+                (prev.metrics as QaPeriodMetric[]).map((m) => [m.key, m.counts]),
+              ),
+            }
+          : null,
+      };
+    });
+    if (out === "denied") return reply.code(403).send({ error: "not_allowed" });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+  app.secured("POST", "/v1/school/qa/reports", async (caller, req, reply) => {
+    if (!(await isK12(caller)))
+      return reply.code(404).send({ ok: false, reason: "no_k12_package" });
+    const B = ReportBody.safeParse(req.body);
+    if (!B.success || (!B.data.year && !B.data.term))
+      return reply.code(400).send({ ok: false, reason: "invalid" });
+    const b = B.data;
+    await caller.write<unknown>("POST /v1/school/qa/reports", b, async (tx) => {
+      const audit = (outcome: "allowed" | "denied", extra: object = {}) => ({
+        action: "school:manage",
+        resource: { step: "qa-report", programme: b.programme },
+        outcome,
+        ...extra,
+      });
+      const sc = await academicScope(tx, caller);
+      if (!sc.manager && !sc.qa)
+        return { status: 403, body: { ok: false, reason: "not_allowed" }, audit: audit("denied") };
+      const v = await periodReport(
+        tx,
+        caller,
+        { programme: b.programme, term: b.term, year: !!b.year },
+        caller.now(),
+      );
+      if (!v || v.programme !== b.programme || (!b.year && v.term !== b.term))
+        return { status: 404, body: { ok: false, reason: "not_found" }, audit: audit("denied") };
+      const yearId = b.year
+        ? v.year!.id
+        : (
+            await tx
+              .selectFrom("k12_term")
+              .select("year_id")
+              .where("id", "=", b.term!)
+              .executeTakeFirstOrThrow()
+          ).year_id;
+      const label = b.year
+        ? v.year!.label
+        : `${v.terms.find((t) => t.id === b.term)!.label} · ${v.terms.find((t) => t.id === b.term)!.from}`;
+      const id = randomUUID();
+      await tx
+        .insertInto("k12_qa_report")
+        .values({
+          org_id: caller.ctx.orgId,
+          id,
+          programme_id: b.programme,
+          scope: b.year ? "year" : "term",
+          year_id: yearId,
+          term_id: b.year ? null : b.term!,
+          label,
+          version: v.thresholds.version,
+          thresholds: JSON.stringify(v.thresholds),
+          metrics: JSON.stringify(v.metrics),
+          note: b.note,
+          created_by: caller.ctx.principalId,
+          // the database's clock: reports written one after another stay in order
+          created_at: sql<Date>`clock_timestamp()`,
+        })
+        .execute();
+      return {
+        status: 200,
+        body: { ok: true, id },
+        audit: audit("allowed", { after: { id, label } }),
+      };
+    });
+  });
+}
+
+async function namesOf(tx: TenantTx) {
+  return new Map(
+    (
+      await sql<{ id: string; name: string }>`
+        select principal_id as id, display_name as name from staff_member
+        union all select coalesce(principal_id, id), name from teacher`.execute(tx)
+    ).rows.map((r) => [r.id, r.name]),
+  );
 }
 
 /** every measure of the term for the programme's classes of that year */
@@ -597,6 +819,407 @@ async function measure(
             level: levelAtMost(diff, th.parallel),
           };
         }),
+    ),
+  );
+  return out;
+}
+
+/*
+ * QA-1b, the school year (§5.4): frames set, plans approved, MYP criteria assessed twice, GDPT
+ * standards met, ATL categories, MYP key concepts spread, attendance taken, next year's plans.
+ */
+async function measureYear(
+  tx: TenantTx,
+  y: { id: string; label: string; from: string; to: string },
+  prog: { id: string; preset: string },
+  th: QaPeriodThresholds,
+  today: string,
+): Promise<QaPeriodMetric[]> {
+  const excluded = new Set(QA_EXCLUDED_SUBJECTS.map((x) => x.toLowerCase()));
+  const classes = (
+    await sql<
+      ClassRow & {
+        grade_id: string | null;
+        grade: string | null;
+        grade_no: number | null;
+        subject_id: string;
+      }
+    >`
+      select k.class_id, c.name, c.teacher_id, c.duration_min, y.programme_id,
+             g.name as programme, s.name as subject, s.id as subject_id,
+             to_char(y.starts_on, 'YYYY-MM-DD') as starts_on, k.grade_id, gr.label as grade, gr.number as grade_no
+        from k12_class k
+        join class c on c.id = k.class_id
+        join k12_year y on y.id = k.year_id
+        join k12_programme g on g.id = y.programme_id
+        join k12_subject s on s.id = k.subject_id
+        left join k12_grade gr on gr.id = k.grade_id
+       where k.year_id = ${y.id}
+       order by c.name`.execute(tx)
+  ).rows.filter((c) => !excluded.has(c.subject.toLowerCase()));
+  const ids = classes.map((c) => c.class_id);
+  const none = ["-"];
+  const teachersOf = await teacherNames(tx, classes);
+  const out: QaPeriodMetric[] = [];
+  const metric = (key: QaPeriodMetricKey, items: QaPeriodItem[]): QaPeriodMetric => {
+    const counts = { green: 0, amber: 0, red: 0, none: 0 };
+    for (const i of items) counts[i.level ?? "none"]++;
+    const rank = { red: 0, amber: 1, green: 2 } as const;
+    items.sort(
+      (a, b) =>
+        (a.level ? rank[a.level] : 3) - (b.level ? rank[b.level] : 3) ||
+        a.name.localeCompare(b.name),
+    );
+    return { key, scope: "year", counts, items };
+  };
+  const group = (
+    id: string,
+    name: string,
+    subject: string | null,
+    value: number | null,
+    detail: string,
+    level: QaLevel | null,
+  ): QaPeriodItem => ({
+    id,
+    name,
+    subject,
+    teachers: [],
+    value,
+    detail,
+    level,
+  });
+  // subject × grade pairs taught this year
+  const pairs = new Map<
+    string,
+    {
+      subject_id: string;
+      grade_id: string | null;
+      name: string;
+      subject: string;
+      grade_no: number | null;
+      classes: string[];
+    }
+  >();
+  for (const c of classes) {
+    const k = `${c.subject_id}:${c.grade_id ?? ""}`;
+    const p = pairs.get(k) ?? {
+      subject_id: c.subject_id,
+      grade_id: c.grade_id,
+      name: `${c.subject}${c.grade ? ` · ${c.grade}` : ""}`,
+      subject: c.subject,
+      grade_no: c.grade_no,
+      classes: [],
+    };
+    p.classes.push(c.class_id);
+    pairs.set(k, p);
+  }
+  // the courses the classes follow, and their units
+  const follows = (
+    await sql<{ class_id: string; course_ref: string }>`
+      select class_id, course_ref from k12_class_course where class_id = any(${ids.length ? ids : none}::text[])`.execute(
+      tx,
+    )
+  ).rows;
+  const courseOf = new Map(follows.map((f) => [f.class_id, f.course_ref]));
+  const refs = [...new Set(follows.map((f) => f.course_ref))];
+  const units = refs.length
+    ? await tx
+        .selectFrom("k12_unit")
+        .select(["id", "course_ref", "answers"])
+        .where("course_ref", "in", refs)
+        .where("archived_at", "is", null)
+        .execute()
+    : [];
+  const unitsOfCourse = new Map<string, { id: string; answers: Record<string, unknown> }[]>();
+  for (const u of units)
+    unitsOfCourse.set(u.course_ref, [
+      ...(unitsOfCourse.get(u.course_ref) ?? []),
+      { id: u.id, answers: (u.answers ?? {}) as Record<string, unknown> },
+    ]);
+  const unitsOfClasses = (cs: string[]) => {
+    const seen = new Map<string, Record<string, unknown>>();
+    for (const c of cs)
+      for (const u of unitsOfCourse.get(courseOf.get(c) ?? "") ?? []) seen.set(u.id, u.answers);
+    return [...seen.values()];
+  };
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
+
+  // frames set and plans approved, per subject × grade
+  const frames = await tx
+    .selectFrom("k12_frame")
+    .select(["subject_id", "grade_id"])
+    .where("year_id", "=", y.id)
+    .execute();
+  const plans = await tx
+    .selectFrom("k12_plan")
+    .select(["year_id", "subject_id", "grade_id", "state"])
+    .where("state", "!=", "archived")
+    .execute();
+  const pairList = [...pairs.entries()];
+  out.push(
+    metric(
+      "frames",
+      pairList.map(([k, p]) => {
+        const has = frames.some(
+          (f) =>
+            f.subject_id === p.subject_id && (f.grade_id === p.grade_id || f.grade_id === null),
+        );
+        return group(
+          k,
+          p.name,
+          p.subject,
+          has ? 1 : 0,
+          has ? "✓" : "—",
+          has ? "green" : today < addDays(y.from, 14) ? "amber" : "red",
+        );
+      }),
+    ),
+  );
+  out.push(
+    metric(
+      "plansApproved",
+      pairList.map(([k, p]) => {
+        const mine = plans.filter(
+          (x) => x.year_id === y.id && x.subject_id === p.subject_id && x.grade_id === p.grade_id,
+        );
+        const state = mine.some((x) => x.state === "approved")
+          ? "approved"
+          : mine.some((x) => x.state === "submitted")
+            ? "submitted"
+            : mine.length
+              ? "draft"
+              : "none";
+        return group(
+          k,
+          p.name,
+          p.subject,
+          state === "approved" ? 1 : 0,
+          state,
+          state === "approved" ? "green" : state === "submitted" ? "amber" : "red",
+        );
+      }),
+    ),
+  );
+  // MYP: each criterion assessed by a summative task at least N times in the year
+  if (prog.preset === "ib_myp") {
+    const tasks = (
+      await sql<{ id: string; class_id: string; criteria: string[] }>`
+        select id, class_id, criteria from k12_task
+         where class_id = any(${ids.length ? ids : none}::text[]) and kind = 'summative' and due_at is not null
+           and (due_at at time zone 'Asia/Ho_Chi_Minh')::date between ${y.from}::date and ${y.to}::date`.execute(
+        tx,
+      )
+    ).rows;
+    const tIds = tasks.map((t) => t.id);
+    const lv = (
+      tIds.length
+        ? await sql<{ task_id: string; code: string }>`
+            select distinct r.task_id, upper(l->>'code') as code
+              from k12_result r, jsonb_array_elements(case when jsonb_typeof(r.levels) = 'array' then r.levels else '[]'::jsonb end) l
+             where r.task_id = any(${tIds}::uuid[])`.execute(tx)
+        : { rows: [] }
+    ).rows;
+    const codesOf = new Map<string, Set<string>>();
+    for (const r of lv) codesOf.set(r.task_id, (codesOf.get(r.task_id) ?? new Set()).add(r.code));
+    const crit = (
+      await sql<{ id: string; subject_id: string; code: string }>`
+        select id, subject_id, upper(code) as code from k12_criterion
+         where active and subject_id = any(${[...new Set(classes.map((c) => c.subject_id)), "00000000-0000-0000-0000-000000000000"]}::uuid[])`.execute(
+        tx,
+      )
+    ).rows;
+    out.push(
+      metric(
+        "mypCriteriaYear",
+        classes.map((c) => {
+          const cs = crit.filter((x) => x.subject_id === c.subject_id);
+          const ts = tasks.filter((t) => t.class_id === c.class_id);
+          const n = cs.map(
+            (x) =>
+              ts.filter((t) => (t.criteria ?? []).includes(x.id) || codesOf.get(t.id)?.has(x.code))
+                .length,
+          );
+          const met = n.filter((k) => k >= th.criterionPerYear).length;
+          return {
+            id: c.class_id,
+            name: c.name,
+            subject: c.subject,
+            teachers: teachersOf.get(c.class_id) ?? [],
+            value: cs.length ? met / cs.length : null,
+            detail: cs.map((x, i) => `${x.code}: ${n[i]}`).join(" · "),
+            level: cs.length ? (met === cs.length ? "green" : "red") : null,
+          };
+        }),
+      ),
+    );
+  }
+  // GDPT: the grade's standards met by the lessons and units of the plans followed
+  if (prog.preset.startsWith("gdpt_")) {
+    const standards = await tx
+      .selectFrom("k12_standard")
+      .select(["id", "subject_id", "grade"])
+      .where("active", "=", true)
+      .where("subject_id", "in", [
+        ...new Set(classes.map((c) => c.subject_id)),
+        "00000000-0000-0000-0000-000000000000",
+      ])
+      .execute();
+    const linked = refs.length
+      ? await tx
+          .selectFrom("k12_content_standard")
+          .select(["course_ref", "standard_id"])
+          .where("course_ref", "in", refs)
+          .execute()
+      : [];
+    out.push(
+      metric(
+        "standardsCoverage",
+        pairList.map(([k, p]) => {
+          const mine = standards.filter(
+            (x) => x.subject_id === p.subject_id && x.grade === p.grade_no,
+          );
+          const courses = new Set(p.classes.map((c) => courseOf.get(c)).filter(Boolean));
+          const met = new Set(
+            linked.filter((l) => courses.has(l.course_ref)).map((l) => l.standard_id),
+          );
+          for (const a of unitsOfClasses(p.classes))
+            for (const v of Object.values(a)) for (const x of list(v)) met.add(x);
+          const n = mine.filter((x) => met.has(x.id)).length;
+          const v = mine.length ? n / mine.length : null;
+          return group(
+            k,
+            p.name,
+            p.subject,
+            v,
+            mine.length ? `${n}/${mine.length}` : "",
+            levelOf(v, th.standardsCoverage),
+          );
+        }),
+      ),
+    );
+  }
+  // IB: the five ATL categories in each grade's units
+  if (prog.preset.startsWith("ib_")) {
+    const grades = new Map<string, { name: string; classes: string[] }>();
+    for (const c of classes)
+      if (c.grade_id) {
+        const g = grades.get(c.grade_id) ?? { name: c.grade ?? "", classes: [] };
+        g.classes.push(c.class_id);
+        grades.set(c.grade_id, g);
+      }
+    out.push(
+      metric(
+        "atlCategories",
+        [...grades.entries()].map(([id, g]) => {
+          const us = unitsOfClasses(g.classes);
+          const cats = new Set(us.flatMap((a) => list(a.atl_skills)));
+          const missing = ATL_SKILLS.filter((x) => !cats.has(x));
+          const n = ATL_SKILLS.length - missing.length;
+          return group(
+            id,
+            g.name,
+            null,
+            us.length ? n : null,
+            us.length ? `${n}/5${missing.length ? ` · ${missing.join(", ")}` : ""}` : "",
+            us.length
+              ? n >= th.atlCategories.green
+                ? "green"
+                : n >= th.atlCategories.amber
+                  ? "amber"
+                  : "red"
+              : null,
+          );
+        }),
+      ),
+    );
+  }
+  // MYP: no key concept dominating a subject's units
+  if (prog.preset === "ib_myp") {
+    const subjects = new Map<string, { name: string; classes: string[] }>();
+    for (const c of classes) {
+      const e = subjects.get(c.subject_id) ?? { name: c.subject, classes: [] };
+      e.classes.push(c.class_id);
+      subjects.set(c.subject_id, e);
+    }
+    out.push(
+      metric(
+        "keyConcepts",
+        [...subjects.entries()].map(([id, e]) => {
+          const us = unitsOfClasses(e.classes)
+            .map((a) => list(a.key_concepts))
+            .filter((x) => x.length);
+          const count = new Map<string, number>();
+          for (const u of us) for (const k of new Set(u)) count.set(k, (count.get(k) ?? 0) + 1);
+          const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+          const v = us.length && top ? top[1] / us.length : null;
+          return group(
+            id,
+            e.name,
+            e.name,
+            v,
+            top ? `${top[0]} · ${top[1]}/${us.length}` : "",
+            levelAtMost(v, th.keyConceptShare),
+          );
+        }),
+      ),
+    );
+  }
+  // attendance taken: the year's ended lessons marked for the whole class
+  const att = (
+    await sql<{ class_id: string; ended: number; marked: number }>`
+      select s.class_id, count(*)::int as ended,
+             count(*) filter (where (select count(*) from attendance a where a.session_id = s.id)
+                                    >= (select count(*) from roster r where r.class_id = s.class_id))::int as marked
+        from session s
+       where s.class_id = any(${ids.length ? ids : none}::text[]) and s.kind = 'regular' and s.state = 'scheduled'
+         and s.at < now()
+         and (s.at at time zone 'Asia/Ho_Chi_Minh')::date between ${y.from}::date and ${y.to}::date
+       group by s.class_id`.execute(tx)
+  ).rows;
+  const attOf = new Map(att.map((a) => [a.class_id, a]));
+  out.push(
+    metric(
+      "attendanceTaken",
+      classes.map((c) => {
+        const a = attOf.get(c.class_id);
+        const v = a?.ended ? a.marked / a.ended : null;
+        return {
+          id: c.class_id,
+          name: c.name,
+          subject: c.subject,
+          teachers: teachersOf.get(c.class_id) ?? [],
+          value: v,
+          detail: a?.ended ? `${a.marked}/${a.ended}` : "",
+          level: levelOf(v, th.attendanceTaken),
+        };
+      }),
+    ),
+  );
+  // next year's plans, per subject × grade
+  const next = (
+    await sql<{ id: string; label: string }>`
+      select id, label from k12_year where programme_id = ${prog.id} and starts_on > ${y.from}::date
+       order by starts_on limit 1`.execute(tx)
+  ).rows[0];
+  out.push(
+    metric(
+      "nextYearPlans",
+      pairList.map(([k, p]) => {
+        const has =
+          !!next &&
+          plans.some(
+            (x) =>
+              x.year_id === next.id && x.subject_id === p.subject_id && x.grade_id === p.grade_id,
+          );
+        return group(
+          k,
+          p.name,
+          p.subject,
+          has ? 1 : 0,
+          next ? (has ? next.label : "—") : "no next year",
+          has ? "green" : "red",
+        );
+      }),
     ),
   );
   return out;

@@ -70,7 +70,44 @@ export const METRIC: Record<QaPeriodMetricKey, { title: string; hint: string; pc
     title: "Parallel classes alike",
     hint: "Per subject and grade: how far apart the classes' summative counts are.",
   },
+  frames: {
+    title: "Programme frames set",
+    hint: "Per subject and grade: the coordinator's frame for the year.",
+  },
+  plansApproved: {
+    title: "Year plans approved",
+    hint: "Per subject and grade: the year plan approved (submitted: waiting).",
+  },
+  mypCriteriaYear: {
+    title: "MYP: each criterion assessed twice",
+    hint: "Summative tasks of the year assessing each criterion (IB asks for at least two).",
+    pct: true,
+  },
+  standardsCoverage: {
+    title: "Standards of the grade met",
+    hint: "Per subject and grade: the grade's standards linked to the lessons and units followed.",
+    pct: true,
+  },
+  atlCategories: {
+    title: "ATL categories in the grade's units",
+    hint: "Per grade: how many of the five ATL categories the units develop (missing ones listed).",
+  },
+  keyConcepts: {
+    title: "Key concepts spread",
+    hint: "Per subject: the most-used key concept's share of the units.",
+    pct: true,
+  },
+  attendanceTaken: {
+    title: "Attendance taken this year",
+    hint: "The year's ended lessons marked for the whole class.",
+    pct: true,
+  },
+  nextYearPlans: {
+    title: "Next year's plans started",
+    hint: "Per subject and grade: a plan for the next school year.",
+  },
 };
+const YEAR = "__year";
 
 export function QaPeriodView() {
   const { t } = useI18n();
@@ -78,9 +115,13 @@ export function QaPeriodView() {
   const [programme, setProgramme] = useState("");
   const [term, setTerm] = useState("");
   const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState("");
+  const save = useSchoolWrite();
+  const qc = useQueryClient();
+  const year = term === YEAR;
   const q = useQuery({
     queryKey: ["school", "qa-period", programme, term],
-    queryFn: () => platformApi.qaPeriod(s, { programme, term }),
+    queryFn: () => platformApi.qaPeriod(s, { programme, term: year ? "" : term, year }),
   });
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError || !q.data)
@@ -110,9 +151,10 @@ export function QaPeriodView() {
           <select
             className="rounded-ogc border border-border bg-surface px-2 py-1 text-sm"
             aria-label={t("Term")}
-            value={v.term ?? ""}
+            value={v.year ? YEAR : (v.term ?? "")}
             onChange={(e) => setTerm(e.target.value)}
           >
+            <option value={YEAR}>{t("The school year (§5.4)")}</option>
             {v.terms.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.label} ({x.from} → {x.to}){x.semester ? ` · ${t("semester")}` : ""}
@@ -127,7 +169,7 @@ export function QaPeriodView() {
         </p>
         <p className="mt-1 text-xs text-muted">
           {t("Thresholds: version {v}", { v: v.thresholds.version })}
-          {cur ? ` · ${t("in force on {d}", { d: cur.from })}` : ""}
+          {cur || v.year ? ` · ${t("in force on {d}", { d: (v.year ?? cur)!.from })}` : ""}
           {v.canSetThresholds ? (
             <button
               type="button"
@@ -149,6 +191,50 @@ export function QaPeriodView() {
           </p>
         ) : null}
         {editing ? <ThresholdForm base={v.thresholds} onDone={() => setEditing(false)} /> : null}
+        {v.canSetThresholds && v.programme && (v.term || v.year) ? (
+          <div className="mt-3 flex flex-wrap items-start gap-2">
+            <textarea
+              className="min-w-80 flex-1 rounded-ogc border border-border bg-surface px-2 py-1 text-sm"
+              rows={2}
+              maxLength={8000}
+              aria-label={t("QA's comment")}
+              placeholder={t("QA's comment for the coordinators and the academic manager")}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <Button
+              variant="ghost"
+              disabled={save.isPending}
+              onClick={() =>
+                save.mutate(
+                  {
+                    path: "/qa/reports",
+                    body: v.year
+                      ? { programme: v.programme, year: true, note: note.trim() }
+                      : { programme: v.programme, term: v.term, note: note.trim() },
+                  },
+                  {
+                    onSuccess: async (r) => {
+                      if (r.ok) {
+                        setNote("");
+                        await qc.invalidateQueries({ queryKey: ["school", "qa-reports"] });
+                      }
+                    },
+                  },
+                )
+              }
+            >
+              {t("Save as a QA report")}
+            </Button>
+            {save.data?.ok ? (
+              <span role="status" className="text-xs text-muted">
+                {t("Saved in QA reports.")}
+              </span>
+            ) : (
+              <Problem r={save.data} />
+            )}
+          </div>
+        ) : null}
       </Card>
       {!v.metrics.length ? (
         <EmptyState title="No term to measure yet." />
@@ -159,7 +245,13 @@ export function QaPeriodView() {
   );
 }
 
-function MetricCard({ m }: { m: QaPeriodMetric }) {
+export function MetricCard({
+  m,
+  before,
+}: {
+  m: QaPeriodMetric;
+  before?: Record<QaLevel | "none", number>;
+}) {
   const { t } = useI18n();
   const [all, setAll] = useState(false);
   const meta = METRIC[m.key];
@@ -177,8 +269,21 @@ function MetricCard({ m }: { m: QaPeriodMetric }) {
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold">{t(meta.title)}</h3>
         <span className="text-xs text-muted">
-          {m.scope === "semester" ? t("§5.3 semester") : t("§5.2 term")}
+          {m.scope === "semester"
+            ? t("§5.3 semester")
+            : m.scope === "year"
+              ? t("§5.4 year")
+              : t("§5.2 term")}
         </span>
+        {before ? (
+          <span className="text-xs text-muted">
+            {t("before: {r} follow up, {a} remind, {g} on track", {
+              r: before.red,
+              a: before.amber,
+              g: before.green,
+            })}
+          </span>
+        ) : null}
         <span className="ml-auto flex flex-wrap gap-1 text-xs">
           {(["red", "amber", "green"] as const).map((l) => (
             <span key={l} className={`rounded-full px-2 py-0.5 ${LEVEL[l].cls}`}>
@@ -245,6 +350,10 @@ const RANGES: { key: keyof QaPeriodThresholds; label: string; pct?: boolean }[] 
   { key: "gradebookComplete", label: "Gradebook complete", pct: true },
   { key: "reflection", label: "Reflection after the unit", pct: true },
   { key: "parallel", label: "Parallel classes alike (at most apart)" },
+  { key: "standardsCoverage", label: "Standards of the grade met", pct: true },
+  { key: "atlCategories", label: "ATL categories in the grade's units" },
+  { key: "keyConceptShare", label: "Key concepts spread (most-used share, at most)", pct: true },
+  { key: "attendanceTaken", label: "Attendance taken this year", pct: true },
 ];
 
 function ThresholdForm({ base, onDone }: { base: QaPeriodThresholds; onDone: () => void }) {
@@ -337,6 +446,20 @@ function ThresholdForm({ base, onDone }: { base: QaPeriodThresholds; onDone: () 
             </td>
           </tr>
           <tr>
+            <td className="pr-3">
+              {t("MYP: summative assessments of each criterion a year (at least)")}
+            </td>
+            <td>
+              <input
+                className={num}
+                type="number"
+                min={0}
+                value={vals.criterionPerYear}
+                onChange={(e) => setVals({ ...vals, criterionPerYear: Number(e.target.value) })}
+              />
+            </td>
+          </tr>
+          <tr>
             <td className="pr-3">{t("Days to grade after the due date")}</td>
             <td>
               <input
@@ -373,6 +496,104 @@ function ThresholdForm({ base, onDone }: { base: QaPeriodThresholds; onDone: () 
         </Button>
         <Problem r={save.data} />
       </div>
+    </div>
+  );
+}
+
+/** QA-1b: the QA reports saved, newest first; one opens with its measures and the one before */
+export function QaReportsList() {
+  const { t } = useI18n();
+  const s = useSignedIn();
+  const [open, setOpen] = useState<string | null>(null);
+  const q = useQuery({
+    queryKey: ["school", "qa-reports"],
+    queryFn: () => platformApi.qaReports(s),
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  if (open) return <QaReportView id={open} onBack={() => setOpen(null)} />;
+  if (!q.data.reports.length)
+    return (
+      <EmptyState
+        title="No QA report yet."
+        hint={
+          q.data.canWrite
+            ? "Open a term (or the school year) and save it as a QA report."
+            : undefined
+        }
+      />
+    );
+  return (
+    <Card>
+      <ul>
+        {q.data.reports.map((r) => (
+          <li
+            key={r.id}
+            className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-sm first:border-t-0"
+          >
+            <button
+              type="button"
+              className="font-medium text-brand hover:underline"
+              onClick={() => setOpen(r.id)}
+            >
+              {r.programmeName} · {r.label}
+            </button>
+            <span className="text-xs text-muted">
+              {r.createdAt.slice(0, 10)} · {r.createdBy} · {t("thresholds {v}", { v: r.version })}
+            </span>
+            <span className="ml-auto flex gap-1 text-xs">
+              {(["red", "amber", "green"] as const).map((l) => (
+                <span key={l} className={`rounded-full px-2 py-0.5 ${LEVEL[l].cls}`}>
+                  {r.counts[l]}
+                </span>
+              ))}
+            </span>
+            {r.note ? (
+              <p className="w-full whitespace-pre-line text-xs text-muted">{r.note}</p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function QaReportView({ id, onBack }: { id: string; onBack: () => void }) {
+  const { t } = useI18n();
+  const s = useSignedIn();
+  const q = useQuery({
+    queryKey: ["school", "qa-report", id],
+    queryFn: () => platformApi.qaReport(s, id),
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  const r = q.data;
+  return (
+    <div className="space-y-4">
+      <Card>
+        <button
+          type="button"
+          className="text-sm text-brand-ink underline print:hidden"
+          onClick={onBack}
+        >
+          {t("← QA reports")}
+        </button>
+        <h2 className="mt-2 font-semibold">
+          {r.programmeName} · {r.label}
+        </h2>
+        <p className="text-xs text-muted">
+          {r.createdAt.slice(0, 10)} · {r.createdBy} · {t("thresholds {v}", { v: r.version })}
+          {r.previous
+            ? ` · ${t("compared with {l} ({d})", { l: r.previous.label, d: r.previous.createdAt.slice(0, 10) })}`
+            : ""}
+        </p>
+        {r.note ? <p className="mt-2 whitespace-pre-line text-sm">{r.note}</p> : null}
+      </Card>
+      {r.metrics.map((m) => (
+        <MetricCard key={m.key} m={m} before={r.previous?.counts[m.key]} />
+      ))}
     </div>
   );
 }
