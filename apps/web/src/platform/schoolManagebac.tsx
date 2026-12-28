@@ -19,6 +19,7 @@ import type {
   PlanHow,
   StructurePlan,
   TasksRead,
+  GradesRead,
   TimetableImportResult,
   UnitsRead,
   UnitsReadNext,
@@ -1401,7 +1402,8 @@ function UnitsAndTasks() {
     queryKey: ["school", "managebac", "units"],
     queryFn: () => platformApi.mbUnitsState(s),
   });
-  const [busy, setBusy] = useState<"units" | "tasks" | null>(null);
+  const [busy, setBusy] = useState<"units" | "tasks" | "grades" | null>(null);
+  const [resumeGrades, setResumeGrades] = useState<number | null>(null);
   const [line, setLine] = useState("");
   const [problem, setProblem] = useState("");
   const [resumeUnits, setResumeUnits] = useState<UnitsReadNext>(null);
@@ -1498,6 +1500,51 @@ function UnitsAndTasks() {
       void qc.invalidateQueries({ queryKey: ["school", "managebac", "units"] });
     }
   };
+  // K12-3a: the gradebooks, class × term, from an offset
+  const runGrades = async () => {
+    setBusy("grades");
+    setProblem("");
+    let offset: number | null = resumeGrades ?? 0;
+    setResumeGrades(null);
+    let tries = 0;
+    let n = 0;
+    try {
+      while (offset !== null) {
+        let r;
+        try {
+          r = await platformApi.mbGradesStep(s, offset);
+        } catch (e) {
+          if (tries++ < 2) {
+            await new Promise((ok) => setTimeout(ok, 3000));
+            continue;
+          }
+          throw e;
+        }
+        tries = 0;
+        if (!r.ok) {
+          setResumeGrades(offset);
+          setProblem(r.reason);
+          return;
+        }
+        const x: GradesRead = r.grades;
+        n += x.results;
+        setLine(
+          t("Grades: {done} of {total} class-terms, {n} results", {
+            done: x.next ?? x.total,
+            total: x.total,
+            n,
+          }),
+        );
+        offset = x.next;
+      }
+    } catch (e) {
+      setResumeGrades(offset);
+      setProblem(reasonOf(e));
+    } finally {
+      setBusy(null);
+      void qc.invalidateQueries({ queryKey: ["school", "managebac", "units"] });
+    }
+  };
   const v = st.data;
   return (
     <Card>
@@ -1520,6 +1567,7 @@ function UnitsAndTasks() {
             },
           )}
           {v.left ? ` · ${t("{n} planners still to read", { n: v.left })}` : ""}
+          {v.results !== undefined ? ` · ${t("{n} grades", { n: v.results })}` : ""}
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -1536,6 +1584,13 @@ function UnitsAndTasks() {
             : resumeTasks !== null
               ? t("Go on reading coursework")
               : t("Read coursework")}
+        </Button>
+        <Button variant="ghost" disabled={!!busy} onClick={() => void runGrades()}>
+          {busy === "grades"
+            ? t("Reading…")
+            : resumeGrades !== null
+              ? t("Go on reading grades")
+              : t("Read grades")}
         </Button>
         {line ? <span className="text-sm text-muted">{line}</span> : null}
       </div>

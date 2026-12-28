@@ -590,7 +590,10 @@ export async function mbPhoto(
     photoDone();
   }
   if (res.ok) {
-    const type = String(res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const type = String(res.headers.get("content-type") ?? "")
+      .split(";")[0]!
+      .trim()
+      .toLowerCase();
     const len = Number(res.headers.get("content-length") ?? 0);
     if (/^image\/(jpeg|png|gif|webp)$/.test(type) && len <= PHOTO_BYTES) {
       const data = Buffer.from(await res.arrayBuffer());
@@ -731,7 +734,8 @@ export function plannerNames(v: unknown, out: string[] = []): string[] {
   } else if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;
     if (typeof o.name === "string" && o.name.trim()) out.push(richText(o.name));
-    for (const [k, x] of Object.entries(o)) if (k !== "name" && x && typeof x === "object") plannerNames(x, out);
+    for (const [k, x] of Object.entries(o))
+      if (k !== "name" && x && typeof x === "object") plannerNames(x, out);
   }
   return [...new Set(out.filter(Boolean))];
 }
@@ -757,9 +761,114 @@ export async function classTasks(c: MbClient, classId: string): Promise<MbTask[]
       title: cut(x.name ?? x.title, 300) || `Task ${x.id}`,
       kind: k === "summative" ? "summative" : k === "formative" ? "formative" : "other",
       category: cut(x.category?.name ?? x.task_category?.name, 80) || null,
-      dueAt: /^\d{4}-\d{2}-\d{2}/.test(due) && !Number.isNaN(Date.parse(due)) ? new Date(due).toISOString() : null,
+      dueAt:
+        /^\d{4}-\d{2}-\d{2}/.test(due) && !Number.isNaN(Date.parse(due))
+          ? new Date(due).toISOString()
+          : null,
       notes: richText(x.notes ?? x.description).slice(0, 8000) || null,
     });
+  }
+  return out;
+}
+
+/** K12-3a: one learner's result on one task, as ManageBac's term gradebook gives it. */
+export interface MbGradeCell {
+  task: string;
+  points: number | null;
+  maxPoints: number | null;
+  mark: string | null;
+  levels: { code: string; score: number }[];
+  status: "graded" | "na" | "exempt" | "complete" | "incomplete" | "submitted";
+  comment: string | null;
+  at: string | null;
+}
+const numOf = (v: unknown) =>
+  v === null || v === undefined || v === "" || Number.isNaN(Number(v)) ? null : Number(v);
+/** a criterion's code from ManageBac's label ("A", "Criterion A", "A: Analysing") */
+export function criterionCode(label: unknown): string | null {
+  const s = String(label ?? "").trim();
+  const m = /^(?:criterion\s+)?([A-H])(?:\b|:|\.|$)/i.exec(s);
+  return m ? m[1]!.toUpperCase() : s ? s.slice(0, 12) : null;
+}
+export function gradeCell(a: any): MbGradeCell | null {
+  const task = String(a?.id ?? a?.task_id ?? "");
+  if (!/^[0-9]{1,12}$/.test(task)) return null;
+  const levels: MbGradeCell["levels"] = [];
+  for (const c of Array.isArray(a.criterion_grades) ? a.criterion_grades : []) {
+    const score = numOf(c?.score);
+    const code = criterionCode(c?.label ?? c?.criterion ?? c?.name);
+    if (score !== null && code) levels.push({ code, score });
+  }
+  const rawMark = a.group_mark ?? a.grade;
+  const mark =
+    rawMark !== null &&
+    rawMark !== undefined &&
+    String(rawMark).trim() &&
+    !/^n\/?a$/i.test(String(rawMark).trim())
+      ? String(rawMark).trim().slice(0, 20)
+      : null;
+  const points = numOf(a.score);
+  const comment =
+    typeof a.comment === "string" && a.comment.trim() ? richText(a.comment).slice(0, 8000) : null;
+  const at =
+    typeof (a.updated_at ?? a.created_at) === "string"
+      ? String(a.updated_at ?? a.created_at)
+      : null;
+  const naMark = /^n\/?a$/i.test(String(rawMark ?? a.score ?? "").trim());
+  const status: MbGradeCell["status"] =
+    points !== null || mark !== null || levels.length
+      ? "graded"
+      : a.binary === "completed"
+        ? "complete"
+        : a.binary === "incompleted"
+          ? "incomplete"
+          : a.no_grade_needed === true || a.exempt === true
+            ? "exempt"
+            : naMark
+              ? "na"
+              : a.dropbox_status && a.dropbox_status !== "waiting"
+                ? "submitted"
+                : "na";
+  // a cell with no result, no comment and no hand-in means nothing happened: not kept
+  if (status === "na" && !naMark && !comment && !at) return null;
+  return {
+    task,
+    points,
+    maxPoints: numOf(a.max_points),
+    mark,
+    levels,
+    status,
+    comment,
+    at: at && !Number.isNaN(Date.parse(at)) ? new Date(at).toISOString() : null,
+  };
+}
+/**
+ * A class's results in one ManageBac term (10 learners a page; DP and MYP answer in two shapes,
+ * as EduOS found: { id, assignments } or { student: { id }, assignment_grades }).
+ */
+export async function classTermGrades(
+  c: MbClient,
+  classId: string,
+  termId: string,
+): Promise<{ student: string; cells: MbGradeCell[] }[]> {
+  if (!/^[0-9]{1,12}$/.test(classId) || !/^[0-9]{1,12}$/.test(termId)) return [];
+  const out: { student: string; cells: MbGradeCell[] }[] = [];
+  for (let page = 1; page <= 30; page++) {
+    const d = await c.get(
+      `/v2p3/classes/${classId}/assessments/term/${termId}/grades?page=${page}`,
+    );
+    if (!d || !Array.isArray(d.students)) break;
+    for (const s of d.students) {
+      const student = String(s?.id ?? s?.student?.id ?? "");
+      if (!/^[0-9]{1,12}$/.test(student)) continue;
+      const cells: MbGradeCell[] = [];
+      for (const a of (s.assignments ?? s.assignment_grades ?? []) as unknown[]) {
+        const g = gradeCell(a);
+        if (g) cells.push(g);
+      }
+      out.push({ student, cells });
+    }
+    if (page >= Number(d.meta?.total_pages ?? 1)) break;
   }
   return out;
 }

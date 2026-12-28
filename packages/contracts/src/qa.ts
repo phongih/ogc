@@ -19,8 +19,10 @@ export const QA_THRESHOLDS = {
   units: { green: 0.9, amber: 0.75 },
   /** the next unit ready this many days before it starts */
   nextUnitLeadDays: 14,
-  /** days since the last grade (when the gradebook exists) */
+  /** days since the last grade (as EduOS: stale from 14 days) */
   gradebookStaleDays: 14,
+  /** share of measured classes whose gradebook is current */
+  gradebook: { green: 0.9, amber: 0.75 },
 } as const;
 
 export const levelOf = (
@@ -98,6 +100,28 @@ export interface QaUnits {
   items: QaUnitItem[];
 }
 
+/** K12-3a: a class's gradebook, by days since its last grade (EduOS's measure). */
+export type QaGradebookStatus = "current" | "stale" | "not_started" | "not_ready" | "excluded";
+export interface QaGradebookItem {
+  classId: string;
+  name: string;
+  programme: string;
+  subject: string;
+  teachers: string[];
+  status: QaGradebookStatus;
+  lastGradedAt: string | null;
+  days: number | null;
+  /** results in the class (any status) */
+  results: number;
+}
+export interface QaGradebook {
+  available: true;
+  counts: Record<QaGradebookStatus, number>;
+  ratio: number | null;
+  level: QaLevel | null;
+  items: QaGradebookItem[];
+}
+
 export interface QaCompliance {
   thresholds: typeof QA_THRESHOLDS;
   programmes: QaProgramme[];
@@ -105,7 +129,7 @@ export interface QaCompliance {
   programme: string | null;
   attendance: QaAttendance;
   units: QaUnits;
-  /** waits for the gradebook (K12-3) */
-  gradebook: { available: false };
+  /** K12-3a: days since each class's last grade (false: no grade read yet) */
+  gradebook: QaGradebook | { available: false };
   generatedAt: string;
 }

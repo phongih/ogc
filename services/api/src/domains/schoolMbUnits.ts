@@ -17,6 +17,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type {
   CourseContent,
+  GradesRead,
   MbUnitsState,
   TasksRead,
   UnitsRead,
@@ -25,6 +26,7 @@ import type {
 import type { TenantTx } from "../db.js";
 import {
   classTasks,
+  classTermGrades,
   MbError,
   unitPlanner,
   unitsPage,
@@ -70,7 +72,8 @@ export function registerMbUnits(app: Api, deps: MbUnitsDeps): void {
                (select count(*)::int from k12_unit where source = 'managebac' and archived_at is null and detail_at is null) as "left",
                (select count(distinct class_id)::int from k12_unit_class) as classes,
                (select count(*)::int from k12_task) as tasks,
-               (select count(distinct class_id)::int from k12_task) as "classesWithTasks"`.execute(
+               (select count(distinct class_id)::int from k12_task) as "classesWithTasks",
+               (select count(*)::int from k12_result where source = 'managebac') as results`.execute(
         tx,
       );
       return r.rows[0]!;
@@ -334,6 +337,142 @@ export function registerMbUnits(app: Api, deps: MbUnitsDeps): void {
             resource: { step: "managebac-tasks" },
             outcome: "allowed" as const,
             after: { offset: B.data.offset, classes: got.length, tasks: n, unread },
+          },
+        };
+      },
+    );
+  });
+
+  /*
+   * K12-3a (owner 28/12): the gradebooks, read only — each class of this year × each term of its
+   * year that has begun (a learner's result shows in every term holding the task: kept once).
+   * Results entered in OGC are never overwritten.
+   */
+  app.secured("POST", "/v1/school/managebac/grades", async (caller, req, reply) => {
+    if (await gate(caller, reply)) return;
+    const B = z
+      .object({ offset: z.number().int().min(0).max(100_000) })
+      .strict()
+      .safeParse(req.body);
+    if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
+    const started = Date.now();
+    const c = await deps.client(caller, started + DEADLINE_MS);
+    if (!c) return reply.code(409).send({ ok: false, reason: "not_connected" });
+    const today = new Date(caller.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const pairs = await caller.tenant(
+      async (tx) =>
+        (
+          await sql<{ class_ext: string; class_id: string; term_ext: string }>`
+            select e.ext_id as class_ext, k.class_id, te.ext_id as term_ext
+              from k12_ext e
+              join k12_class k on k.class_id = e.ogc_id
+              join k12_year y on y.id = k.year_id and y.is_current
+              join k12_term t on t.year_id = k.year_id and t.starts_on <= ${today}::date
+              join k12_ext te on te.source = 'managebac' and te.kind = 'term' and te.ogc_id = t.id::text
+             where e.source = 'managebac' and e.kind = 'class'
+             order by e.ext_id, te.ext_id`.execute(tx)
+        ).rows,
+    );
+    const got: { classId: string; rows: Awaited<ReturnType<typeof classTermGrades>> }[] = [];
+    let i = B.data.offset;
+    let unread = 0;
+    for (; i < pairs.length; i++) {
+      if (got.length + unread && Date.now() - started > BUDGET_MS) break;
+      const p = pairs[i]!;
+      try {
+        got.push({ classId: p.class_id, rows: await classTermGrades(c, p.class_ext, p.term_ext) });
+      } catch (e) {
+        const st = e instanceof MbError ? e.status : 0;
+        if (st === 401 || st === 403)
+          return reply.code(502).send({ ok: false, reason: "token_refused" });
+        unread++;
+        if (st === 0) {
+          i++;
+          break;
+        }
+      }
+    }
+    return caller.write<unknown>(
+      "POST /v1/school/managebac/grades",
+      { offset: B.data.offset, n: got.length },
+      async (tx) => {
+        const now = new Date(caller.now());
+        const learners = new Map(
+          (
+            await tx
+              .selectFrom("k12_ext")
+              .select(["ext_id", "ogc_id"])
+              .where("source", "=", "managebac")
+              .where("kind", "=", "student")
+              .execute()
+          ).map((r) => [r.ext_id, r.ogc_id]),
+        );
+        let n = 0;
+        for (const g of got) {
+          const tasks = new Map(
+            (
+              await tx
+                .selectFrom("k12_task")
+                .select(["id", "ext_id"])
+                .where("class_id", "=", g.classId)
+                .where("source", "=", "managebac")
+                .execute()
+            ).map((t) => [t.ext_id!, t.id]),
+          );
+          for (const r of g.rows) {
+            const learner = learners.get(r.student);
+            if (!learner) continue;
+            for (const cell of r.cells) {
+              const task = tasks.get(cell.task);
+              if (!task) continue;
+              const v = {
+                points: cell.points,
+                max_points: cell.maxPoints,
+                mark: cell.mark,
+                levels: JSON.stringify(cell.levels),
+                status: cell.status,
+                comment: cell.comment,
+                graded_at: cell.at ? new Date(cell.at) : null,
+                fetched_at: now,
+                updated_by: ACTOR,
+                updated_at: now,
+              };
+              await tx
+                .insertInto("k12_result")
+                .values({
+                  org_id: sql`ogc_current_org()` as never,
+                  id: randomUUID(),
+                  task_id: task,
+                  learner_id: learner,
+                  source: "managebac",
+                  ...v,
+                })
+                .onConflict((oc) =>
+                  oc
+                    .columns(["org_id", "task_id", "learner_id"])
+                    .doUpdateSet(v)
+                    .where("k12_result.source", "=", "managebac"),
+                )
+                .execute();
+              n++;
+            }
+          }
+        }
+        const r: GradesRead = {
+          done: got.length,
+          total: pairs.length,
+          next: i < pairs.length ? i : null,
+          results: n,
+          unread,
+        };
+        return {
+          status: 200,
+          body: { ok: true, grades: r },
+          audit: {
+            action: "school:manage",
+            resource: { step: "managebac-grades" },
+            outcome: "allowed" as const,
+            after: { offset: B.data.offset, classTerms: got.length, results: n, unread },
           },
         };
       },

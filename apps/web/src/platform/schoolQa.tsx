@@ -53,7 +53,7 @@ export function QaTab() {
   // QA-0b: empty = let OGC choose (the last school day; the next school week in a break)
   const [date, setDate] = useState("");
   const [week, setWeek] = useState("");
-  const [view, setView] = useState<"attendance" | "units">("units");
+  const [view, setView] = useState<"attendance" | "units" | "gradebook">("units");
   const [filter, setFilter] = useState("attention");
   const q = useQuery({
     queryKey: ["school", "qa", programme, date, week],
@@ -65,6 +65,8 @@ export function QaTab() {
   const v = q.data;
   const a = v.attendance;
   const u = v.units;
+  // K12-3a: days since each class's last grade (none read yet: no measure)
+  const gb = v.gradebook.available ? v.gradebook : null;
   const aItems = a.items.filter((x) =>
     filter === "attention"
       ? x.status === "missing" || x.status === "partial"
@@ -167,13 +169,39 @@ export function QaTab() {
             </p>
           ) : null}
         </button>
-        <div className="rounded-ogc-lg border border-border bg-surface p-4">
-          <span className="font-semibold">{t("Gradebook")}</span>
-          <p className="mt-2 text-3xl font-bold text-muted">—</p>
-          <p className="text-xs text-muted">
-            {t("Comes with the gradebook (K12-3): days since the last grade, per class.")}
-          </p>
-        </div>
+        {gb ? (
+          <button
+            type="button"
+            onClick={() => setView("gradebook")}
+            className={`rounded-ogc-lg border p-4 text-left ${view === "gradebook" ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold">{t("Gradebook")}</span>
+              <Level level={gb.level} />
+            </div>
+            <p className="mt-2 text-3xl font-bold">{pct(gb.ratio)}</p>
+            <p className="text-xs text-muted">
+              {t(
+                "{current} of {measured} classes graded in the last {days} days · {stale} stale · {none} without a grade",
+                {
+                  current: gb.counts.current,
+                  measured: gb.counts.current + gb.counts.stale + gb.counts.not_started,
+                  days: v.thresholds.gradebookStaleDays,
+                  stale: gb.counts.stale,
+                  none: gb.counts.not_started,
+                },
+              )}
+            </p>
+          </button>
+        ) : (
+          <div className="rounded-ogc-lg border border-border bg-surface p-4">
+            <span className="font-semibold">{t("Gradebook")}</span>
+            <p className="mt-2 text-3xl font-bold text-muted">—</p>
+            <p className="text-xs text-muted">
+              {t("No grade read yet: ManageBac tab → Read grades, or the nightly sync.")}
+            </p>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -208,7 +236,44 @@ export function QaTab() {
         </button>
       </div>
 
-      {view === "attendance" ? (
+      {view === "gradebook" && gb ? (
+        <Card>
+          <ul>
+            {gb.items
+              .filter((x) => x.status === "stale" || x.status === "not_started")
+              .map((x) => (
+                <li
+                  key={x.classId}
+                  className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-sm first:border-t-0"
+                >
+                  <Link
+                    className="min-w-56 font-medium text-brand underline"
+                    to={`/classes/${x.classId}?tab=gradebook`}
+                  >
+                    {x.name}
+                  </Link>
+                  <span className="text-xs text-muted">{x.teachers.join(", ")}</span>
+                  <span
+                    className={`ml-auto rounded-full px-2 py-0.5 text-xs ${x.status === "stale" ? "bg-amber-weak text-amber-ink" : "bg-danger-weak text-danger"}`}
+                  >
+                    {x.status === "stale"
+                      ? t("Last grade {d} · {n} days", { d: x.lastGradedAt ?? "", n: x.days ?? 0 })
+                      : t("No grade yet")}
+                  </span>
+                </li>
+              ))}
+          </ul>
+          {!gb.items.some((x) => x.status === "stale" || x.status === "not_started") ? (
+            <EmptyState title="Nothing to follow up here." />
+          ) : null}
+          <p className="mt-2 text-xs text-muted">
+            {t(
+              "Days since each class's last grade (stale from {days} days). CAS, TOK, EE, Personal Project and classes without a teacher are not measured.",
+              { days: v.thresholds.gradebookStaleDays },
+            )}
+          </p>
+        </Card>
+      ) : view === "attendance" ? (
         <Card>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <label className="text-sm">

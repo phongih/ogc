@@ -4,10 +4,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClassTasksView } from "@ogc/contracts";
+import type { ClassGradebook, ClassTasksView } from "@ogc/contracts";
 import { I18nProvider } from "../../i18n";
-import { platformApi } from "../client";
+import { ApiError, platformApi } from "../client";
 import { ClassTasksTab } from "./classTabs";
+import { ClassGradebookTab } from "./classGradebook";
 
 const session = vi.hoisted(() => ({
   grant: "g",
@@ -107,5 +108,111 @@ describe("class tasks (CP-3)", () => {
       unitId: "u1",
       criteria: ["c1"],
     });
+  });
+});
+
+describe("class gradebook (K12-3a)", () => {
+  const gb: ClassGradebook = {
+    classId: "k1",
+    preset: "ib_myp",
+    terms: [{ id: "t1", label: "First Semester", from: "2099-08-01", to: "2099-12-31" }],
+    tasks: [
+      {
+        id: "a",
+        title: "Essay",
+        kind: "summative",
+        dueAt: "2099-09-10T05:00:00Z",
+        source: "managebac",
+        unitId: null,
+      },
+      {
+        id: "b",
+        title: "Paper 1",
+        kind: "summative",
+        dueAt: "2100-02-10T05:00:00Z",
+        source: "managebac",
+        unitId: null,
+      },
+    ],
+    learners: [
+      { id: "l1", name: "Learner One" },
+      { id: "l2", name: "Learner Two" },
+    ],
+    cells: [
+      {
+        taskId: "a",
+        learnerId: "l1",
+        points: null,
+        maxPoints: null,
+        mark: null,
+        levels: [
+          { code: "A", score: 5 },
+          { code: "B", score: 6 },
+        ],
+        status: "graded",
+        comment: "Clear argument",
+        gradedAt: "2099-09-12T03:00:00Z",
+        source: "managebac",
+      },
+      {
+        taskId: "b",
+        learnerId: "l1",
+        points: 35,
+        maxPoints: 40,
+        mark: "7",
+        levels: [],
+        status: "graded",
+        comment: null,
+        gradedAt: "2100-02-12T03:00:00Z",
+        source: "managebac",
+      },
+      {
+        taskId: "a",
+        learnerId: "l2",
+        points: null,
+        maxPoints: null,
+        mark: null,
+        levels: [],
+        status: "na",
+        comment: null,
+        gradedAt: null,
+        source: "managebac",
+      },
+    ],
+    criteria: [{ code: "A", name: "Analysing" }],
+    lastGradedAt: "2100-02-12T03:00:00Z",
+  };
+  const renderGb = () =>
+    render(
+      <I18nProvider>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <MemoryRouter>
+            <ClassGradebookTab classId="k1" />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+  it("reads criterion levels, points and grades, N/A; a term shows its tasks", async () => {
+    vi.spyOn(platformApi, "classGradebook").mockResolvedValue(gb);
+    renderGb();
+    expect(await screen.findByText("Learner One")).toBeTruthy();
+    expect(screen.getByTitle("Clear argument")).toBeTruthy();
+    expect(screen.getByText(/35\/40/)).toBeTruthy();
+    expect(screen.getByText("N/A")).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: "First Semester" }));
+    expect(screen.queryByText(/35\/40/)).toBeNull();
+  });
+  it("tells others the gradebook is not theirs to see", async () => {
+    vi.spyOn(platformApi, "classGradebook").mockRejectedValue(
+      new ApiError(403, { error: "not_allowed" }),
+    );
+    renderGb();
+    expect(
+      await screen.findByText(
+        /(Subject Lead see the gradebook|Subject Lead của môn xem được sổ điểm)/,
+      ),
+    ).toBeTruthy();
   });
 });

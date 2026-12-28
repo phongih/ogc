@@ -36,6 +36,8 @@ import type {
   PlansView,
   CourseUnitsView,
   ClassTasksView,
+  ClassGradebook,
+  GradesRead,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -3340,6 +3342,64 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         { title: "Quiz 1", kind: "formative", category: "Quizzes", notes: "Chapter 1" },
         { title: "Unit test", kind: "summative", dueAt: null },
       ]);
+      // K12-3a: the gradebook, class × term (MYP and DP answer in two shapes); a learner ManageBac
+      // has that OGC does not know is left out; OGC's own results are never overwritten
+      const learner = (await su.query("select id from learner where org_id = $1 order by id limit 1", [NOVA]))
+        .rows[0].id as string;
+      await su.query(
+        "insert into k12_ext (org_id, source, kind, ext_id, ogc_id) values ($1, 'managebac', 'student', '9001', $2) on conflict do nothing",
+        [NOVA, learner],
+      );
+      MB["/v2p3/classes/201/assessments/term/711/grades"] = {
+        students: [
+          {
+            student: { id: 9001 },
+            assignment_grades: [
+              {
+                task_id: 8001,
+                criterion_grades: [
+                  { label: "A", score: 5 },
+                  { label: "Criterion B", score: null },
+                ],
+                comment: "<p>Good work</p>",
+                updated_at: "2026-09-12T03:00:00Z",
+              },
+            ],
+          },
+          { id: 9002, assignments: [{ id: 8003, score: 35, max_points: 40, group_mark: "7" }] },
+        ],
+        meta: { total_pages: 1 },
+      };
+      // a task shows in every term holding it (the quarter and its semester): kept once
+      MB["/v2p3/classes/201/assessments/term/712/grades"] =
+        MB["/v2p3/classes/201/assessments/term/711/grades"];
+      const gr = json<{ grades: GradesRead }>(
+        await admin("POST", "/v1/school/managebac/grades", { offset: 0 }),
+      ).grades;
+      expect(gr).toMatchObject({ next: null, unread: 0 });
+      expect(gr.results).toBeGreaterThanOrEqual(1);
+      const gb = json<ClassGradebook>(await admin("GET", `/v1/classes/${cls201}/gradebook`));
+      expect(gb.preset).toBe("ib_myp");
+      expect(gb.learners.map((l) => l.id)).toContain(learner);
+      expect(gb.cells).toEqual([
+        expect.objectContaining({
+          learnerId: learner,
+          levels: [{ code: "A", score: 5 }],
+          status: "graded",
+          comment: "Good work",
+          gradedAt: "2026-09-12T03:00:00.000Z",
+          source: "managebac",
+        }),
+      ]);
+      expect(gb.lastGradedAt).toBe("2026-09-12T03:00:00.000Z");
+      // the board: the class's gradebook last graded in September is stale
+      const qa = json<QaCompliance>(await admin("GET", "/v1/school/qa/compliance"));
+      expect(qa.gradebook).toMatchObject({ available: true });
+      expect(
+        (qa.gradebook as { items: { classId: string; status: string; lastGradedAt: string }[] }).items.find(
+          (x) => x.classId === cls201,
+        ),
+      ).toMatchObject({ status: "stale", lastGradedAt: "2026-09-12" });
       expect(json<MbUnitsState>(await admin("GET", "/v1/school/managebac/units"))).toMatchObject({
         units: 1,
         left: 0,
