@@ -1082,6 +1082,16 @@ export interface K12ReportAtlTable {
   set_by: string;
   set_at: Date;
 }
+export interface K12ReportCoreTable {
+  org_id: string;
+  period_id: string;
+  learner_id: string;
+  kind: string;
+  data: unknown;
+  comment: string | null;
+  set_by: string;
+  set_at: Date;
+}
 export interface K12ReportApprovalTable {
   org_id: string;
   period_id: string;
@@ -1656,6 +1666,7 @@ export interface DB {
   k12_report_period: K12ReportPeriodTable;
   k12_report_comment: K12ReportCommentTable;
   k12_report_approval: K12ReportApprovalTable;
+  k12_report_core: K12ReportCoreTable;
   k12_report_atl_skill: K12ReportAtlSkillTable;
   k12_report_atl: K12ReportAtlTable;
   k12_report_release: K12ReportReleaseTable;

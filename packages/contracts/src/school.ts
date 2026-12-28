@@ -1582,6 +1582,46 @@ export const ATL_LEVEL_LABEL: Record<AtlLevel, string> = {
   practitioner: "Practitioner",
   expert: "Expert",
 };
+/** RC-3b: MYP interdisciplinary criteria (IB's names; levels 0–8) */
+export const IDU_CRITERIA = [
+  { code: "A", name: "Evaluating" },
+  { code: "B", name: "Synthesizing" },
+  { code: "C", name: "Reflecting" },
+] as const;
+export const TOK_GRADES = ["A", "B", "C", "D", "E"] as const;
+export const CORE_STATUS = ["on_track", "needs_attention", "at_risk", "complete"] as const;
+export type CoreStatus = (typeof CORE_STATUS)[number];
+export type ReportCoreKind = "idu" | "tok" | "ee" | "cas";
+/** RC-3b: a learner's interdisciplinary unit, TOK, extended essay and CAS for a period */
+export interface ReportCore {
+  idu?: {
+    title: string | null;
+    levels: Partial<Record<"A" | "B" | "C", number>>;
+    comment: string | null;
+  };
+  tok?: { grade: (typeof TOK_GRADES)[number] | null; comment: string | null };
+  ee?: { title: string | null; status: CoreStatus | null; comment: string | null };
+  cas?: {
+    status: CoreStatus | null;
+    /** learning outcomes achieved and planned, of the seven */
+    achieved: number | null;
+    planned: number | null;
+    experiences: string | null;
+    comment: string | null;
+  };
+}
+/** RC-3b, PYP: a unit of inquiry on the card (from the unit plan) */
+export interface ReportUnit {
+  id: string;
+  title: string;
+  from: string;
+  to: string;
+  theme: string[];
+  centralIdea: string | null;
+  lines: string | null;
+  keyConcepts: string[];
+}
+
 /** RC-3: the period's letter to families, in English and Vietnamese, and who signs it */
 export interface ReportLetter {
   en: string;
@@ -1607,6 +1647,12 @@ export interface ReportSections {
   attendance: boolean;
   /** RC-3: each subject's ATL skills of the period, with the learner's level (IB programmes) */
   atl?: boolean;
+  /** RC-3b, MYP: the interdisciplinary unit (IDU), criteria A–C */
+  idu?: boolean;
+  /** RC-3b, DP: the Core — TOK, the extended essay, CAS */
+  core?: boolean;
+  /** RC-3b, PYP: the period's units of inquiry, from the unit plans */
+  uoi?: boolean;
 }
 export interface ReportPeriod {
   id: string;
@@ -1640,7 +1686,9 @@ export type ReportIssue =
   | { code: "criteria_incomplete"; subject: string }
   | { code: "homeroom_comment_missing" }
   | { code: "attendance_unmarked"; sessions: number }
-  | { code: "atl_missing"; subject: string };
+  | { code: "atl_missing"; subject: string }
+  | { code: "core_missing"; kind: ReportCoreKind }
+  | { code: "units_missing" };
 export interface ReportLearnerRow {
   learnerId: string;
   name: string;
@@ -1710,6 +1758,12 @@ export interface ReportCard {
   subjects: ReportCardSubject[];
   boundaries: GradeBoundary[] | null;
   issues: ReportIssue[];
+  /** RC-3b: IDU (MYP), TOK, EE, CAS (DP), when the period shows them */
+  core?: ReportCore;
+  /** RC-3b, PYP: the period's units of inquiry */
+  units?: ReportUnit[];
+  /** RC-3b: the caller may write this learner's IDU / Core */
+  canCore?: boolean;
   /** RC-2, staff: the card's state and its released versions */
   state?: ReportCardState;
   versions?: ReportCardVersion[];

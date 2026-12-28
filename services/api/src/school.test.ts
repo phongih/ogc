@@ -2329,12 +2329,110 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(
         json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp3}/cards/${RC}`)).period.letter,
       ).toEqual(letter);
+
+      // RC-3b: the MYP interdisciplinary unit (IDU) on the card
+      // (the test school's year is GDPT: it plays an MYP, then a DP year here)
+      const asPreset = (preset: string) =>
+        su.query("update k12_programme set preset = $1 where id = (select programme_id from k12_year where id = $2)", [
+          preset,
+          yr,
+        ]);
+      await asPreset("ib_myp");
+      const rp4 = json<{ id: string }>(
+        await admin("POST", "/v1/school/report-periods", {
+          yearId: yr,
+          termId,
+          label: "End of year",
+          kind: "final",
+          seq: 4,
+          sections: { homeroom: false, finalGrade: false, attendance: true, idu: true },
+        }),
+      ).id;
+      expect((await rowOf(rp4, RC)).issues).toContainEqual({ code: "core_missing", kind: "idu" });
+      const core = (who: typeof admin, body: object) => who("POST", `/v1/school/report-periods/${rp4}/core`, body);
+      const idu = {
+        kind: "idu",
+        learnerId: RC,
+        title: "Water for all",
+        levels: { A: 5, B: 6 },
+        comment: "Linked science and geography well",
+      };
+      expect((await core(ben, idu)).statusCode).toBe(403);
+      expect((await core(admin, { ...idu, levels: { A: 9 } })).statusCode).toBe(400);
+      expect((await core(admin, idu)).statusCode).toBe(200);
+      const c4 = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp4}/cards/${RC}`));
+      expect(c4.core?.idu).toEqual({ title: "Water for all", levels: { A: 5, B: 6 }, comment: "Linked science and geography well" });
+      expect(c4.canCore).toBe(true);
+      expect((await rowOf(rp4, RC)).issues.map((i) => i.code)).not.toContain("core_missing");
+      // the DP Core belongs to DP years only
+      expect(
+        json<{ reason: string }>(await core(admin, { kind: "tok", learnerId: RC, grade: "B", comment: null })).reason,
+      ).toBe("not_this_programme");
+      // an empty IDU is removed
+      expect(
+        (await core(admin, { kind: "idu", learnerId: RC, title: null, levels: {}, comment: null })).statusCode,
+      ).toBe(200);
+      expect((await rowOf(rp4, RC)).issues).toContainEqual({ code: "core_missing", kind: "idu" });
+      // a DP year: TOK, the extended essay and CAS
+      await asPreset("ib_dp");
+      const rp5 = json<{ id: string }>(
+        await admin("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "Semester 3", kind: "term", seq: 5 }),
+      ).id;
+      expect((await rowOf(rp5, RC)).issues.filter((i) => i.code === "core_missing")).toEqual([
+        { code: "core_missing", kind: "tok" },
+        { code: "core_missing", kind: "ee" },
+        { code: "core_missing", kind: "cas" },
+      ]);
+      const dp = (body: object) => admin("POST", `/v1/school/report-periods/${rp5}/core`, { learnerId: RC, ...body });
+      expect((await dp({ kind: "tok", grade: "B", comment: null })).statusCode).toBe(200);
+      expect((await dp({ kind: "ee", title: "Mangroves", status: "on_track", comment: "Draft in" })).statusCode).toBe(200);
+      expect(
+        (await dp({ kind: "cas", status: "on_track", achieved: 4, planned: 7, experiences: "Choir", comment: null }))
+          .statusCode,
+      ).toBe(200);
+      expect((await dp({ kind: "cas", status: "on_track", achieved: 8, planned: 7, experiences: null, comment: null })).statusCode).toBe(400);
+      const c5 = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp5}/cards/${RC}`));
+      expect(c5.core).toEqual({
+        tok: { grade: "B", comment: null },
+        ee: { title: "Mangroves", status: "on_track", comment: "Draft in" },
+        cas: { status: "on_track", achieved: 4, planned: 7, experiences: "Choir", comment: null },
+      });
+      expect((await rowOf(rp5, RC)).issues.map((i) => i.code)).not.toContain("core_missing");
+      // a PYP year: the period's units of inquiry come from the unit plans
+      await asPreset("ib_pyp");
+      const rp6 = json<{ id: string }>(
+        await admin("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "Quarter 1", kind: "interim", seq: 6 }),
+      ).id;
+      expect(json<ReportPeriodsView>(await admin("GET", `/v1/school/report-periods?year=${yr}`)).periods.find((p) => p.id === rp6)?.sections.uoi).toBe(true);
+      expect((await rowOf(rp6, RC)).issues).toContainEqual({ code: "units_missing" });
+      const planned = (
+        await su.query(
+          "select u.id from k12_unit u join k12_class_course c on c.course_ref = u.course_ref where c.class_id = $1",
+          [A2E],
+        )
+      ).rows.map((r) => r.id as string);
+      expect(planned.length).toBeGreaterThan(0);
+      await su.query(
+        `update k12_unit set answers = answers || '{"central_idea": "Water connects communities", "theme": ["Sharing the planet"]}'::jsonb where id = any($1::uuid[])`,
+        [planned],
+      );
+      const c6 = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp6}/cards/${RC}`));
+      expect(c6.units).toMatchObject([
+        { title: "Essays", centralIdea: "Water connects communities", theme: ["Sharing the planet"] },
+      ]);
+      expect(c6.issues.map((i) => i.code)).not.toContain("units_missing");
+      await asPreset("gdpt_lower");
     } finally {
       await su.query(
         "set session_replication_role = replica; delete from k12_report_release; set session_replication_role = origin",
       );
       await su.query("delete from k12_report_approval");
       await su.query("delete from k12_report_atl");
+      await su.query("delete from k12_report_core");
+      await su.query(
+        "update k12_programme set preset = 'gdpt_lower' where preset in ('ib_myp', 'ib_dp', 'ib_pyp') and id in (select y.programme_id from k12_year y join k12_class k on k.year_id = y.id where k.class_id = $1)",
+        [A2E],
+      );
       await su.query("delete from k12_report_atl_skill");
       await su.query("delete from attendance where learner_id = 'l-rc2-test'");
       await su.query("delete from guardian_link where learner_id = 'l-rc2-test'");

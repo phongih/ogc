@@ -45,11 +45,17 @@ import {
   type ReportLetter,
   type AtlLevel,
   type AtlSkill,
+  type ReportCore,
+  type ReportCoreKind,
+  type ReportUnit,
+  CORE_STATUS,
+  TOK_GRADES,
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope } from "./academicScope.js";
 import { centerToday } from "./brand.js";
+import { taskPlanOf } from "./classTaskLinks.js";
 
 const DEFAULT_SECTIONS: ReportSections = { homeroom: true, finalGrade: false, attendance: true };
 
@@ -274,7 +280,15 @@ async function gather(tx: TenantTx, period: ReportPeriod, term: Term, only?: str
     .where("period_id", "=", period.id)
     .where("learner_id", "in", ids.length ? ids : none)
     .execute();
+  // RC-3b: IDU and the DP Core
+  const core = await tx
+    .selectFrom("k12_report_core")
+    .select(["learner_id", "kind", "data", "comment"])
+    .where("period_id", "=", period.id)
+    .where("learner_id", "in", ids.length ? ids : none)
+    .execute();
   return {
+    core,
     learners,
     classes,
     co,
@@ -312,6 +326,12 @@ function cardsOf(
   const myp = preset === "ib_myp";
   const skillsOf = new Map(g.atlSkills.map((x) => [x.class_id, x.skills as AtlSkill[]]));
   const atlOf = new Map(g.atl.map((x) => [`${x.class_id}:${x.learner_id}:${x.skill}`, x.level]));
+  const coreOf = new Map(g.core.map((x) => [`${x.learner_id}:${x.kind}`, x]));
+  // RC-3b: which core parts this card shows
+  const coreKinds: ReportCoreKind[] = [
+    ...(period.sections.idu && preset === "ib_myp" ? (["idu"] as const) : []),
+    ...(period.sections.core && preset === "ib_dp" ? (["tok", "ee", "cas"] as const) : []),
+  ];
   for (const l of g.learners) {
     const issues: ReportIssue[] = [];
     const subjects: ReportCardSubject[] = [];
@@ -401,6 +421,14 @@ function cardsOf(
     if (period.sections.homeroom && hr && !comment)
       issues.push({ code: "homeroom_comment_missing" });
     if (unmarked > 0) issues.push({ code: "attendance_unmarked", sessions: unmarked });
+    const core: ReportCore = {};
+    for (const kind of coreKinds) {
+      const r = coreOf.get(`${l.id}:${kind}`);
+      if (!r) issues.push({ code: "core_missing", kind });
+      (core as Record<string, unknown>)[kind] = r
+        ? { ...(r.data as object), comment: r.comment }
+        : emptyCore(kind);
+    }
     const ha = hrAttOf.get(l.id);
     out.set(l.id, {
       learner: { id: l.id, name: l.name, grade: l.grade },
@@ -421,7 +449,74 @@ function cardsOf(
       subjects,
       boundaries,
       issues,
+      ...(coreKinds.length ? { core } : {}),
     });
+  }
+  return out;
+}
+
+function emptyCore(kind: ReportCoreKind): ReportCore[ReportCoreKind] {
+  switch (kind) {
+    case "idu":
+      return { title: null, levels: {}, comment: null };
+    case "tok":
+      return { grade: null, comment: null };
+    case "ee":
+      return { title: null, status: null, comment: null };
+    case "cas":
+      return { status: null, achieved: null, planned: null, experiences: null, comment: null };
+  }
+}
+
+/** RC-3b, PYP: each learner's units of inquiry running in the term, from their classes' plans */
+async function unitsOf(
+  tx: TenantTx,
+  g: Awaited<ReturnType<typeof gather>>,
+  term: Term,
+): Promise<Map<string, ReportUnit[]>> {
+  const placed = new Map<string, { id: string; title: string; from: string; to: string }[]>();
+  const classIds = [...new Set(g.roster.map((r) => r.class_id))].filter((c) =>
+    g.classes.some((k) => k.class_id === c),
+  );
+  for (const c of classIds) placed.set(c, (await taskPlanOf(tx, c)).units);
+  const unitIds = [...new Set([...placed.values()].flat().map((u) => u.id))];
+  const answers = new Map(
+    unitIds.length
+      ? (
+          await tx
+            .selectFrom("k12_unit")
+            .select(["id", "answers"])
+            .where("id", "in", unitIds)
+            .execute()
+        ).map((u) => [u.id, (u.answers ?? {}) as Record<string, string | string[]>])
+      : [],
+  );
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
+  const text = (v: unknown) => (Array.isArray(v) ? v.join("\n") : v ? String(v) : null) || null;
+  const out = new Map<string, ReportUnit[]>();
+  for (const l of g.learners) {
+    const seen = new Map<string, ReportUnit>();
+    for (const r of g.roster.filter((x) => x.learner_id === l.id))
+      for (const u of placed.get(r.class_id) ?? []) {
+        if (u.to < term.from || u.from > term.to || seen.has(u.id)) continue;
+        const a = answers.get(u.id) ?? {};
+        // a unit of inquiry: one with a transdisciplinary theme or a central idea
+        if (!list(a.theme).length && !text(a.central_idea)) continue;
+        seen.set(u.id, {
+          id: u.id,
+          title: u.title,
+          from: u.from,
+          to: u.to,
+          theme: list(a.theme),
+          centralIdea: text(a.central_idea),
+          lines: text(a.lines),
+          keyConcepts: list(a.key_concepts),
+        });
+      }
+    out.set(
+      l.id,
+      [...seen.values()].sort((a, b) => a.from.localeCompare(b.from)),
+    );
   }
   return out;
 }
@@ -445,6 +540,8 @@ export function cardHash(c: ReportCard): string {
     homeroom: c.homeroom,
     subjects: c.subjects,
     boundaries: c.boundaries,
+    core: c.core ?? null,
+    units: c.units ?? null,
   };
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
@@ -539,15 +636,23 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       await boundariesOf(tx, ctx.y.preset, ctx.y.programme_id, ctx.y.id),
       ctx.y.preset,
     );
+    const units =
+      ctx.period.sections.uoi && ctx.y.preset === "ib_pyp" ? await unitsOf(tx, g, ctx.term) : null;
     const out = new Map<string, ReportCard>();
-    for (const [id, c] of cards)
+    for (const [id, c] of cards) {
+      const mine = units?.get(id);
+      const issues =
+        units && !mine?.length ? [...c.issues, { code: "units_missing" as const }] : c.issues;
       out.set(id, {
         period: ctx.period,
         school: "",
         programme: ctx.y.programme,
         year: ctx.y.label,
         ...c,
+        issues,
+        ...(units ? { units: mine ?? [] } : {}),
       });
+    }
     return { g, cards: out };
   };
 
@@ -594,6 +699,9 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
           finalGrade: z.boolean(),
           attendance: z.boolean(),
           atl: z.boolean().optional(),
+          idu: z.boolean().optional(),
+          core: z.boolean().optional(),
+          uoi: z.boolean().optional(),
         })
         .strict()
         .optional(),
@@ -623,7 +731,8 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       if (!(await academicScope(tx, caller)).manager) return no("not_allowed", 403);
       const terms = await termsOf(tx, b.yearId);
       if (!terms.some((t) => t.id === b.termId)) return no("not_found", 404);
-      const ib = (await yearOf(tx, b.yearId))?.preset.startsWith("ib_") ?? false;
+      const preset = (await yearOf(tx, b.yearId))?.preset ?? "";
+      const ib = preset.startsWith("ib_");
       const v = {
         term_id: b.termId,
         label: b.label,
@@ -632,7 +741,14 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
         closes_on: b.closesOn ?? null,
         releases_on: b.releasesOn ?? null,
         sections: JSON.stringify(
-          b.sections ?? { ...DEFAULT_SECTIONS, finalGrade: b.kind === "final", atl: ib },
+          b.sections ?? {
+            ...DEFAULT_SECTIONS,
+            finalGrade: b.kind === "final",
+            atl: ib,
+            idu: preset === "ib_myp" && b.kind === "final",
+            core: preset === "ib_dp",
+            uoi: preset === "ib_pyp",
+          },
         ),
         updated_by: caller.ctx.principalId,
         updated_at: new Date(caller.now()),
@@ -720,6 +836,7 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
         return {
           ...card,
           state: stateOf(await stateRows(tx, p.id), p.learnerId, cardHash(card)),
+          canCore: await mayCore(tx, caller, ctx, p.learnerId),
           versions: versions.map((v): ReportCardVersion => ({
             id: v.id,
             version: v.version,
@@ -847,6 +964,131 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
         body: { ok: true },
         audit: audit("allowed", { after: { signers: b.signers } }),
       };
+    });
+  });
+
+  // ── RC-3b: a learner's IDU (MYP) or Core (DP) for the period ────────────────────────────────
+  const note = z.string().trim().max(4000).nullable();
+  const short = z.string().trim().max(200).nullable();
+  const level08 = z.number().int().min(0).max(8);
+  const status = z.enum(CORE_STATUS).nullable();
+  const CoreBody = z.discriminatedUnion("kind", [
+    z
+      .object({
+        kind: z.literal("idu"),
+        learnerId: z.string().min(1).max(64),
+        title: short,
+        levels: z
+          .object({ A: level08.optional(), B: level08.optional(), C: level08.optional() })
+          .strict(),
+        comment: note,
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal("tok"),
+        learnerId: z.string().min(1).max(64),
+        grade: z.enum(TOK_GRADES).nullable(),
+        comment: note,
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal("ee"),
+        learnerId: z.string().min(1).max(64),
+        title: short,
+        status,
+        comment: note,
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal("cas"),
+        learnerId: z.string().min(1).max(64),
+        status,
+        achieved: z.number().int().min(0).max(7).nullable(),
+        planned: z.number().int().min(0).max(7).nullable(),
+        experiences: z.string().trim().max(1000).nullable(),
+        comment: note,
+      })
+      .strict(),
+  ]);
+  /** the coordinator, or a teacher who is the learner's homeroom teacher or adviser this year */
+  const mayCore = async (
+    tx: TenantTx,
+    caller: Caller,
+    ctx: NonNullable<Awaited<ReturnType<typeof load>>>,
+    learnerId: string,
+  ) => {
+    if (ctx.coordinator || ctx.mine.has(learnerId)) return true;
+    const teacher = await teacherIdOf(tx, caller);
+    if (!teacher) return false;
+    return !!(await tx
+      .selectFrom("k12_advisor")
+      .select("role")
+      .where("year_id", "=", ctx.period.yearId)
+      .where("learner_id", "=", learnerId)
+      .where("teacher_id", "=", teacher)
+      .executeTakeFirst());
+  };
+  app.secured("POST", "/v1/school/report-periods/:id/core", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    const B = CoreBody.safeParse(req.body);
+    if (!B.success || !z.string().uuid().safeParse(id).success)
+      return reply.code(400).send({ ok: false, reason: "invalid" });
+    const b = B.data;
+    await caller.write<unknown>(`POST /v1/school/report-periods/${id}/core`, b, async (tx) => {
+      const audit = (outcome: "allowed" | "denied", extra: object = {}) => ({
+        action: "students:view",
+        resource: { step: "report-core", period: id, kind: b.kind, learner: b.learnerId },
+        outcome,
+        ...extra,
+      });
+      const no = (reason: string, status = 422) => ({
+        status,
+        body: { ok: false, reason },
+        audit: audit("denied", { reason }),
+      });
+      const ctx = await load(tx, caller, id);
+      if (!ctx) return no("not_found", 404);
+      if (!(await mayCore(tx, caller, ctx, b.learnerId))) return no("not_allowed", 403);
+      const want = b.kind === "idu" ? "ib_myp" : "ib_dp";
+      if (ctx.y.preset !== want) return no("not_this_programme");
+      const enrolled = await tx
+        .selectFrom("k12_enrolment")
+        .select("learner_id")
+        .where("year_id", "=", ctx.period.yearId)
+        .where("learner_id", "=", b.learnerId)
+        .executeTakeFirst();
+      if (!enrolled) return no("not_enrolled");
+      const { kind, learnerId, comment, ...data } = b;
+      const empty =
+        !comment &&
+        Object.values(data).every(
+          (v) => v === null || (typeof v === "object" && !Object.keys(v).length),
+        );
+      const key = tx
+        .deleteFrom("k12_report_core")
+        .where("period_id", "=", id)
+        .where("learner_id", "=", learnerId)
+        .where("kind", "=", kind);
+      if (empty) await key.execute();
+      else {
+        const v = {
+          data: JSON.stringify(data),
+          comment: comment || null,
+          set_by: caller.ctx.principalId,
+          set_at: new Date(caller.now()),
+        };
+        await tx
+          .insertInto("k12_report_core")
+          .values({ org_id: caller.ctx.orgId, period_id: id, learner_id: learnerId, kind, ...v })
+          .onConflict((oc) =>
+            oc.columns(["org_id", "period_id", "learner_id", "kind"]).doUpdateSet(v),
+          )
+          .execute();
+      }
+      return { status: 200, body: { ok: true }, audit: audit("allowed") };
     });
   });
 
