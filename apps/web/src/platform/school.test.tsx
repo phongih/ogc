@@ -984,6 +984,7 @@ describe("School page", () => {
       closesOn: "2026-11-20",
       releasesOn: null,
       sections: { homeroom: true, finalGrade: false, attendance: true },
+        letter: null,
     };
     vi.spyOn(platformApi, "reportPeriods").mockResolvedValue({
       yearId: "y1",

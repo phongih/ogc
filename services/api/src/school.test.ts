@@ -45,6 +45,7 @@ import type {
   ReportLearners,
   ReportCard,
   MyReportCards,
+  ClassAtl,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -2267,11 +2268,74 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         [2, "Criterion A corrected"],
         [1, null],
       ]);
+
+      // RC-3a: the class's ATL of a period, and the period's letter
+      const rp3 = json<{ id: string }>(
+        await admin("POST", "/v1/school/report-periods", {
+          yearId: yr,
+          termId,
+          label: "Quarter 3",
+          kind: "interim",
+          seq: 3,
+          sections: { homeroom: false, finalGrade: false, attendance: true, atl: true },
+        }),
+      ).id;
+      const atlOf = async () =>
+        json<ClassAtl>(await admin("GET", `/v1/classes/${A2E}/report-atl?period=${rp3}`));
+      expect(await atlOf()).toMatchObject({ periodId: rp3, skills: [], released: false });
+      const atlPost = (body: object) => admin("POST", `/v1/classes/${A2E}/report-atl`, body);
+      expect((await atlPost({ periodId: rp3, skills: ["communication", "bogus"], levels: [] })).statusCode).toBe(400);
+      expect(
+        json<{ reason: string }>(
+          await atlPost({
+            periodId: rp3,
+            skills: ["communication"],
+            levels: [{ learnerId: RC, skill: "transfer", level: "expert" }],
+          }),
+        ).reason,
+      ).toBe("skill_not_chosen");
+      expect(
+        (
+          await atlPost({
+            periodId: rp3,
+            skills: ["communication", "critical-thinking"],
+            levels: [{ learnerId: RC, skill: "communication", level: "practitioner" }],
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect((await atlOf()).learners.find((l) => l.id === RC)?.levels).toEqual({ communication: "practitioner" });
+      const a2eName = (await rowOf(rp3, RC)).issues;
+      expect(a2eName.map((i) => i.code)).not.toContain("atl_missing");
+      expect((await rowOf(rp3, linh)).issues).toContainEqual(expect.objectContaining({ code: "atl_missing" }));
+      expect(
+        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp3}/cards/${RC}`)).subjects.find(
+          (x) => x.classId === A2E,
+        )?.atl,
+      ).toEqual([
+        { skill: "communication", level: "practitioner" },
+        { skill: "critical-thinking", level: null },
+      ]);
+      // a chosen skill dropped takes its levels with it
+      await atlPost({ periodId: rp3, skills: ["critical-thinking"], levels: [] });
+      expect((await atlOf()).learners.find((l) => l.id === RC)?.levels).toEqual({});
+      // the letter: the programme's coordinator writes it; it is part of the card
+      const letter = {
+        en: "Dear families,",
+        vi: "Kính gửi Quý phụ huynh,",
+        signers: [{ name: "A. Principal", title: "Principal" }],
+      };
+      expect((await ben("POST", `/v1/school/report-periods/${rp3}/letter`, letter)).statusCode).toBe(403);
+      expect((await admin("POST", `/v1/school/report-periods/${rp3}/letter`, letter)).statusCode).toBe(200);
+      expect(
+        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp3}/cards/${RC}`)).period.letter,
+      ).toEqual(letter);
     } finally {
       await su.query(
         "set session_replication_role = replica; delete from k12_report_release; set session_replication_role = origin",
       );
       await su.query("delete from k12_report_approval");
+      await su.query("delete from k12_report_atl");
+      await su.query("delete from k12_report_atl_skill");
       await su.query("delete from attendance where learner_id = 'l-rc2-test'");
       await su.query("delete from guardian_link where learner_id = 'l-rc2-test'");
       await su.query("delete from k12_term_grade where learner_id = 'l-rc2-test'");

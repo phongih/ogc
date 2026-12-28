@@ -42,6 +42,9 @@ import {
   type ReportPeriod,
   type ReportPeriodsView,
   type ReportSections,
+  type ReportLetter,
+  type AtlLevel,
+  type AtlSkill,
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
@@ -61,6 +64,7 @@ type PeriodRow = {
   closes_on: string | null;
   releases_on: string | null;
   sections: unknown;
+  letter: unknown;
 };
 
 async function termsOf(tx: TenantTx, yearId: string): Promise<Term[]> {
@@ -75,7 +79,7 @@ async function periodRows(tx: TenantTx, where: { id?: string; year?: string }) {
     await sql<PeriodRow>`
       select id, year_id, term_id, label, kind, seq,
              to_char(closes_on, 'YYYY-MM-DD') as closes_on, to_char(releases_on, 'YYYY-MM-DD') as releases_on,
-             sections
+             sections, letter
         from k12_report_period
        where (${where.id ?? null}::uuid is null or id = ${where.id ?? null}::uuid)
          and (${where.year ?? null}::uuid is null or year_id = ${where.year ?? null}::uuid)
@@ -93,6 +97,7 @@ const toPeriod = (p: PeriodRow, terms: Term[]): ReportPeriod => ({
   closesOn: p.closes_on,
   releasesOn: p.releases_on,
   sections: { ...DEFAULT_SECTIONS, ...((p.sections as Partial<ReportSections>) ?? {}) },
+  letter: (p.letter as ReportLetter | null) ?? null,
 });
 
 async function yearOf(tx: TenantTx, yearId: string) {
@@ -257,7 +262,32 @@ async function gather(tx: TenantTx, period: ReportPeriod, term: Term, only?: str
     .select(["learner_id", "comment"])
     .where("period_id", "=", period.id)
     .execute();
-  return { learners, classes, co, roster, grades, criteria, att, homerooms, hrAtt, comments };
+  // RC-3: the classes' ATL skills of the period and the learners' levels
+  const atlSkills = await tx
+    .selectFrom("k12_report_atl_skill")
+    .select(["class_id", "skills"])
+    .where("period_id", "=", period.id)
+    .execute();
+  const atl = await tx
+    .selectFrom("k12_report_atl")
+    .select(["class_id", "learner_id", "skill", "level"])
+    .where("period_id", "=", period.id)
+    .where("learner_id", "in", ids.length ? ids : none)
+    .execute();
+  return {
+    learners,
+    classes,
+    co,
+    roster,
+    grades,
+    criteria,
+    att,
+    homerooms,
+    hrAtt,
+    comments,
+    atlSkills,
+    atl,
+  };
 }
 
 function cardsOf(
@@ -280,6 +310,8 @@ function cardsOf(
   const rosterOf = new Map<string, { learner_id: string; name: string }[]>();
   for (const r of g.roster) rosterOf.set(r.class_id, [...(rosterOf.get(r.class_id) ?? []), r]);
   const myp = preset === "ib_myp";
+  const skillsOf = new Map(g.atlSkills.map((x) => [x.class_id, x.skills as AtlSkill[]]));
+  const atlOf = new Map(g.atl.map((x) => [`${x.class_id}:${x.learner_id}:${x.skill}`, x.level]));
   for (const l of g.learners) {
     const issues: ReportIssue[] = [];
     const subjects: ReportCardSubject[] = [];
@@ -325,8 +357,22 @@ function cardsOf(
         comment: tg?.comment ?? null,
         state: tg?.state ?? null,
         attendance: att,
+        ...(period.sections.atl
+          ? {
+              atl: (skillsOf.get(c.class_id) ?? []).map((skill) => ({
+                skill,
+                level:
+                  (atlOf.get(`${c.class_id}:${l.id}:${skill}`) as AtlLevel | undefined) ?? null,
+              })),
+            }
+          : {}),
       });
-      // the checks of §5.6
+      // the checks of §5.6 (ATL: at least one skill with a level)
+      if (
+        period.sections.atl &&
+        !(skillsOf.get(c.class_id) ?? []).some((k) => atlOf.has(`${c.class_id}:${l.id}:${k}`))
+      )
+        issues.push({ code: "atl_missing", subject });
       if (!tg) issues.push({ code: "grade_missing", subject });
       else {
         if (tg.state !== "final") issues.push({ code: "grade_not_final", subject });
@@ -385,7 +431,14 @@ export function cardHash(c: ReportCard): string {
   // the period's dates are not the card's content: moving them keeps approvals
   const p = c.period;
   const content = {
-    period: { id: p.id, label: p.label, kind: p.kind, seq: p.seq, sections: p.sections },
+    period: {
+      id: p.id,
+      label: p.label,
+      kind: p.kind,
+      seq: p.seq,
+      sections: p.sections,
+      letter: p.letter,
+    },
     programme: c.programme,
     year: c.year,
     learner: c.learner,
@@ -536,7 +589,12 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       closesOn: day,
       releasesOn: day,
       sections: z
-        .object({ homeroom: z.boolean(), finalGrade: z.boolean(), attendance: z.boolean() })
+        .object({
+          homeroom: z.boolean(),
+          finalGrade: z.boolean(),
+          attendance: z.boolean(),
+          atl: z.boolean().optional(),
+        })
         .strict()
         .optional(),
     })
@@ -565,6 +623,7 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       if (!(await academicScope(tx, caller)).manager) return no("not_allowed", 403);
       const terms = await termsOf(tx, b.yearId);
       if (!terms.some((t) => t.id === b.termId)) return no("not_found", 404);
+      const ib = (await yearOf(tx, b.yearId))?.preset.startsWith("ib_") ?? false;
       const v = {
         term_id: b.termId,
         label: b.label,
@@ -573,7 +632,7 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
         closes_on: b.closesOn ?? null,
         releases_on: b.releasesOn ?? null,
         sections: JSON.stringify(
-          b.sections ?? { ...DEFAULT_SECTIONS, finalGrade: b.kind === "final" },
+          b.sections ?? { ...DEFAULT_SECTIONS, finalGrade: b.kind === "final", atl: ib },
         ),
         updated_by: caller.ctx.principalId,
         updated_at: new Date(caller.now()),
@@ -737,6 +796,59 @@ export function registerSchoolReports(app: Api, isK12: (c: Caller) => Promise<bo
       );
     },
   );
+
+  // ── RC-3: the period's letter to families (the programme's coordinator) ──────────────────────
+  const LetterBody = z
+    .object({
+      en: z.string().max(8000),
+      vi: z.string().max(8000),
+      signers: z
+        .array(
+          z
+            .object({ name: z.string().trim().min(1).max(120), title: z.string().trim().max(120) })
+            .strict(),
+        )
+        .max(3),
+    })
+    .strict();
+  app.secured("POST", "/v1/school/report-periods/:id/letter", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    const B = LetterBody.safeParse(req.body);
+    if (!B.success || !z.string().uuid().safeParse(id).success)
+      return reply.code(400).send({ ok: false, reason: "invalid" });
+    const b = B.data;
+    await caller.write<unknown>(`POST /v1/school/report-periods/${id}/letter`, b, async (tx) => {
+      const audit = (outcome: "allowed" | "denied", extra: object = {}) => ({
+        action: "school:manage",
+        resource: { step: "report-letter", period: id },
+        outcome,
+        ...extra,
+      });
+      const ctx = await load(tx, caller, id);
+      if (!ctx)
+        return { status: 404, body: { ok: false, reason: "not_found" }, audit: audit("denied") };
+      if (!ctx.coordinator)
+        return { status: 403, body: { ok: false, reason: "not_allowed" }, audit: audit("denied") };
+      const empty = !b.en.trim() && !b.vi.trim() && !b.signers.length;
+      const letter: ReportLetter | null = empty
+        ? null
+        : { en: b.en.trim(), vi: b.vi.trim(), signers: b.signers };
+      await tx
+        .updateTable("k12_report_period")
+        .set({
+          letter: letter ? JSON.stringify(letter) : null,
+          updated_by: caller.ctx.principalId,
+          updated_at: new Date(caller.now()),
+        })
+        .where("id", "=", id)
+        .execute();
+      return {
+        status: 200,
+        body: { ok: true },
+        audit: audit("allowed", { after: { signers: b.signers } }),
+      };
+    });
+  });
 
   // ── RC-2: approve, release ──────────────────────────────────────────────────────────────────
   const Many = z

@@ -631,7 +631,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-h-full">
         {session ? (
           <aside
-            className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface py-4 transition-[width] lg:flex ${
+            className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface py-4 transition-[width] print:!hidden lg:flex ${
               expanded ? "w-60 px-3" : "w-16 px-2"
             }`}
           >
@@ -671,7 +671,7 @@ export function Shell({ children }: { children: ReactNode }) {
         ) : null}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
+          <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border bg-surface px-4 py-3 print:hidden sm:px-6">
             {session ? (
               <button
                 type="button"
@@ -699,7 +699,7 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
           </header>
 
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">
+          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 print:max-w-none print:p-0 sm:px-6">
             {session && !navSession?.platformOrg ? <TrialBanner /> : null}
             {children}
           </main>

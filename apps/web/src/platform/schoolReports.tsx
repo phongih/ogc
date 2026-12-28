@@ -18,7 +18,8 @@ import type {
   SchoolOverview,
 } from "@ogc/contracts";
 import { Button, Card, EmptyState, ErrorState, Spinner } from "../ui";
-import { useT } from "../i18n";
+import { useI18n, useT } from "../i18n";
+import { atlLevelText, atlSkillText } from "./atlText";
 import { ApiError, platformApi } from "./client";
 import { useSignedIn } from "./App";
 import { Field, INPUT, Problem, useSchoolWrite } from "./schoolKit";
@@ -43,6 +44,8 @@ export function issueText(i: ReportIssue, t: ReturnType<typeof useT>): string {
       return t("No homeroom comment");
     case "attendance_unmarked":
       return t("{n} sessions of the term not marked", { n: i.sessions });
+    case "atl_missing":
+      return t("{s}: no ATL level", { s: i.subject });
   }
 }
 
@@ -160,6 +163,11 @@ export function ReportCardsTab({ o }: { o: SchoolOverview }) {
         <>
           {editing ? (
             <PeriodForm
+              ib={
+                !!o.programmes
+                  .find((g) => g.id === years.find((y) => y.id === yearId)?.programmeId)
+                  ?.preset.startsWith("ib_")
+              }
               v={v}
               p={editing === "new" ? null : editing}
               onDone={(id) => {
@@ -186,10 +194,12 @@ export function ReportCardsTab({ o }: { o: SchoolOverview }) {
 }
 
 function PeriodForm({
+  ib,
   v,
   p,
   onDone,
 }: {
+  ib: boolean;
   v: ReportPeriodsView;
   p: ReportPeriod | null;
   onDone: (id?: string) => void;
@@ -206,7 +216,7 @@ function PeriodForm({
     releasesOn: p?.releasesOn ?? "",
   });
   const [sections, setSections] = useState<ReportSections>(
-    p?.sections ?? { homeroom: true, finalGrade: false, attendance: true },
+    p?.sections ?? { homeroom: true, finalGrade: false, attendance: true, atl: ib },
   );
   if (!v.terms.length) return <EmptyState title="The school year has no term yet." />;
   return (
@@ -315,12 +325,13 @@ function PeriodForm({
               ["homeroom", "Homeroom comment and attendance"],
               ["attendance", "Each subject's attendance"],
               ["finalGrade", "MYP: all criteria, total and 1–7 grade"],
+              ["atl", "ATL skills of each subject"],
             ] as const
           ).map(([k, label]) => (
             <label key={k} className="flex items-center gap-1.5">
               <input
                 type="checkbox"
-                checked={sections[k]}
+                checked={!!sections[k]}
                 onChange={(e) => setSections({ ...sections, [k]: e.target.checked })}
               />
               {t(label)}
@@ -347,6 +358,7 @@ function PeriodLearners({ period }: { period: ReportPeriod }) {
   const [homeroom, setHomeroom] = useState("");
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [reason, setReason] = useState("");
+  const [letterOpen, setLetterOpen] = useState(false);
   const act = useSchoolWrite();
   const q = useQuery({
     queryKey: ["school", "report-learners", period.id],
@@ -405,6 +417,18 @@ function PeriodLearners({ period }: { period: ReportPeriod }) {
           {t("Only cards with something to fix")}
         </label>
       </div>
+      {v.canApprove ? (
+        <div className="mb-3">
+          <button
+            type="button"
+            className="text-sm font-semibold text-brand hover:underline"
+            onClick={() => setLetterOpen(!letterOpen)}
+          >
+            {period.letter ? t("Letter to families ✓") : t("Letter to families")}
+          </button>
+          {letterOpen ? <LetterEditor period={period} onDone={() => setLetterOpen(false)} /> : null}
+        </div>
+      ) : null}
       {v.canApprove ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-ogc border border-border bg-surface-2 p-2 text-sm">
           <Button
@@ -483,6 +507,107 @@ function PeriodLearners({ period }: { period: ReportPeriod }) {
         </ul>
       )}
     </Card>
+  );
+}
+
+/** RC-3a: the period's letter to families, English and Vietnamese, with who signs it */
+function LetterEditor({ period, onDone }: { period: ReportPeriod; onDone: () => void }) {
+  const t = useT();
+  const save = useSchoolWrite();
+  const qc = useQueryClient();
+  const [en, setEn] = useState(period.letter?.en ?? "");
+  const [vi, setVi] = useState(period.letter?.vi ?? "");
+  const [signers, setSigners] = useState(
+    period.letter?.signers.length ? period.letter.signers : [{ name: "", title: "" }],
+  );
+  return (
+    <div className="mt-2 space-y-2 rounded-ogc border border-border p-3">
+      <div className="grid gap-2 md:grid-cols-2">
+        <Field label="Letter (English)">
+          <textarea
+            className={INPUT}
+            rows={8}
+            maxLength={8000}
+            value={en}
+            onChange={(e) => setEn(e.target.value)}
+          />
+        </Field>
+        <Field label="Letter (Vietnamese)">
+          <textarea
+            className={INPUT}
+            rows={8}
+            maxLength={8000}
+            value={vi}
+            onChange={(e) => setVi(e.target.value)}
+          />
+        </Field>
+      </div>
+      <p className="text-xs text-muted">{t("Signed by (name and title; up to 3)")}</p>
+      {signers.map((g, i) => (
+        <div key={i} className="flex flex-wrap gap-2">
+          <input
+            className={INPUT}
+            aria-label={t("Name of signer {n}", { n: i + 1 })}
+            placeholder={t("Name")}
+            maxLength={120}
+            value={g.name}
+            onChange={(e) =>
+              setSigners(signers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
+            }
+          />
+          <input
+            className={INPUT}
+            aria-label={t("Title of signer {n}", { n: i + 1 })}
+            placeholder={t("Principal, MYP Coordinator…")}
+            maxLength={120}
+            value={g.title}
+            onChange={(e) =>
+              setSigners(signers.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))
+            }
+          />
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {signers.length < 3 ? (
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => setSigners([...signers, { name: "", title: "" }])}
+          >
+            {t("+ Signer")}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          disabled={save.isPending}
+          onClick={() =>
+            save.mutate(
+              {
+                path: `/report-periods/${period.id}/letter`,
+                body: {
+                  en,
+                  vi,
+                  signers: signers
+                    .map((x) => ({ name: x.name.trim(), title: x.title.trim() }))
+                    .filter((x) => x.name),
+                },
+              },
+              {
+                onSuccess: async (r) => {
+                  if (r.ok) {
+                    await qc.invalidateQueries({ queryKey: ["school", "report-periods"] });
+                    onDone();
+                  }
+                },
+              },
+            )
+          }
+        >
+          {t("Save the letter")}
+        </Button>
+        <Problem r={save.data} />
+      </div>
+    </div>
   );
 }
 
@@ -656,94 +781,135 @@ export function ReportCardPage() {
 
 /** a card, the school's draft or a released version (the family's) */
 export function ReportCardView({ c, school }: { c: ReportCard; school: string }) {
-  const t = useT();
+  const { t, lang } = useI18n();
   const p = c.period;
   return (
-    <Card className="space-y-4 print:border-0 print:shadow-none">
-      <header className="border-b border-border pb-3">
-        <p className="text-xs uppercase tracking-wide text-muted">
-          {c.school || school} · {c.programme} · {c.year}
-        </p>
-        <h1 className="text-xl font-semibold">{p.label}</h1>
-        <p className="text-sm">
-          <span className="font-semibold">{c.learner.name}</span>
-          {c.learner.grade ? ` · ${c.learner.grade}` : ""}
-          {c.homeroom ? ` · ${t("Homeroom")} ${c.homeroom.name}` : ""}
-          {c.homeroom?.teacher ? ` · ${c.homeroom.teacher}` : ""}
-        </p>
-        <p className="text-xs text-muted">
-          {p.termLabel}
-          {c.released
-            ? ` · ${t("Version {v}", { v: c.released.version })} · ${t("released {d}", { d: c.released.releasedAt.slice(0, 10) })}`
-            : ` · ${t("Draft")}`}
-        </p>
-      </header>
-      {!c.subjects.length ? (
-        <p className="text-sm text-muted">{t("No subject class this term.")}</p>
-      ) : null}
-      {c.subjects.map((x) => (
-        <article
-          key={x.classId}
-          className="break-inside-avoid border-b border-border pb-3 last:border-b-0"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-semibold">{x.subject}</h2>
-            <span className="text-xs text-muted">{x.teachers.join(", ")}</span>
-          </div>
-          {x.criteria.length ? (
-            <table className="mt-1 text-sm">
-              <tbody>
-                {x.criteria.map((k) => (
-                  <tr key={k.code}>
-                    <td className="pr-3 font-medium">{k.code}</td>
-                    <td className="pr-4">{k.name}</td>
-                    <td className="font-semibold">{k.level ?? "–"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : null}
-          {x.total != null || x.grade ? (
-            <p className="mt-1 text-sm">
-              {x.total != null ? `${t("Total")}: ${x.total} · ` : ""}
-              {t("Grade (mark)")}: <span className="font-semibold">{x.grade ?? "–"}</span>
+    <div className="space-y-4">
+      {p.letter ? (
+        <Card className="space-y-4 print:break-after-page print:border-0 print:shadow-none">
+          <p className="text-xs uppercase tracking-wide text-muted">
+            {c.school || school} · {c.programme} · {c.year}
+          </p>
+          <h1 className="text-xl font-semibold">{p.label}</h1>
+          {p.letter.en ? (
+            <p lang="en" className="whitespace-pre-line text-sm">
+              {p.letter.en}
             </p>
           ) : null}
-          {p.sections.attendance && x.attendance.sessions ? (
+          {p.letter.vi ? (
+            <p lang="vi" className="whitespace-pre-line text-sm italic">
+              {p.letter.vi}
+            </p>
+          ) : null}
+          {p.letter.signers.length ? (
+            <div className="flex flex-wrap gap-10 pt-6">
+              {p.letter.signers.map((g, i) => (
+                <div key={i} className="min-w-40 border-t border-border pt-1 text-sm">
+                  <p className="font-semibold">{g.name}</p>
+                  <p className="text-xs text-muted">{g.title}</p>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+      <Card className="space-y-4 print:border-0 print:shadow-none">
+        <header className="border-b border-border pb-3">
+          <p className="text-xs uppercase tracking-wide text-muted">
+            {c.school || school} · {c.programme} · {c.year}
+          </p>
+          <h1 className="text-xl font-semibold">{p.label}</h1>
+          <p className="text-sm">
+            <span className="font-semibold">{c.learner.name}</span>
+            {c.learner.grade ? ` · ${c.learner.grade}` : ""}
+            {c.homeroom ? ` · ${t("Homeroom")} ${c.homeroom.name}` : ""}
+            {c.homeroom?.teacher ? ` · ${c.homeroom.teacher}` : ""}
+          </p>
+          <p className="text-xs text-muted">
+            {p.termLabel}
+            {c.released
+              ? ` · ${t("Version {v}", { v: c.released.version })} · ${t("released {d}", { d: c.released.releasedAt.slice(0, 10) })}`
+              : ` · ${t("Draft")}`}
+          </p>
+        </header>
+        {!c.subjects.length ? (
+          <p className="text-sm text-muted">{t("No subject class this term.")}</p>
+        ) : null}
+        {c.subjects.map((x) => (
+          <article
+            key={x.classId}
+            className="break-inside-avoid border-b border-border pb-3 last:border-b-0"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold">{x.subject}</h2>
+              <span className="text-xs text-muted">{x.teachers.join(", ")}</span>
+            </div>
+            {x.criteria.length ? (
+              <table className="mt-1 text-sm">
+                <tbody>
+                  {x.criteria.map((k) => (
+                    <tr key={k.code}>
+                      <td className="pr-3 font-medium">{k.code}</td>
+                      <td className="pr-4">{k.name}</td>
+                      <td className="font-semibold">{k.level ?? "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {x.total != null || x.grade ? (
+              <p className="mt-1 text-sm">
+                {x.total != null ? `${t("Total")}: ${x.total} · ` : ""}
+                {t("Grade (mark)")}: <span className="font-semibold">{x.grade ?? "–"}</span>
+              </p>
+            ) : null}
+            {p.sections.attendance && x.attendance.sessions ? (
+              <p className="text-xs text-muted">
+                {t("Attendance: {p} present, {l} late, {a} absent of {n}", {
+                  p: x.attendance.present,
+                  l: x.attendance.late,
+                  a: x.attendance.absent,
+                  n: x.attendance.sessions,
+                })}
+              </p>
+            ) : null}
+            {x.atl?.length ? (
+              <p className="mt-1 text-sm">
+                <span className="text-xs font-semibold uppercase text-muted">{t("ATL")}</span>{" "}
+                {x.atl
+                  .map(
+                    (a) =>
+                      `${atlSkillText(lang, a.skill)}: ${a.level ? atlLevelText(lang, a.level) : "–"}`,
+                  )
+                  .join(" · ")}
+              </p>
+            ) : null}
+            {x.comment ? <p className="mt-1 whitespace-pre-line text-sm">{x.comment}</p> : null}
+          </article>
+        ))}
+        {p.sections.homeroom && c.homeroom ? (
+          <article className="break-inside-avoid">
+            <h2 className="font-semibold">{t("Homeroom")}</h2>
             <p className="text-xs text-muted">
-              {t("Attendance: {p} present, {l} late, {a} absent of {n}", {
-                p: x.attendance.present,
-                l: x.attendance.late,
-                a: x.attendance.absent,
-                n: x.attendance.sessions,
+              {t("Days: {p} present, {l} late, {a} absent, {e} excused of {n}", {
+                p: c.homeroom.attendance.present,
+                l: c.homeroom.attendance.late,
+                a: c.homeroom.attendance.absent,
+                e: c.homeroom.attendance.excused,
+                n: c.homeroom.attendance.days,
               })}
             </p>
-          ) : null}
-          {x.comment ? <p className="mt-1 whitespace-pre-line text-sm">{x.comment}</p> : null}
-        </article>
-      ))}
-      {p.sections.homeroom && c.homeroom ? (
-        <article className="break-inside-avoid">
-          <h2 className="font-semibold">{t("Homeroom")}</h2>
+            {c.homeroom.comment ? (
+              <p className="mt-1 whitespace-pre-line text-sm">{c.homeroom.comment}</p>
+            ) : null}
+          </article>
+        ) : null}
+        {c.boundaries?.length ? (
           <p className="text-xs text-muted">
-            {t("Days: {p} present, {l} late, {a} absent, {e} excused of {n}", {
-              p: c.homeroom.attendance.present,
-              l: c.homeroom.attendance.late,
-              a: c.homeroom.attendance.absent,
-              e: c.homeroom.attendance.excused,
-              n: c.homeroom.attendance.days,
-            })}
+            {t("Grade boundaries")}: {c.boundaries.map((b) => `${b.grade} ≥ ${b.min}`).join(" · ")}
           </p>
-          {c.homeroom.comment ? (
-            <p className="mt-1 whitespace-pre-line text-sm">{c.homeroom.comment}</p>
-          ) : null}
-        </article>
-      ) : null}
-      {c.boundaries?.length ? (
-        <p className="text-xs text-muted">
-          {t("Grade boundaries")}: {c.boundaries.map((b) => `${b.grade} ≥ ${b.min}`).join(" · ")}
-        </p>
-      ) : null}
-    </Card>
+        ) : null}
+      </Card>
+    </div>
   );
 }

@@ -1053,6 +1053,7 @@ export interface K12ReportPeriodTable {
   sections: Generated<unknown>;
   updated_by: string;
   updated_at: Date;
+  letter: unknown | null;
 }
 export interface K12ReportCommentTable {
   org_id: string;
@@ -1060,6 +1061,24 @@ export interface K12ReportCommentTable {
   learner_id: string;
   kind: Generated<"homeroom">;
   comment: string;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12ReportAtlSkillTable {
+  org_id: string;
+  period_id: string;
+  class_id: string;
+  skills: string[];
+  set_by: string;
+  set_at: Date;
+}
+export interface K12ReportAtlTable {
+  org_id: string;
+  period_id: string;
+  class_id: string;
+  learner_id: string;
+  skill: string;
+  level: string;
   set_by: string;
   set_at: Date;
 }
@@ -1637,6 +1656,8 @@ export interface DB {
   k12_report_period: K12ReportPeriodTable;
   k12_report_comment: K12ReportCommentTable;
   k12_report_approval: K12ReportApprovalTable;
+  k12_report_atl_skill: K12ReportAtlSkillTable;
+  k12_report_atl: K12ReportAtlTable;
   k12_report_release: K12ReportReleaseTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;

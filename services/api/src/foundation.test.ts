@@ -116,6 +116,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
       "0074_k12_term_grades.sql",
       "0075_k12_report_periods.sql",
       "0076_k12_report_release.sql",
+      "0077_k12_report_atl_letter.sql",
         ],
       });
     });
