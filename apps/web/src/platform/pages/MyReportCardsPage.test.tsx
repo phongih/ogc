@@ -112,6 +112,24 @@ describe("My report cards", () => {
       boundaries: null,
       issues: [],
       released: { version: 1, releasedAt: "2027-01-10T03:00:00Z" },
+      // RC-3b: what a DP or PYP card adds (one card carries both here)
+      core: {
+        tok: { grade: "B", comment: null },
+        ee: { title: "Mangroves", status: "on_track", comment: null },
+        cas: { status: "on_track", achieved: 4, planned: 7, experiences: "Choir", comment: null },
+      },
+      units: [
+        {
+          id: "u1",
+          title: "How we share the planet",
+          from: "2026-09-05",
+          to: "2026-10-30",
+          theme: ["Sharing the planet"],
+          centralIdea: "Water connects communities",
+          lines: null,
+          keyConcepts: ["Connection"],
+        },
+      ],
     };
     vi.spyOn(platformApi, "myReportCard").mockResolvedValue(card);
     at("/my-report-cards/r1");
@@ -124,5 +142,9 @@ describe("My report cards", () => {
     expect(screen.getByText("Kính gửi Quý phụ huynh,")).toBeTruthy();
     expect(screen.getByText("A. Head")).toBeTruthy();
     expect(screen.getByText(/(Communication: Practitioner|Giao tiếp: Thực hành)/)).toBeTruthy();
+    expect(screen.getByText("How we share the planet")).toBeTruthy();
+    expect(screen.getByText("Water connects communities")).toBeTruthy();
+    expect(screen.getByText(/Mangroves/)).toBeTruthy();
+    expect(screen.getByText(/(4 achieved, 7 planned|đã đạt 4, đã lên kế hoạch 7)/)).toBeTruthy();
   });
 });

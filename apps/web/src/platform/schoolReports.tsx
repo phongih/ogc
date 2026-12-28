@@ -7,6 +7,14 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CORE_STATUS,
+  IDU_CRITERIA,
+  TOK_GRADES,
+  type CoreStatus,
+  type ReportCore,
+  type ReportCoreKind,
+} from "@ogc/contracts";
 import type {
   ReportIssue,
   ReportLearnerRow,
@@ -23,6 +31,19 @@ import { atlLevelText, atlSkillText } from "./atlText";
 import { ApiError, platformApi } from "./client";
 import { useSignedIn } from "./App";
 import { Field, INPUT, Problem, useSchoolWrite } from "./schoolKit";
+
+const CORE_NAME: Record<ReportCoreKind, string> = {
+  idu: "Interdisciplinary unit (IDU)",
+  tok: "Theory of knowledge (TOK)",
+  ee: "Extended essay",
+  cas: "CAS",
+};
+const STATUS_NAME: Record<CoreStatus, string> = {
+  on_track: "On track",
+  needs_attention: "Needs attention",
+  at_risk: "At risk",
+  complete: "Complete",
+};
 
 const today = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
@@ -46,6 +67,10 @@ export function issueText(i: ReportIssue, t: ReturnType<typeof useT>): string {
       return t("{n} sessions of the term not marked", { n: i.sessions });
     case "atl_missing":
       return t("{s}: no ATL level", { s: i.subject });
+    case "core_missing":
+      return t("{k} not written", { k: t(CORE_NAME[i.kind]) });
+    case "units_missing":
+      return t("No unit of inquiry in the term's plans");
   }
 }
 
@@ -163,10 +188,9 @@ export function ReportCardsTab({ o }: { o: SchoolOverview }) {
         <>
           {editing ? (
             <PeriodForm
-              ib={
-                !!o.programmes
-                  .find((g) => g.id === years.find((y) => y.id === yearId)?.programmeId)
-                  ?.preset.startsWith("ib_")
+              preset={
+                o.programmes.find((g) => g.id === years.find((y) => y.id === yearId)?.programmeId)
+                  ?.preset ?? ""
               }
               v={v}
               p={editing === "new" ? null : editing}
@@ -194,12 +218,12 @@ export function ReportCardsTab({ o }: { o: SchoolOverview }) {
 }
 
 function PeriodForm({
-  ib,
+  preset,
   v,
   p,
   onDone,
 }: {
-  ib: boolean;
+  preset: string;
   v: ReportPeriodsView;
   p: ReportPeriod | null;
   onDone: (id?: string) => void;
@@ -216,7 +240,15 @@ function PeriodForm({
     releasesOn: p?.releasesOn ?? "",
   });
   const [sections, setSections] = useState<ReportSections>(
-    p?.sections ?? { homeroom: true, finalGrade: false, attendance: true, atl: ib },
+    p?.sections ?? {
+      homeroom: true,
+      finalGrade: false,
+      attendance: true,
+      atl: preset.startsWith("ib_"),
+      idu: false,
+      core: preset === "ib_dp",
+      uoi: preset === "ib_pyp",
+    },
   );
   if (!v.terms.length) return <EmptyState title="The school year has no term yet." />;
   return (
@@ -284,7 +316,11 @@ function PeriodForm({
               onChange={(e) => {
                 const kind = e.target.value as ReportPeriod["kind"];
                 setX({ ...x, kind });
-                setSections({ ...sections, finalGrade: kind === "final" });
+                setSections({
+                  ...sections,
+                  finalGrade: kind === "final",
+                  idu: preset === "ib_myp" && kind === "final",
+                });
               }}
             >
               <option value="interim">{t("Interim (quarter)")}</option>
@@ -326,6 +362,15 @@ function PeriodForm({
               ["attendance", "Each subject's attendance"],
               ["finalGrade", "MYP: all criteria, total and 1–7 grade"],
               ["atl", "ATL skills of each subject"],
+              ...(preset === "ib_myp"
+                ? ([["idu", "MYP: interdisciplinary unit (IDU)"]] as const)
+                : []),
+              ...(preset === "ib_dp"
+                ? ([["core", "DP Core: TOK, extended essay, CAS"]] as const)
+                : []),
+              ...(preset === "ib_pyp"
+                ? ([["uoi", "PYP: units of inquiry of the term"]] as const)
+                : []),
             ] as const
           ).map(([k, label]) => (
             <label key={k} className="flex items-center gap-1.5">
@@ -502,6 +547,7 @@ function PeriodLearners({ period }: { period: ReportPeriod }) {
               r={r}
               periodId={period.id}
               homeroomOn={period.sections.homeroom}
+              coreOn={!!(period.sections.idu || period.sections.core)}
             />
           ))}
         </ul>
@@ -611,15 +657,225 @@ function LetterEditor({ period, onDone }: { period: ReportPeriod; onDone: () => 
   );
 }
 
+/** RC-3b: a learner's IDU (MYP) or TOK, extended essay and CAS (DP) for the period */
+function CoreEditor({ periodId, learnerId }: { periodId: string; learnerId: string }) {
+  const t = useT();
+  const s = useSignedIn();
+  const card = useQuery({
+    queryKey: ["school", "report-card", periodId, learnerId],
+    queryFn: () => platformApi.reportCard(s, periodId, learnerId),
+  });
+  if (card.isLoading) return <Spinner label="Loading" />;
+  const c = card.data;
+  if (!c?.core) return null;
+  if (!c.canCore)
+    return (
+      <p className="mt-2 text-xs text-muted">
+        {t("The coordinator and the learner's homeroom teacher or advisers write this.")}
+      </p>
+    );
+  return (
+    <div className="mt-2 space-y-2">
+      {(Object.keys(c.core) as ReportCoreKind[]).map((k) => (
+        <CoreForm key={k} kind={k} value={c.core!} periodId={periodId} learnerId={learnerId} />
+      ))}
+    </div>
+  );
+}
+
+function CoreForm({
+  kind,
+  value,
+  periodId,
+  learnerId,
+}: {
+  kind: ReportCoreKind;
+  value: ReportCore;
+  periodId: string;
+  learnerId: string;
+}) {
+  const t = useT();
+  const save = useSchoolWrite();
+  const qc = useQueryClient();
+  const idu = value.idu;
+  const tok = value.tok;
+  const ee = value.ee;
+  const cas = value.cas;
+  const [title, setTitle] = useState((kind === "idu" ? idu?.title : ee?.title) ?? "");
+  const [levels, setLevels] = useState<Record<string, string>>(
+    Object.fromEntries(Object.entries(idu?.levels ?? {}).map(([k, x]) => [k, String(x)])),
+  );
+  const [grade, setGrade] = useState(tok?.grade ?? "");
+  const [status, setStatus] = useState((kind === "ee" ? ee?.status : cas?.status) ?? "");
+  const [achieved, setAchieved] = useState(cas?.achieved != null ? String(cas.achieved) : "");
+  const [planned, setPlanned] = useState(cas?.planned != null ? String(cas.planned) : "");
+  const [experiences, setExperiences] = useState(cas?.experiences ?? "");
+  const [comment, setComment] = useState(value[kind]?.comment ?? "");
+  const num = (x: string) => (x.trim() === "" ? null : Number(x));
+  const body = () => {
+    const base = { kind, learnerId, comment: comment.trim() || null };
+    if (kind === "idu")
+      return {
+        ...base,
+        title: title.trim() || null,
+        levels: Object.fromEntries(
+          Object.entries(levels)
+            .filter(([, x]) => x !== "")
+            .map(([k, x]) => [k, Number(x)]),
+        ),
+      };
+    if (kind === "tok") return { ...base, grade: grade || null };
+    if (kind === "ee") return { ...base, title: title.trim() || null, status: status || null };
+    return {
+      ...base,
+      status: status || null,
+      achieved: num(achieved),
+      planned: num(planned),
+      experiences: experiences.trim() || null,
+    };
+  };
+  const statusSelect = (
+    <select
+      className={INPUT}
+      aria-label={t("Progress")}
+      value={status}
+      onChange={(e) => setStatus(e.target.value)}
+    >
+      <option value="">—</option>
+      {CORE_STATUS.map((x) => (
+        <option key={x} value={x}>
+          {t(STATUS_NAME[x])}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <div className="rounded-ogc border border-border p-2">
+      <p className="text-xs font-semibold uppercase text-muted">{t(CORE_NAME[kind])}</p>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        {kind === "idu" || kind === "ee" ? (
+          <input
+            className={`${INPUT} min-w-64`}
+            maxLength={200}
+            aria-label={t(kind === "idu" ? "IDU title" : "Extended essay title")}
+            placeholder={t(kind === "idu" ? "IDU title" : "Extended essay title")}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        ) : null}
+        {kind === "idu"
+          ? IDU_CRITERIA.map((k) => (
+              <label key={k.code} className="flex items-center gap-1 text-xs">
+                {k.code} {k.name}
+                <select
+                  className={INPUT}
+                  aria-label={`${k.code} ${k.name}`}
+                  value={levels[k.code] ?? ""}
+                  onChange={(e) => setLevels({ ...levels, [k.code]: e.target.value })}
+                >
+                  <option value="">—</option>
+                  {Array.from({ length: 9 }, (_, i) => (
+                    <option key={i} value={String(i)}>
+                      {i}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))
+          : null}
+        {kind === "tok" ? (
+          <select
+            className={INPUT}
+            aria-label={t("TOK grade")}
+            value={grade}
+            onChange={(e) => setGrade(e.target.value)}
+          >
+            <option value="">—</option>
+            {TOK_GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {kind === "ee" || kind === "cas" ? statusSelect : null}
+        {kind === "cas" ? (
+          <>
+            <label className="flex items-center gap-1 text-xs">
+              {t("Outcomes achieved")}
+              <input
+                className={`${INPUT} w-14`}
+                type="number"
+                min={0}
+                max={7}
+                value={achieved}
+                onChange={(e) => setAchieved(e.target.value)}
+              />
+            </label>
+            <label className="flex items-center gap-1 text-xs">
+              {t("planned")}
+              <input
+                className={`${INPUT} w-14`}
+                type="number"
+                min={0}
+                max={7}
+                value={planned}
+                onChange={(e) => setPlanned(e.target.value)}
+              />
+            </label>
+            <input
+              className={`${INPUT} min-w-64`}
+              maxLength={1000}
+              aria-label={t("Main experiences")}
+              placeholder={t("Main experiences")}
+              value={experiences}
+              onChange={(e) => setExperiences(e.target.value)}
+            />
+          </>
+        ) : null}
+      </div>
+      <div className="mt-1 flex flex-wrap items-start gap-2">
+        <textarea
+          className={`${INPUT} min-w-80 flex-1`}
+          rows={2}
+          maxLength={4000}
+          aria-label={t("Comment on {k}", { k: t(CORE_NAME[kind]) })}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+        />
+        <Button
+          disabled={save.isPending}
+          onClick={() =>
+            save.mutate(
+              { path: `/report-periods/${periodId}/core`, body: body() },
+              {
+                onSuccess: (x) => {
+                  if (x.ok) void qc.invalidateQueries({ queryKey: ["school"] });
+                },
+              },
+            )
+          }
+        >
+          {t("Save")}
+        </Button>
+        <Problem r={save.data} />
+      </div>
+    </div>
+  );
+}
+
 function LearnerRow({
   r,
   periodId,
   homeroomOn,
+  coreOn,
 }: {
   r: ReportLearnerRow;
   periodId: string;
   homeroomOn: boolean;
+  coreOn: boolean;
 }) {
+  const [coreOpen, setCoreOpen] = useState(false);
   const t = useT();
   const save = useSchoolWrite();
   const qc = useQueryClient();
@@ -647,6 +903,15 @@ function LearnerRow({
           {r.state.version ? ` · v${r.state.version}` : ""}
         </span>
         <span className="ml-auto flex items-center gap-3">
+          {coreOn ? (
+            <button
+              type="button"
+              className="text-xs font-semibold text-brand hover:underline"
+              onClick={() => setCoreOpen(!coreOpen)}
+            >
+              {t("IDU / Core")}
+            </button>
+          ) : null}
           {homeroomOn && r.canComment ? (
             <button
               type="button"
@@ -671,6 +936,7 @@ function LearnerRow({
           ))}
         </ul>
       ) : null}
+      {coreOpen ? <CoreEditor periodId={periodId} learnerId={r.learnerId} /> : null}
       {open ? (
         card.isLoading ? (
           <Spinner label="Loading" />
@@ -887,6 +1153,111 @@ export function ReportCardView({ c, school }: { c: ReportCard; school: string })
             {x.comment ? <p className="mt-1 whitespace-pre-line text-sm">{x.comment}</p> : null}
           </article>
         ))}
+        {c.units?.length ? (
+          <article className="break-inside-avoid border-b border-border pb-3">
+            <h2 className="font-semibold">{t("Units of inquiry")}</h2>
+            {c.units.map((u) => (
+              <div key={u.id} className="mt-2 text-sm">
+                <p className="font-medium">
+                  {u.title}{" "}
+                  <span className="text-xs text-muted">
+                    · {u.from} → {u.to}
+                  </span>
+                </p>
+                {u.theme.length ? (
+                  <p className="text-xs text-muted">
+                    {t("Transdisciplinary theme")}: {u.theme.join(", ")}
+                  </p>
+                ) : null}
+                {u.centralIdea ? (
+                  <p>
+                    <span className="text-xs font-semibold uppercase text-muted">
+                      {t("Central idea")}
+                    </span>{" "}
+                    {u.centralIdea}
+                  </p>
+                ) : null}
+                {u.lines ? (
+                  <p className="whitespace-pre-line">
+                    <span className="text-xs font-semibold uppercase text-muted">
+                      {t("Lines of inquiry")}
+                    </span>{" "}
+                    {u.lines}
+                  </p>
+                ) : null}
+                {u.keyConcepts.length ? (
+                  <p className="text-xs text-muted">
+                    {t("Key concepts")}: {u.keyConcepts.join(", ")}
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </article>
+        ) : null}
+        {c.core?.idu ? (
+          <article className="break-inside-avoid border-b border-border pb-3 text-sm">
+            <h2 className="font-semibold">
+              {t("Interdisciplinary unit (IDU)")}
+              {c.core.idu.title ? ` · ${c.core.idu.title}` : ""}
+            </h2>
+            <table className="mt-1">
+              <tbody>
+                {IDU_CRITERIA.map((k) => (
+                  <tr key={k.code}>
+                    <td className="pr-3 font-medium">{k.code}</td>
+                    <td className="pr-4">{k.name}</td>
+                    <td className="font-semibold">{c.core!.idu!.levels[k.code] ?? "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {c.core.idu.comment ? (
+              <p className="mt-1 whitespace-pre-line">{c.core.idu.comment}</p>
+            ) : null}
+          </article>
+        ) : null}
+        {c.core?.tok || c.core?.ee || c.core?.cas ? (
+          <article className="break-inside-avoid space-y-2 border-b border-border pb-3 text-sm">
+            <h2 className="font-semibold">{t("DP Core")}</h2>
+            {c.core.tok ? (
+              <p>
+                <span className="font-medium">{t("Theory of knowledge (TOK)")}</span>:{" "}
+                <span className="font-semibold">{c.core.tok.grade ?? "–"}</span>
+                {c.core.tok.comment ? (
+                  <span className="block whitespace-pre-line">{c.core.tok.comment}</span>
+                ) : null}
+              </p>
+            ) : null}
+            {c.core.ee ? (
+              <p>
+                <span className="font-medium">{t("Extended essay")}</span>
+                {c.core.ee.title ? ` · ${c.core.ee.title}` : ""}:{" "}
+                {c.core.ee.status ? t(STATUS_NAME[c.core.ee.status]) : "–"}
+                {c.core.ee.comment ? (
+                  <span className="block whitespace-pre-line">{c.core.ee.comment}</span>
+                ) : null}
+              </p>
+            ) : null}
+            {c.core.cas ? (
+              <p>
+                <span className="font-medium">{t("CAS")}</span>:{" "}
+                {c.core.cas.status ? t(STATUS_NAME[c.core.cas.status]) : "–"}
+                {c.core.cas.achieved != null || c.core.cas.planned != null
+                  ? ` · ${t("learning outcomes: {a} achieved, {p} planned, of 7", {
+                      a: c.core.cas.achieved ?? "–",
+                      p: c.core.cas.planned ?? "–",
+                    })}`
+                  : ""}
+                {c.core.cas.experiences ? (
+                  <span className="block text-xs text-muted">{c.core.cas.experiences}</span>
+                ) : null}
+                {c.core.cas.comment ? (
+                  <span className="block whitespace-pre-line">{c.core.cas.comment}</span>
+                ) : null}
+              </p>
+            ) : null}
+          </article>
+        ) : null}
         {p.sections.homeroom && c.homeroom ? (
           <article className="break-inside-avoid">
             <h2 className="font-semibold">{t("Homeroom")}</h2>
