@@ -1319,6 +1319,8 @@ export interface YearPlan {
   /** the classes of the subject and grade this year, and how many follow the plan's course */
   classes: number;
   following: number;
+  /** CP-3: the tasks of the classes following it, and how many are linked to a unit or criteria */
+  tasks?: { total: number; linked: number };
 }
 export interface PlansView {
   yearId: string;

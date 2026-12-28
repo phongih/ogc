@@ -27,6 +27,7 @@ import type { Api, Caller } from "../server.js";
 import { academicScope, leadsSubject, type AcademicScope } from "./academicScope.js";
 import { whoAmI, type Me } from "./courses.js";
 import { dayOf } from "./unitPlanner.js";
+import { acceptSuggestions, taskPlanOf } from "./classTaskLinks.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ZERO = "00000000-0000-0000-0000-000000000000";
@@ -164,6 +165,10 @@ export function registerSchoolPlans(app: Api, isK12: (c: Caller) => Promise<bool
           }),
           classes: cls.length,
           following: cls.filter((c) => c.course_ref === p.course_ref).length,
+          tasks: await taskCounts(
+            tx,
+            cls.filter((c) => c.course_ref === p.course_ref).map((c) => c.class_id),
+          ),
         });
       }
       const courses = subjects.length
@@ -355,7 +360,7 @@ export function registerSchoolPlans(app: Api, isK12: (c: Caller) => Promise<bool
 
   const Step = z
     .object({
-      action: z.enum(["submit", "approve", "return", "archive", "course", "follow"]),
+      action: z.enum(["submit", "approve", "return", "archive", "course", "follow", "link-tasks"]),
       note: z.string().trim().max(2000).optional(),
       courseRef: z.string().min(1).max(64).optional(),
     })
@@ -416,6 +421,22 @@ export function registerSchoolPlans(app: Api, isK12: (c: Caller) => Promise<bool
           if (!want(["approved"])) return no(step, "not_approved", 409);
           extra = { following: await follow(tx, p, true, me, now) };
           break;
+        case "link-tasks": {
+          // CP-3: OGC's suggestions accepted for the unlinked tasks of every class following the plan
+          if (!lead) return no(step, "not_allowed", 403);
+          let linked = 0;
+          for (const c of await classesOf(tx, p))
+            if (c.course_ref === p.course_ref)
+              linked += await acceptSuggestions(
+                tx,
+                c.class_id,
+                await taskPlanOf(tx, c.class_id),
+                me,
+                now,
+              );
+          extra = { linked };
+          break;
+        }
         case "archive":
           if (!coord) return no(step, "not_allowed", 403);
           await set({ state: "archived", decided_by: me, decided_at: now });
@@ -938,4 +959,16 @@ async function copyUnits(
       } as never)
       .execute();
   }
+}
+
+/** CP-3: the tasks of the classes following a plan, and how many are linked to a unit or criteria */
+async function taskCounts(tx: TenantTx, classIds: string[]) {
+  if (!classIds.length) return { total: 0, linked: 0 };
+  const r = (
+    await sql<{ total: number; linked: number }>`
+      select count(*)::int as total,
+             count(*) filter (where unit_id is not null or cardinality(criteria) > 0)::int as linked
+        from k12_task where class_id = any(${classIds}::text[])`.execute(tx)
+  ).rows[0];
+  return { total: r?.total ?? 0, linked: r?.linked ?? 0 };
 }

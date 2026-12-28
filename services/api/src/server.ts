@@ -45,6 +45,7 @@ import { registerClassTabs } from "./domains/classTabs.js";
 import { registerSchoolQa } from "./domains/schoolQa.js";
 import { registerSchoolCriteria } from "./domains/schoolCriteria.js";
 import { registerSchoolPlans } from "./domains/schoolPlans.js";
+import { registerClassTaskLinks } from "./domains/classTaskLinks.js";
 import { registerSignup } from "./domains/signup.js";
 import { registerSubscription } from "./domains/subscription.js";
 import { registerSepay, type SepayConfig } from "./domains/sepay.js";
@@ -853,6 +854,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerSchoolPositions(app, packagesOf);
   registerUnitPlanner(app, packagesOf);
   registerClassTabs(app);
+  registerClassTaskLinks(app);
   registerSchoolQa(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
   registerSchoolCriteria(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),

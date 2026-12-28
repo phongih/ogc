@@ -163,7 +163,7 @@ import type {
   ClassAttendanceGrid,
   ClassInfo,
   QaCompliance,
-  ClassTask,
+  ClassTasksView,
   MbUnitsState,
   TasksRead,
   UnitsRead,
@@ -1940,7 +1940,15 @@ export const platformApi = {
       { ref },
     ),
   classTasks: (s: PlatformSession, classId: string) =>
-    read<ClassTask[]>(s, `/v1/classes/${encodeURIComponent(classId)}/tasks`),
+    read<ClassTasksView>(s, `/v1/classes/${encodeURIComponent(classId)}/tasks`),
+  // CP-3: a class's tasks: add, link to a unit and criteria, accept OGC's suggestions
+  classTaskWrite: (s: PlatformSession, classId: string, path: string, body: object) =>
+    result<{ ok: true; id?: string; linked?: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/classes/${encodeURIComponent(classId)}/tasks${path}`,
+      body,
+    ),
   mbUnitsState: (s: PlatformSession) => read<MbUnitsState>(s, "/v1/school/managebac/units"),
   mbUnitsStep: (s: PlatformSession, next: UnitsReadNext) =>
     result<{ ok: true; units: UnitsRead } | { ok: false; reason: string }>(
@@ -2219,7 +2227,7 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult; students?: StudentsPlan; read?: StudentsRead; step?: StudentsStepResult; staff?: number; teachers?: number; skipped?: number; failed?: number; unmatched?: string[]; following?: number; courseRef?: string; units?: number } & Partial<GenerateResult>)
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult; students?: StudentsPlan; read?: StudentsRead; step?: StudentsStepResult; staff?: number; teachers?: number; skipped?: number; failed?: number; unmatched?: string[]; following?: number; courseRef?: string; units?: number; linked?: number } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;

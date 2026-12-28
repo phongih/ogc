@@ -407,6 +407,29 @@ function PlanPanel({
           {t("{n} of {m} classes follow it", { n: p.following, m: p.classes })}
         </span>
       </p>
+      {p.tasks?.total ? (
+        <p className="flex flex-wrap items-center gap-2 text-xs">
+          <span>
+            {t("Tasks linked to a unit or criteria: {a} of {b}", {
+              a: p.tasks.linked,
+              b: p.tasks.total,
+            })}
+          </span>
+          {canPlan && p.tasks.linked < p.tasks.total ? (
+            <button
+              type="button"
+              className="font-semibold text-brand hover:underline"
+              disabled={save.isPending}
+              onClick={() => act({ action: "link-tasks" })}
+            >
+              {t("Accept OGC's suggestions in every class")}
+            </button>
+          ) : null}
+          {save.data?.ok && save.data.linked !== undefined ? (
+            <span className="text-success">{t("{n} tasks linked", { n: save.data.linked })}</span>
+          ) : null}
+        </p>
+      ) : null}
       {p.state === "draft" && canPlan && options.length > 1 ? (
         <select
           className={INPUT}

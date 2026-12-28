@@ -8,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   QaCompliance,
   ClassAttendanceGrid,
-  ClassTask,
   MbUnitsState,
   TasksRead,
   UnitsRead,
@@ -36,6 +35,7 @@ import type {
   CriteriaView,
   PlansView,
   CourseUnitsView,
+  ClassTasksView,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -1870,6 +1870,83 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     }
   });
 
+  it("CP-3: a class's tasks linked to units and criteria; OGC suggests, a teacher accepts", async () => {
+    const admin = await as("iios-principal-admin-1");
+    const sam = await as(SAM);
+    const tara = await as(TARA_P);
+    const ben = await as("iios-principal-teacher-2"); // A2 Evening's teacher
+    const k = (
+      await su.query(
+        `select k.subject_id, to_char(y.starts_on, 'YYYY-MM-DD') as starts
+           from k12_class k join k12_year y on y.id = k.year_id where k.class_id = $1`,
+        [A2E],
+      )
+    ).rows[0] as { subject_id: string; starts: string };
+    const ref = json<{ ref: string }>(
+      await sam("POST", "/v1/courses", { title: "CP3 plan", school: { subject: k.subject_id } }),
+    ).ref;
+    const unit = json<{ id: string }>(
+      await sam("POST", `/v1/courses/${ref}/units`, { title: "Essays", weeks: 4 }),
+    ).id;
+    expect((await sam("POST", `/v1/classes/${A2E}/course`, { ref })).statusCode).toBe(200);
+    const critA = json<{ id: string }>(
+      await admin("POST", "/v1/school/criteria", {
+        subjectId: k.subject_id,
+        code: "A",
+        name: "CP3 Analysing",
+        scale: "myp_0_8",
+      }),
+    ).id;
+    const mbTask = randomUUID();
+    await su.query(
+      `insert into k12_task (org_id, id, class_id, source, ext_id, title, kind, category, due_at, notes, fetched_at)
+       values ($1, $2, $3, 'managebac', 'cp3-1', 'Essay (Criterion A)', 'summative', null, $4, null, now())`,
+      [NOVA, mbTask, A2E, `${addDaysTo(k.starts, 7)}T05:00:00Z`],
+    );
+    try {
+      const view = async () => json<ClassTasksView>(await ben("GET", `/v1/classes/${A2E}/tasks`));
+      let v = await view();
+      expect(v.canEdit).toBe(true);
+      expect(v.units.map((u) => [u.id, u.from])).toEqual([[unit, k.starts]]);
+      expect(v.tasks.find((x) => x.id === mbTask)).toMatchObject({
+        source: "managebac",
+        unitId: null,
+        suggestion: { unitId: unit, criteria: [critA] },
+      });
+      // a teacher of another class may not; the class's teacher accepts
+      expect((await tara("POST", `/v1/classes/${A2E}/tasks/accept`, {})).statusCode).toBe(403);
+      expect(json<{ linked: number }>(await ben("POST", `/v1/classes/${A2E}/tasks/accept`, {})).linked).toBe(1);
+      v = await view();
+      expect(v.tasks.find((x) => x.id === mbTask)).toMatchObject({ unitId: unit, criteria: [critA], suggestion: null });
+      // ManageBac's own fields stay ManageBac's; the link is OGC's
+      expect(
+        json<{ reason: string }>(await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { title: "x" })).reason,
+      ).toBe("from_managebac");
+      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { criteria: [] })).statusCode).toBe(200);
+      expect(
+        (await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { unitId: randomUUID() })).statusCode,
+      ).toBe(422);
+      // an OGC task of the class
+      const own = json<{ id: string }>(
+        await ben("POST", `/v1/classes/${A2E}/tasks`, {
+          title: "Quiz",
+          kind: "formative",
+          unitId: unit,
+          criteria: [critA],
+          dueAt: `${addDaysTo(k.starts, 10)}T05:00:00.000Z`,
+        }),
+      ).id;
+      v = await view();
+      expect(v.tasks.find((x) => x.id === own)).toMatchObject({ source: "ogc", unitId: unit, criteria: [critA] });
+      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { title: "Quiz 1" })).statusCode).toBe(200);
+      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { remove: true })).statusCode).toBe(200);
+      expect((await view()).tasks.find((x) => x.id === own)).toBeUndefined();
+    } finally {
+      await su.query("delete from k12_task where class_id = $1", [A2E]);
+      await sam("POST", `/v1/classes/${A2E}/course`, { ref: null });
+    }
+  });
+
   it("QA-0: the QA role reads the compliance board (attendance taken, units planned), changes nothing", async () => {
     const admin = await as("iios-principal-admin-1");
     const sam = await as(SAM);
@@ -3258,7 +3335,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).tasks;
       expect(tk.next).toBeNull();
       expect(tk.tasks).toBe(2);
-      const tasks = json<ClassTask[]>(await admin("GET", `/v1/classes/${cls201}/tasks`));
+      const tasks = json<ClassTasksView>(await admin("GET", `/v1/classes/${cls201}/tasks`)).tasks;
       expect(tasks).toMatchObject([
         { title: "Quiz 1", kind: "formative", category: "Quizzes", notes: "Chapter 1" },
         { title: "Unit test", kind: "summative", dueAt: null },

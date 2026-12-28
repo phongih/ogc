@@ -11,7 +11,6 @@
 import { authorize } from "@ogc/contracts";
 import type {
   ClassAttendanceGrid,
-  ClassTask,
   ClassCourseOption,
   ClassUnitsView,
   UnitAnswers,
@@ -66,7 +65,11 @@ const optionsFor = async (tx: TenantTx, p: Place): Promise<ClassCourseOption[]> 
 };
 
 /** The class's teachers, the programme's coordinator, the academic manager, the school's admins. */
-const mayChoose = async (tx: TenantTx, caller: Caller, classId: string): Promise<boolean> => {
+export const mayChoose = async (
+  tx: TenantTx,
+  caller: Caller,
+  classId: string,
+): Promise<boolean> => {
   if (
     caller.ctx.role === "staff" &&
     authorize(caller.ctx, "school:manage", { orgId: caller.ctx.orgId }).allow
@@ -281,30 +284,7 @@ export function registerClassTabs(app: Api): void {
     );
   });
 
-  // K12-MB-4: the class's coursework (ManageBac tasks, read only), soonest due first
-  app.secured("GET", "/v1/classes/:id/tasks", async (caller, req, reply) => {
-    const id = (req.params as { id: string }).id;
-    const out = await caller.tenant(async (tx): Promise<ClassTask[] | null> => {
-      if (!(await ownsClass(tx, caller, id))) return null;
-      const rows = await tx
-        .selectFrom("k12_task")
-        .select(["id", "title", "kind", "category", "due_at", "notes"])
-        .where("class_id", "=", id)
-        .orderBy(sql`due_at nulls last`)
-        .orderBy("title")
-        .limit(500)
-        .execute();
-      return rows.map((r) => ({
-        id: r.id,
-        title: r.title,
-        kind: r.kind,
-        category: r.category,
-        dueAt: r.due_at ? new Date(r.due_at).toISOString() : null,
-        notes: r.notes,
-      }));
-    });
-    return out ?? reply.code(404).send({ error: "not_found" });
-  });
+  // K12-MB-4 / CP-3: the class's tasks are in classTaskLinks.ts
 
   app.secured("GET", "/v1/classes/:id/attendance-grid", async (caller, req, reply) => {
     const id = (req.params as { id: string }).id;

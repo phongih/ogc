@@ -940,14 +940,20 @@ export interface K12TaskTable {
   org_id: string;
   id: string;
   class_id: string;
-  source: Generated<"managebac">;
-  ext_id: string;
+  source: Generated<"managebac" | "ogc">;
+  ext_id: string | null;
   title: string;
   kind: "formative" | "summative" | "other";
   category: string | null;
   due_at: Date | null;
   notes: string | null;
   fetched_at: Date;
+  /** CP-3: the unit and the criteria it assesses (set in OGC) */
+  unit_id: string | null;
+  criteria: Generated<string[]>;
+  linked_by: string | null;
+  linked_at: Date | null;
+  created_by: string | null;
 }
 export interface StaffAccessTable {
   org_id: string;
