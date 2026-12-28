@@ -44,6 +44,7 @@ import type {
   ReportPeriodsView,
   ReportLearners,
   ReportCard,
+  MyReportCards,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -2183,7 +2184,100 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(
         json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp}/cards/${linh}`)).homeroom?.comment,
       ).toBe("A kind classmate");
+
+      // RC-2: approve, release, the family sees it, reissue with a reason
+      const RC = "l-rc2-test";
+      await su.query("insert into learner (org_id, id, display_name) values ($1, $2, 'Rc Two Tester')", [NOVA, RC]);
+      await su.query(
+        "insert into k12_enrolment (org_id, learner_id, year_id, grade_id, created_by, created_at) values ($1, $2, $3, $4, 'test', now())",
+        [NOVA, RC, yr, gradeId],
+      );
+      await su.query("insert into roster (org_id, class_id, learner_id) values ($1, $2, $3)", [NOVA, A2E, RC]);
+      await su.query(
+        "insert into guardian_link (org_id, guardian_principal_id, learner_id) values ($1, 'iios-principal-guardian-1', $2)",
+        [NOVA, RC],
+      );
+      await su.query(
+        "insert into attendance (org_id, session_id, learner_id, mark, marked_by) select org_id, id, $2, 'present', 'test' from session where class_id = $1 and at < now()",
+        [A2E, RC],
+      );
+      expect(
+        (await setTg({ rows: [{ learnerId: RC, levels: [{ code: "A", score: 6 }], comment: "Steady work this quarter" }], finalise: true }))
+          .statusCode,
+      ).toBe(200);
+      const rp2 = json<{ id: string }>(
+        await admin("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "Quarter 2", kind: "interim", seq: 2 }),
+      ).id;
+      const rowOf = async (period: string, learner: string) =>
+        json<ReportLearners>(await admin("GET", `/v1/school/report-periods/${period}/learners`)).rows.find(
+          (r) => r.learnerId === learner,
+        )!;
+      expect((await rowOf(rp2, RC)).issues).toEqual([]);
+      expect((await ben("POST", `/v1/school/report-periods/${rp2}/approve`, { learnerIds: [RC] })).statusCode).toBe(403);
+      const ap = json<{ approved: number; held: { learnerId: string; reason: string }[] }>(
+        await admin("POST", `/v1/school/report-periods/${rp2}/approve`, { learnerIds: [linh, RC] }),
+      );
+      expect(ap).toMatchObject({ approved: 1, held: [{ learnerId: linh, reason: "issues" }] });
+      expect((await rowOf(rp2, RC)).state).toMatchObject({ approved: true, version: null });
+      // not before the release date the academic manager set
+      expect(
+        json<{ reason: string }>(await admin("POST", `/v1/school/report-periods/${rp}/release`, { learnerIds: [RC] })).reason,
+      ).toBe("before_release_date");
+      const rel = async (body: object) =>
+        json<{ released: number; held: { reason: string }[] }>(
+          await admin("POST", `/v1/school/report-periods/${rp2}/release`, body),
+        );
+      expect(await rel({ learnerIds: [RC] })).toMatchObject({ released: 1 });
+      expect((await rel({ learnerIds: [RC] })).held).toEqual([{ learnerId: RC, reason: "already_released" }]);
+      const cards = json<MyReportCards>(await mai("GET", "/v1/me/report-cards")).learners.find((l) => l.id === RC)!;
+      expect(cards.cards).toMatchObject([{ period: "Quarter 2", version: 1 }]);
+      const v1 = cards.cards[0]!.id;
+      const seen = json<ReportCard>(await mai("GET", `/v1/me/report-cards/${v1}`));
+      expect(seen.released?.version).toBe(1);
+      expect(seen.issues).toEqual([]);
+      expect(seen.subjects.find((x) => x.classId === A2E)?.criteria).toEqual([expect.objectContaining({ code: "A", level: "6" })]);
+      expect((await tara("GET", "/v1/me/report-cards")).statusCode).toBe(403);
+      // a released version is never changed
+      await expect(su.query("update k12_report_release set reason = 'changed'")).rejects.toThrow(/reissue/);
+      // the grade is reopened and changed: the approval and the release no longer hold
+      expect(
+        (
+          await setTg({
+            rows: [{ learnerId: RC, levels: [{ code: "A", score: 7 }], comment: "Steady work this quarter" }],
+            reopen: [RC],
+            finalise: true,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect((await rowOf(rp2, RC)).state).toMatchObject({
+        approved: false,
+        changedSinceApproval: true,
+        version: 1,
+        changedSinceRelease: true,
+      });
+      expect((await rel({ learnerIds: [RC] })).held).toEqual([{ learnerId: RC, reason: "changed_since_approval" }]);
+      await admin("POST", `/v1/school/report-periods/${rp2}/approve`, { learnerIds: [RC] });
+      expect((await rel({ learnerIds: [RC] })).held).toEqual([{ learnerId: RC, reason: "reason_required" }]);
+      expect(await rel({ learnerIds: [RC], reason: "Criterion A corrected" })).toMatchObject({ released: 1 });
+      const again = json<MyReportCards>(await mai("GET", "/v1/me/report-cards")).learners.find((l) => l.id === RC)!;
+      expect(again.cards).toMatchObject([{ version: 2 }]);
+      expect((await mai("GET", `/v1/me/report-cards/${v1}`)).statusCode).toBe(404);
+      const staffCard = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp2}/cards/${RC}`));
+      expect(staffCard.versions?.map((v) => [v.version, v.reason])).toEqual([
+        [2, "Criterion A corrected"],
+        [1, null],
+      ]);
     } finally {
+      await su.query(
+        "set session_replication_role = replica; delete from k12_report_release; set session_replication_role = origin",
+      );
+      await su.query("delete from k12_report_approval");
+      await su.query("delete from attendance where learner_id = 'l-rc2-test'");
+      await su.query("delete from guardian_link where learner_id = 'l-rc2-test'");
+      await su.query("delete from k12_term_grade where learner_id = 'l-rc2-test'");
+      await su.query("delete from roster where learner_id = 'l-rc2-test'");
+      await su.query("delete from k12_enrolment where learner_id = 'l-rc2-test'");
+      await su.query("delete from learner where id = 'l-rc2-test'");
       await su.query("delete from k12_report_comment");
       await su.query("delete from k12_report_period");
       await su.query("delete from k12_term_grade where class_id = $1", [A2E]);

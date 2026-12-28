@@ -1063,6 +1063,28 @@ export interface K12ReportCommentTable {
   set_by: string;
   set_at: Date;
 }
+export interface K12ReportApprovalTable {
+  org_id: string;
+  period_id: string;
+  learner_id: string;
+  hash: string;
+  approved_by: string;
+  approved_at: Date;
+}
+export interface K12ReportReleaseTable {
+  org_id: string;
+  id: string;
+  period_id: string;
+  learner_id: string;
+  version: number;
+  card: unknown;
+  hash: string;
+  reason: string | null;
+  approved_by: string;
+  approved_at: Date;
+  released_by: string;
+  released_at: Date;
+}
 export interface K12CriterionTable {
   org_id: string;
   id: string;
@@ -1614,6 +1636,8 @@ export interface DB {
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;
   k12_report_comment: K12ReportCommentTable;
+  k12_report_approval: K12ReportApprovalTable;
+  k12_report_release: K12ReportReleaseTable;
   k12_course: K12CourseTable;
   k12_class_course: K12ClassCourseTable;
   k12_mb_course: K12MbCourseTable;

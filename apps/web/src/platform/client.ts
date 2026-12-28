@@ -18,6 +18,7 @@ import type {
   ReportPeriodsView,
   ReportLearners,
   ReportCard,
+  MyReportCards,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1965,6 +1966,10 @@ export const platformApi = {
       s,
       `/v1/school/report-periods/${encodeURIComponent(period)}/cards/${encodeURIComponent(learner)}`,
     ),
+  // RC-2: the family's released report cards
+  myReportCards: (s: PlatformSession) => read<MyReportCards>(s, "/v1/me/report-cards"),
+  myReportCard: (s: PlatformSession, id: string) =>
+    read<ReportCard>(s, `/v1/me/report-cards/${encodeURIComponent(id)}`),
   // K12-3c: term grades — a class's (teachers, academic roles), the school's progress
   classTermGrades: (s: PlatformSession, classId: string, term: string) =>
     read<ClassTermGrades>(
@@ -2290,7 +2295,7 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult; students?: StudentsPlan; read?: StudentsRead; step?: StudentsStepResult; staff?: number; teachers?: number; skipped?: number; failed?: number; unmatched?: string[]; following?: number; courseRef?: string; units?: number; linked?: number } & Partial<GenerateResult>)
+  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult; students?: StudentsPlan; read?: StudentsRead; step?: StudentsStepResult; staff?: number; teachers?: number; skipped?: number; failed?: number; unmatched?: string[]; following?: number; courseRef?: string; units?: number; linked?: number; approved?: number; released?: number; undone?: number; held?: { learnerId: string; reason: string }[] } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;
