@@ -13,6 +13,7 @@ import { useI18n } from "../i18n";
 import { formatCenterDateTime } from "../lib/centerTime";
 import { platformApi } from "./client";
 import { useSignedIn } from "./App";
+import { QaPeriodView } from "./schoolQaPeriod";
 
 const LEVEL: Record<QaLevel, { cls: string; label: string }> = {
   green: { cls: "bg-success-weak text-success-ink", label: "On track" },
@@ -46,7 +47,36 @@ function Level({ level }: { level: QaLevel | null }) {
   );
 }
 
+/** QA-1a: the weekly board (QA-0) and the term's measures */
 export function QaTab() {
+  const { t } = useI18n();
+  const [mode, setMode] = useState<"week" | "term">("week");
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label={t("QA")} className="flex gap-2">
+        {(["week", "term"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={mode === k}
+            onClick={() => setMode(k)}
+            className={`rounded-full border px-4 py-1.5 text-sm ${
+              mode === k
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface text-muted hover:bg-surface-2"
+            }`}
+          >
+            {t(k === "week" ? "This week" : "By term")}
+          </button>
+        ))}
+      </div>
+      {mode === "week" ? <QaWeekly /> : <QaPeriodView />}
+    </div>
+  );
+}
+
+function QaWeekly() {
   const { t, locale } = useI18n();
   const s = useSignedIn();
   const [programme, setProgramme] = useState("");

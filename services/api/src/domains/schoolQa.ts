@@ -51,7 +51,7 @@ const weekday = (d: string) => {
 /** homerooms are expected by mid-morning (the end of the first period, roughly) */
 const HOMEROOM_DUE_HOUR = 10;
 
-interface ClassRow {
+export interface ClassRow {
   class_id: string;
   name: string;
   teacher_id: string | null;
@@ -153,7 +153,7 @@ export function registerSchoolQa(app: Api, isK12: (c: Caller) => Promise<boolean
 }
 
 /** The teachers of each class: the main teacher first, then co-teachers. */
-async function teacherNames(tx: TenantTx, classes: ClassRow[]) {
+export async function teacherNames(tx: TenantTx, classes: ClassRow[]) {
   const ids = classes.map((c) => c.class_id);
   const m = new Map<string, string[]>();
   if (!ids.length) return m;

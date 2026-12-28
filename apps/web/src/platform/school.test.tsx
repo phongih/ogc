@@ -920,6 +920,90 @@ describe("School page", () => {
     expect(get).toHaveBeenCalledWith(session, { programme: "", date: "", week: "" });
   });
 
+  it("QA-1a: the term's measures per class, the ones to follow up first; a new thresholds version", async () => {
+    vi.spyOn(platformApi, "school").mockResolvedValue({
+      ...overview,
+      scope: { all: true, manager: false, programmes: [], qa: true },
+    } as typeof overview);
+    vi.spyOn(platformApi, "qaCompliance").mockResolvedValue({
+      thresholds: QA_THRESHOLDS,
+      programmes: [],
+      programme: null,
+      attendance: {
+        date: "2026-12-23",
+        noSchool: false,
+        periods: { total: 0, marked: 0, partial: 0, missing: 0, upcoming: 0 },
+        homerooms: { total: 0, marked: 0, partial: 0, missing: 0 },
+        periodsLevel: null,
+        homeroomsLevel: null,
+        items: [],
+        recurring: [],
+        window: [],
+      },
+      units: {
+        week: "2026-12-21",
+        counts: { prepared: 0, partial: 0, not_started: 0, no_unit: 0, not_ready: 0, excluded: 0 },
+        ratio: null,
+        level: null,
+        items: [],
+      },
+      gradebook: { available: false },
+      generatedAt: "2026-12-23T07:00:00Z",
+    } as unknown as QaCompliance);
+    const th = {
+      version: "2026-12-v1",
+      planWeeks: { green: 0.9, amber: 0.75 },
+      summativeMin: 1,
+      formativeRatio: { green: 2, amber: 1 },
+      weeklyLoad: { green: 3, amber: 4 },
+      unitReview: { green: 0.8, amber: 0.6 },
+      gradedOnTime: { green: 0.9, amber: 0.75 },
+      gradingDays: 14,
+      gradebookComplete: { green: 1, amber: 0.95 },
+      reflection: { green: 0.8, amber: 0.6 },
+      parallel: { green: 1, amber: 2 },
+    };
+    vi.spyOn(platformApi, "qaPeriod").mockResolvedValue({
+      programmes: [{ id: "g1", name: "IB MYP", preset: "ib_myp" }],
+      programme: "g1",
+      terms: [{ id: "t1", label: "Quarter 1", from: "2026-08-10", to: "2026-10-16", semester: false }],
+      term: "t1",
+      semester: false,
+      thresholds: th,
+      versions: [],
+      canSetThresholds: true,
+      metrics: [
+        {
+          key: "planWeeks",
+          scope: "quarter",
+          counts: { green: 1, amber: 0, red: 1, none: 0 },
+          items: [
+            { id: "c1", name: "MYP 1 Arts A", subject: "Arts", teachers: ["Ben"], value: 0.5, detail: "5/10", level: "red" },
+            { id: "c2", name: "MYP 1 Arts B", subject: "Arts", teachers: [], value: 1, detail: "10/10", level: "green" },
+          ],
+        },
+      ],
+      generatedAt: "2026-12-23T07:00:00Z",
+    });
+    const write = vi.spyOn(platformApi, "schoolWrite").mockResolvedValue({ ok: true });
+    renderAt("/school?tab=qa");
+    await userEvent.click(await screen.findByRole("tab", { name: /^(By term|Theo kỳ)$/ }));
+    expect(await screen.findByText("MYP 1 Arts A")).toBeTruthy();
+    expect(screen.getByText("50%")).toBeTruthy();
+    // what is on track shows on asking
+    expect(screen.queryByText("MYP 1 Arts B")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /(Show all|Xem tất cả)/ }));
+    expect(screen.getByText("MYP 1 Arts B")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /(Set new thresholds|Đặt ngưỡng mới)/ }));
+    await userEvent.type(screen.getByPlaceholderText("2027-01-v1"), "2027-v2");
+    await userEvent.click(screen.getByRole("button", { name: /(Save the version|Lưu phiên bản)/ }));
+    expect(write).toHaveBeenCalledWith(
+      session,
+      "/qa/thresholds",
+      expect.objectContaining({ version: "2027-v2", planWeeks: { green: 0.9, amber: 0.75 }, gradingDays: 14 }),
+    );
+  });
+
   it("K12-MB-2b: the timetables are imported chunk by chunk, with what needs fixing", async () => {
     vi.spyOn(platformApi, "school").mockResolvedValue(overview);
     vi.spyOn(platformApi, "schoolManagebac").mockResolvedValue({

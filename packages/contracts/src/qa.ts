@@ -133,3 +133,93 @@ export interface QaCompliance {
   gradebook: QaGradebook | { available: false };
   generatedAt: string;
 }
+
+/*
+ * QA-1a (owner 28/12): the measures of a term (design doc §5.2 quarterly, §5.3 a semester's), per
+ * class (or per grade, or per group of parallel classes), with their thresholds. The thresholds
+ * are versioned: the academic manager or QA sets a new version from a date; a term is measured
+ * with the version in force on its first day, so terms stay comparable.
+ */
+export interface QaPeriodThresholds {
+  version: string;
+  /** a class's school weeks in the term with a unit running */
+  planWeeks: { green: number; amber: number };
+  /** summative tasks a class has in the term, at least */
+  summativeMin: number;
+  /** formative tasks for each summative one */
+  formativeRatio: { green: number; amber: number };
+  /** summative tasks due in one week for a learner of a grade: at most green, at most amber */
+  weeklyLoad: { green: number; amber: number };
+  /** units starting in the term commented on (subject lead, coordinator) before they start */
+  unitReview: { green: number; amber: number };
+  /** summative results graded within gradingDays of the due date */
+  gradedOnTime: { green: number; amber: number };
+  gradingDays: number;
+  /** a semester: summative tasks of the term already due that are fully graded */
+  gradebookComplete: { green: number; amber: number };
+  /** a semester: units ended in the term with a reflection */
+  reflection: { green: number; amber: number };
+  /** a semester: parallel classes' summative counts differ by at most green, at most amber */
+  parallel: { green: number; amber: number };
+}
+export const QA_PERIOD_THRESHOLDS: QaPeriodThresholds = {
+  version: "2026-12-v1",
+  planWeeks: { green: 0.9, amber: 0.75 },
+  summativeMin: 1,
+  formativeRatio: { green: 2, amber: 1 },
+  weeklyLoad: { green: 3, amber: 4 },
+  unitReview: { green: 0.8, amber: 0.6 },
+  gradedOnTime: { green: 0.9, amber: 0.75 },
+  gradingDays: 14,
+  gradebookComplete: { green: 1, amber: 0.95 },
+  reflection: { green: 0.8, amber: 0.6 },
+  parallel: { green: 1, amber: 2 },
+};
+/** at most green → green, at most amber → amber (counts where fewer is better) */
+export const levelAtMost = (
+  v: number | null,
+  t: { green: number; amber: number },
+): QaLevel | null => (v === null ? null : v <= t.green ? "green" : v <= t.amber ? "amber" : "red");
+
+export type QaPeriodMetricKey =
+  | "planWeeks"
+  | "summative"
+  | "formativeRatio"
+  | "weeklyLoad"
+  | "unitReview"
+  | "gradedOnTime"
+  | "mypCriteria"
+  | "gradebookComplete"
+  | "reflection"
+  | "parallel";
+export interface QaPeriodItem {
+  /** a class, a grade (weeklyLoad) or a subject × grade (parallel) */
+  id: string;
+  name: string;
+  subject: string | null;
+  teachers: string[];
+  value: number | null;
+  /** what the value counts, e.g. "7/8 weeks", "max 5 in week of 2026-10-12" */
+  detail: string;
+  level: QaLevel | null;
+}
+export interface QaPeriodMetric {
+  key: QaPeriodMetricKey;
+  /** §5.2 a quarter's (any term) or §5.3 a semester's */
+  scope: "quarter" | "semester";
+  counts: Record<QaLevel | "none", number>;
+  items: QaPeriodItem[];
+}
+export interface QaPeriodReport {
+  programmes: QaProgramme[];
+  programme: string | null;
+  terms: { id: string; label: string; from: string; to: string; semester: boolean }[];
+  term: string | null;
+  semester: boolean;
+  thresholds: QaPeriodThresholds;
+  /** the versions on record, newest first; who may set a new one */
+  versions: { version: string; from: string; current: boolean }[];
+  canSetThresholds: boolean;
+  metrics: QaPeriodMetric[];
+  generatedAt: string;
+}
