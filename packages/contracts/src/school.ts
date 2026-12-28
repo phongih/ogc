@@ -1403,11 +1403,78 @@ export interface ClassGradebook {
     dueAt: string | null;
     source: "managebac" | "ogc";
     unitId: string | null;
+    /** K12-3b: an OGC task's grading — its criteria (levels), points and boundaries, publication */
+    criteria?: { code: string; name: string; scale: CriterionScale }[];
+    maxPoints?: number | null;
+    boundaries?: GradeBoundary[] | null;
+    publishedAt?: string | null;
   }[];
   learners: { id: string; name: string }[];
+  /** K12-3b: the caller grades the class's OGC tasks (its teachers, coordinator, Subject Lead) */
+  canGrade?: boolean;
   cells: GradebookCell[];
   /** the subject's criteria, to name the levels */
   criteria: { code: string; name: string }[];
   /** when the class last had a result */
   lastGradedAt: string | null;
+}
+
+// ── K12-3b: grading in OGC; families see published results ─────────────────────────────────
+/** the lowest points for a grade (DP 1–7): the highest grade reached is given */
+export interface GradeBoundary {
+  grade: string;
+  min: number;
+}
+export function gradeFor(
+  points: number | null,
+  b: GradeBoundary[] | null | undefined,
+): string | null {
+  if (points === null || !b?.length) return null;
+  const hit = [...b].sort((x, y) => y.min - x.min).find((x) => points >= x.min);
+  return hit ? hit.grade : null;
+}
+/** the levels a criterion's scale takes */
+export const SCALE_RANGE: Record<CriterionScale, { min: number; max: number }> = {
+  myp_0_8: { min: 0, max: 8 },
+  pyp_5: { min: 1, max: 5 },
+  dp_1_7: { min: 1, max: 7 },
+  letter_a_e: { min: 1, max: 5 },
+};
+/** how a level reads: PYP's 5 levels by name, letters A–E, numbers otherwise */
+export function levelLabel(scale: CriterionScale | undefined, score: number): string {
+  if (scale === "pyp_5") return PYP_LEVELS[score - 1] ?? String(score);
+  if (scale === "letter_a_e") return "EDCBA"[score - 1] ?? String(score);
+  return String(score);
+}
+/** a result a teacher enters for one learner */
+export interface ResultInput {
+  learnerId: string;
+  status: "graded" | "na" | "exempt" | "complete" | "incomplete";
+  levels?: { code: string; score: number }[];
+  points?: number | null;
+  /** given when there are no boundaries (else OGC works it out from the points) */
+  mark?: string | null;
+  comment?: string | null;
+}
+/** a learner's (or a guardian's child's) published results */
+export interface MyResults {
+  learners: {
+    id: string;
+    name: string;
+    results: {
+      taskId: string;
+      title: string;
+      kind: "formative" | "summative" | "other";
+      className: string;
+      subject: string;
+      dueAt: string | null;
+      publishedAt: string;
+      status: ResultStatus;
+      levels: { code: string; name: string; label: string }[];
+      points: number | null;
+      maxPoints: number | null;
+      mark: string | null;
+      comment: string | null;
+    }[];
+  }[];
 }

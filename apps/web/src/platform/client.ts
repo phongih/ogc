@@ -11,6 +11,8 @@ import type {
   MbPlanUnit,
   GradesRead,
   ClassGradebook,
+  MyResults,
+  ResultInput,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1948,6 +1950,16 @@ export const platformApi = {
     ),
   classTasks: (s: PlatformSession, classId: string) =>
     read<ClassTasksView>(s, `/v1/classes/${encodeURIComponent(classId)}/tasks`),
+  // K12-3b: the learner's (a guardian's children's) published results
+  myResults: (s: PlatformSession) => read<MyResults>(s, "/v1/me/results"),
+  // K12-3b: grade an OGC task; publish it to families
+  gradeTask: (s: PlatformSession, classId: string, taskId: string, results: ResultInput[]) =>
+    result<{ ok: true; saved: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/classes/${encodeURIComponent(classId)}/tasks/${encodeURIComponent(taskId)}/results`,
+      { results },
+    ),
   // K12-3a: a class's gradebook (the class's teachers and the academic roles)
   classGradebook: (s: PlatformSession, classId: string) =>
     read<ClassGradebook>(s, `/v1/classes/${encodeURIComponent(classId)}/gradebook`),

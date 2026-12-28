@@ -31,6 +31,7 @@ import { AccessPage } from "./pages/AccessPage";
 import { IiosConsolePage } from "./pages/IiosConsolePage";
 import { MakeupsPage } from "./pages/MakeupsPage";
 import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
+import { MyResultsPage } from "./pages/MyResultsPage";
 import { MySchedulePage } from "./pages/MySchedulePage";
 import { PublicLearnPage, PublicLessonPage } from "./publicLearn";
 import { ShowcaseOrgRouter } from "./public/modes";
@@ -295,6 +296,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <MySchedulePage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/my-results"
+                element={
+                  <Protected>
+                    <MyResultsPage />
                   </Protected>
                 }
               />

@@ -216,3 +216,63 @@ describe("class gradebook (K12-3a)", () => {
     ).toBeTruthy();
   });
 });
+
+describe("grading an OGC task (K12-3b)", () => {
+  const book: ClassGradebook = {
+    classId: "k1",
+    preset: "ib_dp",
+    terms: [],
+    tasks: [
+      {
+        id: "p1",
+        title: "Paper 1",
+        kind: "summative",
+        dueAt: null,
+        source: "ogc",
+        unitId: null,
+        criteria: [],
+        maxPoints: 40,
+        boundaries: [
+          { grade: "7", min: 33 },
+          { grade: "6", min: 28 },
+        ],
+        publishedAt: null,
+      },
+    ],
+    learners: [{ id: "l1", name: "Learner One" }],
+    cells: [],
+    criteria: [],
+    lastGradedAt: null,
+    canGrade: true,
+  };
+  it("points give the grade from the boundaries; saves, then publishes", async () => {
+    vi.spyOn(platformApi, "classGradebook").mockResolvedValue(book);
+    const grade = vi.spyOn(platformApi, "gradeTask").mockResolvedValue({ ok: true, saved: 1 });
+    const pub = vi.spyOn(platformApi, "classTaskWrite").mockResolvedValue({ ok: true });
+    render(
+      <I18nProvider>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <MemoryRouter>
+            <ClassGradebookTab classId="k1" />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+    await screen.findByText("Paper 1");
+    await userEvent.click(await screen.findByRole("button", { name: /^(Grade this task|Chấm)$/ }));
+    await userEvent.type(screen.getByRole("spinbutton", { name: /Learner One/ }), "35");
+    expect(screen.getByText("→ 7")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^(Save grades|Lưu điểm)$/ }));
+    expect(grade).toHaveBeenCalledWith(session, "k1", "p1", [
+      { learnerId: "l1", status: "graded", levels: [], points: 35, mark: null, comment: null },
+    ]);
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: /(Publish to learners and families|Công bố cho học sinh)/,
+      }),
+    );
+    expect(pub).toHaveBeenCalledWith(session, "k1", "/p1/publish", { publish: true });
+  });
+});
