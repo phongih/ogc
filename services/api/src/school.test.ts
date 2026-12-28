@@ -39,6 +39,8 @@ import type {
   ClassGradebook,
   GradesRead,
   MyResults,
+  ClassTermGrades,
+  TermGradesStatus,
   AuthoredCourseSummary,
   UnitTemplateView,
 } from "@ogc/contracts";
@@ -2030,7 +2032,69 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         200,
       );
       expect(await mine(mai)).toEqual([]);
+
+      // K12-3c: term grades — OGC suggests from the term's results, the teacher sets and finalises
+      const yr = (await su.query("select year_id from k12_class where class_id = $1", [A2E])).rows[0]
+        .year_id as string;
+      let termId = (
+        await su.query("select id from k12_term where year_id = $1 order by starts_on limit 1", [yr])
+      ).rows[0]?.id as string | undefined;
+      if (!termId) {
+        termId = randomUUID();
+        await su.query(
+          "insert into k12_term (org_id, id, year_id, label, starts_on, ends_on) select org_id, $2, id, 'CP3 term', starts_on, ends_on from k12_year where id = $1",
+          [yr, termId],
+        );
+      }
+      const tFrom = (
+        await su.query("select to_char(starts_on, 'YYYY-MM-DD') d from k12_term where id = $1", [termId])
+      ).rows[0].d as string;
+      await su.query("update k12_task set due_at = $2 where id = $1", [
+        essay,
+        `${addDaysTo(tFrom, 3)}T05:00:00Z`,
+      ]);
+      const tg = async (c: Call) =>
+        json<ClassTermGrades>(await c("GET", `/v1/classes/${A2E}/term-grades?term=${termId}`));
+      let tgv = await tg(ben);
+      expect(tgv.term?.id).toBe(termId);
+      const row = tgv.rows.find((r) => r.learnerId === linh)!;
+      expect(row.levels.A).toMatchObject({ set: null, suggested: 6 });
+      expect(row.levels.A!.evidence).toEqual([expect.objectContaining({ task: "Essay", score: 6 })]);
+      // another class's teacher does not see this class at all
+      expect((await tara("GET", `/v1/classes/${A2E}/term-grades?term=${termId}`)).statusCode).toBe(404);
+      const setTg = (body: object) => ben("POST", `/v1/classes/${A2E}/term-grades`, { term: termId, ...body });
+      expect(
+        json<{ reason: string }>(await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 9 }] }] }))
+          .reason,
+      ).toBe("level_out_of_scale");
+      expect(
+        json<{ reason: string }>(await setTg({ rows: [{ learnerId: linh, levels: [{ code: "Z", score: 1 }] }] }))
+          .reason,
+      ).toBe("criterion_not_of_subject");
+      expect(
+        (await setTg({ rows: [{ learnerId: linh, levels: [{ code: "a", score: 7 }], comment: "Steady" }], finalise: true }))
+          .statusCode,
+      ).toBe(200);
+      tgv = await tg(ben);
+      expect(tgv.rows.find((r) => r.learnerId === linh)).toMatchObject({
+        state: "final",
+        comment: "Steady",
+        levels: { A: { set: 7, suggested: 6 } },
+      });
+      expect(
+        json<{ reason: string }>(await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }] }] }))
+          .reason,
+      ).toBe("final");
+      expect(
+        (await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }] }], reopen: [linh] })).statusCode,
+      ).toBe(200);
+      expect((await tg(ben)).rows.find((r) => r.learnerId === linh)!.state).toBe("draft");
+      // the coordinator's view of the year
+      const st = json<TermGradesStatus>(await admin("GET", `/v1/school/term-grades?year=${yr}&term=${termId}`));
+      expect(st.classes.find((c) => c.classId === A2E)).toMatchObject({ draft: 1, final: 0 });
+      expect((await tara("GET", `/v1/school/term-grades?year=${yr}`)).statusCode).toBe(403);
     } finally {
+      await su.query("delete from k12_term_grade where class_id = $1", [A2E]);
       await su.query("delete from k12_result where task_id in (select id from k12_task where class_id = $1)", [A2E]);
       await su.query(
         "delete from roster where class_id = $1 and learner_id = (select id from learner where principal_id = 'iios-principal-learner-1')",

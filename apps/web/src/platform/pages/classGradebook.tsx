@@ -21,6 +21,7 @@ import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
 import { useI18n } from "../../i18n";
 import { ApiError, platformApi } from "../client";
 import { useSignedIn } from "../App";
+import { ClassTermGradesView } from "./classTermGrades";
 
 const KIND_TONE: Record<string, string> = {
   summative: "bg-brand-weak text-brand",
@@ -101,7 +102,7 @@ function CellView({
   );
 }
 
-export function ClassGradebookTab({ classId }: { classId: string }) {
+function TasksGradebook({ classId }: { classId: string }) {
   const { t, locale } = useI18n();
   const s = useSignedIn();
   const q = useQuery({
@@ -586,5 +587,38 @@ function GradePanel({
         ) : null}
       </div>
     </Card>
+  );
+}
+
+/** K12-3c: the gradebook's two views — task results, and the term grades the teacher sets */
+export function ClassGradebookTab({ classId }: { classId: string }) {
+  const { t } = useI18n();
+  const [view, setView] = useState<"tasks" | "term">("tasks");
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label={t("Gradebook")} className="flex gap-2">
+        {(["tasks", "term"] as const).map((k) => (
+          <button
+            key={k}
+            role="tab"
+            type="button"
+            aria-selected={view === k}
+            onClick={() => setView(k)}
+            className={`rounded-full border px-4 py-1.5 text-sm ${
+              view === k
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface text-muted hover:bg-surface-2"
+            }`}
+          >
+            {t(k === "tasks" ? "Tasks" : "Term grades")}
+          </button>
+        ))}
+      </div>
+      {view === "tasks" ? (
+        <TasksGradebook classId={classId} />
+      ) : (
+        <ClassTermGradesView classId={classId} />
+      )}
+    </div>
   );
 }
