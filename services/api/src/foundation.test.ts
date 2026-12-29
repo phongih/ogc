@@ -124,6 +124,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0082_k12_conduct.sql",
           "0083_k12_awards.sql",
           "0084_k12_school_fees.sql",
+          "0085_gdpt_marks.sql",
         ],
       });
     });

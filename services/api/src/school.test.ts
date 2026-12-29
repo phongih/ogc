@@ -55,6 +55,7 @@ import type {
   Invoice,
   MyBilling,
   SchoolFeeGenerate,
+  GdptClassMarks,
   SchoolFeeImportResult,
   SchoolFeesView,
   AwardSuggestion,
@@ -3237,11 +3238,85 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         gradeIds: [gradeId],
       });
       expect(feesAfter.find((i) => i.id === meal)?.status).toBe("pending");
+
+      // HB-1: the GDPT gradebook — ĐĐGtx / giữa kỳ / cuối kỳ, ĐTBmhk, ĐTBmcn, final and reopen
+      const gm = async (c: Call, term = "") =>
+        json<Extract<GdptClassMarks, { gdpt: true }>>(
+          await c("GET", `/v1/classes/${A2E}/gdpt-marks${term ? `?term=${term}` : ""}`),
+        );
+      let gv = await gm(ben);
+      expect(gv).toMatchObject({ gdpt: true, assess: "score", txCount: 2 });
+      expect(gv.semesters.map((x) => x.label)).toEqual(["Học kỳ 1", "Học kỳ 2"]);
+      expect(gv.semester?.label).toBe("Học kỳ 1");
+      const [hk1, hk2] = gv.semesters.map((x) => x.id) as [string, string];
+      const putMarks = (c: Call, term: string, row: object, extra: object = {}) =>
+        c("POST", `/v1/classes/${A2E}/gdpt-marks`, {
+          term,
+          rows: [{ learnerId: linh, ...row }],
+          ...extra,
+        });
+      expect(
+        json<{ reason: string }>(await putMarks(ben, hk1, { tx: ["8", "11"], gk: "7", ck: "9" }))
+          .reason,
+      ).toBe("score_0_10");
+      expect((await putMarks(tara, hk1, { tx: ["8"], gk: null, ck: null })).statusCode).toBe(403);
+      expect(
+        (await putMarks(ben, hk1, { tx: ["8", "7"], gk: "7,5", ck: "9" }, { finalise: true }))
+          .statusCode,
+      ).toBe(200);
+      gv = await gm(ben, hk1);
+      // (8 + 7 + 2·7.5 + 3·9) / 7 = 57 / 7 = 8.14 → 8.1
+      expect(gv.rows.find((r) => r.learnerId === linh)).toMatchObject({
+        tx: ["8", "7"],
+        gk: "7.5",
+        avg: 8.1,
+        state: "final",
+        year: null,
+      });
+      expect(
+        json<{ reason: string }>(await putMarks(ben, hk1, { tx: ["9", "7"], gk: "7.5", ck: "9" }))
+          .reason,
+      ).toBe("final");
+      expect(
+        (await putMarks(ben, hk1, { tx: ["9", "7"], gk: "7.5", ck: "9" }, { reopen: [linh] }))
+          .statusCode,
+      ).toBe(200);
+      expect((await putMarks(ben, hk2, { tx: ["9", "9"], gk: "9", ck: "9" })).statusCode).toBe(200);
+      // HK I (9 + 7 + 15 + 27) / 7 = 8.3; year (8.3 + 2·9) / 3 = 8.77 → 8.8
+      expect((await gm(ben, hk2)).rows.find((r) => r.learnerId === linh)).toMatchObject({
+        avg: 9,
+        year: { assess: "score", avg: 8.8 },
+      });
+      // how the subject is assessed: the coordinator (here the administrator), never with marks in the other mode
+      expect(
+        (await ben("POST", `/v1/classes/${A2E}/gdpt-mode`, { assess: "score", txCount: 3 }))
+          .statusCode,
+      ).toBe(403);
+      expect(
+        json<{ reason: string }>(
+          await admin("POST", `/v1/classes/${A2E}/gdpt-mode`, { assess: "comment", txCount: 2 }),
+        ).reason,
+      ).toBe("has_marks");
+      expect(
+        (await admin("POST", `/v1/classes/${A2E}/gdpt-mode`, { assess: "score", txCount: 3 }))
+          .statusCode,
+      ).toBe(200);
+      expect((await gm(ben, hk2)).rows.find((r) => r.learnerId === linh)).toMatchObject({
+        avg: null,
+        year: null,
+      });
+      await asPreset("ib_myp");
+      expect(json<GdptClassMarks>(await ben("GET", `/v1/classes/${A2E}/gdpt-marks`))).toEqual({
+        gdpt: false,
+      });
+      await asPreset("gdpt_lower");
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
       await su.query("delete from k12_contact_entry");
       await su.query("delete from k12_contact_meeting");
+      await su.query("delete from k12_gdpt_mark");
+      await su.query("update k12_subject set gdpt_assess = null, gdpt_tx = null");
       await su.query("delete from invoice_line where k12_item_id is not null");
       await su.query("delete from invoice where learner_id = 'l-rc2-test'");
       await su.query("delete from k12_fee_optin");
