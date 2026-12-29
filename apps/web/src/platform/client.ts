@@ -29,6 +29,9 @@ import type {
   ConductOverview,
   LearnerConductView,
   ConductRatingsView,
+  AwardsOverview,
+  AwardSuggestion,
+  LearnerAwardsView,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -1980,6 +1983,20 @@ export const platformApi = {
   myReportCards: (s: PlatformSession) => read<MyReportCards>(s, "/v1/me/report-cards"),
   myReportCard: (s: PlatformSession, id: string) =>
     read<ReportCard>(s, `/v1/me/report-cards/${encodeURIComponent(id)}`),
+  // K12-4c: awards
+  awards: (s: PlatformSession) => read<AwardsOverview>(s, "/v1/awards"),
+  awardSuggest: (s: PlatformSession, type: string, programme: string, term: string) =>
+    read<AwardSuggestion[]>(
+      s,
+      `/v1/awards/suggest?${new URLSearchParams({ type, ...(programme ? { programme } : {}), ...(term ? { term } : {}) })}`,
+    ),
+  learnerAwards: (s: PlatformSession, learnerId: string) =>
+    read<LearnerAwardsView>(s, `/v1/awards/learners/${encodeURIComponent(learnerId)}`),
+  awardsWrite: (s: PlatformSession, path: string, body: object) =>
+    result<
+      | { ok: true; id?: string; nominated?: number; held?: { learnerId: string; reason: string }[] }
+      | { ok: false; reason: string }
+    >(s, "POST", `/v1/awards${path}`, body),
   // K12-4b: conduct
   conduct: (s: PlatformSession) => read<ConductOverview>(s, "/v1/conduct"),
   conductLearner: (s: PlatformSession, learnerId: string) =>
