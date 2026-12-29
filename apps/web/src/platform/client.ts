@@ -35,6 +35,7 @@ import type {
   SchoolFeesView,
   SchoolFeeOptins,
   SchoolFeeGenerate,
+  SchoolFeeImportResult,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2018,7 +2019,10 @@ export const platformApi = {
     ),
   schoolFeesWrite: (s: PlatformSession, path: string, body: object) =>
     result<
-      ({ ok: true; id?: string } & Partial<SchoolFeeGenerate>) | { ok: false; reason: string }
+      | ({ ok: true; id?: string; approved?: number } & Partial<SchoolFeeGenerate> & {
+            rows?: SchoolFeeImportResult["rows"];
+          })
+      | { ok: false; reason: string }
     >(s, "POST", `/v1/school-fees${path}`, body),
   // K12-4c: awards
   awards: (s: PlatformSession) => read<AwardsOverview>(s, "/v1/awards"),

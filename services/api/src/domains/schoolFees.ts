@@ -20,6 +20,7 @@ import {
   SCHOOL_FEE_CATEGORIES,
   type SchoolFeeDiscount,
   type SchoolFeeGenerate,
+  type SchoolFeeImportResult,
   type SchoolFeeInvoicePlan,
   type SchoolFeeItem,
   type SchoolFeeOptins,
@@ -262,8 +263,8 @@ export function registerSchoolFees(app: Api, isK12: (c: Caller) => Promise<boole
           canApprove: mayApprove(caller),
         };
       const grades = (
-        await sql<{ id: string; label: string }>`
-          select gr.id, gr.label from k12_grade gr join k12_year y on y.programme_id = gr.programme_id
+        await sql<{ id: string; label: string; number: number }>`
+          select gr.id, gr.label, gr.number from k12_grade gr join k12_year y on y.programme_id = gr.programme_id
            where y.id = ${year.id} order by gr.number`.execute(tx)
       ).rows;
       const items = await itemsOf(tx, year.id);
@@ -384,6 +385,119 @@ export function registerSchoolFees(app: Api, isK12: (c: Caller) => Promise<boole
       })
       .execute();
     return { ok: true, id };
+  });
+
+  // ── K12-4e: a whole fee schedule from Excel (read in the browser), proposed in one go ─────────
+  const sameItem = (a: { name: string; period: string; gradeIds: string[] }, b: typeof a) =>
+    a.name.toLowerCase() === b.name.toLowerCase() &&
+    a.period.toLowerCase() === b.period.toLowerCase() &&
+    [...a.gradeIds].sort().join() === [...b.gradeIds].sort().join();
+  run("/v1/school-fees/import", "fee-import", async (tx, caller, body) => {
+    if (!mayManage(caller)) return no("fee-import", "not_allowed", 403);
+    const B = z
+      .object({
+        yearId: z.string().uuid(),
+        items: z.array(z.unknown()).min(1).max(300),
+        dryRun: z.boolean(),
+      })
+      .strict()
+      .safeParse(body);
+    if (!B.success) return no("fee-import", "invalid", 400);
+    const { yearId, items, dryRun } = B.data;
+    if (!(await tx.selectFrom("k12_year").select("id").where("id", "=", yearId).executeTakeFirst()))
+      return no("fee-import", "not_found", 404);
+    const grades = (
+      await sql<{ id: string }>`
+        select gr.id from k12_grade gr join k12_year y on y.programme_id = gr.programme_id where y.id = ${yearId}`.execute(
+        tx,
+      )
+    ).rows.map((g) => g.id);
+    const have = (await itemsOf(tx, yearId)).filter(
+      (i) => i.status === "pending" || i.status === "approved",
+    );
+    const taken: { name: string; period: string; gradeIds: string[] }[] = [];
+    const rows: SchoolFeeImportResult["rows"] = [];
+    const add: z.infer<typeof ItemBody>[] = [];
+    for (const raw of items) {
+      const P = ItemBody.safeParse({ ...(raw as object), yearId });
+      if (!P.success) {
+        rows.push({ status: "invalid", reason: "invalid" });
+        continue;
+      }
+      const b = P.data;
+      if (b.gradeIds.some((g) => !grades.includes(g))) {
+        rows.push({ status: "invalid", reason: "unknown_grade" });
+        continue;
+      }
+      if (have.some((h) => sameItem(h, b))) {
+        rows.push({ status: "exists" });
+        continue;
+      }
+      if (taken.some((t) => sameItem(t, b))) {
+        rows.push({ status: "duplicate" });
+        continue;
+      }
+      taken.push(b);
+      add.push(b);
+      rows.push({ status: "new" });
+    }
+    if (!dryRun && add.length) {
+      const by = await nameOf(tx, caller);
+      await tx
+        .insertInto("k12_fee_item")
+        .values(
+          add.map((b) => ({
+            org_id: caller.ctx.orgId,
+            id: randomUUID(),
+            year_id: yearId,
+            grade_ids: b.gradeIds,
+            category: b.category,
+            name: b.name,
+            amount_vnd: b.amountVnd,
+            period: b.period,
+            due_date: b.dueDate,
+            optional: b.optional,
+            status: "pending" as const,
+            proposed_by: caller.ctx.principalId,
+            proposed_by_name: by,
+            proposed_at: new Date(caller.now()),
+            decided_by: null,
+            decided_at: null,
+          })),
+        )
+        .execute();
+    }
+    const out: SchoolFeeImportResult = { dryRun, rows, created: dryRun ? 0 : add.length };
+    if (dryRun) return { ok: true, ...out };
+    return {
+      status: 200,
+      body: { ok: true, ...out },
+      audit: {
+        action: "billing:manage",
+        resource: { step: "fee-import", yearId },
+        outcome: "allowed",
+        after: { created: add.length, skipped: rows.length - add.length },
+      },
+    };
+  });
+
+  /** an org admin approves every item of the year proposed by someone else and still pending */
+  run("/v1/school-fees/approve-pending", "fee-items-approve", async (tx, caller, body) => {
+    if (!mayApprove(caller)) return no("fee-items-approve", "not_org_admin", 403);
+    const B = z.object({ yearId: z.string().uuid() }).strict().safeParse(body);
+    if (!B.success) return no("fee-items-approve", "invalid", 400);
+    const r = await tx
+      .updateTable("k12_fee_item")
+      .set({
+        status: "approved",
+        decided_by: caller.ctx.principalId,
+        decided_at: new Date(caller.now()),
+      })
+      .where("year_id", "=", B.data.yearId)
+      .where("status", "=", "pending")
+      .where("proposed_by", "<>", caller.ctx.principalId)
+      .executeTakeFirst();
+    return { ok: true, approved: Number(r.numUpdatedRows) };
   });
 
   /** an org admin decides on an item or a discount — never their own proposal */

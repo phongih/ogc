@@ -11,6 +11,7 @@ import {
   type SchoolFeeCategory,
   type SchoolFeeDiscount,
   type SchoolFeeGenerate,
+  type SchoolFeeImportResult,
   type SchoolFeeItem,
   type SchoolFeesView,
 } from "@ogc/contracts";
@@ -18,8 +19,11 @@ import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../..
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
+import { download, ImportError } from "../../features/studio/importKit";
+import { feeSheetOfFile, feeTemplate, type FeeRowIssue, type FeeSheet } from "../feeImportKit";
 
 const INPUT = "rounded-ogc border border-border bg-surface px-2 py-1 text-sm";
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const vnd = (n: number) => `${n.toLocaleString("vi-VN")} ₫`;
 const CATEGORY: Record<SchoolFeeCategory, string> = {
   tuition: "Tuition",
@@ -110,6 +114,8 @@ function Items({ v }: { v: SchoolFeesView }) {
   const { t } = useI18n();
   const { write, msg } = useFeesWrite();
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const pendingOthers = v.items.filter((i) => i.status === "pending" && !i.mine).length;
   const [signups, setSignups] = useState<string | null>(null);
   const [f, setF] = useState({
     category: "tuition" as SchoolFeeCategory,
@@ -135,7 +141,45 @@ function Items({ v }: { v: SchoolFeesView }) {
             {t("+ Fee item")}
           </button>
         ) : null}
+        {v.canPropose ? (
+          <button
+            type="button"
+            className="text-sm font-semibold text-brand hover:underline"
+            onClick={() => setImporting(!importing)}
+          >
+            {t("Import from Excel")}
+          </button>
+        ) : null}
+        {v.items.length ? (
+          <button
+            type="button"
+            className="text-sm text-muted underline"
+            onClick={() => {
+              const year = v.years.find((y) => y.id === v.yearId);
+              download(
+                feeTemplate(
+                  `BIỂU PHÍ NĂM HỌC: ${year?.label ?? ""} - ${year?.programme ?? ""}`,
+                  v.items
+                    .filter((i) => i.status === "pending" || i.status === "approved")
+                    .map((i) => ({ ...i, gradeLabels: i.gradeIds.map(grade) })),
+                ),
+                `Bieu_phi_${(year?.label ?? "").replace(/[^\w-]+/g, "_")}.xlsx`,
+                XLSX_TYPE,
+              );
+            }}
+          >
+            {t("Export to Excel")}
+          </button>
+        ) : null}
+        {v.canApprove && pendingOthers ? (
+          <span className="ml-auto">
+            <Button onClick={() => void write("/approve-pending", { yearId: v.yearId })}>
+              {t("Approve {n} items waiting", { n: pendingOthers })}
+            </Button>
+          </span>
+        ) : null}
       </div>
+      {importing ? <FeeImport v={v} onDone={() => setImporting(false)} /> : null}
       {adding ? (
         <div className="mt-2 space-y-2 rounded-ogc border border-border p-2 text-sm">
           <div className="flex flex-wrap gap-2">
@@ -324,6 +368,171 @@ function Items({ v }: { v: SchoolFeesView }) {
         </p>
       ) : null}
     </Card>
+  );
+}
+
+const ISSUE: Record<FeeRowIssue, string> = {
+  no_name: "no fee name",
+  bad_amount: "amount not readable (at least 1,000 VND)",
+  no_period: "no instalment, or start and end dates",
+  bad_date: "date not readable (dd/mm/yyyy)",
+  bad_category: "category not known",
+  unknown_grade: "grade not in this year",
+};
+const IMPORT_ERROR: Record<string, string> = {
+  no_header: "No header row: the file needs the columns Nội dung thu and Số tiền.",
+  too_big: "The file is larger than 5 MB.",
+  old_format: "Old .xls files cannot be read: save the file as .xlsx.",
+  unsupported: "Choose an .xlsx or .csv file.",
+};
+const SERVER: Record<SchoolFeeImportResult["rows"][number]["status"], string> = {
+  new: "New",
+  exists: "Already in the schedule",
+  duplicate: "Twice in the file",
+  invalid: "Not valid",
+};
+
+function FeeImport({ v, onDone }: { v: SchoolFeesView; onDone: () => void }) {
+  const { t } = useI18n();
+  const { write, msg } = useFeesWrite();
+  const [sheet, setSheet] = useState<FeeSheet | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [checked, setChecked] = useState<SchoolFeeImportResult["rows"] | null>(null);
+  const [done, setDone] = useState<number | null>(null);
+  const year = v.years.find((y) => y.id === v.yearId);
+  const items = (sheet?.rows.flatMap((r) => (r.item ? [r.item] : [])) ?? []).slice(0, 300);
+  const status = new Map<number, SchoolFeeImportResult["rows"][number]>();
+  if (checked && sheet) {
+    let k = 0;
+    for (const r of sheet.rows) if (r.item && k < checked.length) status.set(r.line, checked[k++]!);
+  }
+  const fresh = checked?.filter((x) => x.status === "new").length ?? 0;
+  return (
+    <div className="mt-2 space-y-2 rounded-ogc border border-border p-3 text-sm">
+      <p className="text-xs text-muted">
+        {t(
+          "Columns: Nhóm, Nội dung thu, Số tiền, Đợt thu, Hạn nộp, Khối áp dụng (numbers or names; empty is every grade), Tự chọn (Có). The finance office's template from EduOS / iPortal (SPL1_Ma, Ngày bắt đầu, Ngày kết thúc…) is read too. Items come in waiting for approval.",
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="file"
+          accept=".xlsx,.csv"
+          aria-label={t("Fee schedule file")}
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            setSheet(null);
+            setChecked(null);
+            setErr(null);
+            setDone(null);
+            if (!f) return;
+            try {
+              const sh = await feeSheetOfFile(f, v.grades);
+              setSheet(sh);
+              const its = sh.rows.flatMap((r) => (r.item ? [r.item] : [])).slice(0, 300);
+              if (its.length) {
+                const r = await write("/import", { yearId: v.yearId, items: its, dryRun: true });
+                if (r.ok && r.rows) setChecked(r.rows);
+              }
+            } catch (x) {
+              setErr(
+                t(
+                  IMPORT_ERROR[x instanceof ImportError ? x.message : ""] ??
+                    "The file could not be read.",
+                ),
+              );
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="text-xs text-brand underline"
+          onClick={() =>
+            download(
+              feeTemplate(
+                `BIỂU PHÍ NĂM HỌC: ${year?.label ?? ""} - ${year?.programme ?? ""}`,
+                null,
+              ),
+              "Mau_bieu_phi.xlsx",
+              XLSX_TYPE,
+            )
+          }
+        >
+          {t("Download the template")}
+        </button>
+      </div>
+      {err ? <p className="text-xs text-danger">{err}</p> : null}
+      {sheet ? (
+        <>
+          {sheet.year && year && !year.label.includes(sheet.year.slice(0, 4)) ? (
+            <p className="text-xs text-amber-ink">
+              {t("The file is for {y}; it will go into {z}.", {
+                y: sheet.year,
+                z: `${year.programme} · ${year.label}`,
+              })}
+            </p>
+          ) : null}
+          {sheet.rows.filter((r) => r.item).length > 300 ? (
+            <p className="text-xs text-amber-ink">{t("Only the first 300 items are read.")}</p>
+          ) : null}
+          <table className="w-full text-xs">
+            <tbody>
+              {sheet.rows.map((r) => {
+                const st = status.get(r.line);
+                const bad = r.issues.length > 0 || (st ? st.status !== "new" : false);
+                return (
+                  <tr key={r.line} className="border-t border-border">
+                    <td className="py-1 pr-2 text-muted">{r.line}</td>
+                    <td className="py-1 pr-2">{r.name || "—"}</td>
+                    <td className="py-1 pr-2">
+                      {r.item
+                        ? `${vnd(r.item.amountVnd)} · ${r.item.period} · ${r.item.dueDate}`
+                        : ""}
+                    </td>
+                    <td className="py-1 pr-2 text-muted">
+                      {r.grades || (r.item ? t("Every grade") : "")}
+                    </td>
+                    <td className={`py-1 ${bad ? "text-danger" : "text-success-ink"}`}>
+                      {r.issues.length
+                        ? r.issues
+                            .map((i) =>
+                              i === "unknown_grade"
+                                ? `${t(ISSUE[i])}: ${r.unknownGrades.join(", ")}`
+                                : t(ISSUE[i]),
+                            )
+                            .join(" · ")
+                        : st
+                          ? t(SERVER[st.status])
+                          : ""}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {done !== null ? (
+            <p role="status" className="text-success-ink">
+              {t("{n} fee items proposed; an org admin approves them.", { n: done })}
+            </p>
+          ) : fresh ? (
+            <Button
+              onClick={async () => {
+                const r = await write("/import", { yearId: v.yearId, items, dryRun: false });
+                if (r.ok) {
+                  setDone(Number((r as unknown as SchoolFeeImportResult).created));
+                  setTimeout(onDone, 2500);
+                }
+              }}
+            >
+              {t("Propose {n} fee items", { n: fresh })}
+            </Button>
+          ) : checked ? (
+            <p className="text-xs text-muted">{t("Nothing new to add.")}</p>
+          ) : null}
+        </>
+      ) : null}
+      {msg ? <p className="text-xs text-danger">{msg}</p> : null}
+    </div>
   );
 }
 

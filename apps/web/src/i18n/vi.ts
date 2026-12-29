@@ -4631,4 +4631,30 @@ export const VI: Record<string, string> = {
   "{n} invoices issued; families see them on their Tuition page.":
     "Đã phát hành {n} hoá đơn; gia đình xem ở trang Học phí.",
   "{n} invoices, {total} in all": "{n} hoá đơn, tổng {total}",
+  "Already in the schedule": "Đã có trong biểu phí",
+  "Approve {n} items waiting": "Duyệt {n} khoản đang chờ",
+  "Choose an .xlsx or .csv file.": "Chọn file .xlsx hoặc .csv.",
+  "Columns: Nhóm, Nội dung thu, Số tiền, Đợt thu, Hạn nộp, Khối áp dụng (numbers or names; empty is every grade), Tự chọn (Có). The finance office's template from EduOS / iPortal (SPL1_Ma, Ngày bắt đầu, Ngày kết thúc…) is read too. Items come in waiting for approval.":
+    "Các cột: Nhóm, Nội dung thu, Số tiền, Đợt thu, Hạn nộp, Khối áp dụng (số hoặc tên khối; để trống là mọi khối), Tự chọn (Có). Mẫu của phòng kế toán dùng trong EduOS / iPortal (SPL1_Ma, Ngày bắt đầu, Ngày kết thúc…) cũng đọc được. Các khoản nhập vào ở trạng thái chờ duyệt.",
+  "Export to Excel": "Xuất Excel",
+  "Fee schedule file": "File biểu phí",
+  "No header row: the file needs the columns Nội dung thu and Số tiền.":
+    "Không thấy dòng tiêu đề: file cần có cột Nội dung thu và Số tiền.",
+  "Nothing new to add.": "Không có khoản mới.",
+  "Old .xls files cannot be read: save the file as .xlsx.":
+    "Không đọc được file .xls cũ: lưu lại thành .xlsx.",
+  "Only the first 300 items are read.": "Chỉ đọc 300 khoản đầu tiên.",
+  "Propose {n} fee items": "Đề xuất {n} khoản thu",
+  "The file is for {y}; it will go into {z}.": "File ghi năm học {y}; các khoản sẽ vào {z}.",
+  "The file is larger than 5 MB.": "File lớn hơn 5 MB.",
+  "Twice in the file": "Trùng trong file",
+  "amount not readable (at least 1,000 VND)": "số tiền không đọc được (tối thiểu 1.000 VND)",
+  "category not known": "nhóm không rõ",
+  "date not readable (dd/mm/yyyy)": "ngày không đọc được (dd/mm/yyyy)",
+  "grade not in this year": "khối không có trong năm học này",
+  "no fee name": "thiếu nội dung thu",
+  "no instalment, or start and end dates": "thiếu đợt thu, hoặc ngày bắt đầu và kết thúc",
+  "{n} fee items proposed; an org admin approves them.":
+    "Đã đề xuất {n} khoản thu; quản trị trường sẽ duyệt.",
+  "The file could not be read.": "Không đọc được file.",
 };
