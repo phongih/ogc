@@ -13,7 +13,12 @@ export interface StudentsApi {
   Banner: ComponentType | null;
   list(): Promise<StudentCard[] | null>;
   /** S-1: where a card's actions go (the Platform only): write a letter, open a class */
-  links?: { letter: (learnerId: string) => string; cls: (classId: string) => string };
+  links?: {
+    letter: (learnerId: string) => string;
+    cls: (classId: string) => string;
+    /** SP-1: the learner's profile (K-12 schools) */
+    profile?: (learnerId: string) => string;
+  };
   /** S-1: shown in place of review queues for teachers ("n waiting → Teaching") */
   Extra?: ComponentType | null;
   /** AV-1: a learner's avatar (character or initials), by learner id — the Platform only */

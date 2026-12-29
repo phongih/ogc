@@ -1072,6 +1072,16 @@ export interface K12HocBaReleaseTable {
   released_by: string;
   released_at: Date;
 }
+export interface K12StudentProfileTable {
+  org_id: string;
+  learner_id: string;
+  nickname: string | null;
+  notes: string | null;
+  support: string | null;
+  updated_by: string;
+  updated_by_name: string;
+  updated_at: Date;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -1902,6 +1912,7 @@ export interface DB {
   k12_term_grade: K12TermGradeTable;
   k12_gdpt_mark: K12GdptMarkTable;
   k12_hoc_ba: K12HocBaTable;
+  k12_student_profile: K12StudentProfileTable;
   k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;

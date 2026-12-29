@@ -1,0 +1,67 @@
+/*
+ * SP-1 (owner 29/12): a learner's profile in a K-12 school — one page for the school (staff, the
+ * academic roles, the homeroom teacher and the learner's teachers) and for the family (the
+ * learner, their parents), each seeing their side. ManageBac's fields stay read-only; OGC keeps
+ * its own (another name, internal notes, support needs), the school side only.
+ */
+export interface StudentProfileGuardian {
+  /** the parent's principal id (to reveal the phone) */
+  id: string;
+  name: string | null;
+  /** "•••• 670"; the full number by "Xem số" (audited) for those allowed */
+  phoneMasked: string | null;
+  canReveal: boolean;
+}
+export interface StudentProfileClass {
+  classId: string;
+  name: string;
+  subject: string | null;
+  programme: string | null;
+  grade: string | null;
+  teachers: string[];
+}
+export interface StudentProfile {
+  side: "school" | "family";
+  learner: {
+    id: string;
+    name: string;
+    nickname: string | null;
+    studentNo: string | null;
+    birthday: string | null;
+    gender: "male" | "female" | null;
+    status: "active" | "graduated" | "left" | null;
+    joinedOn: string | null;
+    /** staff only: the school photo can be loaded */
+    photo: boolean;
+  };
+  enrolments: { programme: string; grade: string | null; year: string; current: boolean }[];
+  homeroom: { name: string; teacher: string | null } | null;
+  advisers: { role: "homeroom" | "cas" | "pp" | "advisor"; teacher: string }[];
+  kpis: {
+    /** homeroom days this school year: (present + late) / recorded */
+    attendance: {
+      rate: number | null;
+      recorded: number;
+      absent: number;
+      excused: number;
+      late: number;
+    };
+    /** tasks of the learner's classes due this school year; graded (the family: published) */
+    tasks: { due: number; graded: number };
+    /** behaviour records in the last 30 days (the family: shared ones) */
+    behaviour: { positive: number; concern: number };
+    /** approved titles and achievements (the family: shared ones) */
+    achievements: number;
+  };
+  guardians: StudentProfileGuardian[];
+  classes: StudentProfileClass[];
+  /** OGC's own fields: the school side only */
+  ogc: {
+    notes: string | null;
+    support: string | null;
+    updatedBy: string | null;
+    updatedAt: string | null;
+  } | null;
+  /** may change OGC's own fields (staff, the academic roles, the homeroom teacher) */
+  canEdit: boolean;
+}

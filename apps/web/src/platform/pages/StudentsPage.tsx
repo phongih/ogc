@@ -15,6 +15,7 @@ import { MissionReviewCard } from "../missions";
 import { SpeakingReviewCard } from "../speaking";
 import { useT } from "../../i18n";
 import { Avatar } from "../avatars";
+import { usePackages } from "../packages";
 
 function ReviewPointer() {
   const t = useT();
@@ -93,6 +94,7 @@ function StudentPhoto({ id, name, fallback }: { id: string; name: string; fallba
 export function PlatformStudentsPage() {
   const s = useSignedIn();
   const teacher = s.role === "teacher";
+  const k12 = usePackages(s).includes("k12");
   const api = useMemo<StudentsApi>(
     () => ({
       key: ["students", s.principalId],
@@ -102,11 +104,12 @@ export function PlatformStudentsPage() {
       links: {
         letter: (id) => `/letters?learner=${encodeURIComponent(id)}`,
         cls: (id) => `/classes/${encodeURIComponent(id)}`,
+        ...(k12 ? { profile: (id: string) => `/students/${encodeURIComponent(id)}` } : {}),
       },
       Extra: teacher ? ReviewPointer : null,
       Avatar: LearnerAvatar,
     }),
-    [s, teacher],
+    [s, teacher, k12],
   );
   return (
     <StudentsApiContext.Provider value={api}>

@@ -1,0 +1,122 @@
+// SP-1: the student profile — the school side edits OGC's notes and reveals a phone; the family
+// side sees no notes.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StudentProfile } from "@ogc/contracts";
+import { I18nProvider } from "../../i18n";
+import { platformApi } from "../client";
+import { StudentProfilePage } from "./StudentProfilePage";
+
+const session = vi.hoisted(() => ({
+  grant: "g",
+  expiresAt: "2099-01-01T00:00:00Z",
+  orgId: "o",
+  orgName: "Trường Thử",
+  principalId: "p",
+  displayName: "Cô Lan",
+  role: "teacher" as "teacher" | "guardian",
+  orgAdmin: false,
+}));
+vi.mock("../App", () => ({
+  useSession: () => ({ session, setSession: () => {} }),
+  useSignedIn: () => session,
+}));
+vi.mock("../children", () => ({ useChildren: () => ({ kids: [], active: "", loaded: true }) }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  cleanup();
+});
+
+const profile = (over: Partial<StudentProfile> = {}): StudentProfile => ({
+  side: "school",
+  learner: {
+    id: "l1",
+    name: "Học sinh A",
+    nickname: null,
+    studentNo: "S001",
+    birthday: "2013-06-28",
+    gender: null,
+    status: "active",
+    joinedOn: null,
+    photo: false,
+  },
+  enrolments: [{ programme: "IB MYP", grade: "MYP 3", year: "2026-2027", current: true }],
+  homeroom: { name: "8A", teacher: "Cô Lan" },
+  advisers: [],
+  kpis: {
+    attendance: { rate: 90.4, recorded: 83, absent: 0, excused: 8, late: 1 },
+    tasks: { due: 12, graded: 9 },
+    behaviour: { positive: 3, concern: 1 },
+    achievements: 0,
+  },
+  guardians: [{ id: "g1", name: "Phụ huynh A", phoneMasked: "•••• 670", canReveal: true }],
+  classes: [
+    {
+      classId: "c1",
+      name: "MYP3 Sciences",
+      subject: "Sciences",
+      programme: "IB MYP",
+      grade: "MYP 3",
+      teachers: ["Thầy Bình"],
+    },
+  ],
+  ogc: { notes: null, support: null, updatedBy: null, updatedAt: null },
+  canEdit: true,
+  ...over,
+});
+const mount = () =>
+  render(
+    <I18nProvider>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={["/students/l1"]}>
+          <Routes>
+            <Route path="/students/:id" element={<StudentProfilePage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nProvider>,
+  );
+
+describe("StudentProfilePage", () => {
+  it("shows the header numbers, edits the school's notes and reveals a parent's phone", async () => {
+    vi.spyOn(platformApi, "studentProfile").mockResolvedValue(profile());
+    const save = vi.spyOn(platformApi, "saveStudentProfile").mockResolvedValue({ ok: true });
+    const reveal = vi
+      .spyOn(platformApi, "revealPhone")
+      .mockResolvedValue({ ok: true, phone: "0901234670" });
+    mount();
+    expect(await screen.findByRole("heading", { name: /Học sinh A/ })).toBeTruthy();
+    expect(screen.getByText("90.4%")).toBeTruthy();
+    expect(screen.getByText("9 / 12")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Sửa" }));
+    await userEvent.type(screen.getByLabelText("Tên gọi khác"), "Jen");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(save).toHaveBeenCalledWith(session, "l1", { nickname: "Jen", notes: "", support: "" });
+    await userEvent.click(screen.getByRole("tab", { name: /Phụ huynh/ }));
+    expect(screen.getByText("•••• 670")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Xem số" }));
+    expect(reveal).toHaveBeenCalledWith(session, "g1");
+    expect(await screen.findByText("0901234670")).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: /Lớp học/ }));
+    expect(screen.getByRole("link", { name: "Mở lớp" })).toBeTruthy();
+  });
+
+  it("shows the family no school notes and no class links", async () => {
+    session.role = "guardian";
+    vi.spyOn(platformApi, "studentProfile").mockResolvedValue(
+      profile({ side: "family", ogc: null, canEdit: false }),
+    );
+    mount();
+    await screen.findByRole("heading", { name: /Học sinh A/ });
+    expect(screen.queryByText("Ghi chú của nhà trường")).toBeNull();
+    expect(screen.queryByRole("link", { name: "← Học sinh" })).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: /Lớp học/ }));
+    expect(screen.queryByRole("link", { name: "Mở lớp" })).toBeNull();
+    session.role = "teacher";
+  });
+});
