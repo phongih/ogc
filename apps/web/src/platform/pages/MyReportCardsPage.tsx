@@ -47,7 +47,11 @@ export function MyReportCardsPage() {
                     <span className="min-w-48 font-medium">{c.period}</span>
                     <span className="text-xs text-muted">
                       {c.programme} · {c.year} ·{" "}
-                      {t("released {d}", { d: c.releasedAt.slice(0, 10) })}
+                      {t("released {d}", {
+                        d: new Date(c.releasedAt).toLocaleDateString("sv-SE", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                        }),
+                      })}
                       {c.version > 1 ? ` · ${t("Version {v}", { v: c.version })}` : ""}
                     </span>
                     <Link
