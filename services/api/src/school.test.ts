@@ -3422,6 +3422,130 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       await expect(su.query("update k12_hoc_ba_release set reason = 'xyz'")).rejects.toThrow(
         /not changed/,
       );
+
+      // HB-3: a GDPT year without its own homerooms — learners grouped by their homeroom in
+      // another current year (its form teacher is their GVCN), else by grade
+      const mypProg = randomUUID();
+      const mypYear = randomUUID();
+      const mypGrade = randomUUID();
+      const mypHr = randomUUID();
+      const taraT = (await su.query("select id from teacher where principal_id = $1", [TARA_P]))
+        .rows[0].id as string;
+      await su.query(
+        "insert into k12_programme (org_id, id, preset, name, created_by, created_at) values ($1, $2, 'ib_myp', 'HB3 MYP', 'test', now())",
+        [NOVA, mypProg],
+      );
+      await su.query(
+        "insert into k12_grade (org_id, id, programme_id, number, label) values ($1, $2, $3, 6, 'MYP 1')",
+        [NOVA, mypGrade, mypProg],
+      );
+      await su.query(
+        "insert into k12_year (org_id, id, programme_id, label, starts_on, ends_on, is_current, created_by, created_at) values ($1, $2, $3, '2026-2027', '2026-08-01', '2027-06-30', true, 'test', now())",
+        [NOVA, mypYear, mypProg],
+      );
+      await su.query(
+        "insert into k12_homeroom (org_id, id, year_id, grade_id, name, teacher_id) values ($1, $2, $3, $4, 'MYP-HR', $5)",
+        [NOVA, mypHr, mypYear, mypGrade, taraT],
+      );
+      for (const [id, name] of [
+        ["l-hb3-a", "Hb Three Alpha"],
+        ["l-hb3-b", "Hb Three Beta"],
+      ]) {
+        await su.query("insert into learner (org_id, id, display_name) values ($1, $2, $3)", [
+          NOVA,
+          id,
+          name,
+        ]);
+        await su.query(
+          "insert into k12_enrolment (org_id, learner_id, year_id, grade_id, created_by, created_at) values ($1, $2, $3, $4, 'test', now())",
+          [NOVA, id, yr, gradeId],
+        );
+      }
+      await su.query(
+        "insert into k12_enrolment (org_id, learner_id, year_id, grade_id, created_by, created_at) values ($1, 'l-hb3-a', $2, $3, 'test', now())",
+        [NOVA, mypYear, mypGrade],
+      );
+      await su.query(
+        "insert into k12_homeroom_member (org_id, year_id, learner_id, homeroom_id) values ($1, $2, 'l-hb3-a', $3)",
+        [NOVA, mypYear, mypHr],
+      );
+      const borrowed = `b:${mypHr}:${yr}`;
+      const byGrade = `g:${gradeId}:${yr}`;
+      const adminGroups = (await hbv(admin)).homerooms.map((h) => h.id);
+      expect(adminGroups).toEqual(expect.arrayContaining([hr, borrowed, byGrade]));
+      const taraGroups = json<HocBaView>(
+        await tara("GET", `/v1/school/hoc-ba?year=${yr}`),
+      ).homerooms.map((h) => h.id);
+      expect(taraGroups).toContain(borrowed);
+      expect(taraGroups).not.toContain(byGrade);
+      const tb = json<HocBaView>(
+        await tara("GET", `/v1/school/hoc-ba?year=${yr}&homeroom=${borrowed}`),
+      );
+      expect(tb).toMatchObject({ canComment: true, canRelease: false });
+      expect(tb.rows.map((r) => [r.learnerId, r.card.homeroom])).toEqual([["l-hb3-a", "MYP-HR"]]);
+      expect(
+        json<HocBaView>(
+          await admin("GET", `/v1/school/hoc-ba?year=${yr}&homeroom=${byGrade}`),
+        ).rows.map((r) => r.learnerId),
+      ).toContain("l-hb3-b");
+      // the form teacher rates conduct and writes the học bạ comment of the borrowed group
+      expect(
+        json<ConductRatingsView>(
+          await tara(
+            "GET",
+            `/v1/conduct/ratings?homeroom=${encodeURIComponent(borrowed)}&term=${hk1}`,
+          ),
+        ).learners.map((l) => l.id),
+      ).toEqual(["l-hb3-a"]);
+      expect(
+        (
+          await tara("POST", "/v1/conduct/ratings", {
+            homeroomId: borrowed,
+            term: hk1,
+            rows: [{ learnerId: "l-hb3-a", rating: "kha" }],
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        json<{ reason: string }>(
+          await tara("POST", "/v1/conduct/ratings", {
+            homeroomId: borrowed,
+            term: hk1,
+            rows: [{ learnerId: "l-hb3-b", rating: "kha" }],
+          }),
+        ).reason,
+      ).toBe("not_in_homeroom");
+      expect(
+        (await tara("POST", "/v1/conduct/ratings", { homeroomId: byGrade, term: hk1, rows: [] }))
+          .statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await tara("POST", "/v1/school/hoc-ba/comment", {
+            yearId: yr,
+            learnerId: "l-hb3-a",
+            comment: "Ngoan.",
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await tara("POST", "/v1/school/hoc-ba/comment", {
+            yearId: yr,
+            learnerId: "l-hb3-b",
+            comment: "x",
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await admin("POST", "/v1/conduct/ratings", {
+            homeroomId: byGrade,
+            term: hk1,
+            rows: [{ learnerId: "l-hb3-b", rating: "tot" }],
+          })
+        ).statusCode,
+      ).toBe(200);
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
@@ -3432,6 +3556,18 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         "set session_replication_role = replica; delete from k12_hoc_ba_release; set session_replication_role = origin",
       );
       await su.query("delete from k12_hoc_ba");
+      await su.query("delete from k12_conduct where learner_id like 'l-hb3-%'");
+      await su.query("delete from k12_homeroom_member where learner_id like 'l-hb3-%'");
+      await su.query("delete from k12_homeroom where name = 'MYP-HR'");
+      await su.query("delete from k12_enrolment where learner_id like 'l-hb3-%'");
+      await su.query("delete from learner where id like 'l-hb3-%'");
+      await su.query(
+        "delete from k12_year where programme_id in (select id from k12_programme where name = 'HB3 MYP')",
+      );
+      await su.query(
+        "delete from k12_grade where programme_id in (select id from k12_programme where name = 'HB3 MYP')",
+      );
+      await su.query("delete from k12_programme where name = 'HB3 MYP'");
       await su.query("update k12_subject set gdpt_assess = null, gdpt_tx = null");
       await su.query("delete from invoice_line where k12_item_id is not null");
       await su.query("delete from invoice where learner_id = 'l-rc2-test'");

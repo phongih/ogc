@@ -26,6 +26,7 @@ import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope } from "./academicScope.js";
 import { schoolLearners, sideFor, whoAmI, type Me } from "./contactBook.js";
+import { groupsFor, writesGroup, type GdptYear } from "./gdptGroups.js";
 
 const VN = 7 * 3600_000;
 const vnDay = (ms: number) => new Date(ms + VN).toISOString().slice(0, 10);
@@ -85,18 +86,18 @@ const rows = (tx: TenantTx) =>
     ])
     .where("b.hidden_at", "is", null);
 
-/** the homerooms (current years) the caller rates */
+/** the groups (current years) the caller rates: homerooms, and for GDPT years HB-3's groups */
 async function homeroomsOf(tx: TenantTx, c: Caller, me: Me) {
-  const sc = await academicScope(tx, c);
-  return (
-    await sql<{ id: string; name: string; year_id: string; programme_id: string; preset: string }>`
-      select h.id, h.name, h.year_id, y.programme_id, g.preset
-        from k12_homeroom h join k12_year y on y.id = h.year_id and y.is_current
-        join k12_programme g on g.id = y.programme_id
-       where ${sc.all} or h.teacher_id = ${me.teacherId ?? "-"}
-          or y.programme_id = any(${sc.programmes.size ? [...sc.programmes] : ["00000000-0000-0000-0000-000000000000"]}::uuid[])
-       order by h.name`.execute(tx)
+  const years = (
+    await sql<GdptYear>`
+      select y.id, y.programme_id, g.preset, g.name as programme
+        from k12_year y join k12_programme g on g.id = y.programme_id
+       where y.is_current`.execute(tx)
   ).rows;
+  const sc = await academicScope(tx, c);
+  return (await groupsFor(tx, c, me, years, sc))
+    .filter((g) => writesGroup(sc, me, g))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function registerConduct(app: Api, isK12: (c: Caller) => Promise<boolean>): void {
@@ -136,7 +137,7 @@ export function registerConduct(app: Api, isK12: (c: Caller) => Promise<boolean>
         records: recent.map((r) => view(r as Row, me.pid)),
         homerooms: (await homeroomsOf(tx, caller, me)).map((h) => ({
           id: h.id,
-          name: h.name,
+          name: h.kind === "homeroom" ? h.name : `${h.name} · ${h.programme}`,
           gdpt: h.preset.startsWith("gdpt_"),
         })),
         children: [],
@@ -339,7 +340,7 @@ export function registerConduct(app: Api, isK12: (c: Caller) => Promise<boolean>
       if (!h) return null;
       const terms = (
         await sql<{ id: string; label: string }>`
-          select id, label from k12_term where year_id = ${h.year_id} order by starts_on, ends_on desc`.execute(
+          select id, label from k12_term where year_id = ${h.yearId} order by starts_on, ends_on desc`.execute(
           tx,
         )
       ).rows;
@@ -352,14 +353,14 @@ export function registerConduct(app: Api, isK12: (c: Caller) => Promise<boolean>
           comment: string | null;
         }>`
           select l.id, l.display_name as name, c.rating, c.comment
-            from k12_homeroom_member m join learner l on l.id = m.learner_id
-            left join k12_conduct c on c.learner_id = l.id and c.year_id = ${h.year_id}
+            from learner l
+            left join k12_conduct c on c.learner_id = l.id and c.year_id = ${h.yearId}
                  and c.term_id is not distinct from ${term}::uuid
-           where m.homeroom_id = ${h.id}
+           where l.id = any(${h.members.length ? h.members : ["-"]}::text[])
            order by l.display_name`.execute(tx)
       ).rows;
       return {
-        homeroom: { id: h.id, name: h.name },
+        homeroom: { id: h.id, name: h.kind === "homeroom" ? h.name : `${h.name} · ${h.programme}` },
         gdpt: h.preset.startsWith("gdpt_"),
         terms,
         term,
@@ -370,7 +371,7 @@ export function registerConduct(app: Api, isK12: (c: Caller) => Promise<boolean>
   });
   const RatingsBody = z
     .object({
-      homeroomId: z.string().uuid(),
+      homeroomId: z.string().min(1).max(120),
       term: z.string().uuid().nullable(),
       rows: z
         .array(
@@ -413,25 +414,17 @@ export function registerConduct(app: Api, isK12: (c: Caller) => Promise<boolean>
           .selectFrom("k12_term")
           .select("id")
           .where("id", "=", b.term)
-          .where("year_id", "=", h.year_id)
+          .where("year_id", "=", h.yearId)
           .executeTakeFirst();
         if (!t) return no("not_found", 404);
       }
-      const members = new Set(
-        (
-          await tx
-            .selectFrom("k12_homeroom_member")
-            .select("learner_id")
-            .where("homeroom_id", "=", h.id)
-            .execute()
-        ).map((m) => m.learner_id),
-      );
+      const members = new Set(h.members);
       if (b.rows.some((r) => !members.has(r.learnerId))) return no("not_in_homeroom");
       const now = new Date(caller.now());
       let saved = 0;
       for (const r of b.rows) {
         await sql`
-          delete from k12_conduct where learner_id = ${r.learnerId} and year_id = ${h.year_id}
+          delete from k12_conduct where learner_id = ${r.learnerId} and year_id = ${h.yearId}
              and term_id is not distinct from ${b.term}::uuid`.execute(tx);
         if (!r.rating) continue;
         await tx
@@ -440,7 +433,7 @@ export function registerConduct(app: Api, isK12: (c: Caller) => Promise<boolean>
             org_id: caller.ctx.orgId,
             id: randomUUID(),
             learner_id: r.learnerId,
-            year_id: h.year_id,
+            year_id: h.yearId,
             term_id: b.term,
             rating: r.rating,
             comment: r.comment || null,

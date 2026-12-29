@@ -33,6 +33,7 @@ import {
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope, type AcademicScope } from "./academicScope.js";
+import { groupsFor, groupsOfYear, writesGroup } from "./gdptGroups.js";
 import { whoAmI } from "./contactBook.js";
 import { assessOf, semestersOf, termResult, txCountOf, yearResult } from "./schoolGdpt.js";
 
@@ -49,26 +50,14 @@ export function hocBaHash(c: HocBa): string {
   return createHash("sha256").update(JSON.stringify(c)).digest("hex");
 }
 
-type Year = { id: string; label: string; programme: string; programme_id: string };
+type Year = { id: string; label: string; programme: string; programme_id: string; preset: string };
 async function yearsOf(tx: TenantTx): Promise<Year[]> {
   return (
     await sql<Year>`
-      select y.id, y.label, g.name as programme, g.id as programme_id
+      select y.id, y.label, g.name as programme, g.id as programme_id, g.preset
         from k12_year y join k12_programme g on g.id = y.programme_id
        where g.preset = any(${SECONDARY}::text[]) and (y.is_current or y.starts_on <= now())
        order by y.starts_on desc, g.sort, g.name limit 24`.execute(tx)
-  ).rows;
-}
-
-/** the homerooms of a year the caller reads (all for the academic roles; else their own) */
-async function homeroomsOf(tx: TenantTx, c: Caller, sc: AcademicScope, year: Year) {
-  const me = await whoAmI(tx, c);
-  const academic = sc.all || sc.qa || sc.programmes.has(year.programme_id);
-  return (
-    await sql<{ id: string; name: string }>`
-      select h.id, h.name from k12_homeroom h
-       where h.year_id = ${year.id} and (${academic} or h.teacher_id = ${me?.teacherId ?? "-"})
-       order by h.name`.execute(tx)
   ).rows;
 }
 
@@ -89,20 +78,17 @@ export async function hocBaOf(
       student_no: string | null;
       birthday: Date | string | null;
       grade: string | null;
-      homeroom: string | null;
-      teacher: string | null;
     }>`
-      select l.id, l.display_name as name, s.student_no, s.birthday, gr.label as grade,
-             h.name as homeroom, t.name as teacher
+      select l.id, l.display_name as name, s.student_no, s.birthday, gr.label as grade
         from learner l
         left join k12_student s on s.learner_id = l.id
         left join k12_enrolment e on e.learner_id = l.id and e.year_id = ${year.id}
         left join k12_grade gr on gr.id = e.grade_id
-        left join k12_homeroom_member m on m.learner_id = l.id and m.year_id = ${year.id}
-        left join k12_homeroom h on h.id = m.homeroom_id
-        left join teacher t on t.id = h.teacher_id
        where l.id = any(${learnerIds}::text[])`.execute(tx)
   ).rows;
+  // HB-3: the learner's group — the year's homeroom, or their homeroom in another current year
+  const groups = await groupsOfYear(tx, year);
+  const groupOf = (id: string) => groups.find((g) => g.members.includes(id));
   const classes = (
     await sql<{
       learner_id: string;
@@ -144,8 +130,9 @@ export async function hocBaOf(
     (
       await sql<{ learner_id: string; n: number }>`
         select a.learner_id, count(distinct a.on_date)::int as n
-          from k12_homeroom_attendance a join k12_homeroom h on h.id = a.homeroom_id
-         where h.year_id = ${year.id} and a.mark in ('absent', 'excused')
+          from k12_homeroom_attendance a, k12_year y
+         where y.id = ${year.id} and a.on_date between y.starts_on and y.ends_on
+           and a.mark in ('absent', 'excused')
            and a.learner_id = any(${learnerIds}::text[])
          group by a.learner_id`.execute(tx)
     ).rows.map((r) => [r.learner_id, r.n]),
@@ -229,8 +216,8 @@ export async function hocBaOf(
       programme: year.programme,
       year: year.label,
       grade: p.grade,
-      homeroom: p.homeroom,
-      homeroomTeacher: p.teacher,
+      homeroom: groupOf(p.id)?.kind === "grade" ? null : (groupOf(p.id)?.name ?? null),
+      homeroomTeacher: groupOf(p.id)?.teacher ?? null,
       subjects,
       conduct: cond,
       learning,
@@ -259,17 +246,6 @@ async function releasesOf(tx: TenantTx, yearId: string, learnerIds: string[]) {
   );
 }
 
-async function homeroomTeacherIs(tx: TenantTx, c: Caller, homeroomId: string) {
-  const me = await whoAmI(tx, c);
-  if (!me?.teacherId) return false;
-  return !!(await tx
-    .selectFrom("k12_homeroom")
-    .select("id")
-    .where("id", "=", homeroomId)
-    .where("teacher_id", "=", me.teacherId)
-    .executeTakeFirst());
-}
-
 export function registerSchoolHocBa(app: Api, isK12: (c: Caller) => Promise<boolean>): void {
   const academic = (c: Caller) => c.ctx.role === "staff" || c.ctx.role === "teacher";
 
@@ -292,14 +268,26 @@ export function registerSchoolHocBa(app: Api, isK12: (c: Caller) => Promise<bool
         canRelease: false,
       };
       if (!year) return empty;
-      const homerooms = await homeroomsOf(tx, caller, sc, year);
-      const h = homerooms.find((x) => x.id === q.homeroom) ?? homerooms[0];
+      const me = await whoAmI(tx, caller);
+      const groups = await groupsFor(tx, caller, me, [year], sc);
+      const homerooms = groups.map((g) => ({
+        id: g.id,
+        name: g.kind === "grade" ? `${g.name} (${g.programme})` : g.name,
+      }));
+      const h = groups.find((x) => x.id === q.homeroom) ?? groups[0];
       if (!h) return { ...empty, homerooms };
-      const ids = (
-        await sql<{ learner_id: string }>`
-          select m.learner_id from k12_homeroom_member m join learner l on l.id = m.learner_id
-           where m.homeroom_id = ${h.id} order by l.display_name`.execute(tx)
-      ).rows.map((r) => r.learner_id);
+      const names = new Map(
+        (
+          await tx
+            .selectFrom("learner")
+            .select(["id", "display_name"])
+            .where("id", "in", h.members.length ? h.members : ["-"])
+            .execute()
+        ).map((l) => [l.id, l.display_name]),
+      );
+      const ids = [...h.members].sort((a, b) =>
+        (names.get(a) ?? "").localeCompare(names.get(b) ?? ""),
+      );
       const cards = await hocBaOf(tx, year, ids);
       const rel = await releasesOf(tx, year.id, ids);
       return {
@@ -321,10 +309,7 @@ export function registerSchoolHocBa(app: Api, isK12: (c: Caller) => Promise<bool
             },
           ];
         }),
-        canComment:
-          sc.all ||
-          sc.programmes.has(year.programme_id) ||
-          (await homeroomTeacherIs(tx, caller, h.id)),
+        canComment: writesGroup(sc, me, h),
         canRelease: sc.manager,
       };
     });
@@ -385,16 +370,9 @@ export function registerSchoolHocBa(app: Api, isK12: (c: Caller) => Promise<bool
         },
       });
       const me = await whoAmI(tx, caller);
-      const hr = (
-        await sql<{ teacher_id: string | null }>`
-          select h.teacher_id from k12_homeroom_member m join k12_homeroom h on h.id = m.homeroom_id
-           where m.learner_id = ${b.learnerId} and m.year_id = ${year.id}`.execute(tx)
-      ).rows[0];
-      if (!hr) return deny("not_in_homeroom", 422);
-      const may =
-        sc.all ||
-        sc.programmes.has(year.programme_id) ||
-        (!!me?.teacherId && hr.teacher_id === me.teacherId);
+      const g = (await groupsOfYear(tx, year)).find((x) => x.members.includes(b.learnerId));
+      if (!g) return deny("not_in_homeroom", 422);
+      const may = writesGroup(sc, me, g);
       if (!may) return deny("not_allowed");
       const v = {
         comment: b.comment || null,
