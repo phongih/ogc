@@ -52,6 +52,10 @@ import type {
   ContactBookView,
   ConductOverview,
   AwardsOverview,
+  Invoice,
+  MyBilling,
+  SchoolFeeGenerate,
+  SchoolFeesView,
   AwardSuggestion,
   LearnerAwardsView,
   ConductRatingsView,
@@ -1580,10 +1584,10 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           ])
         ).rows[0]?.id as string | undefined;
         if (!had) return subject(name, group);
-        await su.query(
-          "update k12_subject set group_name = $2, active = true where id = $1",
-          [had, group],
-        );
+        await su.query("update k12_subject set group_name = $2, active = true where id = $1", [
+          had,
+          group,
+        ]);
         await su.query("update k12_criterion set active = false where subject_id = $1", [had]);
         return had;
       };
@@ -1657,9 +1661,11 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         "Processing and evaluating",
         "Reflecting on the impacts of science",
       ]);
-      expect(view.subjects.find((x) => x.id === pp)!.criteria.map((c) => c.code + c.name)).toEqual(
-        ["APlanning", "BApplying skills", "CReflecting"],
-      );
+      expect(view.subjects.find((x) => x.id === pp)!.criteria.map((c) => c.code + c.name)).toEqual([
+        "APlanning",
+        "BApplying skills",
+        "CReflecting",
+      ]);
       // the Subject Lead changes their group's criteria only
       const add = (c: Call, subjectId: string, code: string) =>
         c("POST", "/v1/school/criteria", { subjectId, code, name: "Extra", scale: "myp_0_8" });
@@ -1682,8 +1688,14 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       lead = "";
       expect((await add(await as(BEN_P), litt, "F")).statusCode).toBe(403);
     } finally {
-      if (lead) await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1", [lead]);
-      await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1", [coord]);
+      if (lead)
+        await su.query(
+          "update k12_position set ended_at = now(), ended_by = 'test' where id = $1",
+          [lead],
+        );
+      await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1", [
+        coord,
+      ]);
     }
   });
 
@@ -1693,7 +1705,11 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     const tara = await as(TARA_P);
     const BEN_P = "iios-principal-teacher-2";
     const coord = json<{ id: string }>(
-      await admin("POST", "/v1/school/positions", { principal: TARA_P, kind: "coordinator", programme: myp }),
+      await admin("POST", "/v1/school/positions", {
+        principal: TARA_P,
+        kind: "coordinator",
+        programme: myp,
+      }),
     ).id;
     let lead = "";
     try {
@@ -1718,7 +1734,12 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const ben = await as(BEN_P);
       const crit = async (code: string) =>
         json<{ id: string }>(
-          await tara("POST", "/v1/school/criteria", { subjectId, code, name: `Crit ${code}`, scale: "myp_0_8" }),
+          await tara("POST", "/v1/school/criteria", {
+            subjectId,
+            code,
+            name: `Crit ${code}`,
+            scale: "myp_0_8",
+          }),
         ).id;
       const cA = await crit("A");
       await crit("B");
@@ -1727,23 +1748,36 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const frame = { ...place, unitsMin: 2, weeks: 6, summativeMin: 1, submitBy: "2020-01-01" };
       expect((await ben("POST", "/v1/school/frames", frame)).statusCode).toBe(403);
       expect((await tara("POST", "/v1/school/frames", frame)).statusCode).toBe(200);
-      expect((await tara("POST", "/v1/school/frames", { ...frame, unitsMax: 1 })).statusCode).toBe(422);
+      expect((await tara("POST", "/v1/school/frames", { ...frame, unitsMax: 1 })).statusCode).toBe(
+        422,
+      );
       // the plan: a course of the subject, picked by the Subject Lead
       const other = json<{ ref: string }>(
-        await sam("POST", "/v1/courses", { title: "Not this subject", school: { subject: o.subjects.find((x) => x.programmeId === myp && x.id !== subjectId)!.id } }),
+        await sam("POST", "/v1/courses", {
+          title: "Not this subject",
+          school: {
+            subject: o.subjects.find((x) => x.programmeId === myp && x.id !== subjectId)!.id,
+          },
+        }),
       ).ref;
       expect(
-        json<{ reason: string }>(await ben("POST", "/v1/school/plans", { ...place, courseRef: other })).reason,
+        json<{ reason: string }>(
+          await ben("POST", "/v1/school/plans", { ...place, courseRef: other }),
+        ).reason,
       ).toBe("course_not_of_subject");
       const ref = json<{ ref: string }>(
-        await sam("POST", "/v1/courses", { title: "CP2 plan", school: { subject: subjectId, grade: g.id } }),
+        await sam("POST", "/v1/courses", {
+          title: "CP2 plan",
+          school: { subject: subjectId, grade: g.id },
+        }),
       ).ref;
       const planId = json<{ id: string }>(
         await ben("POST", "/v1/school/plans", { ...place, courseRef: ref }),
       ).id;
-      expect((await ben("POST", "/v1/school/plans", { ...place, courseRef: ref })).statusCode).toBe(409);
-      const view = async () =>
-        json<PlansView>(await ben("GET", `/v1/school/plans?year=${myp26}`));
+      expect((await ben("POST", "/v1/school/plans", { ...place, courseRef: ref })).statusCode).toBe(
+        409,
+      );
+      const view = async () => json<PlansView>(await ben("GET", `/v1/school/plans?year=${myp26}`));
       let v = await view();
       expect(v.canFrame).toBe(false);
       expect(v.canPlan).toEqual([subjectId]);
@@ -1758,10 +1792,20 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).id;
       await sam("POST", `/v1/courses/${ref}/units`, { title: "Two", weeks: 3 });
       expect(
-        (await sam("POST", `/v1/courses/${ref}/units/${u1}`, { revision: 1, summativeCriteria: [randomUUID()] })).statusCode,
+        (
+          await sam("POST", `/v1/courses/${ref}/units/${u1}`, {
+            revision: 1,
+            summativeCriteria: [randomUUID()],
+          })
+        ).statusCode,
       ).toBe(422);
       expect(
-        (await sam("POST", `/v1/courses/${ref}/units/${u1}`, { revision: 1, summativeCriteria: [cA] })).statusCode,
+        (
+          await sam("POST", `/v1/courses/${ref}/units/${u1}`, {
+            revision: 1,
+            summativeCriteria: [cA],
+          })
+        ).statusCode,
       ).toBe(200);
       p = (await view()).plans.find((x) => x.id === planId)!;
       expect(p.check.units.ok).toBe(true);
@@ -1774,19 +1818,32 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const step = (c: Call, body: object) => c("POST", `/v1/school/plans/${planId}`, body);
       expect((await step(ben, { action: "submit" })).statusCode).toBe(200);
       expect((await step(ben, { action: "approve" })).statusCode).toBe(403);
-      expect(json<{ reason: string }>(await step(tara, { action: "return" })).reason).toBe("note_required");
+      expect(json<{ reason: string }>(await step(tara, { action: "return" })).reason).toBe(
+        "note_required",
+      );
       expect((await step(tara, { action: "return", note: "Add B" })).statusCode).toBe(200);
-      expect((await view()).plans.find((x) => x.id === planId)).toMatchObject({ state: "draft", returnNote: "Add B" });
+      expect((await view()).plans.find((x) => x.id === planId)).toMatchObject({
+        state: "draft",
+        returnNote: "Add B",
+      });
       expect((await step(tara, { action: "submit" })).statusCode).toBe(200);
-      expect(json<{ reason: string }>(await step(tara, { action: "approve" })).reason).toBe("own_step");
+      expect(json<{ reason: string }>(await step(tara, { action: "approve" })).reason).toBe(
+        "own_step",
+      );
       expect(json<{ ok: boolean }>(await step(admin, { action: "approve" })).ok).toBe(true);
       v = await view();
-      expect(v.plans.find((x) => x.id === planId)).toMatchObject({ state: "approved", returnNote: null });
+      expect(v.plans.find((x) => x.id === planId)).toMatchObject({
+        state: "approved",
+        returnNote: null,
+      });
       expect((await step(tara, { action: "archive" })).statusCode).toBe(200);
       expect((await view()).plans.find((x) => x.id === planId)).toBeUndefined();
     } finally {
       for (const id of [lead, coord].filter(Boolean))
-        await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1 and ended_at is null", [id]);
+        await su.query(
+          "update k12_position set ended_at = now(), ended_by = 'test' where id = $1 and ended_at is null",
+          [id],
+        );
     }
   });
 
@@ -1795,7 +1852,11 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     const sam = await as(SAM);
     const tara = await as(TARA_P);
     const coord = json<{ id: string }>(
-      await admin("POST", "/v1/school/positions", { principal: TARA_P, kind: "coordinator", programme: myp }),
+      await admin("POST", "/v1/school/positions", {
+        principal: TARA_P,
+        kind: "coordinator",
+        programme: myp,
+      }),
     ).id;
     try {
       const o = await overview(sam);
@@ -1849,7 +1910,10 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const place = { yearId: myp26, subjectId, gradeId: g.id };
       expect(
         json<{ reason: string }>(
-          await tara("POST", "/v1/school/plans/from-managebac", { ...place, unitIds: [randomUUID()] }),
+          await tara("POST", "/v1/school/plans/from-managebac", {
+            ...place,
+            unitIds: [randomUUID()],
+          }),
         ).reason,
       ).toBe("not_of_subject");
       const made = json<{ ok: boolean; id: string; courseRef: string; units: number }>(
@@ -1857,13 +1921,19 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       );
       expect(made).toMatchObject({ ok: true, units: 1 });
       expect(
-        (await tara("POST", "/v1/school/plans/from-managebac", { ...place, unitIds: [now] })).statusCode,
+        (await tara("POST", "/v1/school/plans/from-managebac", { ...place, unitIds: [now] }))
+          .statusCode,
       ).toBe(409);
       // the copy is an OGC unit (editable), with its planner and start
-      const copied = json<CourseUnitsView>(await tara("GET", `/v1/courses/${made.courseRef}/units`))
-        .units;
+      const copied = json<CourseUnitsView>(
+        await tara("GET", `/v1/courses/${made.courseRef}/units`),
+      ).units;
       expect(copied).toHaveLength(1);
-      expect(copied[0]).toMatchObject({ title: "Cells", startsOn: addDaysTo(y.s, 14), answers: { soi: "Planned in ManageBac" } });
+      expect(copied[0]).toMatchObject({
+        title: "Cells",
+        startsOn: addDaysTo(y.s, 14),
+        answers: { soi: "Planned in ManageBac" },
+      });
       expect(copied[0]!.source).toBeUndefined();
       expect(copied[0]!.more).toEqual([{ title: "Notes", text: "From MB" }]);
       // next year: same programme, later; the units move with the year
@@ -1876,19 +1946,25 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         }),
       ).id;
       expect(
-        json<{ reason: string }>(await tara("POST", `/v1/school/plans/${made.id}/next`, { yearId: myp26 }))
-          .reason,
+        json<{ reason: string }>(
+          await tara("POST", `/v1/school/plans/${made.id}/next`, { yearId: myp26 }),
+        ).reason,
       ).toBe("not_a_later_year");
       const n2 = json<{ ok: boolean; courseRef: string }>(
         await tara("POST", `/v1/school/plans/${made.id}/next`, { yearId: next }),
       );
       expect(n2.ok).toBe(true);
-      const moved = json<CourseUnitsView>(await tara("GET", `/v1/courses/${n2.courseRef}/units`)).units;
+      const moved = json<CourseUnitsView>(
+        await tara("GET", `/v1/courses/${n2.courseRef}/units`),
+      ).units;
       expect(moved[0]).toMatchObject({ title: "Cells", startsOn: addDaysTo(y.s, 14 + 364) });
       const pv = json<PlansView>(await tara("GET", `/v1/school/plans?year=${next}`));
       expect(pv.plans.find((p) => p.courseRef === n2.courseRef)).toMatchObject({ state: "draft" });
     } finally {
-      await su.query("update k12_position set ended_at = now(), ended_by = 'test' where id = $1 and ended_at is null", [coord]);
+      await su.query(
+        "update k12_position set ended_at = now(), ended_by = 'test' where id = $1 and ended_at is null",
+        [coord],
+      );
     }
   });
 
@@ -1937,16 +2013,27 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       });
       // a teacher of another class may not; the class's teacher accepts
       expect((await tara("POST", `/v1/classes/${A2E}/tasks/accept`, {})).statusCode).toBe(403);
-      expect(json<{ linked: number }>(await ben("POST", `/v1/classes/${A2E}/tasks/accept`, {})).linked).toBe(1);
+      expect(
+        json<{ linked: number }>(await ben("POST", `/v1/classes/${A2E}/tasks/accept`, {})).linked,
+      ).toBe(1);
       v = await view();
-      expect(v.tasks.find((x) => x.id === mbTask)).toMatchObject({ unitId: unit, criteria: [critA], suggestion: null });
+      expect(v.tasks.find((x) => x.id === mbTask)).toMatchObject({
+        unitId: unit,
+        criteria: [critA],
+        suggestion: null,
+      });
       // ManageBac's own fields stay ManageBac's; the link is OGC's
       expect(
-        json<{ reason: string }>(await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { title: "x" })).reason,
+        json<{ reason: string }>(
+          await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { title: "x" }),
+        ).reason,
       ).toBe("from_managebac");
-      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { criteria: [] })).statusCode).toBe(200);
       expect(
-        (await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { unitId: randomUUID() })).statusCode,
+        (await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { criteria: [] })).statusCode,
+      ).toBe(200);
+      expect(
+        (await ben("POST", `/v1/classes/${A2E}/tasks/${mbTask}`, { unitId: randomUUID() }))
+          .statusCode,
       ).toBe(422);
       // an OGC task of the class
       const own = json<{ id: string }>(
@@ -1959,9 +2046,17 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         }),
       ).id;
       v = await view();
-      expect(v.tasks.find((x) => x.id === own)).toMatchObject({ source: "ogc", unitId: unit, criteria: [critA] });
-      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { title: "Quiz 1" })).statusCode).toBe(200);
-      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { remove: true })).statusCode).toBe(200);
+      expect(v.tasks.find((x) => x.id === own)).toMatchObject({
+        source: "ogc",
+        unitId: unit,
+        criteria: [critA],
+      });
+      expect(
+        (await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { title: "Quiz 1" })).statusCode,
+      ).toBe(200);
+      expect(
+        (await ben("POST", `/v1/classes/${A2E}/tasks/${own}`, { remove: true })).statusCode,
+      ).toBe(200);
       expect((await view()).tasks.find((x) => x.id === own)).toBeUndefined();
 
       // K12-3b: grading an OGC task; families see it once published
@@ -1993,26 +2088,42 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ).id;
       const grade = (task: string, results: object[]) =>
         ben("POST", `/v1/classes/${A2E}/tasks/${task}/results`, { results });
-      const reason = async (r: ReturnType<typeof grade>) => json<{ reason: string }>(await r).reason;
+      const reason = async (r: ReturnType<typeof grade>) =>
+        json<{ reason: string }>(await r).reason;
       expect(
-        await reason(grade(essay, [{ learnerId: linh, status: "graded", levels: [{ code: "A", score: 9 }] }])),
+        await reason(
+          grade(essay, [{ learnerId: linh, status: "graded", levels: [{ code: "A", score: 9 }] }]),
+        ),
       ).toBe("level_out_of_scale");
       expect(
-        await reason(grade(essay, [{ learnerId: linh, status: "graded", levels: [{ code: "B", score: 3 }] }])),
+        await reason(
+          grade(essay, [{ learnerId: linh, status: "graded", levels: [{ code: "B", score: 3 }] }]),
+        ),
       ).toBe("criterion_not_of_task");
-      expect(await reason(grade(essay, [{ learnerId: "nobody", status: "na" }]))).toBe("not_in_class");
-      expect(await reason(grade(mbTask, [{ learnerId: linh, status: "na" }]))).toBe("from_managebac");
+      expect(await reason(grade(essay, [{ learnerId: "nobody", status: "na" }]))).toBe(
+        "not_in_class",
+      );
+      expect(await reason(grade(mbTask, [{ learnerId: linh, status: "na" }]))).toBe(
+        "from_managebac",
+      );
       expect(await reason(grade(paper, [{ learnerId: linh, status: "graded", points: 41 }]))).toBe(
         "points_over_max",
       );
       expect(
         (
           await grade(essay, [
-            { learnerId: linh, status: "graded", levels: [{ code: "a", score: 6 }], comment: "Clear" },
+            {
+              learnerId: linh,
+              status: "graded",
+              levels: [{ code: "a", score: 6 }],
+              comment: "Clear",
+            },
           ])
         ).statusCode,
       ).toBe(200);
-      expect((await grade(paper, [{ learnerId: linh, status: "graded", points: 35 }])).statusCode).toBe(200);
+      expect(
+        (await grade(paper, [{ learnerId: linh, status: "graded", points: 35 }])).statusCode,
+      ).toBe(200);
       const book = json<ClassGradebook>(await ben("GET", `/v1/classes/${A2E}/gradebook`));
       expect(book.tasks.find((x) => x.id === essay)).toMatchObject({
         criteria: [{ code: "A", scale: "myp_0_8" }],
@@ -2028,14 +2139,17 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const me = await as("iios-principal-learner-1");
       const mai = await as("iios-principal-guardian-1");
       const mine = async (c: Call) =>
-        json<MyResults>(await c("GET", "/v1/me/results")).learners.find((l) => l.id === linh)!.results;
+        json<MyResults>(await c("GET", "/v1/me/results")).learners.find((l) => l.id === linh)!
+          .results;
       expect(await mine(me)).toEqual([]);
-      expect((await tara("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: true })).statusCode).toBe(
-        403,
-      );
-      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: true })).statusCode).toBe(
-        200,
-      );
+      expect(
+        (await tara("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: true }))
+          .statusCode,
+      ).toBe(403);
+      expect(
+        (await ben("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: true }))
+          .statusCode,
+      ).toBe(200);
       expect(await mine(me)).toEqual([
         expect.objectContaining({
           title: "Essay",
@@ -2045,16 +2159,19 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ]);
       expect((await mine(mai)).map((x) => x.title)).toEqual(["Essay"]);
       expect((await sam("GET", "/v1/me/results")).statusCode).toBe(403);
-      expect((await ben("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: false })).statusCode).toBe(
-        200,
-      );
+      expect(
+        (await ben("POST", `/v1/classes/${A2E}/tasks/${essay}/publish`, { publish: false }))
+          .statusCode,
+      ).toBe(200);
       expect(await mine(mai)).toEqual([]);
 
       // K12-3c: term grades — OGC suggests from the term's results, the teacher sets and finalises
-      const yr = (await su.query("select year_id from k12_class where class_id = $1", [A2E])).rows[0]
-        .year_id as string;
+      const yr = (await su.query("select year_id from k12_class where class_id = $1", [A2E]))
+        .rows[0].year_id as string;
       let termId = (
-        await su.query("select id from k12_term where year_id = $1 order by starts_on limit 1", [yr])
+        await su.query("select id from k12_term where year_id = $1 order by starts_on limit 1", [
+          yr,
+        ])
       ).rows[0]?.id as string | undefined;
       if (!termId) {
         termId = randomUUID();
@@ -2064,7 +2181,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         );
       }
       const tFrom = (
-        await su.query("select to_char(starts_on, 'YYYY-MM-DD') d from k12_term where id = $1", [termId])
+        await su.query("select to_char(starts_on, 'YYYY-MM-DD') d from k12_term where id = $1", [
+          termId,
+        ])
       ).rows[0].d as string;
       await su.query("update k12_task set due_at = $2 where id = $1", [
         essay,
@@ -2076,21 +2195,32 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(tgv.term?.id).toBe(termId);
       const row = tgv.rows.find((r) => r.learnerId === linh)!;
       expect(row.levels.A).toMatchObject({ set: null, suggested: 6 });
-      expect(row.levels.A!.evidence).toEqual([expect.objectContaining({ task: "Essay", score: 6 })]);
+      expect(row.levels.A!.evidence).toEqual([
+        expect.objectContaining({ task: "Essay", score: 6 }),
+      ]);
       // another class's teacher does not see this class at all
-      expect((await tara("GET", `/v1/classes/${A2E}/term-grades?term=${termId}`)).statusCode).toBe(404);
-      const setTg = (body: object) => ben("POST", `/v1/classes/${A2E}/term-grades`, { term: termId, ...body });
+      expect((await tara("GET", `/v1/classes/${A2E}/term-grades?term=${termId}`)).statusCode).toBe(
+        404,
+      );
+      const setTg = (body: object) =>
+        ben("POST", `/v1/classes/${A2E}/term-grades`, { term: termId, ...body });
       expect(
-        json<{ reason: string }>(await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 9 }] }] }))
-          .reason,
+        json<{ reason: string }>(
+          await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 9 }] }] }),
+        ).reason,
       ).toBe("level_out_of_scale");
       expect(
-        json<{ reason: string }>(await setTg({ rows: [{ learnerId: linh, levels: [{ code: "Z", score: 1 }] }] }))
-          .reason,
+        json<{ reason: string }>(
+          await setTg({ rows: [{ learnerId: linh, levels: [{ code: "Z", score: 1 }] }] }),
+        ).reason,
       ).toBe("criterion_not_of_subject");
       expect(
-        (await setTg({ rows: [{ learnerId: linh, levels: [{ code: "a", score: 7 }], comment: "Steady" }], finalise: true }))
-          .statusCode,
+        (
+          await setTg({
+            rows: [{ learnerId: linh, levels: [{ code: "a", score: 7 }], comment: "Steady" }],
+            finalise: true,
+          })
+        ).statusCode,
       ).toBe(200);
       tgv = await tg(ben);
       expect(tgv.rows.find((r) => r.learnerId === linh)).toMatchObject({
@@ -2099,15 +2229,23 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         levels: { A: { set: 7, suggested: 6 } },
       });
       expect(
-        json<{ reason: string }>(await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }] }] }))
-          .reason,
+        json<{ reason: string }>(
+          await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }] }] }),
+        ).reason,
       ).toBe("final");
       expect(
-        (await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }] }], reopen: [linh] })).statusCode,
+        (
+          await setTg({
+            rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }] }],
+            reopen: [linh],
+          })
+        ).statusCode,
       ).toBe(200);
       expect((await tg(ben)).rows.find((r) => r.learnerId === linh)!.state).toBe("draft");
       // the coordinator's view of the year
-      const st = json<TermGradesStatus>(await admin("GET", `/v1/school/term-grades?year=${yr}&term=${termId}`));
+      const st = json<TermGradesStatus>(
+        await admin("GET", `/v1/school/term-grades?year=${yr}&term=${termId}`),
+      );
       expect(st.classes.find((c) => c.classId === A2E)).toMatchObject({ draft: 1, final: 0 });
       expect((await tara("GET", `/v1/school/term-grades?year=${yr}`)).statusCode).toBe(403);
 
@@ -2123,8 +2261,14 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         }),
       ).id;
       expect(
-        (await ben("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "x", kind: "interim" }))
-          .statusCode,
+        (
+          await ben("POST", "/v1/school/report-periods", {
+            yearId: yr,
+            termId,
+            label: "x",
+            kind: "interim",
+          })
+        ).statusCode,
       ).toBe(403);
       expect(
         json<{ reason: string }>(
@@ -2138,7 +2282,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           }),
         ).reason,
       ).toBe("release_before_close");
-      const pv = json<ReportPeriodsView>(await admin("GET", `/v1/school/report-periods?year=${yr}`));
+      const pv = json<ReportPeriodsView>(
+        await admin("GET", `/v1/school/report-periods?year=${yr}`),
+      );
       expect(pv.canManage).toBe(true);
       expect(pv.periods.find((p) => p.id === rp)).toMatchObject({
         label: "Quarter 1",
@@ -2156,12 +2302,15 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         [NOVA, linh, yr, gradeId],
       );
       const subjectName = (
-        await su.query("select s.name from k12_class k join k12_subject s on s.id = k.subject_id where k.class_id = $1", [A2E])
+        await su.query(
+          "select s.name from k12_class k join k12_subject s on s.id = k.subject_id where k.class_id = $1",
+          [A2E],
+        )
       ).rows[0].name as string;
       const issuesOf = async () =>
-        json<ReportLearners>(await admin("GET", `/v1/school/report-periods/${rp}/learners`)).rows.find(
-          (r) => r.learnerId === linh,
-        )!.issues;
+        json<ReportLearners>(
+          await admin("GET", `/v1/school/report-periods/${rp}/learners`),
+        ).rows.find((r) => r.learnerId === linh)!.issues;
       expect(await issuesOf()).toEqual(
         expect.arrayContaining([
           { code: "grade_not_final", subject: subjectName },
@@ -2175,7 +2324,16 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           [A2E, linh],
         )
       ).rows[0].display_name as string;
-      await setTg({ rows: [{ learnerId: linh, levels: [{ code: "A", score: 5 }], comment: `Works well with ${other}` }], finalise: true });
+      await setTg({
+        rows: [
+          {
+            learnerId: linh,
+            levels: [{ code: "A", score: 5 }],
+            comment: `Works well with ${other}`,
+          },
+        ],
+        finalise: true,
+      });
       const after = await issuesOf();
       expect(after).toContainEqual({ code: "other_name", subject: subjectName, name: other });
       expect(after.filter((i) => "subject" in i && i.subject === subjectName)).toHaveLength(1);
@@ -2183,29 +2341,43 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(after.map((i) => i.code)).toEqual(
         expect.arrayContaining(["homeroom_comment_missing", "attendance_unmarked"]),
       );
-      const card = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp}/cards/${linh}`));
+      const card = json<ReportCard>(
+        await admin("GET", `/v1/school/report-periods/${rp}/cards/${linh}`),
+      );
       expect(card.subjects.find((x) => x.classId === A2E)).toMatchObject({
         criteria: [{ code: "A", level: "5" }],
         state: "final",
       });
       expect((await ben("GET", `/v1/school/report-periods/${rp}/learners`)).statusCode).toBe(403);
       expect(
-        (await admin("POST", `/v1/school/report-periods/${rp}/homeroom-comment`, { learnerId: linh, comment: "A kind classmate" }))
-          .statusCode,
+        (
+          await admin("POST", `/v1/school/report-periods/${rp}/homeroom-comment`, {
+            learnerId: linh,
+            comment: "A kind classmate",
+          })
+        ).statusCode,
       ).toBe(200);
       expect((await issuesOf()).map((i) => i.code)).not.toContain("homeroom_comment_missing");
       expect(
-        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp}/cards/${linh}`)).homeroom?.comment,
+        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp}/cards/${linh}`))
+          .homeroom?.comment,
       ).toBe("A kind classmate");
 
       // RC-2: approve, release, the family sees it, reissue with a reason
       const RC = "l-rc2-test";
-      await su.query("insert into learner (org_id, id, display_name) values ($1, $2, 'Rc Two Tester')", [NOVA, RC]);
+      await su.query(
+        "insert into learner (org_id, id, display_name) values ($1, $2, 'Rc Two Tester')",
+        [NOVA, RC],
+      );
       await su.query(
         "insert into k12_enrolment (org_id, learner_id, year_id, grade_id, created_by, created_at) values ($1, $2, $3, $4, 'test', now())",
         [NOVA, RC, yr, gradeId],
       );
-      await su.query("insert into roster (org_id, class_id, learner_id) values ($1, $2, $3)", [NOVA, A2E, RC]);
+      await su.query("insert into roster (org_id, class_id, learner_id) values ($1, $2, $3)", [
+        NOVA,
+        A2E,
+        RC,
+      ]);
       await su.query(
         "insert into guardian_link (org_id, guardian_principal_id, learner_id) values ($1, 'iios-principal-guardian-1', $2)",
         [NOVA, RC],
@@ -2215,18 +2387,37 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         [A2E, RC],
       );
       expect(
-        (await setTg({ rows: [{ learnerId: RC, levels: [{ code: "A", score: 6 }], comment: "Steady work this quarter" }], finalise: true }))
-          .statusCode,
+        (
+          await setTg({
+            rows: [
+              {
+                learnerId: RC,
+                levels: [{ code: "A", score: 6 }],
+                comment: "Steady work this quarter",
+              },
+            ],
+            finalise: true,
+          })
+        ).statusCode,
       ).toBe(200);
       const rp2 = json<{ id: string }>(
-        await admin("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "Quarter 2", kind: "interim", seq: 2 }),
+        await admin("POST", "/v1/school/report-periods", {
+          yearId: yr,
+          termId,
+          label: "Quarter 2",
+          kind: "interim",
+          seq: 2,
+        }),
       ).id;
       const rowOf = async (period: string, learner: string) =>
-        json<ReportLearners>(await admin("GET", `/v1/school/report-periods/${period}/learners`)).rows.find(
-          (r) => r.learnerId === learner,
-        )!;
+        json<ReportLearners>(
+          await admin("GET", `/v1/school/report-periods/${period}/learners`),
+        ).rows.find((r) => r.learnerId === learner)!;
       expect((await rowOf(rp2, RC)).issues).toEqual([]);
-      expect((await ben("POST", `/v1/school/report-periods/${rp2}/approve`, { learnerIds: [RC] })).statusCode).toBe(403);
+      expect(
+        (await ben("POST", `/v1/school/report-periods/${rp2}/approve`, { learnerIds: [RC] }))
+          .statusCode,
+      ).toBe(403);
       const ap = json<{ approved: number; held: { learnerId: string; reason: string }[] }>(
         await admin("POST", `/v1/school/report-periods/${rp2}/approve`, { learnerIds: [linh, RC] }),
       );
@@ -2234,29 +2425,45 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect((await rowOf(rp2, RC)).state).toMatchObject({ approved: true, version: null });
       // not before the release date the academic manager set
       expect(
-        json<{ reason: string }>(await admin("POST", `/v1/school/report-periods/${rp}/release`, { learnerIds: [RC] })).reason,
+        json<{ reason: string }>(
+          await admin("POST", `/v1/school/report-periods/${rp}/release`, { learnerIds: [RC] }),
+        ).reason,
       ).toBe("before_release_date");
       const rel = async (body: object) =>
         json<{ released: number; held: { reason: string }[] }>(
           await admin("POST", `/v1/school/report-periods/${rp2}/release`, body),
         );
       expect(await rel({ learnerIds: [RC] })).toMatchObject({ released: 1 });
-      expect((await rel({ learnerIds: [RC] })).held).toEqual([{ learnerId: RC, reason: "already_released" }]);
-      const cards = json<MyReportCards>(await mai("GET", "/v1/me/report-cards")).learners.find((l) => l.id === RC)!;
+      expect((await rel({ learnerIds: [RC] })).held).toEqual([
+        { learnerId: RC, reason: "already_released" },
+      ]);
+      const cards = json<MyReportCards>(await mai("GET", "/v1/me/report-cards")).learners.find(
+        (l) => l.id === RC,
+      )!;
       expect(cards.cards).toMatchObject([{ period: "Quarter 2", version: 1 }]);
       const v1 = cards.cards[0]!.id;
       const seen = json<ReportCard>(await mai("GET", `/v1/me/report-cards/${v1}`));
       expect(seen.released?.version).toBe(1);
       expect(seen.issues).toEqual([]);
-      expect(seen.subjects.find((x) => x.classId === A2E)?.criteria).toEqual([expect.objectContaining({ code: "A", level: "6" })]);
+      expect(seen.subjects.find((x) => x.classId === A2E)?.criteria).toEqual([
+        expect.objectContaining({ code: "A", level: "6" }),
+      ]);
       expect((await tara("GET", "/v1/me/report-cards")).statusCode).toBe(403);
       // a released version is never changed
-      await expect(su.query("update k12_report_release set reason = 'changed'")).rejects.toThrow(/reissue/);
+      await expect(su.query("update k12_report_release set reason = 'changed'")).rejects.toThrow(
+        /reissue/,
+      );
       // the grade is reopened and changed: the approval and the release no longer hold
       expect(
         (
           await setTg({
-            rows: [{ learnerId: RC, levels: [{ code: "A", score: 7 }], comment: "Steady work this quarter" }],
+            rows: [
+              {
+                learnerId: RC,
+                levels: [{ code: "A", score: 7 }],
+                comment: "Steady work this quarter",
+              },
+            ],
             reopen: [RC],
             finalise: true,
           })
@@ -2268,14 +2475,24 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         version: 1,
         changedSinceRelease: true,
       });
-      expect((await rel({ learnerIds: [RC] })).held).toEqual([{ learnerId: RC, reason: "changed_since_approval" }]);
+      expect((await rel({ learnerIds: [RC] })).held).toEqual([
+        { learnerId: RC, reason: "changed_since_approval" },
+      ]);
       await admin("POST", `/v1/school/report-periods/${rp2}/approve`, { learnerIds: [RC] });
-      expect((await rel({ learnerIds: [RC] })).held).toEqual([{ learnerId: RC, reason: "reason_required" }]);
-      expect(await rel({ learnerIds: [RC], reason: "Criterion A corrected" })).toMatchObject({ released: 1 });
-      const again = json<MyReportCards>(await mai("GET", "/v1/me/report-cards")).learners.find((l) => l.id === RC)!;
+      expect((await rel({ learnerIds: [RC] })).held).toEqual([
+        { learnerId: RC, reason: "reason_required" },
+      ]);
+      expect(await rel({ learnerIds: [RC], reason: "Criterion A corrected" })).toMatchObject({
+        released: 1,
+      });
+      const again = json<MyReportCards>(await mai("GET", "/v1/me/report-cards")).learners.find(
+        (l) => l.id === RC,
+      )!;
       expect(again.cards).toMatchObject([{ version: 2 }]);
       expect((await mai("GET", `/v1/me/report-cards/${v1}`)).statusCode).toBe(404);
-      const staffCard = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp2}/cards/${RC}`));
+      const staffCard = json<ReportCard>(
+        await admin("GET", `/v1/school/report-periods/${rp2}/cards/${RC}`),
+      );
       expect(staffCard.versions?.map((v) => [v.version, v.reason])).toEqual([
         [2, "Criterion A corrected"],
         [1, null],
@@ -2296,7 +2513,10 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         json<ClassAtl>(await admin("GET", `/v1/classes/${A2E}/report-atl?period=${rp3}`));
       expect(await atlOf()).toMatchObject({ periodId: rp3, skills: [], released: false });
       const atlPost = (body: object) => admin("POST", `/v1/classes/${A2E}/report-atl`, body);
-      expect((await atlPost({ periodId: rp3, skills: ["communication", "bogus"], levels: [] })).statusCode).toBe(400);
+      expect(
+        (await atlPost({ periodId: rp3, skills: ["communication", "bogus"], levels: [] }))
+          .statusCode,
+      ).toBe(400);
       expect(
         json<{ reason: string }>(
           await atlPost({
@@ -2315,14 +2535,18 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           })
         ).statusCode,
       ).toBe(200);
-      expect((await atlOf()).learners.find((l) => l.id === RC)?.levels).toEqual({ communication: "practitioner" });
+      expect((await atlOf()).learners.find((l) => l.id === RC)?.levels).toEqual({
+        communication: "practitioner",
+      });
       const a2eName = (await rowOf(rp3, RC)).issues;
       expect(a2eName.map((i) => i.code)).not.toContain("atl_missing");
-      expect((await rowOf(rp3, linh)).issues).toContainEqual(expect.objectContaining({ code: "atl_missing" }));
+      expect((await rowOf(rp3, linh)).issues).toContainEqual(
+        expect.objectContaining({ code: "atl_missing" }),
+      );
       expect(
-        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp3}/cards/${RC}`)).subjects.find(
-          (x) => x.classId === A2E,
-        )?.atl,
+        json<ReportCard>(
+          await admin("GET", `/v1/school/report-periods/${rp3}/cards/${RC}`),
+        ).subjects.find((x) => x.classId === A2E)?.atl,
       ).toEqual([
         { skill: "communication", level: "practitioner" },
         { skill: "critical-thinking", level: null },
@@ -2336,19 +2560,24 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         vi: "Kính gửi Quý phụ huynh,",
         signers: [{ name: "A. Principal", title: "Principal" }],
       };
-      expect((await ben("POST", `/v1/school/report-periods/${rp3}/letter`, letter)).statusCode).toBe(403);
-      expect((await admin("POST", `/v1/school/report-periods/${rp3}/letter`, letter)).statusCode).toBe(200);
       expect(
-        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp3}/cards/${RC}`)).period.letter,
+        (await ben("POST", `/v1/school/report-periods/${rp3}/letter`, letter)).statusCode,
+      ).toBe(403);
+      expect(
+        (await admin("POST", `/v1/school/report-periods/${rp3}/letter`, letter)).statusCode,
+      ).toBe(200);
+      expect(
+        json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp3}/cards/${RC}`)).period
+          .letter,
       ).toEqual(letter);
 
       // RC-3b: the MYP interdisciplinary unit (IDU) on the card
       // (the test school's year is GDPT: it plays an MYP, then a DP year here)
       const asPreset = (preset: string) =>
-        su.query("update k12_programme set preset = $1 where id = (select programme_id from k12_year where id = $2)", [
-          preset,
-          yr,
-        ]);
+        su.query(
+          "update k12_programme set preset = $1 where id = (select programme_id from k12_year where id = $2)",
+          [preset, yr],
+        );
       await asPreset("ib_myp");
       const rp4 = json<{ id: string }>(
         await admin("POST", "/v1/school/report-periods", {
@@ -2361,7 +2590,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         }),
       ).id;
       expect((await rowOf(rp4, RC)).issues).toContainEqual({ code: "core_missing", kind: "idu" });
-      const core = (who: typeof admin, body: object) => who("POST", `/v1/school/report-periods/${rp4}/core`, body);
+      const core = (who: typeof admin, body: object) =>
+        who("POST", `/v1/school/report-periods/${rp4}/core`, body);
       const idu = {
         kind: "idu",
         learnerId: RC,
@@ -2372,38 +2602,78 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect((await core(ben, idu)).statusCode).toBe(403);
       expect((await core(admin, { ...idu, levels: { A: 9 } })).statusCode).toBe(400);
       expect((await core(admin, idu)).statusCode).toBe(200);
-      const c4 = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp4}/cards/${RC}`));
-      expect(c4.core?.idu).toEqual({ title: "Water for all", levels: { A: 5, B: 6 }, comment: "Linked science and geography well" });
+      const c4 = json<ReportCard>(
+        await admin("GET", `/v1/school/report-periods/${rp4}/cards/${RC}`),
+      );
+      expect(c4.core?.idu).toEqual({
+        title: "Water for all",
+        levels: { A: 5, B: 6 },
+        comment: "Linked science and geography well",
+      });
       expect(c4.canCore).toBe(true);
       expect((await rowOf(rp4, RC)).issues.map((i) => i.code)).not.toContain("core_missing");
       // the DP Core belongs to DP years only
       expect(
-        json<{ reason: string }>(await core(admin, { kind: "tok", learnerId: RC, grade: "B", comment: null })).reason,
+        json<{ reason: string }>(
+          await core(admin, { kind: "tok", learnerId: RC, grade: "B", comment: null }),
+        ).reason,
       ).toBe("not_this_programme");
       // an empty IDU is removed
       expect(
-        (await core(admin, { kind: "idu", learnerId: RC, title: null, levels: {}, comment: null })).statusCode,
+        (await core(admin, { kind: "idu", learnerId: RC, title: null, levels: {}, comment: null }))
+          .statusCode,
       ).toBe(200);
       expect((await rowOf(rp4, RC)).issues).toContainEqual({ code: "core_missing", kind: "idu" });
       // a DP year: TOK, the extended essay and CAS
       await asPreset("ib_dp");
       const rp5 = json<{ id: string }>(
-        await admin("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "Semester 3", kind: "term", seq: 5 }),
+        await admin("POST", "/v1/school/report-periods", {
+          yearId: yr,
+          termId,
+          label: "Semester 3",
+          kind: "term",
+          seq: 5,
+        }),
       ).id;
       expect((await rowOf(rp5, RC)).issues.filter((i) => i.code === "core_missing")).toEqual([
         { code: "core_missing", kind: "tok" },
         { code: "core_missing", kind: "ee" },
         { code: "core_missing", kind: "cas" },
       ]);
-      const dp = (body: object) => admin("POST", `/v1/school/report-periods/${rp5}/core`, { learnerId: RC, ...body });
+      const dp = (body: object) =>
+        admin("POST", `/v1/school/report-periods/${rp5}/core`, { learnerId: RC, ...body });
       expect((await dp({ kind: "tok", grade: "B", comment: null })).statusCode).toBe(200);
-      expect((await dp({ kind: "ee", title: "Mangroves", status: "on_track", comment: "Draft in" })).statusCode).toBe(200);
       expect(
-        (await dp({ kind: "cas", status: "on_track", achieved: 4, planned: 7, experiences: "Choir", comment: null }))
+        (await dp({ kind: "ee", title: "Mangroves", status: "on_track", comment: "Draft in" }))
           .statusCode,
       ).toBe(200);
-      expect((await dp({ kind: "cas", status: "on_track", achieved: 8, planned: 7, experiences: null, comment: null })).statusCode).toBe(400);
-      const c5 = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp5}/cards/${RC}`));
+      expect(
+        (
+          await dp({
+            kind: "cas",
+            status: "on_track",
+            achieved: 4,
+            planned: 7,
+            experiences: "Choir",
+            comment: null,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await dp({
+            kind: "cas",
+            status: "on_track",
+            achieved: 8,
+            planned: 7,
+            experiences: null,
+            comment: null,
+          })
+        ).statusCode,
+      ).toBe(400);
+      const c5 = json<ReportCard>(
+        await admin("GET", `/v1/school/report-periods/${rp5}/cards/${RC}`),
+      );
       expect(c5.core).toEqual({
         tok: { grade: "B", comment: null },
         ee: { title: "Mangroves", status: "on_track", comment: "Draft in" },
@@ -2413,9 +2683,19 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       // a PYP year: the period's units of inquiry come from the unit plans
       await asPreset("ib_pyp");
       const rp6 = json<{ id: string }>(
-        await admin("POST", "/v1/school/report-periods", { yearId: yr, termId, label: "Quarter 1", kind: "interim", seq: 6 }),
+        await admin("POST", "/v1/school/report-periods", {
+          yearId: yr,
+          termId,
+          label: "Quarter 1",
+          kind: "interim",
+          seq: 6,
+        }),
       ).id;
-      expect(json<ReportPeriodsView>(await admin("GET", `/v1/school/report-periods?year=${yr}`)).periods.find((p) => p.id === rp6)?.sections.uoi).toBe(true);
+      expect(
+        json<ReportPeriodsView>(
+          await admin("GET", `/v1/school/report-periods?year=${yr}`),
+        ).periods.find((p) => p.id === rp6)?.sections.uoi,
+      ).toBe(true);
       expect((await rowOf(rp6, RC)).issues).toContainEqual({ code: "units_missing" });
       const planned = (
         await su.query(
@@ -2428,16 +2708,23 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         `update k12_unit set answers = answers || '{"central_idea": "Water connects communities", "theme": ["Sharing the planet"]}'::jsonb where id = any($1::uuid[])`,
         [planned],
       );
-      const c6 = json<ReportCard>(await admin("GET", `/v1/school/report-periods/${rp6}/cards/${RC}`));
+      const c6 = json<ReportCard>(
+        await admin("GET", `/v1/school/report-periods/${rp6}/cards/${RC}`),
+      );
       expect(c6.units).toMatchObject([
-        { title: "Essays", centralIdea: "Water connects communities", theme: ["Sharing the planet"] },
+        {
+          title: "Essays",
+          centralIdea: "Water connects communities",
+          theme: ["Sharing the planet"],
+        },
       ]);
       expect(c6.issues.map((i) => i.code)).not.toContain("units_missing");
       await asPreset("gdpt_lower");
 
       // K12-4a: the contact book — the school and the family write to each other about a learner
-      const benT = (await su.query("select id from teacher where principal_id = 'iios-principal-teacher-2'")).rows[0]
-        .id as string;
+      const benT = (
+        await su.query("select id from teacher where principal_id = 'iios-principal-teacher-2'")
+      ).rows[0].id as string;
       const note = json<{ id: string }>(
         await ben("POST", `/v1/contact-book/${RC}/entries`, { body: "Please bring the lab book" }),
       ).id;
@@ -2447,36 +2734,74 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(inboxM.learners.find((l) => l.id === RC)).toMatchObject({ unread: 1 });
       let bookM = json<ContactBookView>(await mai("GET", `/v1/contact-book/${RC}`));
       expect(bookM.family).toBe(true);
-      expect(bookM.threads[0]!.entry).toMatchObject({ id: note, seen: false, unread: true, authorRole: "teacher" });
+      expect(bookM.threads[0]!.entry).toMatchObject({
+        id: note,
+        seen: false,
+        unread: true,
+        authorRole: "teacher",
+      });
       expect(bookM.teachers.map((t) => t.id)).toContain(benT);
       expect((await mai("POST", `/v1/contact-book/${RC}/seen`, {})).statusCode).toBe(200);
-      expect(json<ContactBookView>(await ben("GET", `/v1/contact-book/${RC}`)).threads[0]!.entry.seen).toBe(true);
+      expect(
+        json<ContactBookView>(await ben("GET", `/v1/contact-book/${RC}`)).threads[0]!.entry.seen,
+      ).toBe(true);
       const reply = json<{ id: string }>(
-        await mai("POST", `/v1/contact-book/${RC}/entries`, { body: "Will do, thank you", parentId: note }),
+        await mai("POST", `/v1/contact-book/${RC}/entries`, {
+          body: "Will do, thank you",
+          parentId: note,
+        }),
       ).id;
-      expect(json<ContactInbox>(await ben("GET", "/v1/contact-book")).learners.find((l) => l.id === RC)?.unread).toBe(1);
+      expect(
+        json<ContactInbox>(await ben("GET", "/v1/contact-book")).learners.find((l) => l.id === RC)
+          ?.unread,
+      ).toBe(1);
       expect((await mai("POST", `/v1/contact-book/entries/${note}/hide`, {})).statusCode).toBe(403);
-      expect((await mai("POST", `/v1/contact-book/entries/${reply}/hide`, {})).statusCode).toBe(200);
+      expect((await mai("POST", `/v1/contact-book/entries/${reply}/hide`, {})).statusCode).toBe(
+        200,
+      );
       // a meeting the guardian asks of the learner's teacher
       const later = new Date(NOW + 3 * 86_400_000).toISOString();
       expect(
         json<{ reason: string }>(
-          await mai("POST", `/v1/contact-book/${RC}/meetings`, { teacherId: benT, topic: "Progress", options: [new Date(NOW - 1000).toISOString()] }),
+          await mai("POST", `/v1/contact-book/${RC}/meetings`, {
+            teacherId: benT,
+            topic: "Progress",
+            options: [new Date(NOW - 1000).toISOString()],
+          }),
         ).reason,
       ).toBe("option_in_past");
       expect(
         json<{ reason: string }>(
-          await mai("POST", `/v1/contact-book/${RC}/meetings`, { teacherId: "t-nobody", topic: "Progress", options: [later] }),
+          await mai("POST", `/v1/contact-book/${RC}/meetings`, {
+            teacherId: "t-nobody",
+            topic: "Progress",
+            options: [later],
+          }),
         ).reason,
       ).toBe("not_a_teacher_of_learner");
       const meet = json<{ id: string }>(
-        await mai("POST", `/v1/contact-book/${RC}/meetings`, { teacherId: benT, topic: "Progress", options: [later] }),
+        await mai("POST", `/v1/contact-book/${RC}/meetings`, {
+          teacherId: benT,
+          topic: "Progress",
+          options: [later],
+        }),
       ).id;
-      expect((await mai("POST", `/v1/contact-book/meetings/${meet}`, { action: "confirm", option: 0 })).statusCode).toBe(403);
       expect(
-        (await ben("POST", `/v1/contact-book/meetings/${meet}`, { action: "confirm", option: 0, place: "Room 2" })).statusCode,
+        (await mai("POST", `/v1/contact-book/meetings/${meet}`, { action: "confirm", option: 0 }))
+          .statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await ben("POST", `/v1/contact-book/meetings/${meet}`, {
+            action: "confirm",
+            option: 0,
+            place: "Room 2",
+          })
+        ).statusCode,
       ).toBe(200);
-      expect(json<ContactBookView>(await mai("GET", `/v1/contact-book/${RC}`)).meetings[0]).toMatchObject({
+      expect(
+        json<ContactBookView>(await mai("GET", `/v1/contact-book/${RC}`)).meetings[0],
+      ).toMatchObject({
         state: "confirmed",
         at: later,
         place: "Room 2",
@@ -2489,25 +2814,35 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         "insert into k12_homeroom (org_id, id, year_id, grade_id, name, teacher_id) values ($1, $2, $3, $4, 'CB-HR', $5)",
         [NOVA, hr, yr, gradeId, benT],
       );
-      await su.query("insert into k12_homeroom_member (org_id, year_id, learner_id, homeroom_id) values ($1, $2, $3, $4)", [
-        NOVA,
-        yr,
-        RC,
-        hr,
-      ]);
-      expect(json<ContactInbox>(await ben("GET", "/v1/contact-book")).homerooms.map((h) => h.id)).toContain(hr);
+      await su.query(
+        "insert into k12_homeroom_member (org_id, year_id, learner_id, homeroom_id) values ($1, $2, $3, $4)",
+        [NOVA, yr, RC, hr],
+      );
+      expect(
+        json<ContactInbox>(await ben("GET", "/v1/contact-book")).homerooms.map((h) => h.id),
+      ).toContain(hr);
       expect(
         json<{ reason: string }>(
-          await ben("POST", "/v1/contact-book/daily", { homeroomId: hr, date: "2099-01-01", notes: [] }),
+          await ben("POST", "/v1/contact-book/daily", {
+            homeroomId: hr,
+            date: "2099-01-01",
+            notes: [],
+          }),
         ).reason,
       ).toBe("future_date");
       expect(
         json<{ saved: number }>(
-          await ben("POST", "/v1/contact-book/daily", { homeroomId: hr, date: "2026-12-23", notes: [{ learnerId: RC, body: "Good day" }] }),
+          await ben("POST", "/v1/contact-book/daily", {
+            homeroomId: hr,
+            date: "2026-12-23",
+            notes: [{ learnerId: RC, body: "Good day" }],
+          }),
         ).saved,
       ).toBe(1);
       expect(
-        json<ContactDailyView>(await ben("GET", `/v1/contact-book/daily?homeroom=${hr}&date=2026-12-23`)).learners,
+        json<ContactDailyView>(
+          await ben("GET", `/v1/contact-book/daily?homeroom=${hr}&date=2026-12-23`),
+        ).learners,
       ).toEqual([{ id: RC, name: "Rc Two Tester", note: "Good day", seen: false }]);
       expect((await tara("GET", `/v1/contact-book/daily?homeroom=${hr}`)).statusCode).toBe(404);
       bookM = json<ContactBookView>(await mai("GET", `/v1/contact-book/${RC}`));
@@ -2521,20 +2856,55 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const rec = (body: object) => ben("POST", `/v1/conduct/learners/${RC}/records`, body);
       expect(
         json<{ reason: string }>(
-          await rec({ kind: "positive", category: "Nope", onDate: "2026-12-22", body: "x", shared: true }),
+          await rec({
+            kind: "positive",
+            category: "Nope",
+            onDate: "2026-12-22",
+            body: "x",
+            shared: true,
+          }),
         ).reason,
       ).toBe("unknown_category");
       const pos = json<{ id: string }>(
-        await rec({ kind: "positive", category: "Kindness", onDate: "2026-12-22", body: "Helped a classmate", shared: true }),
+        await rec({
+          kind: "positive",
+          category: "Kindness",
+          onDate: "2026-12-22",
+          body: "Helped a classmate",
+          shared: true,
+        }),
       ).id;
       const con = json<{ id: string }>(
-        await rec({ kind: "concern", category: "Punctuality", onDate: "2026-12-22", body: "Late three times", shared: false }),
+        await rec({
+          kind: "concern",
+          category: "Punctuality",
+          onDate: "2026-12-22",
+          body: "Late three times",
+          shared: false,
+        }),
       ).id;
       expect(
-        (await rec({ kind: "profile", category: "Caring", onDate: "2026-12-21", body: "Looked after the class plant", shared: true }))
-          .statusCode,
+        (
+          await rec({
+            kind: "profile",
+            category: "Caring",
+            onDate: "2026-12-21",
+            body: "Looked after the class plant",
+            shared: true,
+          })
+        ).statusCode,
       ).toBe(200);
-      expect((await mai("POST", `/v1/conduct/learners/${RC}/records`, { kind: "positive", category: "Kindness", onDate: "2026-12-22", body: "x", shared: true })).statusCode).toBe(404);
+      expect(
+        (
+          await mai("POST", `/v1/conduct/learners/${RC}/records`, {
+            kind: "positive",
+            category: "Kindness",
+            onDate: "2026-12-22",
+            body: "x",
+            shared: true,
+          })
+        ).statusCode,
+      ).toBe(404);
       const fam = json<LearnerConductView>(await mai("GET", `/v1/conduct/learners/${RC}`));
       expect(fam.family).toBe(true);
       expect(fam.records.map((r) => r.id)).not.toContain(con);
@@ -2543,85 +2913,288 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const ov = json<ConductOverview>(await ben("GET", "/v1/conduct"));
       expect(ov.records[0]).toMatchObject({ id: con, state: "open" });
       expect(ov.homerooms).toContainEqual({ id: hr, name: "CB-HR", gdpt: true });
-      expect((await ben("POST", `/v1/conduct/records/${pos}`, { action: "resolve" })).statusCode).toBe(422);
       expect(
-        (await ben("POST", `/v1/conduct/records/${con}`, { action: "resolve", followUp: "Talked with the family" })).statusCode,
+        (await ben("POST", `/v1/conduct/records/${pos}`, { action: "resolve" })).statusCode,
+      ).toBe(422);
+      expect(
+        (
+          await ben("POST", `/v1/conduct/records/${con}`, {
+            action: "resolve",
+            followUp: "Talked with the family",
+          })
+        ).statusCode,
       ).toBe(200);
-      expect(json<ConductOverview>(await ben("GET", "/v1/conduct")).records.find((r) => r.id === con)).toMatchObject({
+      expect(
+        json<ConductOverview>(await ben("GET", "/v1/conduct")).records.find((r) => r.id === con),
+      ).toMatchObject({
         state: "resolved",
         followUp: "Talked with the family",
       });
       // GDPT ratings: the homeroom teacher rates the homeroom for a term and for the year
-      const rv = json<ConductRatingsView>(await ben("GET", `/v1/conduct/ratings?homeroom=${hr}&term=${termId}`));
+      const rv = json<ConductRatingsView>(
+        await ben("GET", `/v1/conduct/ratings?homeroom=${hr}&term=${termId}`),
+      );
       expect(rv).toMatchObject({ gdpt: true, term: termId, learners: [{ id: RC, rating: null }] });
       expect(
-        (await ben("POST", "/v1/conduct/ratings", { homeroomId: hr, term: termId, rows: [{ learnerId: RC, rating: "tot", comment: "Polite" }] }))
-          .statusCode,
+        (
+          await ben("POST", "/v1/conduct/ratings", {
+            homeroomId: hr,
+            term: termId,
+            rows: [{ learnerId: RC, rating: "tot", comment: "Polite" }],
+          })
+        ).statusCode,
       ).toBe(200);
       expect(
-        (await ben("POST", "/v1/conduct/ratings", { homeroomId: hr, term: null, rows: [{ learnerId: RC, rating: "kha" }] })).statusCode,
+        (
+          await ben("POST", "/v1/conduct/ratings", {
+            homeroomId: hr,
+            term: null,
+            rows: [{ learnerId: RC, rating: "kha" }],
+          })
+        ).statusCode,
       ).toBe(200);
       // saving again replaces
-      await ben("POST", "/v1/conduct/ratings", { homeroomId: hr, term: termId, rows: [{ learnerId: RC, rating: "tot", comment: "Very polite" }] });
-      expect((await tara("POST", "/v1/conduct/ratings", { homeroomId: hr, term: null, rows: [] })).statusCode).toBe(403);
-      expect(json<LearnerConductView>(await mai("GET", `/v1/conduct/learners/${RC}`)).ratings).toEqual([
+      await ben("POST", "/v1/conduct/ratings", {
+        homeroomId: hr,
+        term: termId,
+        rows: [{ learnerId: RC, rating: "tot", comment: "Very polite" }],
+      });
+      expect(
+        (await tara("POST", "/v1/conduct/ratings", { homeroomId: hr, term: null, rows: [] }))
+          .statusCode,
+      ).toBe(403);
+      expect(
+        json<LearnerConductView>(await mai("GET", `/v1/conduct/learners/${RC}`)).ratings,
+      ).toEqual([
         expect.objectContaining({ term: termId, rating: "tot", comment: "Very polite" }),
         expect.objectContaining({ term: null, rating: "kha" }),
       ]);
 
       // K12-4c: titles (suggested by the rule, nominated, approved by another), achievements, houses
-      const progId = (await su.query("select programme_id from k12_year where id = $1", [yr])).rows[0].programme_id as string;
-      const ttl = { programmeId: progId, name: "Excellent conduct", scope: "term", minAverage: null, minEach: null, minConduct: "tot", description: "", active: true };
+      const progId = (await su.query("select programme_id from k12_year where id = $1", [yr]))
+        .rows[0].programme_id as string;
+      const ttl = {
+        programmeId: progId,
+        name: "Excellent conduct",
+        scope: "term",
+        minAverage: null,
+        minEach: null,
+        minConduct: "tot",
+        description: "",
+        active: true,
+      };
       expect((await ben("POST", "/v1/awards/types", ttl)).statusCode).toBe(403);
       const typeId = json<{ id: string }>(await admin("POST", "/v1/awards/types", ttl)).id;
-      const sug = json<AwardSuggestion[]>(await admin("GET", `/v1/awards/suggest?type=${typeId}&term=${termId}`));
+      const sug = json<AwardSuggestion[]>(
+        await admin("GET", `/v1/awards/suggest?type=${typeId}&term=${termId}`),
+      );
       expect(sug.find((x) => x.learnerId === RC)).toMatchObject({ conduct: "tot" });
       const nom = { typeId, yearId: yr, termId, learnerIds: [RC] };
-      expect(json<{ nominated: number }>(await ben("POST", "/v1/awards/nominate", nom)).nominated).toBe(1);
-      expect(json<{ held: { reason: string }[] }>(await ben("POST", "/v1/awards/nominate", nom)).held).toEqual([
-        { learnerId: RC, reason: "already" },
-      ]);
       expect(
-        json<{ reason: string }>(await ben("POST", "/v1/awards/nominate", { ...nom, termId: null })).reason,
+        json<{ nominated: number }>(await ben("POST", "/v1/awards/nominate", nom)).nominated,
+      ).toBe(1);
+      expect(
+        json<{ held: { reason: string }[] }>(await ben("POST", "/v1/awards/nominate", nom)).held,
+      ).toEqual([{ learnerId: RC, reason: "already" }]);
+      expect(
+        json<{ reason: string }>(await ben("POST", "/v1/awards/nominate", { ...nom, termId: null }))
+          .reason,
       ).toBe("scope_mismatch");
-      const aw = json<AwardsOverview>(await admin("GET", "/v1/awards")).awards.find((a) => a.learnerId === RC)!;
+      const aw = json<AwardsOverview>(await admin("GET", "/v1/awards")).awards.find(
+        (a) => a.learnerId === RC,
+      )!;
       expect(aw).toMatchObject({ state: "nominated", canDecide: true });
-      expect(json<{ reason: string }>(await ben("POST", `/v1/awards/${aw.id}`, { action: "approve" })).reason).toBe(
-        "own_nomination",
+      expect(
+        json<{ reason: string }>(await ben("POST", `/v1/awards/${aw.id}`, { action: "approve" }))
+          .reason,
+      ).toBe("own_nomination");
+      expect((await admin("POST", `/v1/awards/${aw.id}`, { action: "approve" })).statusCode).toBe(
+        200,
       );
-      expect((await admin("POST", `/v1/awards/${aw.id}`, { action: "approve" })).statusCode).toBe(200);
-      expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).awards).toMatchObject([
-        { typeName: "Excellent conduct", state: "approved" },
-      ]);
+      expect(
+        json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).awards,
+      ).toMatchObject([{ typeName: "Excellent conduct", state: "approved" }]);
       // achievements, shared with the family on choice
       const ach = json<{ id: string }>(
-        await ben("POST", `/v1/awards/learners/${RC}/achievements`, { title: "Maths Olympiad, silver", level: "city", onDate: "2026-12-20", shared: false }),
+        await ben("POST", `/v1/awards/learners/${RC}/achievements`, {
+          title: "Maths Olympiad, silver",
+          level: "city",
+          onDate: "2026-12-20",
+          shared: false,
+        }),
       ).id;
-      expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).achievements).toEqual([]);
-      expect((await ben("POST", `/v1/awards/achievements/${ach}`, { action: "share" })).statusCode).toBe(200);
-      expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).achievements).toMatchObject([
-        { title: "Maths Olympiad, silver", level: "city" },
-      ]);
-      // houses: set by the manager / administrators; points by the learner's teachers
-      expect((await ben("POST", "/v1/awards/houses", { name: "Red", color: "#cc0000", active: true })).statusCode).toBe(403);
-      const red = json<{ id: string }>(await admin("POST", "/v1/awards/houses", { name: "Red", color: "#cc0000", active: true })).id;
       expect(
-        json<{ reason: string }>(await ben("POST", `/v1/awards/learners/${RC}/points`, { points: 5, reason: "Helped tidy" })).reason,
+        json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).achievements,
+      ).toEqual([]);
+      expect(
+        (await ben("POST", `/v1/awards/achievements/${ach}`, { action: "share" })).statusCode,
+      ).toBe(200);
+      expect(
+        json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).achievements,
+      ).toMatchObject([{ title: "Maths Olympiad, silver", level: "city" }]);
+      // houses: set by the manager / administrators; points by the learner's teachers
+      expect(
+        (await ben("POST", "/v1/awards/houses", { name: "Red", color: "#cc0000", active: true }))
+          .statusCode,
+      ).toBe(403);
+      const red = json<{ id: string }>(
+        await admin("POST", "/v1/awards/houses", { name: "Red", color: "#cc0000", active: true }),
+      ).id;
+      expect(
+        json<{ reason: string }>(
+          await ben("POST", `/v1/awards/learners/${RC}/points`, {
+            points: 5,
+            reason: "Helped tidy",
+          }),
+        ).reason,
       ).toBe("no_house");
-      expect((await admin("POST", "/v1/awards/houses/members", { houseId: red, learnerIds: [RC] })).statusCode).toBe(200);
-      expect((await ben("POST", `/v1/awards/learners/${RC}/points`, { points: 5, reason: "Helped tidy" })).statusCode).toBe(200);
-      expect((await ben("POST", `/v1/awards/learners/${RC}/points`, { points: 50, reason: "x" })).statusCode).toBe(400);
-      expect(json<AwardsOverview>(await ben("GET", "/v1/awards")).houses).toMatchObject([{ name: "Red", points: 5, members: 1 }]);
+      expect(
+        (await admin("POST", "/v1/awards/houses/members", { houseId: red, learnerIds: [RC] }))
+          .statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await ben("POST", `/v1/awards/learners/${RC}/points`, {
+            points: 5,
+            reason: "Helped tidy",
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (await ben("POST", `/v1/awards/learners/${RC}/points`, { points: 50, reason: "x" }))
+          .statusCode,
+      ).toBe(400);
+      expect(json<AwardsOverview>(await ben("GET", "/v1/awards")).houses).toMatchObject([
+        { name: "Red", points: 5, members: 1 },
+      ]);
       expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`))).toMatchObject({
         house: { name: "Red" },
         points: { total: 5 },
       });
       expect((await mai("GET", "/v1/awards")).statusCode).toBe(404);
+
+      // K12-4d: school fees — items and discounts approved by another, extras by sign-up, invoices
+      const item = (b: object) => ({
+        yearId: yr,
+        gradeIds: [],
+        period: "Học kỳ 1",
+        dueDate: "2027-01-10",
+        optional: false,
+        ...b,
+      });
+      const tu = json<{ id: string }>(
+        await sam(
+          "POST",
+          "/v1/school-fees/items",
+          item({ category: "tuition", name: "Học phí HK1", amountVnd: 20_000_000 }),
+        ),
+      ).id;
+      const bus = json<{ id: string }>(
+        await sam(
+          "POST",
+          "/v1/school-fees/items",
+          item({ category: "bus", name: "Xe đưa đón HK1", amountVnd: 1_000_000, optional: true }),
+        ),
+      ).id;
+      expect(
+        json<{ reason: string }>(await sam("POST", `/v1/school-fees/items/${tu}/approve`, {}))
+          .reason,
+      ).toBe("not_org_admin");
+      const meal = json<{ id: string }>(
+        await admin(
+          "POST",
+          "/v1/school-fees/items",
+          item({ category: "meal", name: "Ăn trưa", amountVnd: 2_000_000, optional: true }),
+        ),
+      ).id;
+      expect(
+        json<{ reason: string }>(await admin("POST", `/v1/school-fees/items/${meal}/approve`, {}))
+          .reason,
+      ).toBe("own_proposal");
+      for (const x of [tu, bus])
+        expect((await admin("POST", `/v1/school-fees/items/${x}/approve`, {})).statusCode).toBe(
+          200,
+        );
+      const disc = json<{ id: string }>(
+        await sam("POST", "/v1/school-fees/discounts", {
+          yearId: yr,
+          learnerId: RC,
+          kind: "percent",
+          value: 10,
+          appliesTo: "tuition",
+          reason: "sibling",
+        }),
+      ).id;
+      expect(
+        (await admin("POST", `/v1/school-fees/discounts/${disc}/approve`, {})).statusCode,
+      ).toBe(200);
+      expect(
+        (await sam("POST", "/v1/school-fees/optins", { itemId: bus, learnerIds: [RC], on: true }))
+          .statusCode,
+      ).toBe(200);
+      expect(
+        json<{ reason: string }>(
+          await sam("POST", "/v1/school-fees/optins", { itemId: tu, learnerIds: [RC], on: true }),
+        ).reason,
+      ).toBe("not_optional");
+      const fv = json<SchoolFeesView>(await sam("GET", `/v1/school-fees?year=${yr}`));
+      expect(fv.periods).toEqual(["Học kỳ 1"]);
+      expect(fv.items.find((x) => x.id === bus)).toMatchObject({ status: "approved", signedUp: 1 });
+      const dry = json<SchoolFeeGenerate>(
+        await sam("POST", "/v1/school-fees/generate", {
+          yearId: yr,
+          period: "Học kỳ 1",
+          dryRun: true,
+        }),
+      );
+      expect(dry.invoices.find((x) => x.learnerId === RC)).toMatchObject({
+        totalVnd: 19_000_000,
+        lines: [
+          { itemId: tu, amountVnd: 20_000_000, discountVnd: 2_000_000 },
+          { itemId: bus, amountVnd: 1_000_000, discountVnd: 0 },
+        ],
+      });
+      const gen = json<SchoolFeeGenerate>(
+        await sam("POST", "/v1/school-fees/generate", {
+          yearId: yr,
+          period: "Học kỳ 1",
+          dryRun: false,
+        }),
+      );
+      expect(gen.created.length).toBe(gen.invoices.length);
+      const rcInv = json<Invoice[]>(await sam("GET", "/v1/billing/invoices")).find(
+        (v) => v.billTo.kind === "learner" && v.billTo.learnerId === RC,
+      )!;
+      expect(rcInv).toMatchObject({
+        totalVnd: 19_000_000,
+        dueDate: "2027-01-10",
+        status: "issued",
+      });
+      expect(rcInv.lines.map((l) => l.feeLineId).sort()).toEqual(
+        [`K12:${tu}`, `K12:${bus}`].sort(),
+      );
+      expect(
+        json<SchoolFeeGenerate>(
+          await sam("POST", "/v1/school-fees/generate", {
+            yearId: yr,
+            period: "Học kỳ 1",
+            dryRun: true,
+          }),
+        ).held,
+      ).toContainEqual({ learnerId: RC, name: "Rc Two Tester", reason: "already_invoiced" });
+      expect(
+        json<MyBilling>(await mai("GET", "/v1/me/billing")).invoices.map((v) => v.id),
+      ).toContain(rcInv.id);
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
       await su.query("delete from k12_contact_entry");
       await su.query("delete from k12_contact_meeting");
+      await su.query("delete from invoice_line where k12_item_id is not null");
+      await su.query("delete from invoice where learner_id = 'l-rc2-test'");
+      await su.query("delete from k12_fee_optin");
+      await su.query("delete from k12_fee_discount");
+      await su.query("delete from k12_fee_item");
       await su.query("delete from k12_house_point");
       await su.query("delete from k12_house_member");
       await su.query("delete from k12_house");
@@ -2652,7 +3225,10 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       await su.query("delete from k12_report_comment");
       await su.query("delete from k12_report_period");
       await su.query("delete from k12_term_grade where class_id = $1", [A2E]);
-      await su.query("delete from k12_result where task_id in (select id from k12_task where class_id = $1)", [A2E]);
+      await su.query(
+        "delete from k12_result where task_id in (select id from k12_task where class_id = $1)",
+        [A2E],
+      );
       await su.query(
         "delete from roster where class_id = $1 and learner_id = (select id from learner where principal_id = 'iios-principal-learner-1')",
         [A2E],
@@ -2777,12 +3353,21 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       await su.query("update session set state = 'scheduled' where id = any($1)", [paused]);
     }
     // QA-1a: the term's measures, per class, with versioned thresholds
-    const per = json<QaPeriodReport>(await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}`));
+    const per = json<QaPeriodReport>(
+      await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}`),
+    );
     expect(per.programme).toBe(k.programme_id);
     expect(per.terms.length).toBeGreaterThan(0);
     expect(per.thresholds.version).toBe("2026-12-v1");
     expect(per.metrics.map((m) => m.key)).toEqual(
-      expect.arrayContaining(["planWeeks", "summative", "formativeRatio", "weeklyLoad", "unitReview", "gradedOnTime"]),
+      expect.arrayContaining([
+        "planWeeks",
+        "summative",
+        "formativeRatio",
+        "weeklyLoad",
+        "unitReview",
+        "gradedOnTime",
+      ]),
     );
     const a2e = per.metrics.find((m) => m.key === "summative")!.items.find((i) => i.id === A2E);
     expect(a2e).toMatchObject({ value: 0, level: "red" });
@@ -2813,29 +3398,58 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       parallel: { green: 1, amber: 2 },
     };
     expect(
-      (await ben("POST", "/v1/school/qa/thresholds", { version: "x", from: "2027-01-01", ...vals })).statusCode,
+      (await ben("POST", "/v1/school/qa/thresholds", { version: "x", from: "2027-01-01", ...vals }))
+        .statusCode,
     ).toBe(403);
     expect(
       json<{ reason: string }>(
-        await tara("POST", "/v1/school/qa/thresholds", { version: "old", from: "2026-12-01", ...vals }),
+        await tara("POST", "/v1/school/qa/thresholds", {
+          version: "old",
+          from: "2026-12-01",
+          ...vals,
+        }),
       ).reason,
     ).toBe("from_in_past");
     expect(
-      (await tara("POST", "/v1/school/qa/thresholds", { version: "2027-v2", from: "2027-01-04", ...vals })).statusCode,
+      (
+        await tara("POST", "/v1/school/qa/thresholds", {
+          version: "2027-v2",
+          from: "2027-01-04",
+          ...vals,
+        })
+      ).statusCode,
     ).toBe(200);
     // not in force yet: replaced by the same name
     expect(
-      (await tara("POST", "/v1/school/qa/thresholds", { version: "2027-v2", from: "2027-01-05", ...vals })).statusCode,
+      (
+        await tara("POST", "/v1/school/qa/thresholds", {
+          version: "2027-v2",
+          from: "2027-01-05",
+          ...vals,
+        })
+      ).statusCode,
     ).toBe(200);
-    const vs = json<QaPeriodReport>(await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}`)).versions;
+    const vs = json<QaPeriodReport>(
+      await tara("GET", `/v1/school/qa/period?programme=${k.programme_id}`),
+    ).versions;
     expect(vs).toEqual([{ version: "2027-v2", from: "2027-01-05", current: false }]);
     // from today: in force at once, never changed afterwards
     expect(
-      (await tara("POST", "/v1/school/qa/thresholds", { version: "2026-12-v2", from: "2026-12-23", ...vals })).statusCode,
+      (
+        await tara("POST", "/v1/school/qa/thresholds", {
+          version: "2026-12-v2",
+          from: "2026-12-23",
+          ...vals,
+        })
+      ).statusCode,
     ).toBe(200);
     expect(
       json<{ reason: string }>(
-        await tara("POST", "/v1/school/qa/thresholds", { version: "2026-12-v2", from: "2027-02-01", ...vals }),
+        await tara("POST", "/v1/school/qa/thresholds", {
+          version: "2026-12-v2",
+          from: "2027-02-01",
+          ...vals,
+        }),
       ).reason,
     ).toBe("in_force");
     // QA-1b: the school year's measures (§5.4)
@@ -2849,7 +3463,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     );
     // QA-1b: a report frozen with QA's comment; the next compares with the one before
     const rep = (who: typeof tara, body: object) => who("POST", "/v1/school/qa/reports", body);
-    expect((await rep(ben, { programme: k.programme_id, year: true, note: "" })).statusCode).toBe(403);
+    expect((await rep(ben, { programme: k.programme_id, year: true, note: "" })).statusCode).toBe(
+      403,
+    );
     expect((await rep(tara, { programme: k.programme_id, note: "" })).statusCode).toBe(400);
     const r1 = json<{ id: string }>(
       await rep(tara, { programme: k.programme_id, term: per.term!, note: "Plans thin in week 3" }),
@@ -2863,7 +3479,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
     const d2 = json<QaReportDetail>(await tara("GET", `/v1/school/qa/reports/${r2}`));
     expect(d2).toMatchObject({ scope: "term", note: "Better", previous: { id: r1 } });
     expect(d2.metrics.length).toBe(per.metrics.length);
-    expect(d2.previous!.counts.summative).toEqual(per.metrics.find((m) => m.key === "summative")!.counts);
+    expect(d2.previous!.counts.summative).toEqual(
+      per.metrics.find((m) => m.key === "summative")!.counts,
+    );
     await expect(su.query("update k12_qa_report set note = 'x'")).rejects.toThrow(/new one/);
     await su.query(
       "set session_replication_role = replica; delete from k12_qa_report; set session_replication_role = origin",
@@ -2944,7 +3562,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect((await put(await as(SAM), [])).statusCode).toBe(403); // not an org admin
       expect(json<{ ok: boolean }>(await put(admin, [])).ok).toBe(true);
       const sam = await as(SAM);
-      const me = json<{ narrowing: { state: string; rules: unknown[] } }>(await sam("GET", "/v1/me/access"));
+      const me = json<{ narrowing: { state: string; rules: unknown[] } }>(
+        await sam("GET", "/v1/me/access"),
+      );
       expect(me.narrowing).toMatchObject({ state: "policy", rules: [] });
       expect((await sam("GET", "/v1/students")).statusCode).toBe(403);
       expect((await sam("GET", "/v1/avatars")).statusCode).toBe(200);
@@ -2968,9 +3588,14 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       c("PUT", `/v1/access/staff/${SAM}/roles`, { roles, ...(centers ? { centers } : {}) });
     const view = () =>
       admin("GET", "/v1/access/staff-roles").then((r) =>
-        json<{ roles: { key: string }[]; staff: { principalId: string; state: string; roles: string[] }[] }>(r),
+        json<{
+          roles: { key: string }[];
+          staff: { principalId: string; state: string; roles: string[] }[];
+        }>(r),
       );
-    const center = (await su.query("select id from center where org_id = $1 order by id limit 1", [NOVA])).rows[0].id as string;
+    const center = (
+      await su.query("select id from center where org_id = $1 order by id limit 1", [NOVA])
+    ).rows[0].id as string;
     try {
       expect((await (await as(SAM))("GET", "/v1/access/staff-roles")).statusCode).toBe(403);
       const v0 = await view();
@@ -2984,13 +3609,25 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         expect.arrayContaining(["billing:manage", "forecast:view"]),
       );
       expect((await sam("GET", "/v1/me/access")).json().allowed).not.toContain("admissions:manage");
-      expect((await view()).staff.find((m) => m.principalId === SAM)).toMatchObject({ state: "roles", roles: ["finance_manager"] });
-      expect(json<{ ok: boolean }>(await setRoles(admin, ["campus_coordinator", "front_desk"], [center])).ok).toBe(true);
+      expect((await view()).staff.find((m) => m.principalId === SAM)).toMatchObject({
+        state: "roles",
+        roles: ["finance_manager"],
+      });
+      expect(
+        json<{ ok: boolean }>(await setRoles(admin, ["campus_coordinator", "front_desk"], [center]))
+          .ok,
+      ).toBe(true);
       sam = await as(SAM);
-      const me = json<{ narrowing: { rules: { action: string; criteria?: { centerId?: string[] } }[] } }>(await sam("GET", "/v1/me/access"));
+      const me = json<{
+        narrowing: { rules: { action: string; criteria?: { centerId?: string[] } }[] };
+      }>(await sam("GET", "/v1/me/access"));
       // front desk gives students:view everywhere; the campus role adds schedules on its campus only
-      expect(me.narrowing.rules.find((r) => r.action === "students:view")?.criteria).toBeUndefined();
-      expect(me.narrowing.rules.find((r) => r.action === "schedule:manage")?.criteria).toEqual({ centerId: [center] });
+      expect(
+        me.narrowing.rules.find((r) => r.action === "students:view")?.criteria,
+      ).toBeUndefined();
+      expect(me.narrowing.rules.find((r) => r.action === "schedule:manage")?.criteria).toEqual({
+        centerId: [center],
+      });
       expect(json<{ ok: boolean }>(await setRoles(admin, [])).ok).toBe(true);
       sam = await as(SAM);
       expect((await sam("GET", "/v1/students")).statusCode).toBe(403);
@@ -2999,7 +3636,10 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect((await (await as(SAM))("GET", "/v1/students")).statusCode).toBe(200);
       expect((await view()).staff.find((m) => m.principalId === SAM)?.state).toBe("school_admin");
     } finally {
-      await admin("PUT", `/v1/access/members/${SAM}/role-policy`, { name: "Basic (no staff access)", rules: null });
+      await admin("PUT", `/v1/access/members/${SAM}/role-policy`, {
+        name: "Basic (no staff access)",
+        rules: null,
+      });
       await su.query("delete from staff_access where principal_id = $1", [SAM]);
     }
   });
@@ -3740,7 +4380,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       // MB-2i: the administrator chooses: staff (Basic), teacher, skip
       expect(
         (
-          await (await as(SAM))("POST", "/v1/school/managebac/unassigned", {
+          await (
+            await as(SAM)
+          )("POST", "/v1/school/managebac/unassigned", {
             choices: [{ mbId: "13", as: "staff" }],
           })
         ).statusCode,
@@ -4150,8 +4792,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       ]);
       // K12-3a: the gradebook, class × term (MYP and DP answer in two shapes); a learner ManageBac
       // has that OGC does not know is left out; OGC's own results are never overwritten
-      const learner = (await su.query("select id from learner where org_id = $1 order by id limit 1", [NOVA]))
-        .rows[0].id as string;
+      const learner = (
+        await su.query("select id from learner where org_id = $1 order by id limit 1", [NOVA])
+      ).rows[0].id as string;
       await su.query(
         "insert into k12_ext (org_id, source, kind, ext_id, ogc_id) values ($1, 'managebac', 'student', '9001', $2) on conflict do nothing",
         [NOVA, learner],
@@ -4202,9 +4845,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       const qa = json<QaCompliance>(await admin("GET", "/v1/school/qa/compliance"));
       expect(qa.gradebook).toMatchObject({ available: true });
       expect(
-        (qa.gradebook as { items: { classId: string; status: string; lastGradedAt: string }[] }).items.find(
-          (x) => x.classId === cls201,
-        ),
+        (
+          qa.gradebook as { items: { classId: string; status: string; lastGradedAt: string }[] }
+        ).items.find((x) => x.classId === cls201),
       ).toMatchObject({ status: "stale", lastGradedAt: "2026-09-12" });
       expect(json<MbUnitsState>(await admin("GET", "/v1/school/managebac/units"))).toMatchObject({
         units: 1,

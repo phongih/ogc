@@ -69,6 +69,8 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/conduct(\/|$)/, need: ["students:view"] },
   // K12-4c: awards (titles, achievements, house points; the handler narrows further)
   { p: /^\/v1\/awards(\/|$)/, need: ["students:view"] },
+  // K12-4d: school fees (billing:manage proposes; an org admin decides)
+  { p: /^\/v1\/school-fees(\/|$)/, need: ["billing:manage"] },
   { p: /^\/v1\/live(\/|$)/, need: ["students:view"] },
   { p: /^\/v1\/(mission-reviews|speaking-reviews)(\/|$)/, need: ["students:view"] },
   // ── departments ───────────────────────────────────────────────────────────────────────────

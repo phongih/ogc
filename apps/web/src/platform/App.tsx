@@ -37,6 +37,7 @@ import { MyReportCardPage, MyReportCardsPage } from "./pages/MyReportCardsPage";
 import { ContactBookLearnerPage, ContactBookPage } from "./pages/ContactBookPage";
 import { ConductPage } from "./pages/ConductPage";
 import { AwardsPage } from "./pages/AwardsPage";
+import { SchoolFeesPage } from "./pages/SchoolFeesPage";
 import { MySchedulePage } from "./pages/MySchedulePage";
 import { PublicLearnPage, PublicLessonPage } from "./publicLearn";
 import { ShowcaseOrgRouter } from "./public/modes";
@@ -132,533 +133,546 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
   );
   return (
     <I18nProvider>
-    <MiniAppCtx.Provider value={mini ?? null}>
-    <SessionCtx.Provider value={{ session, setSession }}>
-      <QueryClientProvider client={qc}>
-        <AppearanceProvider session={session}>
-        <BrowserRouter {...(basename ? { basename } : {})}>
-          <Shell>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/login/zalo" element={<LoginPage />} />
-              <Route path="/login/microsoft" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
-              <Route path="/zalo-oa" element={<ZaloOaCallbackPage />} />
-              <Route path="/join" element={<PlatformJoinPage />} />
-              <Route path="/display" element={<DisplayPage />} />
-              <Route path="/showcase" element={<ShowcaseHomePage />} />
-              <Route path="/showcase/:org" element={<ShowcaseOrgRouter />} />
-              <Route path="/showcase/:org/about" element={<ShowcaseBrandPage />} />
-              <Route path="/showcase/:org/:ref" element={<ShowcaseCoursePage />} />
-              <Route path="/showcase/:org/:ref/learn" element={<PublicLearnPage />} />
-              <Route path="/showcase/:org/:ref/learn/:lessonId" element={<PublicLessonPage />} />
-              <Route
-                path="/home"
-                element={
-                  <Protected>
-                    <LearnerHomePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-rewards"
-                element={
-                  <Protected>
-                    <PlatformMyRewardsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/rewards"
-                element={
-                  <Protected>
-                    <PlatformRewardsSettingsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/brand"
-                element={
-                  <Protected>
-                    <BrandPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/public-profile"
-                element={
-                  <Protected>
-                    <MyPublicProfilePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/referrals"
-                element={
-                  <Protected>
-                    <PlatformReferralsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/growth"
-                element={
-                  <Protected>
-                    <PlatformGrowthPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/schedule"
-                element={
-                  <Protected>
-                    <SchedulePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/teaching"
-                element={
-                  <Protected>
-                    <TeachingPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/classes/:id"
-                element={
-                  <Protected>
-                    <ClassPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/sessions/:id"
-                element={
-                  <Protected>
-                    <SessionPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/attendance"
-                element={
-                  <Protected>
-                    <AttendancePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/teach"
-                element={
-                  <Protected>
-                    <TeachPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/live/:id"
-                element={
-                  <Protected>
-                    <LiveLaunchPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/live/:id/screen"
-                element={
-                  <Protected>
-                    <LiveScreenPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/live/:id/remote"
-                element={
-                  <Protected>
-                    <LiveRemotePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/live/:id/join"
-                element={
-                  <Protected>
-                    <LiveJoinPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/live/:id/device"
-                element={
-                  <Protected>
-                    <LiveDevicePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-schedule"
-                element={
-                  <Protected>
-                    <MySchedulePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/report-cards/:periodId/:learnerId"
-                element={
-                  <Protected>
-                    <ReportCardPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-report-cards"
-                element={
-                  <Protected>
-                    <MyReportCardsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-report-cards/:id"
-                element={
-                  <Protected>
-                    <MyReportCardPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-results"
-                element={
-                  <Protected>
-                    <MyResultsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-attendance"
-                element={
-                  <Protected>
-                    <MyAttendancePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/makeups"
-                element={
-                  <Protected>
-                    <MakeupsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/school"
-                element={
-                  <Protected>
-                    <SchoolPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/workforce"
-                element={
-                  <Protected>
-                    <PlatformWorkforcePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/admissions"
-                element={
-                  <Protected>
-                    <PlatformAdmissionsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/consent"
-                element={
-                  <Protected>
-                    <ConsentPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <Protected>
-                    <DashboardPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/zalo-notify"
-                element={
-                  <Protected>
-                    <ZaloNotifyPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/awards"
-                element={
-                  <Protected>
-                    <AwardsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/conduct"
-                element={
-                  <Protected>
-                    <ConductPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/contact-book"
-                element={
-                  <Protected>
-                    <ContactBookPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/contact-book/:learnerId"
-                element={
-                  <Protected>
-                    <ContactBookLearnerPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/letters"
-                element={
-                  <Protected>
-                    <LettersPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-words"
-                element={
-                  <Protected>
-                    <WordsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/child-courses"
-                element={
-                  <Protected>
-                    <ChildCoursesPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-makeups"
-                element={
-                  <Protected>
-                    <MyMakeupsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/plan"
-                element={
-                  <Protected>
-                    <PlanPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/billing"
-                element={
-                  <Protected>
-                    <PlatformBillingPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/partners"
-                element={
-                  <Protected>
-                    <PlatformPartnersPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/engine"
-                element={
-                  <Protected>
-                    <PlatformEnginePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/students"
-                element={
-                  <Protected>
-                    <PlatformStudentsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/courses"
-                element={
-                  <Protected>
-                    <PlatformCoursesPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/courses/new"
-                element={
-                  <Protected>
-                    <PlatformCourseWizardPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/courses/new/:ref"
-                element={
-                  <Protected>
-                    <PlatformCourseWizardPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/courses/:ref"
-                element={
-                  <Protected>
-                    <PlatformCoursePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-courses"
-                element={
-                  <Protected>
-                    <PlatformMyCoursesPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/my-courses/:ref/:lessonId"
-                element={
-                  <Protected>
-                    <PlatformClassLessonPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/tuition"
-                element={
-                  <Protected>
-                    <PlatformTuitionPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/members"
-                element={
-                  <Protected>
-                    <MembersPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/platform"
-                element={
-                  <Protected>
-                    <PlatformPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/business"
-                element={
-                  <Protected>
-                    <BusinessPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/business/invoices/:id"
-                element={
-                  <Protected>
-                    <InvoicePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/setup"
-                element={
-                  <Protected>
-                    <SetupPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/setup/center/:id"
-                element={
-                  <Protected>
-                    <CenterWizardPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/setup/org/:id"
-                element={
-                  <Protected>
-                    <OrgWizardPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/classes"
-                element={
-                  <Protected>
-                    <ClassesPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/iios"
-                element={
-                  <Protected>
-                    <IiosConsolePage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/access"
-                element={
-                  <Protected>
-                    <AccessPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/none"
-                element={
-                  <Protected>
-                    <p>There is no Platform screen for this role yet. The demo has them all.</p>
-                  </Protected>
-                }
-              />
-              <Route
-                path="*"
-                element={<Navigate to={session ? homeFor(session.role) : "/login"} replace />}
-              />
-            </Routes>
-          </Shell>
-        </BrowserRouter>
-        </AppearanceProvider>
-      </QueryClientProvider>
-    </SessionCtx.Provider>
-    </MiniAppCtx.Provider>
+      <MiniAppCtx.Provider value={mini ?? null}>
+        <SessionCtx.Provider value={{ session, setSession }}>
+          <QueryClientProvider client={qc}>
+            <AppearanceProvider session={session}>
+              <BrowserRouter {...(basename ? { basename } : {})}>
+                <Shell>
+                  <Routes>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/login/zalo" element={<LoginPage />} />
+                    <Route path="/login/microsoft" element={<LoginPage />} />
+                    <Route path="/signup" element={<SignupPage />} />
+                    <Route path="/zalo-oa" element={<ZaloOaCallbackPage />} />
+                    <Route path="/join" element={<PlatformJoinPage />} />
+                    <Route path="/display" element={<DisplayPage />} />
+                    <Route path="/showcase" element={<ShowcaseHomePage />} />
+                    <Route path="/showcase/:org" element={<ShowcaseOrgRouter />} />
+                    <Route path="/showcase/:org/about" element={<ShowcaseBrandPage />} />
+                    <Route path="/showcase/:org/:ref" element={<ShowcaseCoursePage />} />
+                    <Route path="/showcase/:org/:ref/learn" element={<PublicLearnPage />} />
+                    <Route
+                      path="/showcase/:org/:ref/learn/:lessonId"
+                      element={<PublicLessonPage />}
+                    />
+                    <Route
+                      path="/home"
+                      element={
+                        <Protected>
+                          <LearnerHomePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-rewards"
+                      element={
+                        <Protected>
+                          <PlatformMyRewardsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/rewards"
+                      element={
+                        <Protected>
+                          <PlatformRewardsSettingsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/brand"
+                      element={
+                        <Protected>
+                          <BrandPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/public-profile"
+                      element={
+                        <Protected>
+                          <MyPublicProfilePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/referrals"
+                      element={
+                        <Protected>
+                          <PlatformReferralsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/growth"
+                      element={
+                        <Protected>
+                          <PlatformGrowthPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/schedule"
+                      element={
+                        <Protected>
+                          <SchedulePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/teaching"
+                      element={
+                        <Protected>
+                          <TeachingPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/classes/:id"
+                      element={
+                        <Protected>
+                          <ClassPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/sessions/:id"
+                      element={
+                        <Protected>
+                          <SessionPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/attendance"
+                      element={
+                        <Protected>
+                          <AttendancePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/teach"
+                      element={
+                        <Protected>
+                          <TeachPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/live/:id"
+                      element={
+                        <Protected>
+                          <LiveLaunchPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/live/:id/screen"
+                      element={
+                        <Protected>
+                          <LiveScreenPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/live/:id/remote"
+                      element={
+                        <Protected>
+                          <LiveRemotePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/live/:id/join"
+                      element={
+                        <Protected>
+                          <LiveJoinPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/live/:id/device"
+                      element={
+                        <Protected>
+                          <LiveDevicePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-schedule"
+                      element={
+                        <Protected>
+                          <MySchedulePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/report-cards/:periodId/:learnerId"
+                      element={
+                        <Protected>
+                          <ReportCardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-report-cards"
+                      element={
+                        <Protected>
+                          <MyReportCardsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-report-cards/:id"
+                      element={
+                        <Protected>
+                          <MyReportCardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-results"
+                      element={
+                        <Protected>
+                          <MyResultsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-attendance"
+                      element={
+                        <Protected>
+                          <MyAttendancePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/makeups"
+                      element={
+                        <Protected>
+                          <MakeupsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/school"
+                      element={
+                        <Protected>
+                          <SchoolPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/workforce"
+                      element={
+                        <Protected>
+                          <PlatformWorkforcePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/admissions"
+                      element={
+                        <Protected>
+                          <PlatformAdmissionsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/consent"
+                      element={
+                        <Protected>
+                          <ConsentPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/dashboard"
+                      element={
+                        <Protected>
+                          <DashboardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/zalo-notify"
+                      element={
+                        <Protected>
+                          <ZaloNotifyPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/school-fees"
+                      element={
+                        <Protected>
+                          <SchoolFeesPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/awards"
+                      element={
+                        <Protected>
+                          <AwardsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/conduct"
+                      element={
+                        <Protected>
+                          <ConductPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/contact-book"
+                      element={
+                        <Protected>
+                          <ContactBookPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/contact-book/:learnerId"
+                      element={
+                        <Protected>
+                          <ContactBookLearnerPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/letters"
+                      element={
+                        <Protected>
+                          <LettersPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-words"
+                      element={
+                        <Protected>
+                          <WordsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/child-courses"
+                      element={
+                        <Protected>
+                          <ChildCoursesPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-makeups"
+                      element={
+                        <Protected>
+                          <MyMakeupsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/plan"
+                      element={
+                        <Protected>
+                          <PlanPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/billing"
+                      element={
+                        <Protected>
+                          <PlatformBillingPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/partners"
+                      element={
+                        <Protected>
+                          <PlatformPartnersPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/engine"
+                      element={
+                        <Protected>
+                          <PlatformEnginePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/students"
+                      element={
+                        <Protected>
+                          <PlatformStudentsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/courses"
+                      element={
+                        <Protected>
+                          <PlatformCoursesPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/courses/new"
+                      element={
+                        <Protected>
+                          <PlatformCourseWizardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/courses/new/:ref"
+                      element={
+                        <Protected>
+                          <PlatformCourseWizardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/courses/:ref"
+                      element={
+                        <Protected>
+                          <PlatformCoursePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-courses"
+                      element={
+                        <Protected>
+                          <PlatformMyCoursesPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-courses/:ref/:lessonId"
+                      element={
+                        <Protected>
+                          <PlatformClassLessonPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/tuition"
+                      element={
+                        <Protected>
+                          <PlatformTuitionPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/members"
+                      element={
+                        <Protected>
+                          <MembersPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/platform"
+                      element={
+                        <Protected>
+                          <PlatformPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/business"
+                      element={
+                        <Protected>
+                          <BusinessPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/business/invoices/:id"
+                      element={
+                        <Protected>
+                          <InvoicePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/setup"
+                      element={
+                        <Protected>
+                          <SetupPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/setup/center/:id"
+                      element={
+                        <Protected>
+                          <CenterWizardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/setup/org/:id"
+                      element={
+                        <Protected>
+                          <OrgWizardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/classes"
+                      element={
+                        <Protected>
+                          <ClassesPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/iios"
+                      element={
+                        <Protected>
+                          <IiosConsolePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/access"
+                      element={
+                        <Protected>
+                          <AccessPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/none"
+                      element={
+                        <Protected>
+                          <p>
+                            There is no Platform screen for this role yet. The demo has them all.
+                          </p>
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="*"
+                      element={<Navigate to={session ? homeFor(session.role) : "/login"} replace />}
+                    />
+                  </Routes>
+                </Shell>
+              </BrowserRouter>
+            </AppearanceProvider>
+          </QueryClientProvider>
+        </SessionCtx.Provider>
+      </MiniAppCtx.Provider>
     </I18nProvider>
   );
 }

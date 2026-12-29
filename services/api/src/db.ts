@@ -426,7 +426,8 @@ export interface RewardRuleTable {
     | "speaking_approved"
     | "makeup_done"
     | "mission_approved"
-    | "words_reviewed" | "class_star";
+    | "words_reviewed"
+    | "class_star";
   enabled: boolean;
   xp: number;
 }
@@ -525,7 +526,9 @@ export interface InvoiceTable {
 export interface InvoiceLineTable {
   org_id: string;
   invoice_id: string;
-  fee_line_id: string;
+  fee_line_id: string | null;
+  /** K12-4d: a school fee item instead of a course fee line */
+  k12_item_id?: string | null;
   description: string;
   amount_vnd: string | number;
 }
@@ -685,7 +688,8 @@ export interface WordReviewEventTable {
   remembered: boolean;
   at: Date;
 }
-export type NotifyEvent = "letter" | "course_due" | "tuition_due" | "schedule_change" | "class_report";
+export type NotifyEvent =
+  "letter" | "course_due" | "tuition_due" | "schedule_change" | "class_report";
 export interface NotifyContactTable {
   org_id: string;
   principal_id: string;
@@ -1247,6 +1251,48 @@ export interface K12HousePointTable {
   author_pid: string;
   author_name: string;
   created_at: Date;
+}
+export interface K12FeeItemTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  grade_ids: string[];
+  category: string;
+  name: string;
+  amount_vnd: string | number;
+  period: string;
+  due_date: string | Date;
+  optional: boolean;
+  status: "pending" | "approved" | "rejected" | "retired";
+  proposed_by: string;
+  proposed_by_name: string;
+  proposed_at: Date;
+  decided_by: string | null;
+  decided_at: Date | null;
+}
+export interface K12FeeOptinTable {
+  org_id: string;
+  item_id: string;
+  learner_id: string;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12FeeDiscountTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  learner_id: string;
+  kind: "percent" | "amount";
+  value: string | number;
+  applies_to: "tuition" | "all";
+  reason: string;
+  note: string | null;
+  status: "pending" | "approved" | "rejected" | "retired";
+  proposed_by: string;
+  proposed_by_name: string;
+  proposed_at: Date;
+  decided_by: string | null;
+  decided_at: Date | null;
 }
 export interface K12ReportApprovalTable {
   org_id: string;
@@ -1835,6 +1881,9 @@ export interface DB {
   k12_house: K12HouseTable;
   k12_house_member: K12HouseMemberTable;
   k12_house_point: K12HousePointTable;
+  k12_fee_item: K12FeeItemTable;
+  k12_fee_optin: K12FeeOptinTable;
+  k12_fee_discount: K12FeeDiscountTable;
   k12_report_core: K12ReportCoreTable;
   k12_report_atl_skill: K12ReportAtlSkillTable;
   k12_report_atl: K12ReportAtlTable;
