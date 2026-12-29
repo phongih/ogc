@@ -6,8 +6,10 @@
  *     → students[].attendance["<period key>"] = { status, note, category: { status } },
  *       timetable.period_offset (MYP / DP count from 0: key 1 is "period 0")
  *
- *  - The class-days read are the days a class of the current year has a period in OGC's
- *    timetable (its sessions), up to today — so a class that does not meet that day costs no call.
+ *  - The class-days read are the days a class of the current year has a period: its sessions in
+ *    OGC, and its timetable's weekdays before the sessions were generated (owner 29/12: sessions
+ *    start the day they were generated, so the year's start had none) — without holidays, up to
+ *    today. A class that does not meet that day costs no call.
  *  - category -1 (or none) is "not taken": never stored; 0 absent, 1 present, 2 late, 13 excused,
  *    10 health issue and 15 RAL excused; any other category is skipped.
  *  - For each class-day read, the mirror is made equal to ManageBac; k12_mb_class_day records it.
@@ -53,14 +55,27 @@ async function candidates(
     .slice(0, 10);
   const q = (count: boolean) => sql<ClassDay & { n: number }>`
     with cls as (
-      select e.ext_id as ext, k.class_id, y.starts_on
+      select e.ext_id as ext, k.class_id, y.id as year_id, y.starts_on
         from k12_ext e join k12_class k on k.class_id = e.ogc_id
         join k12_year y on y.id = k.year_id and y.is_current
        where e.source = 'managebac' and e.kind = 'class' and e.ext_id ~ '^[0-9]{1,12}$'
     ), days as (
-      select distinct c.ext, c.class_id, (s.at at time zone 'Asia/Ho_Chi_Minh')::date as d
+      -- the days the class has a session in OGC …
+      select c.ext, c.class_id, (s.at at time zone 'Asia/Ho_Chi_Minh')::date as d
         from cls c join session s on s.class_id = c.class_id and s.state = 'scheduled'
        where (s.at at time zone 'Asia/Ho_Chi_Minh')::date between c.starts_on and ${today}::date
+      union
+      -- … and the days its timetable gives it a period, before the sessions were generated
+      -- (a weekly timetable: the slot's weekday; a rotation: every teaching weekday), without holidays
+      select c.ext, c.class_id, g::date as d
+        from cls c join k12_slot sl on sl.class_id = c.class_id
+        join k12_timetable tt on tt.id = sl.timetable_id
+        cross join lateral generate_series(greatest(tt.starts_on, c.starts_on), least(tt.ends_on, ${today}::date), interval '1 day') g
+       where extract(isodow from g)::int = any(tt.weekdays)
+         and (tt.cycle = 'rotation' or extract(isodow from g)::int = sl.day)
+         and not exists (
+           select 1 from k12_holiday h
+            where h.year_id = c.year_id and g::date between h.starts_on and h.ends_on)
     )
     select ${count ? sql`count(*)::int as n` : sql`d.ext, d.class_id, to_char(d.d, 'YYYY-MM-DD') as date`}
       from days d

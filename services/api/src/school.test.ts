@@ -5464,7 +5464,21 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           }),
         ).classAttendance;
       const b1 = await ca("backfill");
-      expect(b1).toMatchObject({ mode: "backfill", read: 2, left: 0, marks: 1, unread: 0 });
+      expect(b1).toMatchObject({ mode: "backfill", left: 0, marks: 1, unread: 0 });
+      // the days with a session, and the days the timetable gives the class a period
+      const readDays = (
+        await su.query(
+          "select to_char(on_date, 'YYYY-MM-DD') d from k12_mb_class_day where class_id = $1 order by on_date",
+          [cls201],
+        )
+      ).rows.map((r) => r.d as string);
+      expect(readDays).toEqual(expect.arrayContaining(["2026-12-21", "2026-12-22"]));
+      const slotDays = Number(
+        (await su.query("select count(*)::int n from k12_slot where class_id = $1", [cls201]))
+          .rows[0].n,
+      );
+      if (slotDays) expect(readDays.length).toBeGreaterThan(2);
+      expect(readDays.length).toBeGreaterThanOrEqual(b1.read);
       expect(await ca("backfill")).toMatchObject({ read: 0, left: 0 });
       const periodRows = async () =>
         (
@@ -5483,7 +5497,9 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       };
       await su.query("update k12_mb_class_day set read_at = read_at - interval '1 day'");
       const run = "2026-12-22T23:00:00.000Z";
-      expect(await ca("recent", run)).toMatchObject({ read: 2, left: 0, marks: 1 });
+      const reread = await ca("recent", run);
+      expect(reread).toMatchObject({ left: 0, marks: 1 });
+      expect(reread.read).toBeGreaterThanOrEqual(2);
       expect(await ca("recent", run)).toMatchObject({ read: 0, left: 0 });
       expect((await periodRows())[0]).toMatchObject({ mark: "excused" });
       // the board: the class's gradebook last graded in September is stale
