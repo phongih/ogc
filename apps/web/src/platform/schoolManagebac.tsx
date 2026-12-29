@@ -6,11 +6,12 @@
  *    subjects — into the OGC programmes they match. Nothing in OGC is deleted or renamed; no person
  *    is read (teachers and classes come next, students and parents after the agreement).
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import type {
   AttendanceRead,
+  ClassAttendanceRead,
   StudentsPlan,
   StudentsRead,
   StudentsStepResult,
@@ -70,6 +71,7 @@ export function ManagebacTab() {
       {v.connected ? <Timetables canImport={v.canImport} /> : null}
       {v.connected && v.canImport ? <UnitsAndTasks /> : null}
       {v.connected && v.canImport ? <HomeroomAttendanceRead /> : null}
+      {v.connected && v.canImport ? <ClassAttendanceReadCard /> : null}
       {v.connected ? <StudentsStep v={v} /> : null}
       {v.connected && v.sync ? <SyncCard v={v} /> : null}
       <p className="text-xs text-muted">
@@ -1676,6 +1678,100 @@ function HomeroomAttendanceRead() {
               ? t("Go on reading attendance")
               : t("Read attendance since the start of the year")}
         </Button>
+        {line ? <span className="text-sm text-muted">{line}</span> : null}
+      </div>
+      {problem ? <p className="mt-2 text-sm text-danger">{t(problem)}</p> : null}
+    </Card>
+  );
+}
+
+// ── SP-2b: class (per-period) attendance, read only: the last week again, then the year ──────
+function ClassAttendanceReadCard() {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [stop, setStop] = useState(false);
+  const [line, setLine] = useState("");
+  const [problem, setProblem] = useState("");
+  const halt = useRef(false);
+  const run = async () => {
+    setBusy(true);
+    setStop(false);
+    halt.current = false;
+    setProblem("");
+    const since = new Date().toISOString();
+    const sum = { read: 0, marks: 0, unread: 0 };
+    try {
+      for (const mode of ["recent", "backfill"] as const) {
+        for (let tries = 0; ;) {
+          if (halt.current) return;
+          let r;
+          try {
+            r = await platformApi.mbClassAttendanceStep(
+              s,
+              mode,
+              mode === "recent" ? since : undefined,
+            );
+          } catch (e) {
+            if (tries++ < 2) {
+              await new Promise((ok) => setTimeout(ok, 3000));
+              continue;
+            }
+            throw e;
+          }
+          tries = 0;
+          if (!r.ok) {
+            setProblem(r.reason);
+            return;
+          }
+          const x: ClassAttendanceRead = r.classAttendance;
+          sum.read += x.read;
+          sum.marks += x.marks;
+          sum.unread += x.unread;
+          setLine(
+            t("{n} class-days read, {m} period marks · {left} class-days left", {
+              n: sum.read,
+              m: sum.marks,
+              left: x.left,
+            }) + (sum.unread ? ` · ${t("{n} days not read", { n: sum.unread })}` : ""),
+          );
+          if (!x.left || !x.read) break;
+        }
+      }
+    } catch {
+      setProblem(
+        "OGC did not finish answering. Press again: the reading goes on where it stopped.",
+      );
+    } finally {
+      setBusy(false);
+      void qc.invalidateQueries({ queryKey: ["attendance-intel"] });
+    }
+  };
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Class attendance (periods)")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Read only: each subject class's period marks, on the days it meets in OGC's timetable. The year is long (a call for each class and day): the night sync reads the last week again and goes on with the year for 40 minutes a night, newest days first. You can also read here while the page stays open; stopping loses nothing.",
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={busy} onClick={() => void run()}>
+          {busy ? t("Reading…") : t("Read class attendance")}
+        </Button>
+        {busy ? (
+          <Button
+            variant="ghost"
+            disabled={stop}
+            onClick={() => {
+              halt.current = true;
+              setStop(true);
+            }}
+          >
+            {t("Stop")}
+          </Button>
+        ) : null}
         {line ? <span className="text-sm text-muted">{line}</span> : null}
       </div>
       {problem ? <p className="mt-2 text-sm text-danger">{t(problem)}</p> : null}

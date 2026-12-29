@@ -1094,6 +1094,23 @@ export interface K12AttendanceRulesTable {
   updated_by_name: string;
   updated_at: Date;
 }
+export interface K12MbClassAttendanceTable {
+  org_id: string;
+  class_id: string;
+  on_date: string;
+  period: number;
+  label: string;
+  learner_id: string;
+  mark: "present" | "late" | "absent" | "excused";
+  note: string | null;
+}
+export interface K12MbClassDayTable {
+  org_id: string;
+  class_id: string;
+  on_date: string;
+  read_at: Date;
+  marks: Generated<number>;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -1928,6 +1945,8 @@ export interface DB {
   k12_hoc_ba: K12HocBaTable;
   k12_student_profile: K12StudentProfileTable;
   k12_attendance_rules: K12AttendanceRulesTable;
+  k12_mb_class_attendance: K12MbClassAttendanceTable;
+  k12_mb_class_day: K12MbClassDayTable;
   k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;

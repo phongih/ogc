@@ -4829,4 +4829,24 @@ export const VI: Record<string, string> = {
   "{n} more to monitor": "thêm {n} cần theo dõi",
   "{n} student-days recorded": "{n} lượt ngày học đã điểm danh",
   Attention: "Cần chú ý",
+  "Attendance history": "Lịch sử chuyên cần",
+  "By class / subject": "Theo lớp / môn",
+  "Class attendance (periods)": "Điểm danh theo tiết",
+  "Every day that was not a plain present: homeroom and the periods affected":
+    'Mọi ngày không "có mặt" trọn vẹn: chủ nhiệm và các tiết bị ảnh hưởng',
+  "Homeroom days: unexcused / excused / late": "Ngày chủ nhiệm: không phép / có phép / muộn",
+  "Month by month": "Theo tháng",
+  "No class attendance read yet.": "Chưa đọc điểm danh theo tiết.",
+  "No homeroom mark yet.": "Chưa có điểm danh chủ nhiệm.",
+  "Nothing to show.": "Không có gì để hiện.",
+  "Periods from ManageBac's class attendance": "Số tiết theo điểm danh lớp môn của ManageBac",
+  "Periods missed": "Tiết vắng",
+  "Read class attendance": "Đọc điểm danh theo tiết",
+  "Read only: each subject class's period marks, on the days it meets in OGC's timetable. The year is long (a call for each class and day): the night sync reads the last week again and goes on with the year for 40 minutes a night, newest days first. You can also read here while the page stays open; stopping loses nothing.":
+    "Chỉ đọc: điểm danh từng tiết của các lớp môn, vào những ngày lớp có tiết trong thời khoá biểu OGC. Cả năm khá dài (mỗi lớp mỗi ngày một lượt gọi): đồng bộ đêm đọc lại tuần gần nhất rồi đọc tiếp cả năm 40 phút mỗi đêm, ngày mới trước. Cũng có thể đọc ngay ở đây khi để trang mở; dừng giữa chừng không mất gì.",
+  "{a} unexcused · {b} excused": "{a} không phép · {b} có phép",
+  "{n} class-days read, {m} period marks · {left} class-days left":
+    "đã đọc {n} lượt lớp-ngày, {m} dấu điểm danh tiết · còn {left} lượt",
+  "{n} in the rules' window": "{n} trong khoảng của quy định",
+  "{n} of {m}": "{n} / {m}",
 };

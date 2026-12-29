@@ -41,6 +41,7 @@ import type {
   ClassTasksView,
   ClassGradebook,
   AttendanceRead,
+  ClassAttendanceRead,
   GradesRead,
   MyResults,
   ClassTermGrades,
@@ -59,6 +60,7 @@ import type {
   GdptClassMarks,
   AttendanceIntel,
   StudentProfile,
+  StudentAttendance,
   HocBaView,
   MyHocBa,
   ReleasedHocBa,
@@ -3658,6 +3660,42 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       rc = ai.students.find((x) => x.learnerId === RC)!;
       expect(rc).toMatchObject({ level: "normal", warnings: [] });
       expect(ai.rules).toMatchObject({ tardyStage3: 5, rateConcern: 70 });
+
+      // SP-2b: the profile's attendance — homeroom days, the periods affected, the school's follow-up
+      await su.query(
+        "insert into k12_mb_class_attendance (org_id, class_id, on_date, period, label, learner_id, mark) values ($1, $2, '2026-12-18', 3, 'P3', $3, 'absent')",
+        [NOVA, A2E, RC],
+      );
+      await su.query(
+        "update k12_homeroom_attendance set note = 'Gia đình báo 9:00' where learner_id = $1 and on_date = '2026-12-18'",
+        [RC],
+      );
+      const pa = json<StudentAttendance>(
+        await admin("GET", `/v1/student-profile/${RC}/attendance`),
+      );
+      expect(pa.days).toMatchObject({
+        recorded: 18,
+        late: 3,
+        unexcused: 2,
+        excused: 3,
+        rate: 72.2,
+      });
+      expect(pa.periods).toMatchObject({ recorded: 1, absent: 1 });
+      expect(pa.byClass).toEqual([expect.objectContaining({ classId: A2E, absent: 1 })]);
+      expect(pa.history.find((h) => h.date === "2026-12-18")).toMatchObject({
+        homeroom: { mark: "absent", note: "Gia đình báo 9:00" },
+        periods: [{ label: "P3", mark: "absent" }],
+      });
+      expect(pa.followUp).toMatchObject({ level: "normal", lateWindow: 3 });
+      const pf = json<StudentAttendance>(await mai("GET", `/v1/student-profile/${RC}/attendance`));
+      expect(pf.followUp).toBeNull();
+      expect(pf.history.find((h) => h.date === "2026-12-18")?.homeroom?.note).toBeNull();
+      expect((await tara("GET", `/v1/student-profile/${RC}/attendance`)).statusCode).toBe(404);
+      expect(
+        json<AttendanceIntel>(await admin("GET", "/v1/attendance/intel")).students.find(
+          (x) => x.learnerId === RC,
+        ),
+      ).toMatchObject({ periodsAbsent: 1 });
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
@@ -3670,6 +3708,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       await su.query("delete from k12_hoc_ba");
       await su.query("delete from k12_student_profile");
       await su.query("delete from k12_attendance_rules");
+      await su.query("delete from k12_mb_class_attendance");
+      await su.query("delete from k12_mb_class_day");
       await su.query("delete from k12_homeroom_attendance where marked_by = 'test'");
       await su.query("delete from k12_conduct where learner_id like 'l-hb3-%'");
       await su.query("delete from k12_homeroom_member where learner_id like 'l-hb3-%'");
@@ -5398,6 +5438,54 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       att("2026-12-16", [{ id: 9001, attendance: { category: { status: -1 } } }]);
       expect(await readAtt()).toMatchObject({ marks: 0, removed: 1 });
       expect((await marksOf()).map((r) => r.d)).toEqual(["2026-12-14", "2026-12-15"]);
+      // SP-2b: class (per-period) attendance — the days the class meets, newest first; not taken: not stored
+      await su.query(
+        "insert into session (org_id, id, class_id, title, at) values ($1, 'ca-s1', $2, 'P1', '2026-12-21T02:00:00Z'), ($1, 'ca-s2', $2, 'P2', '2026-12-22T02:00:00Z')",
+        [NOVA, cls201],
+      );
+      MB["/v2p3/classes/201/attendance/date/2026-12-22"] = {
+        timetable: { period_offset: -1 },
+        students: [
+          {
+            id: 9001,
+            attendance: {
+              "2": { status: "Absent", category: { status: 0 } },
+              "3": { category: { status: -1 } },
+            },
+          },
+          { id: 9999, attendance: { "2": { category: { status: 0 } } } },
+        ],
+      };
+      const ca = async (mode: "recent" | "backfill", since?: string) =>
+        json<{ classAttendance: ClassAttendanceRead }>(
+          await admin("POST", "/v1/school/managebac/class-attendance", {
+            mode,
+            ...(since ? { since } : {}),
+          }),
+        ).classAttendance;
+      const b1 = await ca("backfill");
+      expect(b1).toMatchObject({ mode: "backfill", read: 2, left: 0, marks: 1, unread: 0 });
+      expect(await ca("backfill")).toMatchObject({ read: 0, left: 0 });
+      const periodRows = async () =>
+        (
+          await su.query(
+            "select to_char(on_date, 'YYYY-MM-DD') d, period, label, mark from k12_mb_class_attendance where class_id = $1 order by on_date, period",
+            [cls201],
+          )
+        ).rows;
+      expect(await periodRows()).toEqual([
+        { d: "2026-12-22", period: 2, label: "P1", mark: "absent" },
+      ]);
+      // the last week is read again once a run; ManageBac's change comes in
+      MB["/v2p3/classes/201/attendance/date/2026-12-22"] = {
+        timetable: { period_offset: -1 },
+        students: [{ id: 9001, attendance: { "2": { status: "EA", category: { status: 13 } } } }],
+      };
+      await su.query("update k12_mb_class_day set read_at = read_at - interval '1 day'");
+      const run = "2026-12-22T23:00:00.000Z";
+      expect(await ca("recent", run)).toMatchObject({ read: 2, left: 0, marks: 1 });
+      expect(await ca("recent", run)).toMatchObject({ read: 0, left: 0 });
+      expect((await periodRows())[0]).toMatchObject({ mark: "excused" });
       // the board: the class's gradebook last graded in September is stale
       const qa = json<QaCompliance>(await admin("GET", "/v1/school/qa/compliance"));
       expect(qa.gradebook).toMatchObject({ available: true });

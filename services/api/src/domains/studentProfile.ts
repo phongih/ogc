@@ -10,7 +10,8 @@
  */
 import { sql } from "kysely";
 import { z } from "zod";
-import type { StudentProfile } from "@ogc/contracts";
+import type { StudentAttendance, StudentProfile } from "@ogc/contracts";
+import { rulesOf, warningsOf } from "./attendanceIntel.js";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope } from "./academicScope.js";
@@ -279,6 +280,174 @@ export function registerStudentProfile(app: Api, isK12: (c: Caller) => Promise<b
             }
           : null,
         canEdit: who.canEdit,
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  // ── SP-2b: the learner's attendance this school year ──────────────────────────────────────
+  app.secured("GET", "/v1/student-profile/:id/attendance", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    if (!(await isK12(caller)) || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id))
+      return reply.code(404).send({ error: "not_found" });
+    const today = new Date(caller.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const out = await caller.tenant(async (tx): Promise<StudentAttendance | null> => {
+      const who = await profileSide(tx, caller, id);
+      if (!who) return null;
+      const school = who.side === "school";
+      const yr = (
+        await sql<{ id: string; from: string }>`
+          select y.id, to_char(y.starts_on, 'YYYY-MM-DD') as "from"
+            from k12_homeroom_member m join k12_year y on y.id = m.year_id and y.is_current
+           where m.learner_id = ${id}
+           order by y.starts_on limit 1`.execute(tx)
+      ).rows[0];
+      const span = (
+        await sql<{ from: string | null }>`
+          select to_char(min(y.starts_on), 'YYYY-MM-DD') as "from"
+            from k12_enrolment e join k12_year y on y.id = e.year_id and y.is_current
+           where e.learner_id = ${id}`.execute(tx)
+      ).rows[0];
+      const from = yr?.from ?? span?.from ?? null;
+      const lo = from ?? "1900-01-01";
+      const hr = (
+        await sql<{
+          d: string;
+          mark: "present" | "late" | "absent" | "excused";
+          note: string | null;
+        }>`
+          select to_char(on_date, 'YYYY-MM-DD') as d, mark, note from k12_homeroom_attendance
+           where learner_id = ${id} and on_date between ${lo}::date and ${today}::date
+           order by on_date`.execute(tx)
+      ).rows;
+      const per = (
+        await sql<{
+          d: string;
+          class_id: string;
+          label: string;
+          period: number;
+          subject: string;
+          mark: "present" | "late" | "absent" | "excused";
+        }>`
+          select to_char(a.on_date, 'YYYY-MM-DD') as d, a.class_id, a.label, a.period,
+                 coalesce(s.name, c.name) as subject, a.mark
+            from k12_mb_class_attendance a join class c on c.id = a.class_id
+            join k12_class k on k.class_id = a.class_id
+            join k12_year y on y.id = k.year_id and y.is_current
+            left join k12_subject s on s.id = k.subject_id
+           where a.learner_id = ${id} and a.on_date <= ${today}::date
+           order by a.on_date, a.period`.execute(tx)
+      ).rows;
+      const n = (m: string) => hr.filter((r) => r.mark === m).length;
+      const days = {
+        recorded: hr.length,
+        present: n("present"),
+        late: n("late"),
+        unexcused: n("absent"),
+        excused: n("excused"),
+        rate: hr.length ? Math.round(((n("present") + n("late")) / hr.length) * 1000) / 10 : null,
+      };
+      const months = new Map<string, StudentAttendance["months"][number]>();
+      for (const r of hr) {
+        const k = r.d.slice(0, 7);
+        const t =
+          months.get(k) ??
+          months
+            .set(k, { month: k, recorded: 0, present: 0, late: 0, unexcused: 0, excused: 0 })
+            .get(k)!;
+        t.recorded++;
+        if (r.mark === "present") t.present++;
+        else if (r.mark === "late") t.late++;
+        else if (r.mark === "absent") t.unexcused++;
+        else t.excused++;
+      }
+      const byClass = new Map<string, StudentAttendance["byClass"][number]>();
+      for (const p of per) {
+        const b =
+          byClass.get(p.class_id) ??
+          byClass
+            .set(p.class_id, {
+              classId: p.class_id,
+              subject: p.subject,
+              recorded: 0,
+              absent: 0,
+              excused: 0,
+              late: 0,
+            })
+            .get(p.class_id)!;
+        b.recorded++;
+        if (p.mark === "absent") b.absent++;
+        else if (p.mark === "excused") b.excused++;
+        else if (p.mark === "late") b.late++;
+      }
+      const dates = new Set([
+        ...hr.filter((r) => r.mark !== "present").map((r) => r.d),
+        ...per.filter((p) => p.mark !== "present").map((p) => p.d),
+      ]);
+      const history = [...dates]
+        .sort()
+        .reverse()
+        .map((d) => {
+          const h = hr.find((r) => r.d === d);
+          return {
+            date: d,
+            homeroom: h ? { mark: h.mark, note: school ? h.note : null } : null,
+            periods: per
+              .filter((p) => p.d === d && p.mark !== "present")
+              .map((p) => ({
+                label: p.label,
+                subject: p.subject,
+                mark: p.mark as "late" | "absent" | "excused",
+              })),
+          };
+        });
+      let followUp: StudentAttendance["followUp"] = null;
+      if (school) {
+        const { rules } = await rulesOf(tx);
+        const term = yr
+          ? (
+              await sql<{ from: string }>`
+                select to_char(starts_on, 'YYYY-MM-DD') as "from" from k12_term
+                 where year_id = ${yr.id} and ${today}::date between starts_on and ends_on
+                 order by ends_on - starts_on desc limit 1`.execute(tx)
+            ).rows[0]?.from
+          : undefined;
+        const wFrom =
+          rules.tardyWindow === "ytd"
+            ? lo
+            : rules.tardyWindow === "30d"
+              ? new Date(Date.parse(today) - 29 * 86_400_000).toISOString().slice(0, 10)
+              : (term ?? lo);
+        const lateWindow = hr.filter((r) => r.mark === "late" && r.d >= wFrom).length;
+        const w = warningsOf(
+          {
+            recorded: days.recorded,
+            rate: days.rate,
+            unexcused: days.unexcused,
+            excused: days.excused,
+            lateWindow,
+          },
+          rules,
+        );
+        followUp = { ...w, lateWindow };
+      }
+      return {
+        from,
+        to: today,
+        days,
+        periods: {
+          recorded: per.length,
+          late: per.filter((p) => p.mark === "late").length,
+          absent: per.filter((p) => p.mark === "absent").length,
+          excused: per.filter((p) => p.mark === "excused").length,
+        },
+        months: [...months.values()],
+        byClass: [...byClass.values()].sort(
+          (a, b) =>
+            b.absent + b.excused - (a.absent + a.excused) || a.subject.localeCompare(b.subject),
+        ),
+        history,
+        followUp,
       };
     });
     return out ?? reply.code(404).send({ error: "not_found" });

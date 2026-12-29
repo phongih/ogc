@@ -65,3 +65,48 @@ export interface StudentProfile {
   /** may change OGC's own fields (staff, the academic roles, the homeroom teacher) */
   canEdit: boolean;
 }
+
+/** SP-2b: a learner's attendance in the profile (this school year, to today) */
+export interface StudentAttendance {
+  from: string | null;
+  to: string;
+  /** homeroom days */
+  days: {
+    recorded: number;
+    present: number;
+    late: number;
+    unexcused: number;
+    excused: number;
+    rate: number | null;
+  };
+  /** class periods (ManageBac's class attendance) */
+  periods: { recorded: number; late: number; absent: number; excused: number };
+  months: {
+    month: string;
+    recorded: number;
+    present: number;
+    late: number;
+    unexcused: number;
+    excused: number;
+  }[];
+  byClass: {
+    classId: string;
+    subject: string;
+    recorded: number;
+    absent: number;
+    excused: number;
+    late: number;
+  }[];
+  /** the days that were not a plain "present": the homeroom mark and the periods affected */
+  history: {
+    date: string;
+    homeroom: { mark: "present" | "late" | "absent" | "excused"; note: string | null } | null;
+    periods: { label: string; subject: string; mark: "late" | "absent" | "excused" }[];
+  }[];
+  /** the school's follow-up rules applied to this learner (the school side only) */
+  followUp: {
+    level: "intervention" | "monitor" | "normal";
+    warnings: { code: string; value: number; threshold: number }[];
+    lateWindow: number;
+  } | null;
+}

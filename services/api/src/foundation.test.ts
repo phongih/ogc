@@ -129,6 +129,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0087_student_profile.sql",
           "0088_mb_homeroom_attendance.sql",
           "0089_attendance_rules.sql",
+          "0090_mb_class_attendance.sql",
         ],
       });
     });

@@ -190,6 +190,24 @@ export function registerAttendanceIntel(app: Api, isK12: (c: Caller) => Promise<
         ).map((l) => [l.id, l.display_name]),
       );
       const { rules, updatedBy, updatedAt } = await rulesOf(tx);
+      // SP-2b: class periods missed, this school year (ManageBac's class attendance)
+      const learnerIds = [...new Set(rows.map((r) => r.learner_id))];
+      const periods = new Map(
+        (learnerIds.length
+          ? (
+              await sql<{ learner_id: string; absent: number; excused: number }>`
+                select a.learner_id,
+                       count(*) filter (where a.mark = 'absent')::int as absent,
+                       count(*) filter (where a.mark = 'excused')::int as excused
+                  from k12_mb_class_attendance a
+                  join k12_class k on k.class_id = a.class_id
+                  join k12_year y on y.id = k.year_id and y.is_current
+                 where a.learner_id = any(${learnerIds}::text[]) and a.on_date <= ${asOf}::date
+                 group by a.learner_id`.execute(tx)
+            ).rows
+          : []
+        ).map((p) => [p.learner_id, p]),
+      );
       const hrOf = new Map(homerooms.map((h) => [h.id, h]));
       const yearOf = new Map(years.map((y) => [y.id, y]));
       // per learner
@@ -293,6 +311,8 @@ export function registerAttendanceIntel(app: Api, isK12: (c: Caller) => Promise<
           lateWindow,
           unexcused: m.unexcused,
           excused: m.excused,
+          periodsAbsent: periods.get(m.learnerId)?.absent ?? 0,
+          periodsExcused: periods.get(m.learnerId)?.excused ?? 0,
           level: w.level,
           warnings: w.warnings,
         };
@@ -379,6 +399,8 @@ export function registerAttendanceIntel(app: Api, isK12: (c: Caller) => Promise<
           late: students.reduce((s, x) => s + x.late, 0),
           unexcused: students.reduce((s, x) => s + x.unexcused, 0),
           excused: students.reduce((s, x) => s + x.excused, 0),
+          periodsAbsent: students.reduce((s, x) => s + x.periodsAbsent, 0),
+          periodsExcused: students.reduce((s, x) => s + x.periodsExcused, 0),
         },
         months: [...months.values()]
           .sort((a, b) => a.month.localeCompare(b.month))
