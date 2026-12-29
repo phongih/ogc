@@ -41,6 +41,8 @@ import type {
   MyHocBa,
   ReleasedHocBa,
   StudentProfile,
+  AttendanceIntel,
+  AttendanceRules,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2094,6 +2096,16 @@ export const platformApi = {
       s,
       "POST",
       `/v1/classes/${encodeURIComponent(classId)}/report-atl`,
+      body,
+    ),
+  // AI-1: Attendance Intelligence (K-12)
+  attendanceIntel: (s: PlatformSession, q: { programme: string; grade: string; asOf: string }) =>
+    read<AttendanceIntel>(s, `/v1/attendance/intel?${new URLSearchParams(q)}`),
+  saveAttendanceRules: (s: PlatformSession, body: AttendanceRules) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/attendance/intel/rules",
       body,
     ),
   // SP-1: a learner's profile (the school's side or the family's)

@@ -57,6 +57,7 @@ import type {
   MyBilling,
   SchoolFeeGenerate,
   GdptClassMarks,
+  AttendanceIntel,
   StudentProfile,
   HocBaView,
   MyHocBa,
@@ -3592,6 +3593,71 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         support: "Dị ứng đậu phộng",
       });
       expect((await mai("GET", "/v1/student-profile/l-hb3-a")).statusCode).toBe(404);
+
+      // AI-1: Attendance Intelligence — warnings by the school's rules, scoped per reader
+      const days: [string, string][] = [
+        ...["01", "02", "03", "04", "07", "08", "09", "10", "11", "14"].map(
+          (d) => [`2026-12-${d}`, "present"] as [string, string],
+        ),
+        ["2026-12-15", "late"],
+        ["2026-12-16", "late"],
+        ["2026-12-17", "late"],
+        ["2026-12-18", "absent"],
+        ["2026-12-21", "absent"],
+        ["2026-11-26", "excused"],
+        ["2026-11-27", "excused"],
+        ["2026-11-30", "excused"],
+      ];
+      for (const [d, mark] of days)
+        await su.query(
+          "insert into k12_homeroom_attendance (org_id, homeroom_id, on_date, learner_id, mark, marked_by, marked_at) values ($1, $2, $3, $4, $5, 'test', now())",
+          [NOVA, hr, d, RC, mark],
+        );
+      const intel = async (c: Call) =>
+        json<AttendanceIntel>(await c("GET", "/v1/attendance/intel"));
+      let ai = await intel(admin);
+      let rc = ai.students.find((x) => x.learnerId === RC)!;
+      // (10 + 3) / 18 = 72.2 %; late 3 in the term; absence days 2 + 3 = 5
+      expect(rc).toMatchObject({
+        rate: 72.2,
+        recorded: 18,
+        late: 3,
+        lateWindow: 3,
+        unexcused: 2,
+        excused: 3,
+        level: "intervention",
+        homeroom: "CB-HR",
+      });
+      expect(rc.warnings.map((w) => w.code)).toEqual([
+        "TARDY_STAGE3",
+        "FREQUENT_ABSENCE",
+        "LOW_ATTENDANCE",
+      ]);
+      expect(ai.centre.find((c) => c.code === "TARDY_STAGE3")?.students).toBeGreaterThanOrEqual(1);
+      expect(ai.rules).toMatchObject({ tardyStage3: 3, canEdit: true, updatedBy: null });
+      expect(ai.programmes.length).toBeGreaterThanOrEqual(1);
+      expect(ai.grades.some((g) => g.students >= 1)).toBe(true);
+      expect((await intel(ben)).students.map((x) => x.learnerId)).toEqual([RC]);
+      expect((await intel(tara)).students.map((x) => x.learnerId)).not.toContain(RC);
+      expect((await mai("GET", "/v1/attendance/intel")).statusCode).toBe(403);
+      const rules = {
+        tardyWindow: "term",
+        tardyStage2: 4,
+        tardyStage3: 5,
+        unexcusedIntervention: 3,
+        absenceMonitor: 6,
+        rateConcern: 70,
+      };
+      expect((await ben("POST", "/v1/attendance/intel/rules", rules)).statusCode).toBe(403);
+      expect(
+        (await admin("POST", "/v1/attendance/intel/rules", { ...rules, tardyStage3: 4 }))
+          .statusCode,
+      ).toBe(400);
+      expect((await admin("POST", "/v1/attendance/intel/rules", rules)).statusCode).toBe(200);
+      ai = await intel(admin);
+      rc = ai.students.find((x) => x.learnerId === RC)!;
+      expect(rc).toMatchObject({ level: "normal", warnings: [] });
+      expect(ai.rules).toMatchObject({ tardyStage3: 5, rateConcern: 70 });
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
@@ -3603,6 +3669,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       );
       await su.query("delete from k12_hoc_ba");
       await su.query("delete from k12_student_profile");
+      await su.query("delete from k12_attendance_rules");
+      await su.query("delete from k12_homeroom_attendance where marked_by = 'test'");
       await su.query("delete from k12_conduct where learner_id like 'l-hb3-%'");
       await su.query("delete from k12_homeroom_member where learner_id like 'l-hb3-%'");
       await su.query("delete from k12_homeroom where name = 'MYP-HR'");
