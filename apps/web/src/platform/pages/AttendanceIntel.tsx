@@ -537,6 +537,7 @@ function Students({ v }: { v: AttendanceIntel }) {
               <th className="px-2 text-right">{t("Unexcused")}</th>
               <th className="px-2 text-right">{t("Excused")}</th>
               <th className="px-2 text-right">{t("Late (window / year)")}</th>
+              <th className="px-2 text-right">{t("Periods")}</th>
               <th className="px-2 text-left">{t("Next step")}</th>
             </tr>
           </thead>
@@ -588,6 +589,12 @@ function Row({ x }: { x: IntelStudent }) {
       <td className="px-2 text-right">{x.excused}</td>
       <td className="px-2 text-right">
         {x.lateWindow} / {x.late}
+      </td>
+      <td
+        className="px-2 text-right"
+        title={t("{a} unexcused · {b} excused", { a: x.periodsAbsent, b: x.periodsExcused })}
+      >
+        {x.periodsAbsent + x.periodsExcused}
       </td>
       <td
         className="px-2 text-xs"
@@ -729,6 +736,8 @@ function exportList(v: AttendanceIntel) {
     String(x.late),
     String(x.unexcused),
     String(x.excused),
+    String(x.periodsAbsent),
+    String(x.periodsExcused),
     x.warnings.map((w) => `${INTEL_STEPS[w.code].step} (${w.value} ≥ ${w.threshold})`).join("; "),
   ]);
   download(

@@ -42,6 +42,8 @@ const student = (id: string, name: string, level: "intervention" | "monitor" | "
   lateWindow: 3,
   unexcused: 2,
   excused: 3,
+  periodsAbsent: 2,
+  periodsExcused: 4,
   level,
   warnings:
     level === "intervention"
@@ -90,6 +92,8 @@ const v: AttendanceIntel = {
     excused: 5,
     intervention: 1,
     monitor: 0,
+    periodsAbsent: 2,
+    periodsExcused: 4,
   },
   months: [
     {

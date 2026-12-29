@@ -1800,3 +1800,15 @@ export interface AttendanceRead {
   /** marks of students OGC does not know, or of a category OGC has no equivalent for */
   skipped: number;
 }
+
+/** SP-2b: class (per-period) attendance read from ManageBac — the last week again, or the backfill */
+export interface ClassAttendanceRead {
+  mode: "recent" | "backfill";
+  /** class-days read in this step */
+  read: number;
+  /** class-days still to read in this mode */
+  left: number;
+  marks: number;
+  removed: number;
+  unread: number;
+}

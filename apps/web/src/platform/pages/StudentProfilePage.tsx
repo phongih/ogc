@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { StudentProfile } from "@ogc/contracts";
+import { INTEL_STEPS, type IntelCode, type StudentProfile } from "@ogc/contracts";
 import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
 import { useT } from "../../i18n";
 import { useSignedIn } from "../App";
@@ -16,7 +16,7 @@ import { ApiError, platformApi } from "../client";
 import { Avatar } from "../avatars";
 import { useChildren } from "../children";
 
-type Tab = "overview" | "parents" | "classes";
+type Tab = "overview" | "parents" | "classes" | "attendance";
 const dmy = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const ROLE: Record<StudentProfile["advisers"][number]["role"], string> = {
   homeroom: "Homeroom adviser",
@@ -180,6 +180,7 @@ function StudentProfileView({ id }: { id: string }) {
             ["overview", "Overview"],
             ["parents", "Parents"],
             ["classes", "Classes"],
+            ["attendance", "Attendance"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -204,6 +205,8 @@ function StudentProfileView({ id }: { id: string }) {
         <Overview p={p} />
       ) : tab === "parents" ? (
         <Parents p={p} />
+      ) : tab === "attendance" ? (
+        <AttendanceTab p={p} />
       ) : (
         <Classes p={p} />
       )}
@@ -438,6 +441,258 @@ function Classes({ p }: { p: StudentProfile }) {
           ) : null}
         </Card>
       ))}
+    </div>
+  );
+}
+
+// ── SP-2b: the learner's attendance ─────────────────────────────────────────────────────────
+const MARK_CHIP: Record<string, string> = {
+  present: "bg-success-weak text-success-ink",
+  late: "bg-amber-weak text-amber-ink",
+  absent: "bg-danger-weak text-danger",
+  excused: "bg-brand-weak text-brand-ink",
+};
+const MARK: Record<string, string> = {
+  present: "Present",
+  late: "Late",
+  absent: "Unexcused",
+  excused: "Excused",
+};
+const LEVEL: Record<string, [string, string]> = {
+  intervention: ["Intervention", "bg-danger-weak text-danger"],
+  monitor: ["Monitor", "bg-amber-weak text-amber-ink"],
+  normal: ["On track", "bg-success-weak text-success-ink"],
+};
+
+function AttendanceTab({ p }: { p: StudentProfile }) {
+  const t = useT();
+  const s = useSignedIn();
+  const [filter, setFilter] = useState<"all" | "absent" | "excused" | "late">("all");
+  const q = useQuery({
+    queryKey: ["student-attendance", p.learner.id],
+    queryFn: () => platformApi.studentAttendance(s, p.learner.id),
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  const a = q.data;
+  const d = a.days;
+  const max = Math.max(1, ...a.months.map((m) => m.unexcused + m.excused + m.late));
+  const hist = a.history.filter(
+    (h) =>
+      filter === "all" || h.homeroom?.mark === filter || h.periods.some((x) => x.mark === filter),
+  );
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {[
+          [
+            t("Attendance"),
+            d.rate === null ? "—" : `${d.rate.toFixed(1)}%`,
+            t("{n} homeroom days recorded", { n: d.recorded }),
+          ],
+          [t("Unexcused absence"), t("{n} days", { n: d.unexcused }), ""],
+          [t("Excused"), t("{n} days", { n: d.excused }), ""],
+          [
+            t("Late arrivals"),
+            t("{n} days", { n: d.late }),
+            a.followUp ? t("{n} in the rules' window", { n: a.followUp.lateWindow }) : "",
+          ],
+          [
+            t("Periods missed"),
+            String(a.periods.absent + a.periods.excused),
+            t("{a} unexcused · {b} excused", { a: a.periods.absent, b: a.periods.excused }),
+          ],
+        ].map(([k, v, h]) => (
+          <Card key={k}>
+            <p className="text-xs uppercase tracking-wide text-muted">{k}</p>
+            <p className="mt-1 text-2xl font-semibold">{v}</p>
+            {h ? <p className="text-xs text-muted">{h}</p> : null}
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card>
+          <h3 className="font-semibold">{t("Month by month")}</h3>
+          <p className="text-xs text-muted">{t("Homeroom days: unexcused / excused / late")}</p>
+          <div className="mt-3 flex h-36 items-end gap-3">
+            {a.months.map((m) => (
+              <div
+                key={m.month}
+                className="flex flex-1 flex-col items-center gap-1"
+                title={`${m.month}: ${m.unexcused} · ${m.excused} · ${m.late}`}
+              >
+                <div
+                  className="flex w-full max-w-8 flex-col-reverse gap-0.5"
+                  style={{ height: "7.5rem" }}
+                >
+                  {(
+                    [
+                      ["unexcused", m.unexcused, "#e5484d"],
+                      ["excused", m.excused, "#257de0"],
+                      ["late", m.late, "#f2a600"],
+                    ] as const
+                  ).map(([k, n, c]) =>
+                    n ? (
+                      <div
+                        key={k}
+                        className="w-full rounded"
+                        style={{ height: `${(n / max) * 100}%`, background: c }}
+                      />
+                    ) : null,
+                  )}
+                </div>
+                <span className="text-xs text-muted">{m.month.slice(5)}</span>
+              </div>
+            ))}
+            {!a.months.length ? (
+              <p className="text-sm text-muted">{t("No homeroom mark yet.")}</p>
+            ) : null}
+          </div>
+          <div className="mt-2 flex gap-3 text-xs">
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[#e5484d]" />
+              {t("Unexcused")}
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[#257de0]" />
+              {t("Excused")}
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[#f2a600]" />
+              {t("Late")}
+            </span>
+          </div>
+        </Card>
+        <Card>
+          <h3 className="font-semibold">{t("By class / subject")}</h3>
+          <p className="text-xs text-muted">{t("Periods from ManageBac's class attendance")}</p>
+          <ul className="mt-2 space-y-2 text-sm">
+            {a.byClass.map((c) => (
+              <li key={c.classId}>
+                <div className="flex justify-between">
+                  <span>{c.subject}</span>
+                  <span className="text-xs text-muted">
+                    {c.absent + c.excused + c.late
+                      ? t("{n} of {m}", { n: c.absent + c.excused + c.late, m: c.recorded })
+                      : `✓ ${c.recorded}`}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex h-1.5 overflow-hidden rounded-full bg-surface-2">
+                  {c.absent ? (
+                    <div
+                      style={{ width: `${(c.absent / c.recorded) * 100}%`, background: "#e5484d" }}
+                    />
+                  ) : null}
+                  {c.excused ? (
+                    <div
+                      style={{ width: `${(c.excused / c.recorded) * 100}%`, background: "#257de0" }}
+                    />
+                  ) : null}
+                  {c.late ? (
+                    <div
+                      style={{ width: `${(c.late / c.recorded) * 100}%`, background: "#f2a600" }}
+                    />
+                  ) : null}
+                </div>
+              </li>
+            ))}
+            {!a.byClass.length ? (
+              <li className="text-muted">{t("No class attendance read yet.")}</li>
+            ) : null}
+          </ul>
+        </Card>
+        {a.followUp ? (
+          <Card>
+            <div className="flex items-center gap-2">
+              <h3 className="font-semibold">{t("Follow-up")}</h3>
+              <span className={`rounded-full px-2 py-0.5 text-xs ${LEVEL[a.followUp.level]![1]}`}>
+                {t(LEVEL[a.followUp.level]![0])}
+              </span>
+            </div>
+            <p className="text-xs text-muted">{t("The school's rules · for people to review")}</p>
+            <ul className="mt-2 space-y-2 text-sm">
+              {a.followUp.warnings.map((w) => (
+                <li key={w.code} className="rounded-ogc border border-border p-2">
+                  <p className="font-medium">{t(INTEL_STEPS[w.code as IntelCode].step)}</p>
+                  <p className="text-xs text-muted">
+                    {w.value} / {w.threshold}
+                  </p>
+                </li>
+              ))}
+              {!a.followUp.warnings.length ? (
+                <li className="text-muted">{t("Nothing to follow up.")}</li>
+              ) : null}
+            </ul>
+          </Card>
+        ) : null}
+      </div>
+      <Card>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold">{t("Attendance history")}</h3>
+          <span className="text-xs text-muted">
+            {t("Every day that was not a plain present: homeroom and the periods affected")}
+          </span>
+          <span className="ml-auto flex gap-1">
+            {(["all", "absent", "excused", "late"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={filter === k}
+                onClick={() => setFilter(k)}
+                className={`rounded-full border px-3 py-0.5 text-xs ${filter === k ? "border-brand bg-brand-weak font-semibold" : "border-border text-muted"}`}
+              >
+                {k === "all" ? t("All") : t(MARK[k]!)}
+              </button>
+            ))}
+          </span>
+        </div>
+        <ul className="mt-2">
+          {hist.map((h) => (
+            <li key={h.date} className="flex gap-3 border-t border-border py-2 first:border-t-0">
+              <div className="w-16 shrink-0 text-center">
+                <p className="text-lg font-semibold">{h.date.slice(8)}</p>
+                <p className="text-xs text-muted">
+                  {h.date.slice(5, 7)}/{h.date.slice(0, 4)}
+                </p>
+              </div>
+              <div className="min-w-0 flex-1 space-y-1 text-sm">
+                <p>
+                  <span className="text-muted">{t("Homeroom")} </span>
+                  {h.homeroom ? (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs ${MARK_CHIP[h.homeroom.mark]}`}
+                    >
+                      {t(MARK[h.homeroom.mark]!)}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted">—</span>
+                  )}
+                  {h.homeroom?.note ? (
+                    <span className="ml-2 text-xs italic text-muted">{h.homeroom.note}</span>
+                  ) : null}
+                </p>
+                {h.periods.length ? (
+                  <div className="flex flex-wrap gap-1">
+                    {h.periods.map((x, i) => (
+                      <span
+                        key={i}
+                        className="rounded-ogc border border-border px-2 py-0.5 text-xs"
+                      >
+                        {x.label} {x.subject}{" "}
+                        <span className={`rounded-full px-1.5 ${MARK_CHIP[x.mark]}`}>
+                          {t(MARK[x.mark]!)}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </li>
+          ))}
+          {!hist.length ? <li className="text-sm text-muted">{t("Nothing to show.")}</li> : null}
+        </ul>
+      </Card>
     </div>
   );
 }

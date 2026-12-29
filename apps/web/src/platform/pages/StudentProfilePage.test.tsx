@@ -119,4 +119,38 @@ describe("StudentProfilePage", () => {
     expect(screen.queryByRole("link", { name: "Mở lớp" })).toBeNull();
     session.role = "teacher";
   });
+
+  it("shows the attendance tab: the numbers, the periods affected and the school's follow-up", async () => {
+    vi.spyOn(platformApi, "studentProfile").mockResolvedValue(profile());
+    vi.spyOn(platformApi, "studentAttendance").mockResolvedValue({
+      from: "2026-08-20",
+      to: "2026-12-29",
+      days: { recorded: 83, present: 74, late: 1, unexcused: 0, excused: 8, rate: 90.4 },
+      periods: { recorded: 200, late: 0, absent: 4, excused: 15 },
+      months: [{ month: "2026-12", recorded: 20, present: 18, late: 0, unexcused: 0, excused: 2 }],
+      byClass: [
+        { classId: "c1", subject: "Sciences", recorded: 28, absent: 2, excused: 4, late: 0 },
+      ],
+      history: [
+        {
+          date: "2026-12-04",
+          homeroom: { mark: "excused", note: "Gia đình báo 9:00" },
+          periods: [{ label: "P1", subject: "Sciences", mark: "absent" }],
+        },
+      ],
+      followUp: {
+        level: "monitor",
+        lateWindow: 1,
+        warnings: [{ code: "FREQUENT_ABSENCE", value: 8, threshold: 5 }],
+      },
+    });
+    mount();
+    await screen.findByRole("heading", { name: /Học sinh A/ });
+    await userEvent.click(screen.getByRole("tab", { name: "Chuyên cần" }));
+    expect(await screen.findByText("Lịch sử chuyên cần")).toBeTruthy();
+    expect(screen.getByText("Gia đình báo 9:00")).toBeTruthy();
+    expect(screen.getByText(/P1 Sciences/)).toBeTruthy();
+    expect(screen.getByText("GVCN theo dõi")).toBeTruthy();
+    expect(screen.getByText("19")).toBeTruthy();
+  });
 });

@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type {
   AttendanceRead,
+  ClassAttendanceRead,
   GradesRead,
   IiosGrantedContext,
   MbSyncRun,
@@ -310,6 +311,33 @@ export async function runMbSync(
           offset = a.next;
         }
         return `${marks} homeroom marks${from ? ` since ${from}` : " since the start of the year"}${unread ? ` · ${unread} days not read` : ""}`;
+      },
+      true,
+    );
+    // SP-2b: class attendance — the last week again, then the days never read (newest first),
+    // for at most 40 minutes a night: the year's backfill goes on the next nights
+    await step(
+      "class-attendance",
+      async () => {
+        const since = new Date(now()).toISOString();
+        const stop = Date.now() + 40 * 60_000;
+        const sum = { read: 0, marks: 0, unread: 0, left: 0 };
+        for (const mode of ["recent", "backfill"] as const) {
+          for (let i = 0; i < 5000 && Date.now() < stop; i++) {
+            const a: ClassAttendanceRead = (
+              (await call("POST", "/v1/school/managebac/class-attendance", {
+                mode,
+                ...(mode === "recent" ? { since } : {}),
+              })) as { classAttendance: ClassAttendanceRead }
+            ).classAttendance;
+            sum.read += a.read;
+            sum.marks += a.marks;
+            sum.unread += a.unread;
+            sum.left = a.left;
+            if (!a.left || !a.read) break;
+          }
+        }
+        return `${sum.read} class-days read, ${sum.marks} period marks${sum.left ? ` · ${sum.left} class-days left for the next nights` : ""}${sum.unread ? ` · ${sum.unread} not read` : ""}`;
       },
       true,
     );

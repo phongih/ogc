@@ -43,6 +43,8 @@ import type {
   StudentProfile,
   AttendanceIntel,
   AttendanceRules,
+  ClassAttendanceRead,
+  StudentAttendance,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2108,6 +2110,9 @@ export const platformApi = {
       "/v1/attendance/intel/rules",
       body,
     ),
+  // SP-2b: a learner's attendance (profile tab)
+  studentAttendance: (s: PlatformSession, id: string) =>
+    read<StudentAttendance>(s, `/v1/student-profile/${encodeURIComponent(id)}/attendance`),
   // SP-1: a learner's profile (the school's side or the family's)
   studentProfile: (s: PlatformSession, id: string) =>
     read<StudentProfile>(s, `/v1/student-profile/${encodeURIComponent(id)}`),
@@ -2186,6 +2191,14 @@ export const platformApi = {
       body,
     ),
   mbUnitsState: (s: PlatformSession) => read<MbUnitsState>(s, "/v1/school/managebac/units"),
+  // SP-2b: read ManageBac's class (per-period) attendance
+  mbClassAttendanceStep: (s: PlatformSession, mode: "recent" | "backfill", since?: string) =>
+    result<{ ok: true; classAttendance: ClassAttendanceRead } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/school/managebac/class-attendance",
+      { mode, ...(since ? { since } : {}) },
+    ),
   // SP-2a: read ManageBac's homeroom attendance (year group × day) from an offset
   mbAttendanceStep: (s: PlatformSession, offset: number) =>
     result<{ ok: true; attendance: AttendanceRead } | { ok: false; reason: string }>(

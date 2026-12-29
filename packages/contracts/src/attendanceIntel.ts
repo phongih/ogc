@@ -62,6 +62,9 @@ export interface IntelStudent {
   lateWindow: number;
   unexcused: number;
   excused: number;
+  /** SP-2b: class periods missed (ManageBac's class attendance): absent, excused */
+  periodsAbsent: number;
+  periodsExcused: number;
   level: IntelLevel;
   warnings: IntelWarning[];
 }
@@ -105,6 +108,8 @@ export interface AttendanceIntel {
     excused: number;
     intervention: number;
     monitor: number;
+    periodsAbsent: number;
+    periodsExcused: number;
   };
   /** month × programme */
   months: {
