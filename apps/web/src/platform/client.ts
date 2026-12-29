@@ -37,6 +37,9 @@ import type {
   SchoolFeeGenerate,
   SchoolFeeImportResult,
   GdptClassMarks,
+  HocBaView,
+  MyHocBa,
+  ReleasedHocBa,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2091,6 +2094,17 @@ export const platformApi = {
       `/v1/classes/${encodeURIComponent(classId)}/report-atl`,
       body,
     ),
+  // HB-2: học bạ — a homeroom's (school), the family's released ones
+  hocBa: (s: PlatformSession, year: string, homeroom: string) =>
+    read<HocBaView>(s, `/v1/school/hoc-ba?${new URLSearchParams({ year, homeroom })}`),
+  hocBaWrite: (s: PlatformSession, path: "comment" | "release", body: object) =>
+    result<
+      | { ok: true; released?: number; held?: { learnerId: string; reason: string }[] }
+      | { ok: false; reason: string }
+    >(s, "POST", `/v1/school/hoc-ba/${path}`, body),
+  myHocBa: (s: PlatformSession) => read<MyHocBa>(s, "/v1/me/hoc-ba"),
+  myHocBaCard: (s: PlatformSession, id: string) =>
+    read<ReleasedHocBa>(s, `/v1/me/hoc-ba/${encodeURIComponent(id)}`),
   // HB-1: a GDPT class's gradebook
   gdptMarks: (s: PlatformSession, classId: string, term: string) =>
     read<GdptClassMarks>(

@@ -56,6 +56,9 @@ import type {
   MyBilling,
   SchoolFeeGenerate,
   GdptClassMarks,
+  HocBaView,
+  MyHocBa,
+  ReleasedHocBa,
   SchoolFeeImportResult,
   SchoolFeesView,
   AwardSuggestion,
@@ -3310,12 +3313,125 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         gdpt: false,
       });
       await asPreset("gdpt_lower");
+
+      // HB-2: the học bạ — assembled from the GDPT gradebook, conduct and attendance; the principal releases
+      expect(
+        (await admin("POST", `/v1/classes/${A2E}/gdpt-mode`, { assess: "score", txCount: 2 }))
+          .statusCode,
+      ).toBe(200);
+      const hbv = async (c: Call) =>
+        json<HocBaView>(await c("GET", `/v1/school/hoc-ba?year=${yr}&homeroom=${hr}`));
+      const hbRow = async (c: Call) => (await hbv(c)).rows.find((r) => r.learnerId === RC)!;
+      let hb = await hbRow(admin);
+      expect(hb.state).toBe("draft");
+      expect(hb.card.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: "marks_missing", term: "hk1" }),
+          { code: "conduct_missing", term: "hk2" },
+          { code: "comment_missing" },
+        ]),
+      );
+      expect(await hbv(ben)).toMatchObject({ homeroomId: hr, canComment: true, canRelease: false });
+      expect((await hbv(tara)).homerooms.map((h) => h.id)).not.toContain(hr);
+      expect(
+        (
+          await tara("POST", "/v1/school/hoc-ba/comment", {
+            yearId: yr,
+            learnerId: RC,
+            comment: "x",
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await ben("POST", "/v1/school/hoc-ba/comment", {
+            yearId: yr,
+            learnerId: RC,
+            comment: "Chăm ngoan, tiến bộ.",
+          })
+        ).statusCode,
+      ).toBe(200);
+      const rcMarks = (term: string, row: object) =>
+        ben("POST", `/v1/classes/${A2E}/gdpt-marks`, {
+          term,
+          rows: [{ learnerId: RC, ...row }],
+          finalise: true,
+        });
+      expect((await rcMarks(hk1, { tx: ["8", "9"], gk: "8", ck: "9" })).statusCode).toBe(200);
+      expect((await rcMarks(hk2, { tx: ["9", "9"], gk: "9", ck: "9" })).statusCode).toBe(200);
+      expect(
+        (
+          await ben("POST", "/v1/conduct/ratings", {
+            homeroomId: hr,
+            term: hk2,
+            rows: [{ learnerId: RC, rating: "tot" }],
+          })
+        ).statusCode,
+      ).toBe(200);
+      await ben("POST", "/v1/conduct/ratings", {
+        homeroomId: hr,
+        term: hk1,
+        rows: [{ learnerId: RC, rating: "tot" }],
+      });
+      hb = await hbRow(admin);
+      expect(hb.card.issues).toEqual([]);
+      // HK I (17 + 16 + 27) / 7 = 8.6; year (8.6 + 2·9) / 3 = 8.9; one scored subject ≥ 8: Tốt; conduct for the year Khá
+      expect(hb.card.subjects).toEqual([
+        expect.objectContaining({
+          hk1: { assess: "score", avg: 8.6 },
+          year: { assess: "score", avg: 8.9 },
+        }),
+      ]);
+      expect(hb.card).toMatchObject({
+        conduct: { hk1: "tot", hk2: "tot", year: "kha" },
+        learning: { hk1: "tot", hk2: "tot", year: "tot" },
+        title: null,
+        outcome: "len_lop",
+        comment: "Chăm ngoan, tiến bộ.",
+        homeroom: "CB-HR",
+      });
+      const release = (c: Call, extra: object = {}) =>
+        c("POST", "/v1/school/hoc-ba/release", { yearId: yr, learnerIds: [RC], ...extra });
+      expect(json<{ reason: string }>(await release(ben)).reason).toBe("not_principal");
+      expect(json<{ released: number }>(await release(admin)).released).toBe(1);
+      expect(await hbRow(admin)).toMatchObject({ state: "released", version: 1 });
+      const myHb = json<MyHocBa>(await mai("GET", "/v1/me/hoc-ba")).learners.find(
+        (l) => l.id === RC,
+      )!;
+      expect(myHb.cards).toHaveLength(1);
+      expect(
+        json<ReleasedHocBa>(await mai("GET", `/v1/me/hoc-ba/${myHb.cards[0]!.id}`)),
+      ).toMatchObject({
+        learning: { year: "tot" },
+        released: { version: 1 },
+      });
+      // a change after release: released again, with a reason
+      await ben("POST", "/v1/school/hoc-ba/comment", {
+        yearId: yr,
+        learnerId: RC,
+        comment: "Chăm ngoan.",
+      });
+      expect((await hbRow(admin)).state).toBe("changed");
+      expect(json<{ held: { reason: string }[] }>(await release(admin)).held).toEqual([
+        { learnerId: RC, reason: "reason_required" },
+      ]);
+      expect(
+        json<{ released: number }>(await release(admin, { reason: "Sửa nhận xét" })).released,
+      ).toBe(1);
+      expect(await hbRow(admin)).toMatchObject({ state: "released", version: 2 });
+      await expect(su.query("update k12_hoc_ba_release set reason = 'xyz'")).rejects.toThrow(
+        /not changed/,
+      );
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
       await su.query("delete from k12_contact_entry");
       await su.query("delete from k12_contact_meeting");
       await su.query("delete from k12_gdpt_mark");
+      await su.query(
+        "set session_replication_role = replica; delete from k12_hoc_ba_release; set session_replication_role = origin",
+      );
+      await su.query("delete from k12_hoc_ba");
       await su.query("update k12_subject set gdpt_assess = null, gdpt_tx = null");
       await su.query("delete from invoice_line where k12_item_id is not null");
       await su.query("delete from invoice where learner_id = 'l-rc2-test'");

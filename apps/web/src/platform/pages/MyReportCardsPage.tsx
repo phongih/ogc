@@ -10,6 +10,7 @@ import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
 import { useChildren } from "../children";
 import { ReportCardView } from "../schoolReports";
+import { HocBaCardView } from "../schoolHocBa";
 
 export function MyReportCardsPage() {
   const t = useT();
@@ -19,10 +20,14 @@ export function MyReportCardsPage() {
     queryFn: () => platformApi.myReportCards(s),
   });
   const { active } = useChildren(s); // the header's child switcher
+  const hbq = useQuery({ queryKey: ["my-hoc-ba"], queryFn: () => platformApi.myHocBa(s) });
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError || !q.data)
     return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
   const learners = q.data.learners.filter((l) => !active || l.id === active);
+  const hb = (hbq.data?.learners ?? []).filter(
+    (l) => (!active || l.id === active) && l.cards.length,
+  );
   return (
     <section className="space-y-5">
       <PageHeader title="Report cards" subtitle="The report cards the school has released." />
@@ -67,6 +72,72 @@ export function MyReportCardsPage() {
           </Card>
         ))
       )}
+      {hb.length ? (
+        <Card>
+          <h2 className="mb-2 font-semibold">{t("GDPT học bạ")}</h2>
+          <ul>
+            {hb.flatMap((l) =>
+              l.cards.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-sm first:border-t-0"
+                >
+                  <span className="min-w-48 font-medium">
+                    {hbq.data!.learners.length > 1 ? `${l.name} · ` : ""}
+                    {c.programme} · {c.year}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {t("released {d}", {
+                      d: new Date(c.releasedAt).toLocaleDateString("sv-SE", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      }),
+                    })}
+                    {c.version > 1 ? ` · ${t("Version {v}", { v: c.version })}` : ""}
+                  </span>
+                  <Link
+                    className="ml-auto text-xs font-semibold text-brand hover:underline"
+                    to={`/my-hoc-ba/${c.id}`}
+                  >
+                    {t("Open the học bạ")}
+                  </Link>
+                </li>
+              )),
+            )}
+          </ul>
+        </Card>
+      ) : null}
+    </section>
+  );
+}
+
+/** HB-2: a released học bạ (the latest version) */
+export function MyHocBaPage() {
+  const t = useT();
+  const s = useSignedIn();
+  const { id = "" } = useParams();
+  const q = useQuery({
+    queryKey: ["my-hoc-ba", id],
+    queryFn: () => platformApi.myHocBaCard(s, id),
+    retry: false,
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.error instanceof ApiError && q.error.status === 404)
+    return (
+      <EmptyState title="This học bạ is not available: the school may have released a newer version." />
+    );
+  if (q.isError || !q.data)
+    return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <Link to="/my-report-cards" className="text-sm text-brand-ink underline">
+          {t("← Report cards")}
+        </Link>
+        <Button variant="ghost" type="button" onClick={() => window.print()}>
+          {t("Print")}
+        </Button>
+      </div>
+      <HocBaCardView c={q.data} school={s.orgName} />
     </section>
   );
 }

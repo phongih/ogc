@@ -5,6 +5,7 @@
  * Staff with school:manage change it; other staff and teachers read the structure; only staff see
  * the students of a year. No photos here (a later step, with its own parent consent).
  */
+import { HocBaTab } from "./schoolHocBa";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -88,7 +89,8 @@ type Tab =
   | "criteria"
   | "plans"
   | "termGrades"
-  | "reports";
+  | "reports"
+  | "hocBa";
 // staff: staff only; coord: also a coordinator or the academic manager (K12-R-1)
 const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean; qa?: boolean }[] = [
   { id: "qa", label: "QA", qa: true },
@@ -102,6 +104,7 @@ const TABS: { id: Tab; label: string; staff?: boolean; coord?: boolean; qa?: boo
   { id: "plans", label: "Year plans" },
   { id: "termGrades", label: "Term grades" },
   { id: "reports", label: "Report cards" },
+  { id: "hocBa", label: "GDPT học bạ" },
   { id: "matrix", label: "Matrix" },
   { id: "timetable", label: "Timetable" },
   { id: "homeroom-attendance", label: "Homeroom attendance" },
@@ -249,6 +252,8 @@ export function SchoolPage() {
         <TermGradesTab o={o} />
       ) : tab === "reports" ? (
         <ReportCardsTab o={o} />
+      ) : tab === "hocBa" ? (
+        <HocBaTab />
       ) : tab === "units" ? (
         <UnitTemplatesTab o={o} />
       ) : (

@@ -1052,6 +1052,26 @@ export interface K12GdptMarkTable {
   set_by: string;
   set_at: Date;
 }
+export interface K12HocBaTable {
+  org_id: string;
+  learner_id: string;
+  year_id: string;
+  comment: string | null;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12HocBaReleaseTable {
+  org_id: string;
+  id: string;
+  year_id: string;
+  learner_id: string;
+  version: number;
+  card: unknown;
+  hash: string;
+  reason: string | null;
+  released_by: string;
+  released_at: Date;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -1881,6 +1901,8 @@ export interface DB {
   k12_result: K12ResultTable;
   k12_term_grade: K12TermGradeTable;
   k12_gdpt_mark: K12GdptMarkTable;
+  k12_hoc_ba: K12HocBaTable;
+  k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;
   k12_report_comment: K12ReportCommentTable;
