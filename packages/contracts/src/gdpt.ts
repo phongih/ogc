@@ -186,3 +186,72 @@ export type GdptClassMarks =
       /** the coordinator or Subject Lead may change how the subject is assessed */
       canMode: boolean;
     };
+
+// ── HB-2: the học bạ of a THCS / THPT learner for a school year ────────────────────────────
+export interface HocBaSubject {
+  subjectId: string;
+  name: string;
+  assess: GdptAssess;
+  teacher: string | null;
+  hk1: GdptSubjectResult | null;
+  hk2: GdptSubjectResult | null;
+  year: GdptSubjectResult | null;
+  /** the subject teacher's comment of the last semester with one */
+  comment: string | null;
+}
+export type HocBaIssue =
+  | { code: "no_semesters" }
+  | { code: "marks_missing"; subject: string; term: "hk1" | "hk2" }
+  | { code: "not_final"; subject: string }
+  | { code: "conduct_missing"; term: "hk1" | "hk2" | "year" }
+  | { code: "comment_missing" };
+export interface HocBa {
+  learnerId: string;
+  name: string;
+  studentCode: string | null;
+  dateOfBirth: string | null;
+  school: string;
+  programme: string;
+  year: string;
+  grade: string | null;
+  homeroom: string | null;
+  homeroomTeacher: string | null;
+  subjects: HocBaSubject[];
+  conduct: { hk1: GdptLevel | null; hk2: GdptLevel | null; year: GdptLevel | null };
+  learning: { hk1: GdptLevel | null; hk2: GdptLevel | null; year: GdptLevel | null };
+  title: GdptTitle | null;
+  /** days absent in the year (with or without leave), from homeroom attendance */
+  daysAbsent: number;
+  /** OGC's proposal; the school's council decides */
+  outcome: GdptOutcome | null;
+  /** the homeroom teacher's comment for the year */
+  comment: string | null;
+  issues: HocBaIssue[];
+}
+export interface HocBaRow {
+  learnerId: string;
+  name: string;
+  card: HocBa;
+  state: "draft" | "released" | "changed";
+  version: number | null;
+  releasedAt: string | null;
+}
+export interface HocBaView {
+  years: { id: string; label: string; programme: string }[];
+  yearId: string | null;
+  homerooms: { id: string; name: string }[];
+  homeroomId: string | null;
+  rows: HocBaRow[];
+  /** the homeroom teacher, the coordinator, the academic manager */
+  canComment: boolean;
+  /** the principal's step: the school's administrator or the academic manager */
+  canRelease: boolean;
+}
+export interface MyHocBa {
+  learners: {
+    id: string;
+    name: string;
+    cards: { id: string; year: string; programme: string; version: number; releasedAt: string }[];
+  }[];
+}
+export type ReleasedHocBa = HocBa & { released: { version: number; releasedAt: string } };

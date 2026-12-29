@@ -33,7 +33,7 @@ import { MakeupsPage } from "./pages/MakeupsPage";
 import { AttendancePage, MyAttendancePage } from "./pages/AttendancePage";
 import { MyResultsPage } from "./pages/MyResultsPage";
 import { ReportCardPage } from "./schoolReports";
-import { MyReportCardPage, MyReportCardsPage } from "./pages/MyReportCardsPage";
+import { MyHocBaPage, MyReportCardPage, MyReportCardsPage } from "./pages/MyReportCardsPage";
 import { ContactBookLearnerPage, ContactBookPage } from "./pages/ContactBookPage";
 import { ConductPage } from "./pages/ConductPage";
 import { AwardsPage } from "./pages/AwardsPage";
@@ -329,6 +329,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                       element={
                         <Protected>
                           <MyReportCardPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/my-hoc-ba/:id"
+                      element={
+                        <Protected>
+                          <MyHocBaPage />
                         </Protected>
                       }
                     />
