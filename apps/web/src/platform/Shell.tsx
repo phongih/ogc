@@ -162,7 +162,6 @@ function schoolNav(s: NavSession): NavGroup[] {
           ...(s.k12 ? [{ to: "/contact-book", label: "Contact book" }] : []),
           ...(s.k12 ? [{ to: "/conduct", label: "Conduct" }] : []),
           ...(s.k12 ? [{ to: "/awards", label: "Awards" }] : []),
-          ...(s.k12 ? [{ to: "/awards", label: "Awards" }] : []),
         ],
       },
       {

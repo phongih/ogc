@@ -283,7 +283,9 @@ function LearnerAwards({
         <ul className="mt-1 text-xs text-muted">
           {v.points.recent.map((p, i) => (
             <li key={i}>
-              +{p.points} · {p.reason} · {p.at.slice(0, 10)} · {p.by}
+              +{p.points} · {p.reason} ·{" "}
+              {new Date(p.at).toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })} ·{" "}
+              {p.by}
             </li>
           ))}
         </ul>

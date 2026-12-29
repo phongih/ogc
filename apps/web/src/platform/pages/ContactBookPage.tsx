@@ -130,7 +130,9 @@ export function ContactBookPage() {
                   </span>
                 ) : null}
                 {l.lastAt ? (
-                  <span className="ml-auto text-xs text-muted">{l.lastAt.slice(0, 10)}</span>
+                  <span className="ml-auto text-xs text-muted">
+                    {vnTime(l.lastAt).slice(0, 10)}
+                  </span>
                 ) : null}
               </li>
             ))}
@@ -313,7 +315,7 @@ function EntryView({
       <p className="text-xs text-muted">
         <span className="font-semibold text-ink">{e.authorName}</span>
         {e.kind === "daily" ? ` · ${t("Daily note {d}", { d: e.onDate ?? "" })}` : ""} ·{" "}
-        {e.at.slice(0, 16).replace("T", " ")}
+        {vnTime(e.at)}
         {e.unread ? (
           <span className="ml-2 rounded-full bg-brand px-2 text-white">{t("New")}</span>
         ) : null}
@@ -532,4 +534,9 @@ function Meetings({
       ) : null}
     </Card>
   );
+}
+
+/** "2026-12-29 10:26" in Vietnam time: stored times are UTC. */
+function vnTime(x: string): string {
+  return new Date(x).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 16);
 }
