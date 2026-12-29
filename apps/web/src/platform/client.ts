@@ -32,6 +32,9 @@ import type {
   AwardsOverview,
   AwardSuggestion,
   LearnerAwardsView,
+  SchoolFeesView,
+  SchoolFeeOptins,
+  SchoolFeeGenerate,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -842,7 +845,12 @@ export const platformApi = {
   },
   /** Sign-in with Zalo (OGC-ADR-059): Zalo's code + PKCE verifier (and a center's invite), or IIOS's ticket + the organization picked. */
   /** SI-1 (OGC-ADR-086): Microsoft 365 — a PKCE code, or the ticket after choosing an organization. */
-  microsoftLogin: async (b: { code?: string; codeVerifier?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
+  microsoftLogin: async (b: {
+    code?: string;
+    codeVerifier?: string;
+    ticket?: string;
+    orgId?: string;
+  }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
     const r = await send(null, "POST", "/v1/auth/microsoft", b);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as SignedIn | { choose: OrgChoice[]; ticket: string };
@@ -852,7 +860,12 @@ export const platformApi = {
     const r = await send(null, "POST", "/v1/auth/email/start", { email });
     if (r.status !== 200) throw new ApiError(r.status, r.body);
   },
-  emailLogin: async (b: { email?: string; code?: string; ticket?: string; orgId?: string }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
+  emailLogin: async (b: {
+    email?: string;
+    code?: string;
+    ticket?: string;
+    orgId?: string;
+  }): Promise<SignedIn | { choose: OrgChoice[]; ticket: string }> => {
     const r = await send(null, "POST", "/v1/auth/email/verify", b);
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as SignedIn | { choose: OrgChoice[]; ticket: string };
@@ -1552,7 +1565,11 @@ export const platformApi = {
     return r.body as ShowcaseDetail;
   },
   /** PB-4: a free course opened with the visitor's study pass (null: the pass no longer opens it) */
-  publicLearn: async (slug: string, ref: string, pass: string): Promise<PublicLearnCourse | null> => {
+  publicLearn: async (
+    slug: string,
+    ref: string,
+    pass: string,
+  ): Promise<PublicLearnCourse | null> => {
     const res = await fetch(
       `${BASE}/v1/public/showcase/${encodeURIComponent(slug)}/courses/${encodeURIComponent(ref)}/learn`,
       { headers: { accept: "application/json", "x-study-pass": pass } },
@@ -1668,7 +1685,9 @@ export const platformApi = {
     result<AuthoringResult>(s, "POST", "/v1/courses", {
       title,
       level,
-      ...(school ? { school: { subject: school.subject, ...(school.grade ? { grade: school.grade } : {}) } } : {}),
+      ...(school
+        ? { school: { subject: school.subject, ...(school.grade ? { grade: school.grade } : {}) } }
+        : {}),
     }),
   /** K12-R-3: a programme's unit planner template */
   unitTemplate: (s: PlatformSession, programmeId: string) =>
@@ -1684,16 +1703,20 @@ export const platformApi = {
   courseUnits: (s: PlatformSession, ref: string) =>
     read<CourseUnitsView>(s, `/v1/courses/${encodeURIComponent(ref)}/units`),
   unitStep: (s: PlatformSession, ref: string, path: string, body: object) =>
-    result<{ ok: true; id?: string; revision?: number } | { ok: false; reason: string; revision?: number }>(
-      s,
-      "POST",
-      `/v1/courses/${encodeURIComponent(ref)}/units${path}`,
-      body,
-    ),
+    result<
+      | { ok: true; id?: string; revision?: number }
+      | { ok: false; reason: string; revision?: number }
+    >(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/units${path}`, body),
   /** K12-CS: a course's subject and grade in a K-12 school (null: none) */
-  setCourseSchool: (s: PlatformSession, ref: string, school: { subject: string; grade: string | null } | null) =>
+  setCourseSchool: (
+    s: PlatformSession,
+    ref: string,
+    school: { subject: string; grade: string | null } | null,
+  ) =>
     result<AuthoringResult>(s, "POST", `/v1/courses/${encodeURIComponent(ref)}/school`, {
-      school: school ? { subject: school.subject, ...(school.grade ? { grade: school.grade } : {}) } : null,
+      school: school
+        ? { subject: school.subject, ...(school.grade ? { grade: school.grade } : {}) }
+        : null,
     }),
   saveCourseDraft: (
     s: PlatformSession,
@@ -1983,6 +2006,20 @@ export const platformApi = {
   myReportCards: (s: PlatformSession) => read<MyReportCards>(s, "/v1/me/report-cards"),
   myReportCard: (s: PlatformSession, id: string) =>
     read<ReportCard>(s, `/v1/me/report-cards/${encodeURIComponent(id)}`),
+  // K12-4d: school fees
+  schoolFees: (s: PlatformSession, year: string) =>
+    read<SchoolFeesView>(s, `/v1/school-fees${year ? `?year=${encodeURIComponent(year)}` : ""}`),
+  schoolFeeOptins: (s: PlatformSession, itemId: string) =>
+    read<SchoolFeeOptins>(s, `/v1/school-fees/items/${encodeURIComponent(itemId)}/optins`),
+  schoolFeeLearners: (s: PlatformSession, year: string, q: string) =>
+    read<{ id: string; name: string; grade: string | null }[]>(
+      s,
+      `/v1/school-fees/learners?${new URLSearchParams({ year, q })}`,
+    ),
+  schoolFeesWrite: (s: PlatformSession, path: string, body: object) =>
+    result<
+      ({ ok: true; id?: string } & Partial<SchoolFeeGenerate>) | { ok: false; reason: string }
+    >(s, "POST", `/v1/school-fees${path}`, body),
   // K12-4c: awards
   awards: (s: PlatformSession) => read<AwardsOverview>(s, "/v1/awards"),
   awardSuggest: (s: PlatformSession, type: string, programme: string, term: string) =>
@@ -1994,7 +2031,12 @@ export const platformApi = {
     read<LearnerAwardsView>(s, `/v1/awards/learners/${encodeURIComponent(learnerId)}`),
   awardsWrite: (s: PlatformSession, path: string, body: object) =>
     result<
-      | { ok: true; id?: string; nominated?: number; held?: { learnerId: string; reason: string }[] }
+      | {
+          ok: true;
+          id?: string;
+          nominated?: number;
+          held?: { learnerId: string; reason: string }[];
+        }
       | { ok: false; reason: string }
     >(s, "POST", `/v1/awards${path}`, body),
   // K12-4b: conduct
@@ -2016,10 +2058,7 @@ export const platformApi = {
   // K12-4a: the contact book
   contactInbox: (s: PlatformSession) => read<ContactInbox>(s, "/v1/contact-book"),
   contactLearners: (s: PlatformSession, q: string) =>
-    read<{ id: string; name: string }[]>(
-      s,
-      `/v1/contact-book/learners?q=${encodeURIComponent(q)}`,
-    ),
+    read<{ id: string; name: string }[]>(s, `/v1/contact-book/learners?q=${encodeURIComponent(q)}`),
   contactBook: (s: PlatformSession, learnerId: string) =>
     read<ContactBookView>(s, `/v1/contact-book/${encodeURIComponent(learnerId)}`),
   contactDaily: (s: PlatformSession, homeroom: string, date: string) =>
@@ -2148,9 +2187,14 @@ export const platformApi = {
       { learnerIds, points },
     ),
   endLive: (s: PlatformSession, id: string, notes: string) =>
-    result<{ ok: true } | { ok: false; reason: string }>(s, "POST", `/v1/live/${encodeURIComponent(id)}/end`, {
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
-    }),
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/live/${encodeURIComponent(id)}/end`,
+      {
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+      },
+    ),
   /** PK-0: the school's education packages; a super admin sets them for a school */
   myPackages: (s: PlatformSession) => read<MyPackages>(s, "/v1/me/packages"),
   setOrgPackages: (
@@ -2196,16 +2240,25 @@ export const platformApi = {
       s,
       `/v1/school/qa/compliance?${new URLSearchParams({ ...(f.programme ? { programme: f.programme } : {}), ...(f.date ? { date: f.date } : {}), ...(f.week ? { week: f.week } : {}) })}`,
     ),
-  schoolYear: (s: PlatformSession, id: string) => read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
+  schoolYear: (s: PlatformSession, id: string) =>
+    read<SchoolYearDetail>(s, `/v1/school/years/${encodeURIComponent(id)}`),
   schoolStandards: (s: PlatformSession, subjectId: string) =>
     read<StandardsView>(s, `/v1/school/standards?subjectId=${encodeURIComponent(subjectId)}`),
-  schoolContent: (s: PlatformSession) => read<{ courses: ContentCourse[] }>(s, "/v1/school/content"),
-  schoolContentOf: (s: PlatformSession, ref: string) => read<ContentView>(s, `/v1/school/content?course=${encodeURIComponent(ref)}`),
+  schoolContent: (s: PlatformSession) =>
+    read<{ courses: ContentCourse[] }>(s, "/v1/school/content"),
+  schoolContentOf: (s: PlatformSession, ref: string) =>
+    read<ContentView>(s, `/v1/school/content?course=${encodeURIComponent(ref)}`),
   schoolCoverage: (s: PlatformSession, subject: string) =>
     read<CoverageView>(s, `/v1/school/matrix/coverage?subject=${encodeURIComponent(subject)}`),
   schoolCrosswalk: (s: PlatformSession, a: string, b: string) =>
-    read<CrosswalkView>(s, `/v1/school/matrix/crosswalk?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
-  schoolTimetable: (s: PlatformSession, q: { programme?: string; year?: string; timetable?: string }) =>
+    read<CrosswalkView>(
+      s,
+      `/v1/school/matrix/crosswalk?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
+    ),
+  schoolTimetable: (
+    s: PlatformSession,
+    q: { programme?: string; year?: string; timetable?: string },
+  ) =>
     read<TimetableView>(
       s,
       `/v1/school/timetable?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`,
@@ -2250,12 +2303,10 @@ export const platformApi = {
   managebacSync: (s: PlatformSession, path: string, method: "PUT" | "POST", body: object) =>
     result<{ ok: true; running?: boolean } | { ok: false; reason: string }>(s, method, path, body),
   managebacConnect: (s: PlatformSession, host: string, token: string) =>
-    result<{ ok: true; school: string | null; grants: number } | { ok: false; reason: string; writes?: number }>(
-      s,
-      "PUT",
-      "/v1/school/managebac",
-      { host, token },
-    ),
+    result<
+      | { ok: true; school: string | null; grants: number }
+      | { ok: false; reason: string; writes?: number }
+    >(s, "PUT", "/v1/school/managebac", { host, token }),
   schoolWrite: (s: PlatformSession, path: string, body: object) =>
     result<SchoolWriteResult>(s, "POST", `/v1/school${path}`, body),
   /** TR-1: lesson reports — the family's own, or one learner's (class teacher, staff) */
@@ -2288,7 +2339,11 @@ export const platformApi = {
   claimDisplay: async (
     token: string,
   ): Promise<{ paired: false } | { paired: true; key: string; role: DisplayRole } | null> => {
-    const r = await send(null, "GET", `/v1/public/displays/claim?token=${encodeURIComponent(token)}`);
+    const r = await send(
+      null,
+      "GET",
+      `/v1/public/displays/claim?token=${encodeURIComponent(token)}`,
+    );
     if (r.status === 404) return null;
     if (r.status !== 200) throw new ApiError(r.status, r.body);
     return r.body as { paired: false };
@@ -2382,7 +2437,34 @@ export const platformApi = {
 
 /** K12-1: a school write — ok (with an id, a count or a promotion plan) or a reason. */
 export type SchoolWriteResult =
-  | ({ ok: true; id?: string; added?: number; subjects?: number; plan?: PromotionPlan; placed?: number; marked?: number; structure?: StructurePlan; people?: PeoplePlan; timetable?: TimetableImportResult; students?: StudentsPlan; read?: StudentsRead; step?: StudentsStepResult; staff?: number; teachers?: number; skipped?: number; failed?: number; unmatched?: string[]; following?: number; courseRef?: string; units?: number; linked?: number; approved?: number; released?: number; undone?: number; held?: { learnerId: string; reason: string }[] } & Partial<GenerateResult>)
+  | ({
+      ok: true;
+      id?: string;
+      added?: number;
+      subjects?: number;
+      plan?: PromotionPlan;
+      placed?: number;
+      marked?: number;
+      structure?: StructurePlan;
+      people?: PeoplePlan;
+      timetable?: TimetableImportResult;
+      students?: StudentsPlan;
+      read?: StudentsRead;
+      step?: StudentsStepResult;
+      staff?: number;
+      teachers?: number;
+      skipped?: number;
+      failed?: number;
+      unmatched?: string[];
+      following?: number;
+      courseRef?: string;
+      units?: number;
+      linked?: number;
+      approved?: number;
+      released?: number;
+      undone?: number;
+      held?: { learnerId: string; reason: string }[];
+    } & Partial<GenerateResult>)
   | {
       ok: false;
       reason: string;
@@ -2393,7 +2475,19 @@ export type SchoolWriteResult =
     };
 export type SchoolBodies = {
   programme: { preset: ProgrammePreset; name?: string };
-  student: { gradeId?: string; homeroomId?: string | null; advisors?: Partial<Record<AdvisorRole, string | null>>; remove?: true };
+  student: {
+    gradeId?: string;
+    homeroomId?: string | null;
+    advisors?: Partial<Record<AdvisorRole, string | null>>;
+    remove?: true;
+  };
   studentStatus: { status?: StudentStatus; joinedOn?: string | null };
-  classLink: { yearId: string; subjectId: string; gradeId?: string | null; teachers?: { teacherId: string; role: ClassTeacherRole }[] } | { unlink: true };
+  classLink:
+    | {
+        yearId: string;
+        subjectId: string;
+        gradeId?: string | null;
+        teachers?: { teacherId: string; role: ClassTeacherRole }[];
+      }
+    | { unlink: true };
 };

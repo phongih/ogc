@@ -142,7 +142,8 @@ async function loadInvoices(tx: TenantTx): Promise<Inv[]> {
       lines: lines
         .filter((l) => l.invoice_id === id)
         .map((l) => ({
-          feeLineId: l.fee_line_id,
+          // a course fee line, or (K12-4d) a school fee item
+          feeLineId: l.fee_line_id ?? `K12:${l.k12_item_id}`,
           description: l.description,
           amountVnd: Number(l.amount_vnd),
         })),
@@ -194,7 +195,10 @@ export async function recordPayment(
   now: Date,
 ): Promise<Result<{ receiptNo: string }>> {
   const st = statusOf(inv);
-  if (st === "void" || st === "paid") return no("invalid_step", `invoice is ${st === "void" ? "void" : "already paid"}`) as Result<{ receiptNo: string }>;
+  if (st === "void" || st === "paid")
+    return no("invalid_step", `invoice is ${st === "void" ? "void" : "already paid"}`) as Result<{
+      receiptNo: string;
+    }>;
   const balance = totalOf(inv) - paidOf(inv);
   if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0 || amount > balance)
     return no("invalid", `amount must be 1–${fmt(balance)}`) as Result<{ receiptNo: string }>;
@@ -203,9 +207,19 @@ export async function recordPayment(
   const receiptNo = `RC-${now.toISOString().slice(0, 4)}-${String(n).padStart(4, "0")}`;
   await tx
     .insertInto("payment")
-    .values({ org_id: orgId, id: `P-${n}`, invoice_id: inv.id, amount_vnd: amount, method, receipt_no: receiptNo, at: now, recorded_by: by })
+    .values({
+      org_id: orgId,
+      id: `P-${n}`,
+      invoice_id: inv.id,
+      amount_vnd: amount,
+      method,
+      receipt_no: receiptNo,
+      at: now,
+      recorded_by: by,
+    })
     .execute();
-  if (inv.leadId && amount === balance) await markLeadPaid(tx, orgId, inv.leadId, inv.subtotalVnd, now, by);
+  if (inv.leadId && amount === balance)
+    await markLeadPaid(tx, orgId, inv.leadId, inv.subtotalVnd, now, by);
   return { ok: true, receiptNo };
 }
 
@@ -810,7 +824,15 @@ export function registerBilling(app: Api): void {
     const inv = await forWrite(tx, caller, p.id);
     if (refused(inv)) return inv;
     if (!METHODS.includes(d.method as PaymentMethod)) return no("invalid", "unknown method");
-    return recordPayment(tx, caller.ctx.orgId, inv, d.amountVnd, d.method as PaymentMethod, await nameOf(tx, caller), now);
+    return recordPayment(
+      tx,
+      caller.ctx.orgId,
+      inv,
+      d.amountVnd,
+      d.method as PaymentMethod,
+      await nameOf(tx, caller),
+      now,
+    );
   });
 
   write("/v1/billing/invoices/:id/void", async (tx, caller, d, p, now) => {
@@ -859,7 +881,9 @@ export function registerBilling(app: Api): void {
 
   read("/v1/billing/invoices", async (tx, caller) => {
     const to = await payToOf(tx);
-    return (await scoped(tx, caller)).list.sort((a, b) => (a.no < b.no ? 1 : -1)).map((v) => ({ ...v, vietqr: tuitionQr(to, v) }));
+    return (await scoped(tx, caller)).list
+      .sort((a, b) => (a.no < b.no ? 1 : -1))
+      .map((v) => ({ ...v, vietqr: tuitionQr(to, v) }));
   });
 
   read("/v1/billing/payments", async (tx, caller): Promise<Payment[]> =>

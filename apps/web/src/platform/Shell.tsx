@@ -41,7 +41,12 @@ export type NavSession = Pick<PlatformSession, "role" | "orgAdmin"> & {
   /** AR-2: the staff actions a narrowed staff member holds (undefined: not narrowed) */
   allowed?: string[];
 };
-type AdminFlags = { platformAdmin: boolean; platformOrg: boolean; iiosConsole: boolean; allowed?: string[] };
+type AdminFlags = {
+  platformAdmin: boolean;
+  platformOrg: boolean;
+  iiosConsole: boolean;
+  allowed?: string[];
+};
 
 /** AR-2: what a staff page needs (mirrors the API's route table); a page not listed is open. */
 const STAFF_PAGE_NEEDS: Record<string, string[]> = {
@@ -56,6 +61,7 @@ const STAFF_PAGE_NEEDS: Record<string, string[]> = {
   "/contact-book": ["students:view"],
   "/conduct": ["students:view"],
   "/awards": ["students:view"],
+  "/school-fees": ["billing:manage"],
   "/admissions": ["admissions:manage"],
   "/billing": ["billing:manage"],
   "/partners": ["partners:manage"],
@@ -66,8 +72,11 @@ const STAFF_PAGE_NEEDS: Record<string, string[]> = {
   "/zalo-notify": ["students:view"],
 };
 function narrowStaff(groups: NavGroup[], allowed: string[]): NavGroup[] {
-  const ok = (to: string) => !STAFF_PAGE_NEEDS[to] || STAFF_PAGE_NEEDS[to].some((a) => allowed.includes(a));
-  return groups.map((g) => ({ ...g, items: g.items.filter((i) => ok(i.to)) })).filter((g) => g.items.length > 0);
+  const ok = (to: string) =>
+    !STAFF_PAGE_NEEDS[to] || STAFF_PAGE_NEEDS[to].some((a) => allowed.includes(a));
+  return groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => ok(i.to)) }))
+    .filter((g) => g.items.length > 0);
 }
 
 /** The session plus the admin flags the API decides (asked once per account, org admins only). */
@@ -90,7 +99,9 @@ export function useNavSession(session: PlatformSession | null): NavSession | nul
           platformAdmin: a.platformAdmin === true,
           platformOrg: a.platformOrg === true,
           iiosConsole: a.iiosConsole ?? a.orgAdmin === true,
-          ...(a.narrowing?.state && a.narrowing.state !== "none" ? { allowed: a.allowed ?? [] } : {}),
+          ...(a.narrowing?.state && a.narrowing.state !== "none"
+            ? { allowed: a.allowed ?? [] }
+            : {}),
         };
         flagsSeen.set(key, f);
         if (live) setFlags(f);
@@ -133,7 +144,6 @@ export function navFor(s: NavSession): NavGroup[] {
 }
 
 function schoolNav(s: NavSession): NavGroup[] {
-
   const g: NavGroup[] = [];
   if (s.role === "staff") {
     g.push(
@@ -152,7 +162,7 @@ function schoolNav(s: NavSession): NavGroup[] {
           ...(s.k12 ? [{ to: "/contact-book", label: "Contact book" }] : []),
           ...(s.k12 ? [{ to: "/conduct", label: "Conduct" }] : []),
           ...(s.k12 ? [{ to: "/awards", label: "Awards" }] : []),
-        ...(s.k12 ? [{ to: "/awards", label: "Awards" }] : []),
+          ...(s.k12 ? [{ to: "/awards", label: "Awards" }] : []),
         ],
       },
       {
@@ -160,6 +170,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         items: [
           { to: "/admissions", label: "Admissions" },
           { to: "/billing", label: "Billing" },
+          ...(s.k12 ? [{ to: "/school-fees", label: "School fees" }] : []),
           { to: "/partners", label: "Partners" },
           { to: "/growth", label: "Growth" },
         ],
@@ -265,8 +276,12 @@ function schoolNav(s: NavSession): NavGroup[] {
 export const roleLabel = (s: Pick<PlatformSession, "role" | "orgAdmin">) =>
   s.orgAdmin
     ? "Admin"
-    : ({ staff: "Staff", teacher: "Teacher", learner: "Learner", guardian: "Parent" } as Record<string, string>)[s.role] ??
-      s.role;
+    : ((
+        { staff: "Staff", teacher: "Teacher", learner: "Learner", guardian: "Parent" } as Record<
+          string,
+          string
+        >
+      )[s.role] ?? s.role);
 
 /** Is the API serving production? (ADR-046 F6) Until it says so, the shell keeps the staging label. */
 function useProduction(): boolean {
@@ -302,7 +317,11 @@ function LangSwitch({ className = "" }: { className?: string }) {
     </button>
   );
   return (
-    <div role="group" aria-label={t("Language")} className={`inline-flex rounded-full border border-border bg-surface p-0.5 ${className}`}>
+    <div
+      role="group"
+      aria-label={t("Language")}
+      className={`inline-flex rounded-full border border-border bg-surface p-0.5 ${className}`}
+    >
       {opt("vi", "VI")}
       {opt("en", "EN")}
     </div>
@@ -332,9 +351,13 @@ function NavGroups({ groups, compact = false }: { groups: NavGroup[]; compact?: 
       {groups.map((g, gi) => (
         <div key={g.title}>
           {compact ? (
-            gi > 0 ? <div className="mx-auto mb-2 h-px w-8 bg-border" aria-hidden="true" /> : null
+            gi > 0 ? (
+              <div className="mx-auto mb-2 h-px w-8 bg-border" aria-hidden="true" />
+            ) : null
           ) : (
-            <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-2">{t(g.title)}</p>
+            <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-2">
+              {t(g.title)}
+            </p>
           )}
           <ul className={compact ? "space-y-1" : "space-y-0.5"}>
             {g.items.map((it) => (
@@ -346,14 +369,20 @@ function NavGroups({ groups, compact = false }: { groups: NavGroup[]; compact?: 
                   className={({ isActive }) =>
                     compact
                       ? `mx-auto flex h-10 w-10 items-center justify-center rounded-ogc transition ${
-                          isActive ? "bg-brand-weak ring-2 ring-inset ring-brand" : "hover:bg-surface-2"
+                          isActive
+                            ? "bg-brand-weak ring-2 ring-inset ring-brand"
+                            : "hover:bg-surface-2"
                         }`
                       : `flex items-center gap-2.5 rounded-ogc px-2.5 py-1.5 text-sm transition ${
-                          isActive ? "bg-brand-weak font-semibold text-brand-ink" : "text-fg hover:bg-surface-2"
+                          isActive
+                            ? "bg-brand-weak font-semibold text-brand-ink"
+                            : "text-fg hover:bg-surface-2"
                         }`
                   }
                 >
-                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${TONE_CLASS[TONE[it.to] ?? "ink"]}`}>
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${TONE_CLASS[TONE[it.to] ?? "ink"]}`}
+                  >
                     <AppIcon to={it.to} size={16} />
                   </span>
                   {compact ? null : t(it.label)}
@@ -395,7 +424,12 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
   // AV-1: the member's own avatar (photo, character or initials)
   const [face, setFace] = useState(false);
   const avatar = (big = false) => (
-    <Avatar session={session} id={session.principalId} name={session.displayName} size={big ? 44 : 36} />
+    <Avatar
+      session={session}
+      id={session.principalId}
+      name={session.displayName}
+      size={big ? 44 : 36}
+    />
   );
   return (
     <div ref={root} className="relative">
@@ -457,7 +491,15 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
               setFace(true);
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
               <circle cx="12" cy="9" r="3.5" />
               <path d="M5 19.5c1.2-3.2 3.9-5 7-5s5.8 1.8 7 5" strokeLinecap="round" />
             </svg>
@@ -472,7 +514,15 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
               setLooks(true);
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
               <path
                 d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.5-1.9-.3-1 .4-2.1 1.5-2.1H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"
                 strokeLinejoin="round"
@@ -493,8 +543,20 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
                 void promptInstall();
               }}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" strokeLinecap="round" strokeLinejoin="round" />
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
               {t("Install the app")}
             </button>
@@ -509,8 +571,20 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
               onSignOut();
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M14 4.5h4.5v15H14M10 8l-4 4 4 4M6 12h10" strokeLinecap="round" strokeLinejoin="round" />
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path
+                d="M14 4.5h4.5v15H14M10 8l-4 4 4 4M6 12h10"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
             {t("Sign out")}
           </button>
@@ -521,7 +595,6 @@ function UserMenu({ session, onSignOut }: { session: PlatformSession; onSignOut:
     </div>
   );
 }
-
 
 // BR-1: the school's logo (no query client: the shell also renders outside one).
 // BR-1c (owner 22/12): once a school has a logo, it takes the place of OGC's mark.
@@ -606,23 +679,37 @@ export function Shell({ children }: { children: ReactNode }) {
   const home = navSession?.platformOrg ? "/platform" : session ? homeFor(session.role) : "/login";
   // ADR-056: in the OGC Platform organization, school pages do not exist — go to the platform's
   useEffect(() => {
-    if (navSession?.platformOrg && !PLATFORM_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)))
+    if (
+      navSession?.platformOrg &&
+      !PLATFORM_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))
+    )
       nav("/platform", { replace: true });
   }, [navSession?.platformOrg, location.pathname, nav]);
   // BR-1c (owner 22/12): a school's own logo stands in for OGC's; without one, OGC's mark reads
   // "Learning" (the wordmark hides on a phone). The OGC Platform organization keeps "Platform".
-  const schoolLogo = useSchoolLogo(session && navSession && !navSession.platformOrg ? session : null);
+  const schoolLogo = useSchoolLogo(
+    session && navSession && !navSession.platformOrg ? session : null,
+  );
   const isPlatform = !!navSession?.platformOrg;
   const logo = (
     <Link
       to={home}
-      aria-label={schoolLogo && session ? session.orgName : isPlatform ? "OGC Platform" : "OGC Learning"}
+      aria-label={
+        schoolLogo && session ? session.orgName : isPlatform ? "OGC Platform" : "OGC Learning"
+      }
       className="flex shrink-0 items-center"
     >
       {schoolLogo && session ? (
-        <img src={schoolLogo} alt={session.orgName} className="h-9 max-w-[9rem] object-contain sm:h-10 sm:max-w-[11rem]" />
+        <img
+          src={schoolLogo}
+          alt={session.orgName}
+          className="h-9 max-w-[9rem] object-contain sm:h-10 sm:max-w-[11rem]"
+        />
       ) : (
-        <OgcLogo wordmark={isPlatform ? "Platform" : "Learning"} wordmarkClassName="hidden sm:inline" />
+        <OgcLogo
+          wordmark={isPlatform ? "Platform" : "Learning"}
+          wordmarkClassName="hidden sm:inline"
+        />
       )}
     </Link>
   );
@@ -648,7 +735,9 @@ export function Shell({ children }: { children: ReactNode }) {
               expanded ? "w-60 px-3" : "w-16 px-2"
             }`}
           >
-            <div className={`mb-4 flex items-center ${expanded ? "justify-between px-2" : "justify-center"}`}>
+            <div
+              className={`mb-4 flex items-center ${expanded ? "justify-between px-2" : "justify-center"}`}
+            >
               {expanded ? logo : null}
               <button
                 type="button"
@@ -660,14 +749,29 @@ export function Shell({ children }: { children: ReactNode }) {
               >
                 <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
                   {expanded ? (
-                    <path d="M12.5 5l-5 5 5 5" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                    <path
+                      d="M12.5 5l-5 5 5 5"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      fill="none"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
                   ) : (
-                    <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    <path
+                      d="M3 5h14M3 10h14M3 15h14"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
                   )}
                 </svg>
               </button>
             </div>
-            <nav aria-label={t("Main menu")} className="-mx-2 flex-1 overflow-y-auto overflow-x-hidden px-2 py-1">
+            <nav
+              aria-label={t("Main menu")}
+              className="-mx-2 flex-1 overflow-y-auto overflow-x-hidden px-2 py-1"
+            >
               <NavGroups groups={groups} compact={!expanded} />
             </nav>
             <div className={`mt-4 ${expanded ? "space-y-3 px-2" : "flex justify-center"}`}>
@@ -694,7 +798,12 @@ export function Shell({ children }: { children: ReactNode }) {
                 onClick={() => setOpen(true)}
               >
                 <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <path
+                    d="M3 5h14M3 10h14M3 15h14"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
                 </svg>
               </button>
             ) : null}
@@ -716,14 +825,26 @@ export function Shell({ children }: { children: ReactNode }) {
             {session && !navSession?.platformOrg ? <TrialBanner /> : null}
             {children}
           </main>
-          <footer className={`px-4 pb-6 sm:px-6 ${session && expanded ? "lg:hidden" : ""}`}>{footer}</footer>
+          <footer className={`px-4 pb-6 sm:px-6 ${session && expanded ? "lg:hidden" : ""}`}>
+            {footer}
+          </footer>
         </div>
       </div>
 
       {session ? <InstallPrompt /> : null}
       {session && open ? (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t("Main menu")}>
-          <button type="button" aria-label={t("Close menu")} className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
+        <div
+          className="fixed inset-0 z-40 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("Main menu")}
+        >
+          <button
+            type="button"
+            aria-label={t("Close menu")}
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setOpen(false)}
+          />
           <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-surface px-3 py-4 shadow-xl">
             <div className="mb-4 flex items-center justify-between px-2">
               {logo}
@@ -734,7 +855,12 @@ export function Shell({ children }: { children: ReactNode }) {
                 onClick={() => setOpen(false)}
               >
                 <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <path
+                    d="M5 5l10 10M15 5L5 15"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
                 </svg>
               </button>
             </div>
@@ -749,7 +875,11 @@ export function Shell({ children }: { children: ReactNode }) {
             </nav>
             <div className="mt-4 flex items-center justify-between gap-2 px-2">
               <LangSwitch />
-              <button type="button" className="rounded-full border border-border px-3 py-1.5 text-sm" onClick={signOut}>
+              <button
+                type="button"
+                className="rounded-full border border-border px-3 py-1.5 text-sm"
+                onClick={signOut}
+              >
                 {t("Sign out")}
               </button>
             </div>

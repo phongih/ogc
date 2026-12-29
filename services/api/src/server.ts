@@ -52,6 +52,7 @@ import { registerSchoolQaPeriod } from "./domains/schoolQaPeriod.js";
 import { registerContactBook } from "./domains/contactBook.js";
 import { registerConduct } from "./domains/conduct.js";
 import { registerAwards } from "./domains/awards.js";
+import { registerSchoolFees } from "./domains/schoolFees.js";
 import { registerClassTaskLinks } from "./domains/classTaskLinks.js";
 import { registerSignup } from "./domains/signup.js";
 import { registerSubscription } from "./domains/subscription.js";
@@ -249,9 +250,15 @@ export function buildApi(deps: ApiDeps): Api {
   });
   const app = fastify as unknown as Api;
   /** OGC-ADR-056: org admins of the OGC Platform organization (or, before it exists, OGC_PLATFORM_ADMINS). */
-  const isPlatformAdmin = (ctx: { orgId: string; principalId: string; orgAdmin?: boolean }): boolean =>
+  const isPlatformAdmin = (ctx: {
+    orgId: string;
+    principalId: string;
+    orgAdmin?: boolean;
+  }): boolean =>
     ctx.orgAdmin === true &&
-    (deps.platform ? ctx.orgId === deps.platform.orgId : (deps.platformAdmins ?? []).includes(ctx.principalId));
+    (deps.platform
+      ? ctx.orgId === deps.platform.orgId
+      : (deps.platformAdmins ?? []).includes(ctx.principalId));
   app.decorateRequest("grant", null);
 
   app.addHook("onSend", async (req, reply) => {
@@ -276,7 +283,10 @@ export function buildApi(deps: ApiDeps): Api {
     app.options("/v1/*", { config: { public: true } }, async (req, reply) => {
       if (!allow(req, reply)) return reply.code(403).send();
       reply.header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE");
-      reply.header("access-control-allow-headers", "authorization, content-type, x-ogc-org, idempotency-key, x-study-pass, x-display-key");
+      reply.header(
+        "access-control-allow-headers",
+        "authorization, content-type, x-ogc-org, idempotency-key, x-study-pass, x-display-key",
+      );
       reply.header("access-control-max-age", "600");
       return reply.code(204).send();
     });
@@ -378,13 +388,16 @@ export function buildApi(deps: ApiDeps): Api {
         // AR-0: a staff member whose access IIOS narrows reaches a route only as the table says
         if (ctx.role === "staff" && ctx.narrowing && ctx.narrowing.state !== "none") {
           const why = await staffGate(ctx, method, url, () =>
-            withTenant(deps.db, scope, async (tx) =>
-              !!(await tx
-                .selectFrom("k12_position")
-                .select("id")
-                .where("principal_id", "=", ctx.principalId)
-                .where("ended_at", "is", null)
-                .executeTakeFirst()),
+            withTenant(
+              deps.db,
+              scope,
+              async (tx) =>
+                !!(await tx
+                  .selectFrom("k12_position")
+                  .select("id")
+                  .where("principal_id", "=", ctx.principalId)
+                  .where("ended_at", "is", null)
+                  .executeTakeFirst()),
             ),
           );
           if (why) {
@@ -466,9 +479,15 @@ export function buildApi(deps: ApiDeps): Api {
                 google: deps.signIn.googleClientId,
                 orgId: deps.signIn.orgId,
                 orgName: deps.signIn.orgName,
-                ...(deps.signIn.zaloAppId && deps.iios.signInZalo ? { zalo: deps.signIn.zaloAppId } : {}),
-                ...(deps.signIn.microsoftClientId && deps.iios.signInVia ? { microsoft: deps.signIn.microsoftClientId } : {}),
-                ...(deps.signIn.emailCode && deps.iios.signInVia && deps.iios.emailStart ? { emailCode: true } : {}),
+                ...(deps.signIn.zaloAppId && deps.iios.signInZalo
+                  ? { zalo: deps.signIn.zaloAppId }
+                  : {}),
+                ...(deps.signIn.microsoftClientId && deps.iios.signInVia
+                  ? { microsoft: deps.signIn.microsoftClientId }
+                  : {}),
+                ...(deps.signIn.emailCode && deps.iios.signInVia && deps.iios.emailStart
+                  ? { emailCode: true }
+                  : {}),
               },
             }
           : {}),
@@ -524,7 +543,8 @@ export function buildApi(deps: ApiDeps): Api {
    * returns no learner data; it only makes the mock→kernel state visible to an operator.
    */
   app.secured("GET", "/v1/iios/status", async ({ ctx }, _req, reply) => {
-    if (deps.platform ? !isPlatformAdmin(ctx) : !ctx.orgAdmin) return reply.code(403).send({ error: "not_admin" });
+    if (deps.platform ? !isPlatformAdmin(ctx) : !ctx.orgAdmin)
+      return reply.code(403).send({ error: "not_admin" });
     // The TRUE directory IIOS resolves from (kernel vs seed), asked of IIOS itself — not the
     // deploy-declared `backend` label. "unknown" when IIOS does not expose it or is unreachable.
     const dir = (await deps.iios.status?.()) ?? null;
@@ -552,15 +572,27 @@ export function buildApi(deps: ApiDeps): Api {
     const orgNames = async (ids: string[]): Promise<Map<string, string>> => {
       const m = new Map<string, string>();
       if (ids.length)
-        for (const o of await deps.db.selectFrom("public_org").select(["org_id", "name"]).where("org_id", "in", ids).execute())
+        for (const o of await deps.db
+          .selectFrom("public_org")
+          .select(["org_id", "name"])
+          .where("org_id", "in", ids)
+          .execute())
           m.set(o.org_id, o.name);
       if (ids.includes(signIn.orgId)) m.set(signIn.orgId, signIn.orgName);
-      if (deps.platform && ids.includes(deps.platform.orgId)) m.set(deps.platform.orgId, deps.platform.orgName);
+      if (deps.platform && ids.includes(deps.platform.orgId))
+        m.set(deps.platform.orgId, deps.platform.orgName);
       // ADR-057: a school opened from a trial sign-up is known by OGC's customer record
       const rest = ids.filter((i) => !m.has(i));
       if (deps.platform && rest.length)
-        for (const c of await withTenant(deps.db, { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" }, (tx) =>
-          tx.selectFrom("biz_customer").select(["customer_org", "name"]).where("customer_org", "in", rest).execute(),
+        for (const c of await withTenant(
+          deps.db,
+          { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" },
+          (tx) =>
+            tx
+              .selectFrom("biz_customer")
+              .select(["customer_org", "name"])
+              .where("customer_org", "in", rest)
+              .execute(),
         ))
           m.set(c.customer_org, c.name);
       return m;
@@ -581,7 +613,11 @@ export function buildApi(deps: ApiDeps): Api {
         const names = await orgNames(r.orgIds);
         const orgs = r.orgIds
           .map((id) => ({ orgId: id, orgName: names.get(id) ?? null }))
-          .sort((a, b2) => Number(b2.orgId === signIn.orgId) - Number(a.orgId === signIn.orgId) || String(a.orgName).localeCompare(String(b2.orgName)));
+          .sort(
+            (a, b2) =>
+              Number(b2.orgId === signIn.orgId) - Number(a.orgId === signIn.orgId) ||
+              String(a.orgName).localeCompare(String(b2.orgName)),
+          );
         return { choose: orgs };
       }
       const orgId = r.orgId ?? (b.orgId as string | undefined) ?? signIn.orgId;
@@ -609,17 +645,31 @@ export function buildApi(deps: ApiDeps): Api {
       for (const id of ids) if (id === signIn.orgId) m.set(id, signIn.orgName);
       const rest = ids.filter((i) => !m.has(i));
       if (rest.length)
-        for (const r of await deps.db.selectFrom("public_org").select(["org_id", "name"]).where("org_id", "in", rest).execute()) m.set(r.org_id, r.name);
-      if (deps.platform && ids.includes(deps.platform.orgId)) m.set(deps.platform.orgId, deps.platform.orgName);
+        for (const r of await deps.db
+          .selectFrom("public_org")
+          .select(["org_id", "name"])
+          .where("org_id", "in", rest)
+          .execute())
+          m.set(r.org_id, r.name);
+      if (deps.platform && ids.includes(deps.platform.orgId))
+        m.set(deps.platform.orgId, deps.platform.orgName);
       const left = ids.filter((i) => !m.has(i));
       if (deps.platform && left.length)
-        for (const c of await withTenant(deps.db, { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" }, (tx) =>
-          tx.selectFrom("biz_customer").select(["customer_org", "name"]).where("customer_org", "in", left).execute(),
+        for (const c of await withTenant(
+          deps.db,
+          { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" },
+          (tx) =>
+            tx
+              .selectFrom("biz_customer")
+              .select(["customer_org", "name"])
+              .where("customer_org", "in", left)
+              .execute(),
         ))
           m.set(c.customer_org, c.name);
       return m;
     };
-    const s = (v: unknown, max: number, re: RegExp) => (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
+    const s = (v: unknown, max: number, re: RegExp) =>
+      typeof v === "string" && v.length <= max && re.test(v) ? v : undefined;
     app.post("/v1/auth/zalo", { config: { public: true } }, async (req, reply) => {
       const b = (req.body ?? {}) as Record<string, unknown>;
       const code = s(b.code, 2048, /^[A-Za-z0-9._~-]{8,}$/);
@@ -630,8 +680,10 @@ export function buildApi(deps: ApiDeps): Api {
       // ADR-060: the Zalo Mini App sends its own Zalo access token (zmp-sdk) instead of a code
       const accessToken = s(b.accessToken, 4096, /^[A-Za-z0-9._~+/=-]{10,}$/);
       if (b.orgId !== undefined && !orgId) return reply.code(400).send({ error: "bad_request" });
-      if (b.invite !== undefined && !invite) return reply.code(403).send({ error: "invite_invalid" });
-      if (!ticket && !accessToken && !(code && codeVerifier)) return reply.code(400).send({ error: "bad_request" });
+      if (b.invite !== undefined && !invite)
+        return reply.code(403).send({ error: "invite_invalid" });
+      if (!ticket && !accessToken && !(code && codeVerifier))
+        return reply.code(400).send({ error: "bad_request" });
       const r = await signInZalo({
         ...(ticket ? { ticket } : accessToken ? { accessToken } : { code, codeVerifier }),
         ...(invite ? { invite } : {}),
@@ -641,23 +693,55 @@ export function buildApi(deps: ApiDeps): Api {
       if (r.kind === "refused") return reply.code(r.status).send({ error: r.reason });
       if (r.kind === "choose") {
         const n = await names(r.orgIds);
-        return { choose: r.orgIds.map((id) => ({ orgId: id, orgName: n.get(id) ?? null })), ticket: r.ticket };
+        return {
+          choose: r.orgIds.map((id) => ({ orgId: id, orgName: n.get(id) ?? null })),
+          ticket: r.ticket,
+        };
       }
       const org = r.orgId ?? orgId ?? signIn.orgId;
       const d = await deps.iios.resolve(r.grant, org);
       if (d.kind !== "valid") return reply.code(503).send({ error: "iios_unavailable" });
       // Zalo withholds the name from servers outside Viet Nam: the center's directory has it
       const dirName = async () =>
-        withTenant(deps.db, { orgId: org, principalId: r.principalId, requestId: req.id }, async (tx) => {
-          const pid = r.principalId;
-          return (
-            (await tx.selectFrom("staff_member").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
-            (await tx.selectFrom("teacher").select("name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
-            (await tx.selectFrom("learner").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
-            (await tx.selectFrom("guardian_link").select("guardian_name as n").where("guardian_principal_id", "=", pid).where("guardian_name", "is not", null).executeTakeFirst())?.n ??
-            null
-          );
-        });
+        withTenant(
+          deps.db,
+          { orgId: org, principalId: r.principalId, requestId: req.id },
+          async (tx) => {
+            const pid = r.principalId;
+            return (
+              (
+                await tx
+                  .selectFrom("staff_member")
+                  .select("display_name as n")
+                  .where("principal_id", "=", pid)
+                  .executeTakeFirst()
+              )?.n ??
+              (
+                await tx
+                  .selectFrom("teacher")
+                  .select("name as n")
+                  .where("principal_id", "=", pid)
+                  .executeTakeFirst()
+              )?.n ??
+              (
+                await tx
+                  .selectFrom("learner")
+                  .select("display_name as n")
+                  .where("principal_id", "=", pid)
+                  .executeTakeFirst()
+              )?.n ??
+              (
+                await tx
+                  .selectFrom("guardian_link")
+                  .select("guardian_name as n")
+                  .where("guardian_principal_id", "=", pid)
+                  .where("guardian_name", "is not", null)
+                  .executeTakeFirst()
+              )?.n ??
+              null
+            );
+          },
+        );
       return {
         grant: r.grant,
         expiresAt: r.expiresAt,
@@ -680,35 +764,85 @@ export function buildApi(deps: ApiDeps): Api {
       if (ids.includes(signIn.orgId)) m.set(signIn.orgId, signIn.orgName);
       const rest = ids.filter((i) => !m.has(i));
       if (rest.length)
-        for (const r of await deps.db.selectFrom("public_org").select(["org_id", "name"]).where("org_id", "in", rest).execute()) m.set(r.org_id, r.name);
-      if (deps.platform && ids.includes(deps.platform.orgId)) m.set(deps.platform.orgId, deps.platform.orgName);
+        for (const r of await deps.db
+          .selectFrom("public_org")
+          .select(["org_id", "name"])
+          .where("org_id", "in", rest)
+          .execute())
+          m.set(r.org_id, r.name);
+      if (deps.platform && ids.includes(deps.platform.orgId))
+        m.set(deps.platform.orgId, deps.platform.orgName);
       const left = ids.filter((i) => !m.has(i));
       if (deps.platform && left.length)
-        for (const c of await withTenant(deps.db, { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" }, (tx) =>
-          tx.selectFrom("biz_customer").select(["customer_org", "name"]).where("customer_org", "in", left).execute(),
+        for (const c of await withTenant(
+          deps.db,
+          { orgId: deps.platform.orgId, principalId: "sign-in", requestId: "sign-in" },
+          (tx) =>
+            tx
+              .selectFrom("biz_customer")
+              .select(["customer_org", "name"])
+              .where("customer_org", "in", left)
+              .execute(),
         ))
           m.set(c.customer_org, c.name);
       return m;
     };
-    const s = (v: unknown, max: number, re: RegExp) => (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
-    const finishVia = async (reqId: string, r: Awaited<ReturnType<typeof signInVia>>, orgId: string | undefined, reply: import("fastify").FastifyReply) => {
+    const s = (v: unknown, max: number, re: RegExp) =>
+      typeof v === "string" && v.length <= max && re.test(v) ? v : undefined;
+    const finishVia = async (
+      reqId: string,
+      r: Awaited<ReturnType<typeof signInVia>>,
+      orgId: string | undefined,
+      reply: import("fastify").FastifyReply,
+    ) => {
       if (r.kind === "unavailable") return reply.code(503).send({ error: "iios_unavailable" });
       if (r.kind === "refused") return reply.code(r.status).send({ error: r.reason });
       if (r.kind === "choose") {
         const n = await viaNames(r.orgIds);
-        return { choose: r.orgIds.map((id) => ({ orgId: id, orgName: n.get(id) ?? null })), ticket: r.ticket };
+        return {
+          choose: r.orgIds.map((id) => ({ orgId: id, orgName: n.get(id) ?? null })),
+          ticket: r.ticket,
+        };
       }
       const org = r.orgId ?? orgId ?? signIn.orgId;
       const d = await deps.iios.resolve(r.grant, org);
       if (d.kind !== "valid") return reply.code(503).send({ error: "iios_unavailable" });
       // the person's name as the center wrote it (an e-mail code knows only the address)
       const pid = r.principalId;
-      const dirName = await withTenant(deps.db, { orgId: org, principalId: pid, requestId: reqId }, async (tx) =>
-        (await tx.selectFrom("staff_member").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
-        (await tx.selectFrom("teacher").select("name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
-        (await tx.selectFrom("learner").select("display_name as n").where("principal_id", "=", pid).executeTakeFirst())?.n ??
-        (await tx.selectFrom("guardian_link").select("guardian_name as n").where("guardian_principal_id", "=", pid).where("guardian_name", "is not", null).executeTakeFirst())?.n ??
-        null,
+      const dirName = await withTenant(
+        deps.db,
+        { orgId: org, principalId: pid, requestId: reqId },
+        async (tx) =>
+          (
+            await tx
+              .selectFrom("staff_member")
+              .select("display_name as n")
+              .where("principal_id", "=", pid)
+              .executeTakeFirst()
+          )?.n ??
+          (
+            await tx
+              .selectFrom("teacher")
+              .select("name as n")
+              .where("principal_id", "=", pid)
+              .executeTakeFirst()
+          )?.n ??
+          (
+            await tx
+              .selectFrom("learner")
+              .select("display_name as n")
+              .where("principal_id", "=", pid)
+              .executeTakeFirst()
+          )?.n ??
+          (
+            await tx
+              .selectFrom("guardian_link")
+              .select("guardian_name as n")
+              .where("guardian_principal_id", "=", pid)
+              .where("guardian_name", "is not", null)
+              .executeTakeFirst()
+          )?.n ??
+          null,
       );
       return {
         grant: r.grant,
@@ -730,8 +864,12 @@ export function buildApi(deps: ApiDeps): Api {
         const orgId = s(b.orgId, 36, UUID);
         const ticket = s(b.ticket, 2048, TICKET);
         if (b.orgId !== undefined && !orgId) return reply.code(400).send({ error: "bad_request" });
-        if (!ticket && !(code && codeVerifier)) return reply.code(400).send({ error: "bad_request" });
-        const r = await signInVia("microsoft", { ...(ticket ? { ticket } : { code: code!, codeVerifier: codeVerifier! }), ...(orgId ? { orgId } : {}) });
+        if (!ticket && !(code && codeVerifier))
+          return reply.code(400).send({ error: "bad_request" });
+        const r = await signInVia("microsoft", {
+          ...(ticket ? { ticket } : { code: code!, codeVerifier: codeVerifier! }),
+          ...(orgId ? { orgId } : {}),
+        });
         return finishVia(req.id, r, orgId, reply);
       });
     const emailStart = deps.iios.emailStart?.bind(deps.iios);
@@ -753,8 +891,12 @@ export function buildApi(deps: ApiDeps): Api {
         const orgId = s(b.orgId, 36, UUID);
         const ticket = s(b.ticket, 2048, TICKET);
         if (b.orgId !== undefined && !orgId) return reply.code(400).send({ error: "bad_request" });
-        if (!ticket && !(EMAIL.test(email) && code)) return reply.code(400).send({ error: "bad_request" });
-        const r = await signInVia("email", { ...(ticket ? { ticket } : { email, code: code! }), ...(orgId ? { orgId } : {}) });
+        if (!ticket && !(EMAIL.test(email) && code))
+          return reply.code(400).send({ error: "bad_request" });
+        const r = await signInVia("email", {
+          ...(ticket ? { ticket } : { email, code: code! }),
+          ...(orgId ? { orgId } : {}),
+        });
         return finishVia(req.id, r, orgId, reply);
       });
     }
@@ -767,9 +909,13 @@ export function buildApi(deps: ApiDeps): Api {
       const b = (req.body ?? {}) as { add?: unknown; remove?: unknown };
       const add = typeof b.add === "string" ? b.add.trim().toLowerCase() : undefined;
       const remove = typeof b.remove === "string" ? b.remove : undefined;
-      if ((b.add !== undefined && !add) || (b.remove !== undefined && !remove)) return reply.code(400).send({ error: "bad_request" });
+      if ((b.add !== undefined && !add) || (b.remove !== undefined && !remove))
+        return reply.code(400).send({ error: "bad_request" });
       const grant = (req.headers.authorization ?? "").slice(7).trim();
-      const r = await msTenants(grant, caller.ctx.orgId, { ...(add ? { add } : {}), ...(remove ? { remove } : {}) });
+      const r = await msTenants(grant, caller.ctx.orgId, {
+        ...(add ? { add } : {}),
+        ...(remove ? { remove } : {}),
+      });
       if (!r) return reply.code(503).send({ error: "iios_unavailable" });
       return reply.code(r.status).send(r.body);
     });
@@ -781,12 +927,16 @@ export function buildApi(deps: ApiDeps): Api {
     app.secured("POST", "/v1/identity/zalo-code", async (caller, req, reply) => {
       const b = (req.body ?? {}) as { principalId?: unknown };
       const pid = b.principalId === undefined ? caller.ctx.principalId : b.principalId;
-      if (typeof pid !== "string" || pid.length > 128) return reply.code(400).send({ error: "bad_request" });
+      if (typeof pid !== "string" || pid.length > 128)
+        return reply.code(400).send({ error: "bad_request" });
       const grant = (req.headers.authorization ?? "").slice(7).trim();
       const r = await zaloCode(grant, caller.ctx.orgId, pid);
       if (!r) return reply.code(503).send({ error: "iios_unavailable" });
       const body = (r.body ?? {}) as { code?: unknown; expiresAt?: unknown; error?: unknown };
-      if (r.status !== 200 || typeof body.code !== "string") return reply.code(r.status === 200 ? 502 : r.status).send({ error: typeof body.error === "string" ? body.error : "iios_refused" });
+      if (r.status !== 200 || typeof body.code !== "string")
+        return reply
+          .code(r.status === 200 ? 502 : r.status)
+          .send({ error: typeof body.error === "string" ? body.error : "iios_refused" });
       return { code: body.code, expiresAt: body.expiresAt };
     });
 
@@ -850,7 +1000,14 @@ export function buildApi(deps: ApiDeps): Api {
   registerMembers(app, deps.iios);
   registerAppearance(app);
   registerSetup(app, deps.iios, isPlatformAdmin, deps.platform?.orgId);
-  registerBusiness(app, deps.db, isPlatformAdmin, deps.signIn, { sepay: !!deps.sepay }, deps.platform);
+  registerBusiness(
+    app,
+    deps.db,
+    isPlatformAdmin,
+    deps.signIn,
+    { sepay: !!deps.sepay },
+    deps.platform,
+  );
   registerSignup(app, deps.db, deps.iios, isPlatformAdmin, deps.platform, deps.now ?? Date.now);
   registerSubscription(app, deps.db, deps.platform);
   const { packagesOf } = registerPackages(app, deps.db, deps.platform, isPlatformAdmin);
@@ -866,21 +1023,44 @@ export function buildApi(deps: ApiDeps): Api {
   registerSchoolCriteria(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
-  registerSchoolPlans(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
+  registerSchoolPlans(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
   registerSchoolTermGrades(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
-  registerSchoolReports(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
+  registerSchoolReports(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
   registerSchoolReportAtl(app);
+  registerSchoolFees(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
   registerAwards(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
   registerConduct(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
-  registerContactBook(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
-  registerSchoolQaPeriod(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
-  registerSchoolManagebac(app, packagesOf, deps.secretsKey, deps.managebacFetch ?? fetch, deps.managebacFetch ? 0 : 250, deps.iios);
+  registerContactBook(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
+  registerSchoolQaPeriod(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
+  registerSchoolManagebac(
+    app,
+    packagesOf,
+    deps.secretsKey,
+    deps.managebacFetch ?? fetch,
+    deps.managebacFetch ? 0 : 250,
+    deps.iios,
+  );
   // K12-MB-sync: the nightly ManageBac sync (main.ts starts the timer)
   registerMbSyncRoutes(
     app,
-    { db: deps.db, iios: deps.iios, ...(deps.now ? { now: deps.now } : {}), ...(deps.mbSyncPauseMs !== undefined ? { pauseMs: deps.mbSyncPauseMs } : {}) },
+    {
+      db: deps.db,
+      iios: deps.iios,
+      ...(deps.now ? { now: deps.now } : {}),
+      ...(deps.mbSyncPauseMs !== undefined ? { pauseMs: deps.mbSyncPauseMs } : {}),
+    },
     async (orgId, requestId) => (await packagesOf(orgId, requestId)).includes("k12"),
   );
   registerPlatform(app, deps.db, deps.iios, isPlatformAdmin, {
