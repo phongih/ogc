@@ -55,6 +55,7 @@ import type {
   Invoice,
   MyBilling,
   SchoolFeeGenerate,
+  SchoolFeeImportResult,
   SchoolFeesView,
   AwardSuggestion,
   LearnerAwardsView,
@@ -3185,6 +3186,57 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(
         json<MyBilling>(await mai("GET", "/v1/me/billing")).invoices.map((v) => v.id),
       ).toContain(rcInv.id);
+
+      // K12-4e: a fee schedule from Excel — exists / duplicate / invalid kept out; approve the rest at once
+      const lunch = {
+        category: "meal",
+        name: "Ăn trưa HK2",
+        amountVnd: 3_000_000,
+        period: "Học kỳ 2",
+        dueDate: "2027-02-10",
+        optional: true,
+        gradeIds: [gradeId],
+      };
+      const rowsIn = [
+        {
+          category: "tuition",
+          name: "học phí hk1",
+          amountVnd: 20_000_000,
+          period: "Học kỳ 1",
+          dueDate: "2027-01-10",
+          optional: false,
+          gradeIds: [],
+        },
+        lunch,
+        lunch,
+        { ...lunch, name: "Xe HK2", gradeIds: ["00000000-0000-4000-8000-000000000000"] },
+      ];
+      const dryImp = json<SchoolFeeImportResult>(
+        await sam("POST", "/v1/school-fees/import", { yearId: yr, items: rowsIn, dryRun: true }),
+      );
+      expect(dryImp.rows.map((r) => r.status)).toEqual(["exists", "new", "duplicate", "invalid"]);
+      expect(dryImp.created).toBe(0);
+      expect(
+        json<SchoolFeeImportResult>(
+          await sam("POST", "/v1/school-fees/import", { yearId: yr, items: rowsIn, dryRun: false }),
+        ).created,
+      ).toBe(1);
+      expect(
+        json<{ reason: string }>(
+          await sam("POST", "/v1/school-fees/approve-pending", { yearId: yr }),
+        ).reason,
+      ).toBe("not_org_admin");
+      expect(
+        json<{ approved: number }>(
+          await admin("POST", "/v1/school-fees/approve-pending", { yearId: yr }),
+        ).approved,
+      ).toBe(1);
+      const feesAfter = json<SchoolFeesView>(await sam("GET", `/v1/school-fees?year=${yr}`)).items;
+      expect(feesAfter.find((i) => i.name === "Ăn trưa HK2")).toMatchObject({
+        status: "approved",
+        gradeIds: [gradeId],
+      });
+      expect(feesAfter.find((i) => i.id === meal)?.status).toBe("pending");
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");

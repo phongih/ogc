@@ -58,7 +58,7 @@ export interface SchoolFeeDiscount {
 export interface SchoolFeesView {
   years: { id: string; label: string; programme: string }[];
   yearId: string | null;
-  grades: { id: string; label: string }[];
+  grades: { id: string; label: string; number: number }[];
   items: SchoolFeeItem[];
   discounts: SchoolFeeDiscount[];
   periods: string[];
@@ -87,4 +87,21 @@ export interface SchoolFeeGenerate {
     name: string;
     reason: "already_invoiced" | "nothing_to_bill" | "fully_discounted";
   }[];
+}
+
+/** K12-4e: a fee schedule read from Excel in the browser (OGC's template or EduOS / iPortal's) */
+export interface SchoolFeeImportItem {
+  category: SchoolFeeCategory;
+  name: string;
+  amountVnd: number;
+  period: string;
+  dueDate: string;
+  optional: boolean;
+  gradeIds: string[];
+}
+export interface SchoolFeeImportResult {
+  dryRun: boolean;
+  /** one per item sent, in order */
+  rows: { status: "new" | "exists" | "duplicate" | "invalid"; reason?: string }[];
+  created: number;
 }

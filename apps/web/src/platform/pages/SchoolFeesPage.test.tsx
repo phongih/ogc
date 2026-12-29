@@ -52,7 +52,7 @@ const item = {
 const view = (canApprove: boolean): SchoolFeesView => ({
   years: [{ id: "y", label: "2026–2027", programme: "IB" }],
   yearId: "y",
-  grades: [{ id: "g6", label: "Lớp 6" }],
+  grades: [{ id: "g6", label: "Lớp 6", number: 6 }],
   items: [
     {
       ...item,
@@ -126,5 +126,57 @@ describe("SchoolFeesPage", () => {
       dryRun: false,
     });
     expect(await screen.findByText(/Đã phát hành 1 hoá đơn/)).toBeTruthy();
+  });
+
+  it("reads a fee schedule file, checks it with the server, then proposes the new items", async () => {
+    vi.spyOn(platformApi, "schoolFees").mockResolvedValue(view(false));
+    const write = vi
+      .spyOn(platformApi, "schoolFeesWrite")
+      .mockResolvedValueOnce({ ok: true, rows: [{ status: "exists" }, { status: "new" }] })
+      .mockResolvedValueOnce({
+        ok: true,
+        rows: [{ status: "exists" }, { status: "new" }],
+        created: 1,
+      } as never);
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Nhập từ Excel" }));
+    const csv = [
+      "Nhóm,Nội dung thu,Số tiền,Đợt thu,Hạn nộp,Khối áp dụng,Tự chọn",
+      "Học phí,Học phí HK1,20000000,Học kỳ 1,10/01/2027,,",
+      "Ăn uống,Ăn trưa HK1,3000000,Học kỳ 1,10/01/2027,6,Có",
+    ].join("\n");
+    await userEvent.upload(
+      screen.getByLabelText("File biểu phí"),
+      new File([csv], "bieu-phi.csv", { type: "text/csv" }),
+    );
+    expect(await screen.findByText("Đã có trong biểu phí")).toBeTruthy();
+    expect(write).toHaveBeenCalledWith(
+      session,
+      "/import",
+      expect.objectContaining({ dryRun: true }),
+    );
+    expect(write.mock.calls[0]![2]).toMatchObject({
+      items: [
+        { category: "tuition", gradeIds: [] },
+        { category: "meal", name: "Ăn trưa HK1", gradeIds: ["g6"], optional: true },
+      ],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Đề xuất 1 khoản thu" }));
+    expect(write).toHaveBeenLastCalledWith(
+      session,
+      "/import",
+      expect.objectContaining({ dryRun: false }),
+    );
+    expect(await screen.findByText(/Đã đề xuất 1 khoản thu/)).toBeTruthy();
+  });
+
+  it("lets an org admin approve every item waiting at once", async () => {
+    vi.spyOn(platformApi, "schoolFees").mockResolvedValue(view(true));
+    const write = vi
+      .spyOn(platformApi, "schoolFeesWrite")
+      .mockResolvedValue({ ok: true, approved: 1 });
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Duyệt 1 khoản đang chờ" }));
+    expect(write).toHaveBeenCalledWith(session, "/approve-pending", { yearId: "y" });
   });
 });
