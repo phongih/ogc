@@ -40,6 +40,7 @@ import type {
   CourseUnitsView,
   ClassTasksView,
   ClassGradebook,
+  AttendanceRead,
   GradesRead,
   MyResults,
   ClassTermGrades,
@@ -5266,6 +5267,69 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         }),
       ]);
       expect(gb.lastGradedAt).toBe("2026-09-12T03:00:00.000Z");
+      // SP-2a: homeroom attendance from ManageBac — mirrored; OGC's own marks never overwritten
+      const hr301 = (
+        await su.query(
+          "select ogc_id from k12_ext where org_id = $1 and source = 'managebac' and kind = 'homeroom' and ext_id = '301'",
+          [NOVA],
+        )
+      ).rows[0]?.ogc_id as string;
+      expect(hr301).toBeTruthy();
+      const att = (date: string, students: unknown[]) => {
+        MB[`/v2p3/year-groups/301/homeroom/attendance/date/${date}`] = { students };
+      };
+      att("2026-12-14", [{ id: 9001, attendance: { status: "Present", category: { status: 1 } } }]);
+      att("2026-12-15", [
+        { id: 9001, attendance: { status: "Absent", note: " Sick ", category: { status: 0 } } },
+        { id: 9999, attendance: { status: "Absent", category: { status: 0 } } },
+      ]);
+      att("2026-12-16", [
+        { id: 9001, attendance: { status: "EA", category: { status: 13 } } },
+        { id: 9002, attendance: { status: "Present", category: { status: -1 } } },
+      ]);
+      // a mark the form teacher entered in OGC stays
+      await su.query(
+        "insert into k12_homeroom_attendance (org_id, homeroom_id, on_date, learner_id, mark, marked_by, marked_at) values ($1, $2, '2026-12-14', $3, 'late', 'teacher', now())",
+        [NOVA, hr301, learner],
+      );
+      const readAtt = async () => {
+        let offset: number | null = 0;
+        const sum = { marks: 0, removed: 0, skipped: 0, total: 0 };
+        while (offset !== null) {
+          const a: AttendanceRead = json<{ attendance: AttendanceRead }>(
+            await admin("POST", "/v1/school/managebac/attendance", {
+              offset,
+              from: "2026-12-14",
+              to: "2026-12-16",
+            }),
+          ).attendance;
+          sum.marks += a.marks;
+          sum.removed += a.removed;
+          sum.skipped += a.skipped;
+          sum.total = a.total;
+          offset = a.next;
+        }
+        return sum;
+      };
+      const r1 = await readAtt();
+      expect(r1.total).toBeGreaterThanOrEqual(3);
+      expect(r1).toMatchObject({ marks: 2, removed: 0, skipped: 1 });
+      const marksOf = async () =>
+        (
+          await su.query(
+            "select to_char(on_date, 'YYYY-MM-DD') d, mark, note, source from k12_homeroom_attendance where homeroom_id = $1 and learner_id = $2 order by on_date",
+            [hr301, learner],
+          )
+        ).rows;
+      expect(await marksOf()).toEqual([
+        { d: "2026-12-14", mark: "late", note: null, source: "ogc" },
+        { d: "2026-12-15", mark: "absent", note: "Sick", source: "managebac" },
+        { d: "2026-12-16", mark: "excused", note: null, source: "managebac" },
+      ]);
+      // ManageBac takes a mark back: removed; nothing changed: nothing written
+      att("2026-12-16", [{ id: 9001, attendance: { category: { status: -1 } } }]);
+      expect(await readAtt()).toMatchObject({ marks: 0, removed: 1 });
+      expect((await marksOf()).map((r) => r.d)).toEqual(["2026-12-14", "2026-12-15"]);
       // the board: the class's gradebook last graded in September is stale
       const qa = json<QaCompliance>(await admin("GET", "/v1/school/qa/compliance"));
       expect(qa.gradebook).toMatchObject({ available: true });

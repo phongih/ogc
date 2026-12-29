@@ -1522,6 +1522,8 @@ export interface K12HomeroomAttendanceTable {
   note: string | null;
   marked_by: string;
   marked_at: Date;
+  /** SP-2a: "managebac" marks are mirrored; "ogc" ones are never overwritten by ManageBac */
+  source: Generated<"ogc" | "managebac">;
 }
 export interface K12MbConnectionTable {
   org_id: string;

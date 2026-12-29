@@ -19,6 +19,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type {
+  AttendanceRead,
   GradesRead,
   IiosGrantedContext,
   MbSyncRun,
@@ -279,6 +280,36 @@ export async function runMbSync(
           offset = g.next;
         }
         return `${results} results${unread ? ` · ${unread} class-terms not read` : ""}`;
+      },
+      true,
+    );
+    // SP-2a: homeroom attendance — from the year's start the first time, then the last two weeks
+    await step(
+      "attendance",
+      async () => {
+        const mirrored = await tenant((tx) =>
+          tx
+            .selectFrom("k12_homeroom_attendance")
+            .select("homeroom_id")
+            .where("source", "=", "managebac")
+            .executeTakeFirst(),
+        );
+        const from = mirrored ? vnDay(now() - 14 * 86_400_000) : undefined;
+        let offset: number | null = 0;
+        let marks = 0;
+        let unread = 0;
+        for (let i = 0; i < 2000 && offset !== null; i++) {
+          const a: AttendanceRead = (
+            (await call("POST", "/v1/school/managebac/attendance", {
+              offset,
+              ...(from ? { from } : {}),
+            })) as { attendance: AttendanceRead }
+          ).attendance;
+          marks += a.marks;
+          unread += a.unread;
+          offset = a.next;
+        }
+        return `${marks} homeroom marks${from ? ` since ${from}` : " since the start of the year"}${unread ? ` · ${unread} days not read` : ""}`;
       },
       true,
     );

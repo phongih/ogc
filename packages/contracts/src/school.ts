@@ -1785,3 +1785,18 @@ export interface MyReportCards {
     }[];
   }[];
 }
+
+/** SP-2a: homeroom attendance read from ManageBac (year group × school day), in steps */
+export interface AttendanceRead {
+  done: number;
+  total: number;
+  next: number | null;
+  /** marks written (new or changed) */
+  marks: number;
+  /** ManageBac marks gone (taken back upstream): removed */
+  removed: number;
+  /** days ManageBac did not answer for this time (left as they were) */
+  unread: number;
+  /** marks of students OGC does not know, or of a category OGC has no equivalent for */
+  skipped: number;
+}
