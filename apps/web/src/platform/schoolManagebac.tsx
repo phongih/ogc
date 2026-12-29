@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import type {
+  AttendanceRead,
   StudentsPlan,
   StudentsRead,
   StudentsStepResult,
@@ -68,6 +69,7 @@ export function ManagebacTab() {
       {v.connected ? <People v={v} /> : null}
       {v.connected ? <Timetables canImport={v.canImport} /> : null}
       {v.connected && v.canImport ? <UnitsAndTasks /> : null}
+      {v.connected && v.canImport ? <HomeroomAttendanceRead /> : null}
       {v.connected ? <StudentsStep v={v} /> : null}
       {v.connected && v.sync ? <SyncCard v={v} /> : null}
       <p className="text-xs text-muted">
@@ -1591,6 +1593,88 @@ function UnitsAndTasks() {
             : resumeGrades !== null
               ? t("Go on reading grades")
               : t("Read grades")}
+        </Button>
+        {line ? <span className="text-sm text-muted">{line}</span> : null}
+      </div>
+      {problem ? <p className="mt-2 text-sm text-danger">{t(problem)}</p> : null}
+    </Card>
+  );
+}
+
+// ── SP-2a: homeroom attendance from the start of the school year, read only ───────────────────
+function HomeroomAttendanceRead() {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [resume, setResume] = useState<number | null>(null);
+  const [line, setLine] = useState("");
+  const [problem, setProblem] = useState("");
+  const run = async () => {
+    setBusy(true);
+    setProblem("");
+    let offset: number | null = resume ?? 0;
+    setResume(null);
+    let tries = 0;
+    const sum = { marks: 0, removed: 0, unread: 0 };
+    try {
+      while (offset !== null) {
+        let r;
+        try {
+          r = await platformApi.mbAttendanceStep(s, offset);
+        } catch (e) {
+          if (tries++ < 2) {
+            await new Promise((ok) => setTimeout(ok, 3000));
+            continue;
+          }
+          throw e;
+        }
+        tries = 0;
+        if (!r.ok) {
+          setResume(offset);
+          setProblem(r.reason);
+          return;
+        }
+        const x: AttendanceRead = r.attendance;
+        sum.marks += x.marks;
+        sum.removed += x.removed;
+        sum.unread += x.unread;
+        setLine(
+          t("Homeroom days: {done} of {total} read, {n} marks written", {
+            done: x.next ?? x.total,
+            total: x.total,
+            n: sum.marks,
+          }) +
+            (sum.removed ? ` · ${t("{n} taken back in ManageBac", { n: sum.removed })}` : "") +
+            (sum.unread ? ` · ${t("{n} days not read", { n: sum.unread })}` : ""),
+        );
+        offset = x.next;
+      }
+    } catch {
+      setResume(offset);
+      setProblem(
+        "OGC did not finish answering. Press again: the reading goes on where it stopped.",
+      );
+    } finally {
+      setBusy(false);
+      void qc.invalidateQueries({ queryKey: ["student-profile"] });
+    }
+  };
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Homeroom attendance")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Read only: each year group's daily homeroom marks from the first day of the school year to today (weekdays, without holidays). Present, late, absent and excused (health issue counted as excused); a mark not taken in ManageBac is not stored. Marks entered in OGC are never overwritten. The nightly sync reads the last two weeks again.",
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={busy} onClick={() => void run()}>
+          {busy
+            ? t("Reading…")
+            : resume !== null
+              ? t("Go on reading attendance")
+              : t("Read attendance since the start of the year")}
         </Button>
         {line ? <span className="text-sm text-muted">{line}</span> : null}
       </div>

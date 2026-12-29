@@ -343,6 +343,8 @@ export function registerSchoolHomeroom(
             note: eb.ref("excluded.note"),
             marked_by: eb.ref("excluded.marked_by"),
             marked_at: eb.ref("excluded.marked_at"),
+            // SP-2a: a mark changed in OGC is OGC's from now on (ManageBac never overwrites it)
+            source: "ogc" as const,
           })),
         )
         .execute();

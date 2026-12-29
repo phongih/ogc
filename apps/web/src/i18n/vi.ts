@@ -4740,4 +4740,12 @@ export const VI: Record<string, string> = {
   Studying: "Đang học",
   Graduated: "Đã tốt nghiệp",
   Left: "Đã nghỉ",
+  "Homeroom days: {done} of {total} read, {n} marks written":
+    "Ngày chủ nhiệm: đã đọc {done} / {total}, ghi {n} lượt điểm danh",
+  "{n} taken back in ManageBac": "{n} lượt ManageBac đã bỏ",
+  "{n} days not read": "{n} ngày chưa đọc được",
+  "Read only: each year group's daily homeroom marks from the first day of the school year to today (weekdays, without holidays). Present, late, absent and excused (health issue counted as excused); a mark not taken in ManageBac is not stored. Marks entered in OGC are never overwritten. The nightly sync reads the last two weeks again.":
+    "Chỉ đọc: điểm danh chủ nhiệm hằng ngày của từng year group, từ ngày đầu năm học đến hôm nay (thứ 2–6, trừ ngày nghỉ). Có mặt, đi muộn, vắng, có phép (Health issue tính là có phép); ngày ManageBac chưa điểm danh thì không lưu. Điểm danh nhập trong OGC không bao giờ bị ghi đè. Đồng bộ đêm đọc lại hai tuần gần nhất.",
+  "Go on reading attendance": "Đọc tiếp điểm danh",
+  "Read attendance since the start of the year": "Đọc điểm danh từ đầu năm học",
 };

@@ -202,6 +202,7 @@ import type {
   QaCompliance,
   ClassTasksView,
   MbUnitsState,
+  AttendanceRead,
   TasksRead,
   UnitsRead,
   UnitsReadNext,
@@ -2173,6 +2174,14 @@ export const platformApi = {
       body,
     ),
   mbUnitsState: (s: PlatformSession) => read<MbUnitsState>(s, "/v1/school/managebac/units"),
+  // SP-2a: read ManageBac's homeroom attendance (year group × day) from an offset
+  mbAttendanceStep: (s: PlatformSession, offset: number) =>
+    result<{ ok: true; attendance: AttendanceRead } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/school/managebac/attendance",
+      { offset },
+    ),
   // K12-3a: read ManageBac's gradebooks, class × term, from an offset
   mbGradesStep: (s: PlatformSession, offset: number) =>
     result<{ ok: true; grades: GradesRead } | { ok: false; reason: string }>(

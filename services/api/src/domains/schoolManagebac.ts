@@ -32,6 +32,7 @@ import { open, seal } from "../secretBox.js";
 import { registerMbStudents } from "./schoolMbStudents.js";
 import { registerMbPhotos } from "./schoolMbPhotos.js";
 import { registerMbUnits } from "./schoolMbUnits.js";
+import { registerMbAttendance } from "./schoolMbAttendance.js";
 import { isSyncRunning } from "./mbSync.js";
 import {
   AP_COURSE,
@@ -716,7 +717,10 @@ export function registerSchoolManagebac(
         canImport: canImport(caller),
         secretsReady: !!secretsKey,
         photoBasis: photoBasis
-          ? { source: photoBasis.source, recordedAt: new Date(photoBasis.recorded_at).toISOString() }
+          ? {
+              source: photoBasis.source,
+              recordedAt: new Date(photoBasis.recorded_at).toISOString(),
+            }
           : null,
         sync: c
           ? {
@@ -1272,7 +1276,10 @@ export function registerSchoolManagebac(
     if (!d) return reply.code(503).send({ ok: false, reason: "iios_unavailable" });
     if (!secretsKey) return reply.code(501).send({ ok: false, reason: "secrets_key_missing" });
     const ref = await caller.tenant(async (tx) => ({
-      conn: await tx.selectFrom("k12_mb_connection").select(["host", "token_box"]).executeTakeFirst(),
+      conn: await tx
+        .selectFrom("k12_mb_connection")
+        .select(["host", "token_box"])
+        .executeTakeFirst(),
       centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
       ext: await tx
         .selectFrom("k12_ext")
@@ -1712,6 +1719,8 @@ export function registerSchoolManagebac(
   };
   // K12-MB-4: units (with their planner) and coursework
   registerMbUnits(app, { isK12, canImport, client });
+  // SP-2a: homeroom attendance, read only
+  registerMbAttendance(app, { isK12, canImport, client });
 
   // K12-MB-3b: students and parents
   registerMbStudents(app, {
@@ -1725,7 +1734,9 @@ export function registerSchoolManagebac(
         tx.selectFrom("k12_mb_connection").select(["host", "token_box"]).executeTakeFirst(),
       );
       const token = conn ? open(secretsKey, conn.token_box, AAD(caller.ctx.orgId)) : null;
-      return conn && token ? mbClient(conn.host as MbHost, token, fetchFn, pauseMs, deadline) : null;
+      return conn && token
+        ? mbClient(conn.host as MbHost, token, fetchFn, pauseMs, deadline)
+        : null;
     },
   });
 }
