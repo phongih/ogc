@@ -2,6 +2,8 @@
 //  - Staff (their centers) and teachers (their classes): what to mark today and what was missed,
 //    marked right here; rates by class and by learner; a learner's month; an Excel export.
 //  - Learners and parents: their own month and the absences of the last 14 days.
+import { usePackages } from "../packages";
+import { AttendanceIntelView } from "./AttendanceIntel";
 import { ClassReports } from "../live/reports";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -482,7 +484,44 @@ const RANGES = [
   { id: "month", label: "This month" },
 ] as const;
 
+/** AI-1: a K-12 school opens on Attendance Intelligence; classes and sessions one click away */
 export function AttendancePage() {
+  const t = useT();
+  const s = useSignedIn();
+  const k12 = usePackages(s).includes("k12");
+  const [view, setView] = useState<"intel" | "sessions">("intel");
+  if (!k12) return <AttendanceSessions />;
+  return (
+    <section className="space-y-4">
+      <div role="tablist" aria-label={t("Attendance")} className="flex gap-2">
+        {(
+          [
+            ["intel", "Attendance Intelligence"],
+            ["sessions", "Classes and sessions"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            type="button"
+            aria-selected={view === k}
+            onClick={() => setView(k)}
+            className={`rounded-full border px-4 py-1.5 text-sm ${
+              view === k
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface text-muted hover:bg-surface-2"
+            }`}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      {view === "intel" ? <AttendanceIntelView /> : <AttendanceSessions />}
+    </section>
+  );
+}
+
+function AttendanceSessions() {
   const t = useT();
   const s = useSignedIn();
   const [tab, setTab] = useState<Tab>("mark");

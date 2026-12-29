@@ -49,6 +49,7 @@ import { registerSchoolTermGrades } from "./domains/schoolTermGrades.js";
 import { registerSchoolGdpt } from "./domains/schoolGdpt.js";
 import { registerSchoolHocBa } from "./domains/schoolHocBa.js";
 import { registerStudentProfile } from "./domains/studentProfile.js";
+import { registerAttendanceIntel } from "./domains/attendanceIntel.js";
 import { registerSchoolReports } from "./domains/schoolReports.js";
 import { registerSchoolReportAtl } from "./domains/schoolReportAtl.js";
 import { registerSchoolQaPeriod } from "./domains/schoolQaPeriod.js";
@@ -1039,6 +1040,9 @@ export function buildApi(deps: ApiDeps): Api {
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
   registerStudentProfile(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
+  registerAttendanceIntel(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
   registerSchoolReports(app, async (c) =>

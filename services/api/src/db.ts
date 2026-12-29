@@ -1082,6 +1082,18 @@ export interface K12StudentProfileTable {
   updated_by_name: string;
   updated_at: Date;
 }
+export interface K12AttendanceRulesTable {
+  org_id: string;
+  tardy_window: "term" | "ytd" | "30d";
+  tardy_stage2: number;
+  tardy_stage3: number;
+  unexcused_intervention: number;
+  absence_monitor: number;
+  rate_concern: string | number;
+  updated_by: string;
+  updated_by_name: string;
+  updated_at: Date;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -1915,6 +1927,7 @@ export interface DB {
   k12_gdpt_mark: K12GdptMarkTable;
   k12_hoc_ba: K12HocBaTable;
   k12_student_profile: K12StudentProfileTable;
+  k12_attendance_rules: K12AttendanceRulesTable;
   k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;
