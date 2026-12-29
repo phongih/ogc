@@ -55,3 +55,4 @@ export * from "./schoolFees.js";
 export * from "./unitPlanner.js";
 export * from "./qa.js";
 export * from "./staffRoles.js";
+export * from "./gdpt.js";

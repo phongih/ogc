@@ -36,6 +36,7 @@ import type {
   SchoolFeeOptins,
   SchoolFeeGenerate,
   SchoolFeeImportResult,
+  GdptClassMarks,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2088,6 +2089,19 @@ export const platformApi = {
       s,
       "POST",
       `/v1/classes/${encodeURIComponent(classId)}/report-atl`,
+      body,
+    ),
+  // HB-1: a GDPT class's gradebook
+  gdptMarks: (s: PlatformSession, classId: string, term: string) =>
+    read<GdptClassMarks>(
+      s,
+      `/v1/classes/${encodeURIComponent(classId)}/gdpt-marks${term ? `?term=${encodeURIComponent(term)}` : ""}`,
+    ),
+  setGdptMarks: (s: PlatformSession, classId: string, path: "marks" | "mode", body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/classes/${encodeURIComponent(classId)}/gdpt-${path}`,
       body,
     ),
   // K12-3c: term grades — a class's (teachers, academic roles), the school's progress

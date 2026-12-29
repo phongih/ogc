@@ -829,6 +829,8 @@ export interface K12SubjectTable {
   source: Generated<"school" | "gdpt2018" | "managebac">;
   active: Generated<boolean>;
   core_subject_id: string | null;
+  gdpt_assess: Generated<"score" | "comment" | null>;
+  gdpt_tx: Generated<number | null>;
 }
 export interface K12StandardTable {
   org_id: string;
@@ -1031,6 +1033,20 @@ export interface K12TermGradeTable {
   learner_id: string;
   levels: Generated<unknown>;
   grade: string | null;
+  comment: string | null;
+  state: Generated<"draft" | "final">;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12GdptMarkTable {
+  org_id: string;
+  id: string;
+  class_id: string;
+  term_id: string;
+  learner_id: string;
+  tx: Generated<unknown>;
+  gk: string | null;
+  ck: string | null;
   comment: string | null;
   state: Generated<"draft" | "final">;
   set_by: string;
@@ -1864,6 +1880,7 @@ export interface DB {
   k12_plan: K12PlanTable;
   k12_result: K12ResultTable;
   k12_term_grade: K12TermGradeTable;
+  k12_gdpt_mark: K12GdptMarkTable;
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;
   k12_report_comment: K12ReportCommentTable;

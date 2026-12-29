@@ -23,6 +23,7 @@ import { ApiError, platformApi } from "../client";
 import { useSignedIn } from "../App";
 import { ClassTermGradesView } from "./classTermGrades";
 import { ClassAtlView } from "./classAtl";
+import { ClassGdptTab, useGdptMarks } from "./classGdpt";
 
 const KIND_TONE: Record<string, string> = {
   summative: "bg-brand-weak text-brand",
@@ -591,14 +592,20 @@ function GradePanel({
   );
 }
 
-/** K12-3c: the gradebook's two views — task results, and the term grades the teacher sets */
+/**
+ * K12-3c: the gradebook's views — task results, and the term grades the teacher sets (with ATL).
+ * HB-1: a GDPT THCS / THPT class has its GDPT gradebook in place of term grades and ATL.
+ */
 export function ClassGradebookTab({ classId }: { classId: string }) {
   const { t } = useI18n();
-  const [view, setView] = useState<"tasks" | "term" | "atl">("tasks");
+  const gdpt = useGdptMarks(classId).data?.gdpt === true;
+  const [view, setView] = useState<"tasks" | "term" | "atl" | "gdpt">("tasks");
+  const views = gdpt ? (["tasks", "gdpt"] as const) : (["tasks", "term", "atl"] as const);
+  const label = { tasks: "Tasks", term: "Term grades", atl: "ATL", gdpt: "GDPT gradebook" };
   return (
     <div className="space-y-4">
       <div role="tablist" aria-label={t("Gradebook")} className="flex gap-2">
-        {(["tasks", "term", "atl"] as const).map((k) => (
+        {views.map((k) => (
           <button
             key={k}
             role="tab"
@@ -611,12 +618,14 @@ export function ClassGradebookTab({ classId }: { classId: string }) {
                 : "border-border bg-surface text-muted hover:bg-surface-2"
             }`}
           >
-            {t(k === "tasks" ? "Tasks" : k === "term" ? "Term grades" : "ATL")}
+            {t(label[k])}
           </button>
         ))}
       </div>
       {view === "tasks" ? (
         <TasksGradebook classId={classId} />
+      ) : view === "gdpt" ? (
+        <ClassGdptTab classId={classId} />
       ) : view === "term" ? (
         <ClassTermGradesView classId={classId} />
       ) : (
