@@ -36,6 +36,7 @@ import { ReportCardPage } from "./schoolReports";
 import { MyReportCardPage, MyReportCardsPage } from "./pages/MyReportCardsPage";
 import { ContactBookLearnerPage, ContactBookPage } from "./pages/ContactBookPage";
 import { ConductPage } from "./pages/ConductPage";
+import { AwardsPage } from "./pages/AwardsPage";
 import { MySchedulePage } from "./pages/MySchedulePage";
 import { PublicLearnPage, PublicLessonPage } from "./publicLearn";
 import { ShowcaseOrgRouter } from "./public/modes";
@@ -396,6 +397,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                 element={
                   <Protected>
                     <ZaloNotifyPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/awards"
+                element={
+                  <Protected>
+                    <AwardsPage />
                   </Protected>
                 }
               />

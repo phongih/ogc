@@ -1182,6 +1182,72 @@ export interface K12BehaviourTable {
   updated_at: Date;
   hidden_at: Date | null;
 }
+export interface K12AwardTypeTable {
+  org_id: string;
+  id: string;
+  programme_id: string | null;
+  name: string;
+  scope: "term" | "year";
+  min_average: string | number | null;
+  min_each: string | number | null;
+  min_conduct: string | null;
+  description: string;
+  active: boolean;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12AwardTable {
+  org_id: string;
+  id: string;
+  type_id: string;
+  learner_id: string;
+  year_id: string;
+  term_id: string | null;
+  state: "nominated" | "approved" | "rejected";
+  note: string | null;
+  nominated_by: string;
+  nominated_at: Date;
+  decided_by: string | null;
+  decided_at: Date | null;
+}
+export interface K12AchievementTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  title: string;
+  level: string;
+  on_date: string | Date;
+  issuer: string | null;
+  body: string | null;
+  shared: boolean;
+  author_pid: string;
+  author_name: string;
+  created_at: Date;
+  hidden_at: Date | null;
+}
+export interface K12HouseTable {
+  org_id: string;
+  id: string;
+  name: string;
+  color: string;
+  active: boolean;
+}
+export interface K12HouseMemberTable {
+  org_id: string;
+  learner_id: string;
+  house_id: string;
+}
+export interface K12HousePointTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  house_id: string;
+  points: number;
+  reason: string;
+  author_pid: string;
+  author_name: string;
+  created_at: Date;
+}
 export interface K12ReportApprovalTable {
   org_id: string;
   period_id: string;
@@ -1763,6 +1829,12 @@ export interface DB {
   k12_contact_meeting: K12ContactMeetingTable;
   k12_conduct: K12ConductTable;
   k12_behaviour: K12BehaviourTable;
+  k12_award_type: K12AwardTypeTable;
+  k12_award: K12AwardTable;
+  k12_achievement: K12AchievementTable;
+  k12_house: K12HouseTable;
+  k12_house_member: K12HouseMemberTable;
+  k12_house_point: K12HousePointTable;
   k12_report_core: K12ReportCoreTable;
   k12_report_atl_skill: K12ReportAtlSkillTable;
   k12_report_atl: K12ReportAtlTable;

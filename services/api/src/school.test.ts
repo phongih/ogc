@@ -51,6 +51,9 @@ import type {
   ClassAtl,
   ContactBookView,
   ConductOverview,
+  AwardsOverview,
+  AwardSuggestion,
+  LearnerAwardsView,
   ConductRatingsView,
   LearnerConductView,
   ContactDailyView,
@@ -2565,11 +2568,66 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         expect.objectContaining({ term: termId, rating: "tot", comment: "Very polite" }),
         expect.objectContaining({ term: null, rating: "kha" }),
       ]);
+
+      // K12-4c: titles (suggested by the rule, nominated, approved by another), achievements, houses
+      const progId = (await su.query("select programme_id from k12_year where id = $1", [yr])).rows[0].programme_id as string;
+      const ttl = { programmeId: progId, name: "Excellent conduct", scope: "term", minAverage: null, minEach: null, minConduct: "tot", description: "", active: true };
+      expect((await ben("POST", "/v1/awards/types", ttl)).statusCode).toBe(403);
+      const typeId = json<{ id: string }>(await admin("POST", "/v1/awards/types", ttl)).id;
+      const sug = json<AwardSuggestion[]>(await admin("GET", `/v1/awards/suggest?type=${typeId}&term=${termId}`));
+      expect(sug.find((x) => x.learnerId === RC)).toMatchObject({ conduct: "tot" });
+      const nom = { typeId, yearId: yr, termId, learnerIds: [RC] };
+      expect(json<{ nominated: number }>(await ben("POST", "/v1/awards/nominate", nom)).nominated).toBe(1);
+      expect(json<{ held: { reason: string }[] }>(await ben("POST", "/v1/awards/nominate", nom)).held).toEqual([
+        { learnerId: RC, reason: "already" },
+      ]);
+      expect(
+        json<{ reason: string }>(await ben("POST", "/v1/awards/nominate", { ...nom, termId: null })).reason,
+      ).toBe("scope_mismatch");
+      const aw = json<AwardsOverview>(await admin("GET", "/v1/awards")).awards.find((a) => a.learnerId === RC)!;
+      expect(aw).toMatchObject({ state: "nominated", canDecide: true });
+      expect(json<{ reason: string }>(await ben("POST", `/v1/awards/${aw.id}`, { action: "approve" })).reason).toBe(
+        "own_nomination",
+      );
+      expect((await admin("POST", `/v1/awards/${aw.id}`, { action: "approve" })).statusCode).toBe(200);
+      expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).awards).toMatchObject([
+        { typeName: "Excellent conduct", state: "approved" },
+      ]);
+      // achievements, shared with the family on choice
+      const ach = json<{ id: string }>(
+        await ben("POST", `/v1/awards/learners/${RC}/achievements`, { title: "Maths Olympiad, silver", level: "city", onDate: "2026-12-20", shared: false }),
+      ).id;
+      expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).achievements).toEqual([]);
+      expect((await ben("POST", `/v1/awards/achievements/${ach}`, { action: "share" })).statusCode).toBe(200);
+      expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`)).achievements).toMatchObject([
+        { title: "Maths Olympiad, silver", level: "city" },
+      ]);
+      // houses: set by the manager / administrators; points by the learner's teachers
+      expect((await ben("POST", "/v1/awards/houses", { name: "Red", color: "#cc0000", active: true })).statusCode).toBe(403);
+      const red = json<{ id: string }>(await admin("POST", "/v1/awards/houses", { name: "Red", color: "#cc0000", active: true })).id;
+      expect(
+        json<{ reason: string }>(await ben("POST", `/v1/awards/learners/${RC}/points`, { points: 5, reason: "Helped tidy" })).reason,
+      ).toBe("no_house");
+      expect((await admin("POST", "/v1/awards/houses/members", { houseId: red, learnerIds: [RC] })).statusCode).toBe(200);
+      expect((await ben("POST", `/v1/awards/learners/${RC}/points`, { points: 5, reason: "Helped tidy" })).statusCode).toBe(200);
+      expect((await ben("POST", `/v1/awards/learners/${RC}/points`, { points: 50, reason: "x" })).statusCode).toBe(400);
+      expect(json<AwardsOverview>(await ben("GET", "/v1/awards")).houses).toMatchObject([{ name: "Red", points: 5, members: 1 }]);
+      expect(json<LearnerAwardsView>(await mai("GET", `/v1/awards/learners/${RC}`))).toMatchObject({
+        house: { name: "Red" },
+        points: { total: 5 },
+      });
+      expect((await mai("GET", "/v1/awards")).statusCode).toBe(404);
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
       await su.query("delete from k12_contact_entry");
       await su.query("delete from k12_contact_meeting");
+      await su.query("delete from k12_house_point");
+      await su.query("delete from k12_house_member");
+      await su.query("delete from k12_house");
+      await su.query("delete from k12_achievement");
+      await su.query("delete from k12_award");
+      await su.query("delete from k12_award_type");
       await su.query("delete from k12_behaviour");
       await su.query("delete from k12_conduct");
       await su.query("delete from k12_homeroom_member where learner_id = 'l-rc2-test'");
