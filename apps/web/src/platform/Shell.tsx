@@ -214,6 +214,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         { to: "/zalo-notify", label: "Zalo reminders" },
         { to: "/my-attendance", label: "Attendance" },
         // K12-3b: published results (K-12 schools)
+        ...(s.k12 ? [{ to: "/my-profile", label: "Profile" }] : []),
         ...(s.k12 ? [{ to: "/my-results", label: "Results" }] : []),
         ...(s.k12 ? [{ to: "/my-report-cards", label: "Report cards" }] : []),
         { to: "/my-makeups", label: "Make-ups" },
@@ -234,6 +235,7 @@ function schoolNav(s: NavSession): NavGroup[] {
         ...(s.k12 ? [{ to: "/contact-book", label: "Contact book" }] : []),
         ...(s.k12 ? [{ to: "/conduct", label: "Conduct" }] : []),
         ...(s.k12 ? [{ to: "/awards", label: "Awards" }] : []),
+        ...(s.k12 ? [{ to: "/my-profile", label: "Profile" }] : []),
         ...(s.k12 ? [{ to: "/my-results", label: "Results" }] : []),
         ...(s.k12 ? [{ to: "/my-report-cards", label: "Report cards" }] : []),
         { to: "/my-makeups", label: "Make-ups" },

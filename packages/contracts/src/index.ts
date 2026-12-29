@@ -56,3 +56,4 @@ export * from "./unitPlanner.js";
 export * from "./qa.js";
 export * from "./staffRoles.js";
 export * from "./gdpt.js";
+export * from "./studentProfile.js";

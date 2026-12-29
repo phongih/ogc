@@ -202,7 +202,15 @@ function StudentCardView({
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{c.name}</h2>
+          <h2 className="truncate text-base font-semibold">
+            {api.links?.profile ? (
+              <Link to={api.links.profile(c.learnerId)} className="hover:underline">
+                {c.name}
+              </Link>
+            ) : (
+              c.name
+            )}
+          </h2>
           <p className="truncate text-xs text-muted">
             {c.classes
               .map(

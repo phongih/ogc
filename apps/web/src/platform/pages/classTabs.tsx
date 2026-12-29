@@ -496,7 +496,18 @@ export function ClassMembersTab({
               >
                 <LearnerAvatar id={r.learnerId} name={r.displayName} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{r.displayName}</p>
+                  <p className="truncate font-medium">
+                    {s.role === "staff" || s.role === "teacher" ? (
+                      <Link
+                        to={`/students/${encodeURIComponent(r.learnerId)}`}
+                        className="hover:underline"
+                      >
+                        {r.displayName}
+                      </Link>
+                    ) : (
+                      r.displayName
+                    )}
+                  </p>
                   <p className="text-xs text-muted">
                     {r.attendedPct === null
                       ? t("nothing marked yet")

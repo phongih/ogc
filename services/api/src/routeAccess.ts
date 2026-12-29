@@ -70,6 +70,8 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/conduct(\/|$)/, need: ["students:view"] },
   // K12-4c: awards (titles, achievements, house points; the handler narrows further)
   { p: /^\/v1\/awards(\/|$)/, need: ["students:view"] },
+  // SP-1: a learner's profile (the handler decides the side: school or family)
+  { p: /^\/v1\/student-profile(\/|$)/, need: ["students:view"] },
   // K12-4d: school fees (billing:manage proposes; an org admin decides)
   { p: /^\/v1\/school-fees(\/|$)/, need: ["billing:manage"] },
   { p: /^\/v1\/live(\/|$)/, need: ["students:view"] },

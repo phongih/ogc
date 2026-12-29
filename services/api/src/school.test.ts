@@ -56,6 +56,7 @@ import type {
   MyBilling,
   SchoolFeeGenerate,
   GdptClassMarks,
+  StudentProfile,
   HocBaView,
   MyHocBa,
   ReleasedHocBa,
@@ -3546,6 +3547,50 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           })
         ).statusCode,
       ).toBe(200);
+
+      // SP-1: the student profile — the school side (with OGC's own fields) and the family side
+      const sp = (c: Call) => c("GET", `/v1/student-profile/${RC}`);
+      const spa = json<StudentProfile>(await sp(admin));
+      expect(spa).toMatchObject({
+        side: "school",
+        canEdit: true,
+        learner: { id: RC, name: "Rc Two Tester", nickname: null, photo: false },
+        homeroom: { name: "CB-HR" },
+        ogc: { notes: null, support: null },
+      });
+      expect(spa.classes.map((c) => c.classId)).toContain(A2E);
+      expect(spa.guardians.map((g) => g.id)).toEqual(["iios-principal-guardian-1"]);
+      expect(spa.kpis.tasks.due).toBeGreaterThanOrEqual(spa.kpis.tasks.graded);
+      expect(json<StudentProfile>(await sp(ben))).toMatchObject({ side: "school", canEdit: true });
+      expect((await sp(tara)).statusCode).toBe(404);
+      expect(
+        (
+          await ben("POST", `/v1/student-profile/${RC}`, {
+            nickname: "Rc",
+            notes: "Ngồi bàn đầu",
+            support: "Dị ứng đậu phộng",
+          })
+        ).statusCode,
+      ).toBe(200);
+      const spf = json<StudentProfile>(await sp(mai));
+      expect(spf).toMatchObject({
+        side: "family",
+        canEdit: false,
+        ogc: null,
+        learner: { nickname: "Rc", photo: false },
+      });
+      expect(spf.kpis.behaviour.concern).toBeLessThanOrEqual(
+        json<StudentProfile>(await sp(admin)).kpis.behaviour.concern,
+      );
+      expect(
+        (await mai("POST", `/v1/student-profile/${RC}`, { nickname: "x", notes: "", support: "" }))
+          .statusCode,
+      ).toBe(403);
+      expect(json<StudentProfile>(await sp(admin)).ogc).toMatchObject({
+        notes: "Ngồi bàn đầu",
+        support: "Dị ứng đậu phộng",
+      });
+      expect((await mai("GET", "/v1/student-profile/l-hb3-a")).statusCode).toBe(404);
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");
@@ -3556,6 +3601,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         "set session_replication_role = replica; delete from k12_hoc_ba_release; set session_replication_role = origin",
       );
       await su.query("delete from k12_hoc_ba");
+      await su.query("delete from k12_student_profile");
       await su.query("delete from k12_conduct where learner_id like 'l-hb3-%'");
       await su.query("delete from k12_homeroom_member where learner_id like 'l-hb3-%'");
       await su.query("delete from k12_homeroom where name = 'MYP-HR'");

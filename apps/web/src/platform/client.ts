@@ -40,6 +40,7 @@ import type {
   HocBaView,
   MyHocBa,
   ReleasedHocBa,
+  StudentProfile,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2092,6 +2093,20 @@ export const platformApi = {
       s,
       "POST",
       `/v1/classes/${encodeURIComponent(classId)}/report-atl`,
+      body,
+    ),
+  // SP-1: a learner's profile (the school's side or the family's)
+  studentProfile: (s: PlatformSession, id: string) =>
+    read<StudentProfile>(s, `/v1/student-profile/${encodeURIComponent(id)}`),
+  saveStudentProfile: (
+    s: PlatformSession,
+    id: string,
+    body: { nickname: string; notes: string; support: string },
+  ) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/student-profile/${encodeURIComponent(id)}`,
       body,
     ),
   // HB-2: học bạ — a homeroom's (school), the family's released ones
