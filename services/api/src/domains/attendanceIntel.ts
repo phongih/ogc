@@ -14,6 +14,7 @@ import {
   INTEL_STEPS,
   type AttendanceIntel,
   type AttendanceRules,
+  type ClassesPeriodAttendance,
   type IntelCode,
   type IntelLevel,
   type IntelStudent,
@@ -21,7 +22,7 @@ import {
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
-import { academicScope } from "./academicScope.js";
+import { academicScope, scopeClasses } from "./academicScope.js";
 import { whoAmI } from "./contactBook.js";
 
 const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
@@ -494,6 +495,108 @@ export function registerAttendanceIntel(app: Api, isK12: (c: Caller) => Promise<
       };
     });
     return out ?? reply.code(403).send({ error: "not_allowed" });
+  });
+
+  // ── SP-2d: every class's period attendance (ManageBac), the last 30 days or the year ────────
+  app.secured("GET", "/v1/attendance/classes", async (caller, req, reply) => {
+    if (!(await isK12(caller))) return reply.code(404).send({ error: "not_found" });
+    if (caller.ctx.role !== "staff" && caller.ctx.role !== "teacher")
+      return reply.code(403).send({ error: "not_allowed" });
+    const q = (req.query ?? {}) as { range?: string };
+    const to = new Date(caller.now() + VN).toISOString().slice(0, 10);
+    return caller.tenant(async (tx): Promise<ClassesPeriodAttendance> => {
+      const sc = await academicScope(tx, caller);
+      const me = await whoAmI(tx, caller);
+      const everything = caller.ctx.role === "staff" || sc.all || sc.manager || sc.qa;
+      const coord = everything ? null : await scopeClasses(tx, caller);
+      const from =
+        q.range === "year"
+          ? ((
+              await sql<{ d: string | null }>`
+                select to_char(min(starts_on), 'YYYY-MM-DD') as d from k12_year where is_current`.execute(
+                tx,
+              )
+            ).rows[0]?.d ?? to)
+          : new Date(Date.parse(to) - 29 * 86_400_000).toISOString().slice(0, 10);
+      const rows = (
+        await sql<{
+          class_id: string;
+          name: string;
+          subject: string | null;
+          programme: string | null;
+          grade: string | null;
+          teacher: string | null;
+          teacher_id: string | null;
+          co: string[] | null;
+          recorded: number;
+          present: number;
+          late: number;
+          absent: number;
+          excused: number;
+          last: string | null;
+        }>`
+          select c.id as class_id, c.name, s.name as subject, g.name as programme, gr.label as grade,
+                 t.name as teacher, c.teacher_id,
+                 array(select x.teacher_id from k12_class_teacher x where x.class_id = c.id) as co,
+                 count(a.*)::int as recorded,
+                 count(a.*) filter (where a.mark = 'present')::int as present,
+                 count(a.*) filter (where a.mark = 'late')::int as late,
+                 count(a.*) filter (where a.mark = 'absent')::int as absent,
+                 count(a.*) filter (where a.mark = 'excused')::int as excused,
+                 to_char(max(a.on_date), 'YYYY-MM-DD') as last
+            from k12_class k join class c on c.id = k.class_id
+            join k12_year y on y.id = k.year_id and y.is_current
+            join k12_programme g on g.id = y.programme_id
+            left join k12_subject s on s.id = k.subject_id
+            left join k12_grade gr on gr.id = k.grade_id
+            left join teacher t on t.id = c.teacher_id
+            left join k12_mb_class_attendance a on a.class_id = c.id and a.on_date between ${from}::date and ${to}::date
+           where exists (select 1 from k12_mb_class_day d where d.class_id = c.id)
+           group by c.id, c.name, s.name, g.name, g.sort, gr.label, gr.number, t.name, c.teacher_id
+           order by g.sort, gr.number nulls last, s.name nulls last, c.name`.execute(tx)
+      ).rows.filter(
+        (r) =>
+          everything ||
+          coord!.has(r.class_id) ||
+          (!!me?.teacherId &&
+            (r.teacher_id === me.teacherId || (r.co ?? []).includes(me.teacherId))),
+      );
+      const daysRead = Number(
+        (await sql<{ n: number }>`select count(*)::int as n from k12_mb_class_day`.execute(tx))
+          .rows[0]?.n ?? 0,
+      );
+      const total = (k: "recorded" | "present" | "late" | "absent" | "excused") =>
+        rows.reduce((s, r) => s + r[k], 0);
+      return {
+        from,
+        to,
+        daysRead,
+        totals: {
+          recorded: total("recorded"),
+          present: total("present"),
+          late: total("late"),
+          absent: total("absent"),
+          excused: total("excused"),
+          rate: pct(total("present") + total("late"), total("recorded")),
+          classes: rows.length,
+        },
+        classes: rows.map((r) => ({
+          classId: r.class_id,
+          name: r.name,
+          subject: r.subject,
+          programme: r.programme,
+          grade: r.grade,
+          teacher: r.teacher,
+          recorded: r.recorded,
+          present: r.present,
+          late: r.late,
+          absent: r.absent,
+          excused: r.excused,
+          rate: pct(r.present + r.late, r.recorded),
+          lastDate: r.last,
+        })),
+      };
+    });
   });
 
   const Rules = z
