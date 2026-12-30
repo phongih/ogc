@@ -38,6 +38,8 @@ const Change = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add_to_class"), payload: z.object({ class: Label, learner: Label }) }),
   z.object({ kind: z.literal("remove_from_class"), payload: z.object({ class: Label, learner: Label }) }),
   z.object({ kind: z.literal("deactivate_person"), payload: z.object({ id: Label }) }),
+  // owner 30/12: "Restore access" — classes and grants back, the e-mail invited again
+  z.object({ kind: z.literal("reactivate_person"), payload: z.object({ id: Label, email: Email.optional() }) }),
 ]);
 const Verify = z.object({ guardian: Label, learner: Label, evidence: z.string().trim().min(3).max(200) });
 const RecordConsent = z.object({
@@ -128,9 +130,23 @@ export function registerMembers(app: Api, iios: IiosClient): void {
       ...ref.learners.map((l) => [l.id, l.principal_id ?? l.id] as const),
     ]);
     const shown = members.filter((m) => !gone.has(m.id) && !gone.has(pidOf.get(m.id) ?? m.id));
+    // owner 30/12: whose access was removed, to restore (the e-mail IIOS kept for the new invitation)
+    const byPid = new Map(members.map((m) => [pidOf.get(m.id) ?? m.id, m] as const));
+    const removed = (s.removed ?? []).map((r) => {
+      const m = members.find((x) => x.id === r.principal) ?? byPid.get(r.principal);
+      return {
+        // the id the removal was made with: what IIOS restores
+        id: r.principal,
+        name: m?.name ?? claimName.get(r.principal) ?? r.principal,
+        role: m?.role ?? null,
+        email: r.email,
+        at: r.at,
+      };
+    });
     return {
       centers: ref.centers,
       members: shown,
+      removed,
       classes: ref.classes.map((c) => ({
         id: c.id, name: c.name, center: c.center_id, teacher: c.teacher_id,
         learners: ref.roster.filter((r) => r.class_id === c.id).map((r) => r.learner_id),

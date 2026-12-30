@@ -98,6 +98,9 @@ export interface IiosMockOptions {
 export interface RevocationStore {
   add(jti: string, expiresAt: Date): Promise<void>;
   has(jti: string): Promise<boolean>;
+  /** owner 30/12: a principal whose access was removed — no grant resolves, none is issued */
+  blocked?(orgId: string, principalId: string): Promise<boolean>;
+  removed?(orgId: string): Promise<{ principal: string; email: string | null; at: string }[]>;
 }
 
 export interface IiosMockState {
@@ -189,6 +192,8 @@ export function buildIiosMock(opts: IiosMockOptions): {
   // Google account: deactivation deletes the link (and ends assignments), so it still ends access.
   const kernelMember = async (orgId: string, sub: string) => {
     const k = opts.kernel!;
+    // owner 30/12: "Remove access" ends access at once — grants already issued included
+    if (await opts.revocations?.blocked?.(orgId, sub)) return null;
     const m = await k.resolve(orgId, sub);
     if (m) return m;
     const linked = (opts.identities?.linked ? await opts.identities.linked(orgId, sub) : false) || (opts.zalo ? await opts.zalo.links.linked(orgId, sub) : false);
@@ -628,6 +633,8 @@ export function buildIiosMock(opts: IiosMockOptions): {
         claims: await directory.queue.claims(c.org),
         requests: await directory.queue.list(c.org, 50),
         consents,
+        // owner 30/12: whose access was removed, to restore it
+        removed: opts.revocations?.removed ? await opts.revocations.removed(c.org) : [],
       };
     });
 

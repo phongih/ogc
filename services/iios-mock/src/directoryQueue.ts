@@ -12,6 +12,7 @@ export const KINDS = [
   "add_to_class_many", // K12-MB-3b: one class, many learners (ManageBac memberships)
   "remove_from_class",
   "deactivate_person",
+  "reactivate_person", // owner 30/12: "Restore access"
   "link_guardian_ogc",
   "open_center",
   "provision_org", // ADR-057: platform admins only

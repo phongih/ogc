@@ -66,6 +66,25 @@ describe("resolve via the kernel (S3c)", () => {
     expect(body.state).toBe("revoked");
   });
 
+  it("a principal whose access was removed → revoked, a grant already issued included", async () => {
+    const blocked = new Set(["kernel-learner"]);
+    ({ app } = buildIiosMock({
+      key: KEY,
+      clientId: "ogc",
+      clientSecret: SECRET,
+      kernel: stub,
+      revocations: {
+        add: async () => {},
+        has: async () => false,
+        blocked: async (o, p) => o === ORG && blocked.has(p),
+      },
+    }));
+    expect((await resolve("kernel-learner")).json().state).toBe("revoked");
+    expect((await resolve("kernel-teacher")).json().state).toBe("valid");
+    blocked.delete("kernel-learner");
+    expect((await resolve("kernel-learner")).json().state).toBe("valid");
+  });
+
   it("GET /v1/status reports directory=kernel and the configured orgs", async () => {
     const r = await app.inject({
       method: "GET",

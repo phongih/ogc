@@ -244,6 +244,15 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       const id = str(p.id, 64);
       if (!(await principal(id))) refuse("unknown_person");
       if (id === by) refuse("cannot_deactivate_self");
+      // owner 30/12: blocked first (no grant resolves from here on), with the e-mail to invite again
+      const mail = (await w.iios.query<{ email: string }>(
+        `SELECT email FROM iios_identity_link WHERE org_id = $1 AND principal_id = $2 AND email IS NOT NULL
+         UNION ALL SELECT email FROM iios_identity_invite WHERE org_id = $1 AND principal_id = $2
+         LIMIT 1`, [org, id])).rows[0]?.email ?? null;
+      await w.iios.query(
+        `INSERT INTO iios_principal_block (org_id, principal_id, email, blocked_by) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (org_id, principal_id) DO UPDATE SET email = coalesce(EXCLUDED.email, iios_principal_block.email)`,
+        [org, id, mail, by]);
       await tx(w.kernel, P.kernelDeactivate(org, id, by));
       await tx(w.ogc, P.ogcDeactivate(org, id));
       await w.iios.query("DELETE FROM iios_identity_link WHERE org_id = $1 AND principal_id = $2", [org, id]);
@@ -253,6 +262,25 @@ async function apply(w: WorkerPools, org: string, kind: string, p: Record<string
       await w.iios.query(
         "UPDATE iios_identity_invite SET consumed_at = now() WHERE org_id = $1 AND principal_id = $2 AND consumed_at IS NULL", [org, id]);
       await w.iios.query("DELETE FROM iios_guardian_claim WHERE org_id = $1 AND guardian = $2 AND verified_at IS NULL", [org, id]);
+      return;
+    }
+    case "reactivate_person": {
+      // owner 30/12: "Restore access" — grants and classes back, the block lifted, the e-mail invited
+      const id = str(p.id, 64);
+      const b = (await w.iios.query<{ email: string | null }>(
+        "SELECT email FROM iios_principal_block WHERE org_id = $1 AND principal_id = $2", [org, id])).rows[0];
+      if (!b) refuse("not_removed");
+      if (!(await principal(id))) refuse("unknown_person");
+      const email = (str(p.email, 254).toLowerCase() || b!.email || "").toLowerCase();
+      if (email && !EMAIL.test(email)) refuse("bad_email");
+      if (email && (await one(w.iios,
+        `SELECT 1 FROM iios_identity_invite WHERE org_id = $1 AND email = $2 AND consumed_at IS NULL AND principal_id <> $3
+         UNION ALL SELECT 1 FROM iios_identity_link WHERE org_id = $1 AND email = $2 AND principal_id <> $3`, [org, email, id])))
+        refuse("email_in_use");
+      await tx(w.kernel, P.kernelReactivate(org, id));
+      await tx(w.ogc, P.ogcReactivate(org, id));
+      await w.iios.query("DELETE FROM iios_principal_block WHERE org_id = $1 AND principal_id = $2", [org, id]);
+      if (email) await pgIdentityStore(w.iios).invite({ orgId: org, principalId: id, email, invitedBy: `ui:${by}` });
       return;
     }
     case "open_center": {

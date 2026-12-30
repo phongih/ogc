@@ -78,6 +78,7 @@ const KIND_LABEL: Record<string, string> = {
   add_to_class: "Add to class",
   remove_from_class: "Remove from class",
   deactivate_person: "Remove access",
+  reactivate_person: "Restore access",
   link_guardian_ogc: "Parent link verified",
   open_center: "Open a center",
 };
@@ -815,7 +816,10 @@ export function MembersPage() {
   const removeAccess = (m: Member) => {
     if (
       window.confirm(
-        t("Remove {name}'s access? They will no longer be able to sign in.", { name: m.name }),
+        t(
+          "Remove {name}'s access? They are signed out at once, on every device and in Zalo, and can no longer sign in. You can restore it later.",
+          { name: m.name },
+        ),
       )
     )
       change.mutate({ kind: "deactivate_person", payload: { id: m.id } });
@@ -1054,10 +1058,79 @@ export function MembersPage() {
         ))}
       </div>
       {!shown.length ? <p className="text-sm text-muted">{t("No member matches.")}</p> : null}
+      {v.removed?.length ? (
+        <RemovedPeople
+          v={v}
+          busy={change.isPending}
+          onRestore={(id) => change.mutate({ kind: "reactivate_person", payload: { id } })}
+        />
+      ) : null}
       <StaffRolesPanel />
       <RequestLog v={v} />
       {session?.orgAdmin ? <MicrosoftTenantsCard /> : null}
     </section>
+  );
+}
+
+/** owner 30/12: whose access was removed, and "Restore access" */
+function RemovedPeople({
+  v,
+  busy,
+  onRestore,
+}: {
+  v: MembersView;
+  busy: boolean;
+  onRestore: (id: string) => void;
+}) {
+  const t = useT();
+  const { locale } = useI18n();
+  const [open, setOpen] = useState(false);
+  const list = v.removed ?? [];
+  return (
+    <Card>
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full items-center justify-between text-left"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="font-semibold">{t("Access removed ({n})", { n: list.length })}</span>
+        <span className="text-sm text-muted">{open ? "▴" : "▾"}</span>
+      </button>
+      {open ? (
+        <>
+          <p className="mt-1 text-xs text-muted">
+            {t(
+              "Restoring gives back the person's classes and staff rights and invites their e-mail again; they sign in anew (Google, Microsoft or an e-mail code) and the Zalo link must be sent again. A parent's links to their children are checked again by another staff member.",
+            )}
+          </p>
+          <ul className="mt-3 divide-y divide-border text-sm">
+            {list.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{r.name}</span>
+                  <span className="block text-xs text-muted">
+                    {[r.role ? t(r.role) : null, r.email, new Date(r.at).toLocaleDateString(locale)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm(t("Restore {name}'s access?", { name: r.name })))
+                      onRestore(r.id);
+                  }}
+                >
+                  {t("Restore access")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </Card>
   );
 }
 
