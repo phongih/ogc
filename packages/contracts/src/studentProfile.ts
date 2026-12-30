@@ -49,7 +49,8 @@ export interface StudentProfile {
     /** tasks of the learner's classes due this school year; graded (the family: published) */
     tasks: { due: number; graded: number };
     /** behaviour records in the last 30 days (the family: shared ones) */
-    behaviour: { positive: number; concern: number };
+    /** K12-4b's notes in the last 30 days; SP-4a: every note this school year and in 30 days */
+    behaviour: { positive: number; concern: number; year: number; last30: number };
     /** approved titles and achievements (the family: shared ones) */
     achievements: number;
   };
@@ -162,3 +163,69 @@ export interface StudentAssignments {
     maxPoints: number | null;
   }[];
 }
+
+/** SP-4a: a step of reading ManageBac's behaviour notes */
+export interface BehaviourRead {
+  page: number;
+  pages: number;
+  /** the next page to read, null when done */
+  next: number | null;
+  notes: number;
+  /** notes for a student OGC does not know */
+  skipped: number;
+}
+
+/**
+ * SP-4a: a learner's behaviour notes — ManageBac's (read only) and OGC's own (K12-4b) — grouped
+ * as in EduOS: attendance, learning, conduct, recognition, records (ManageBac's types carry
+ * neutral records — parent e-mails, test results — beside real concerns).
+ */
+export type BehaviourGroup = "attendance" | "learning" | "conduct" | "recognition" | "records";
+export interface StudentBehaviour {
+  range: "year" | "all";
+  since: string | null;
+  groups: Record<BehaviourGroup, number>;
+  total: number;
+  last30: number;
+  followUps: number;
+  months: { month: string; groups: Record<BehaviourGroup, number> }[];
+  types: { label: string; group: BehaviourGroup; n: number }[];
+  notes: {
+    id: string;
+    source: "managebac" | "ogc";
+    type: string;
+    group: BehaviourGroup;
+    at: string;
+    details: string | null;
+    nextStep: string | null;
+    nextStepOn: string | null;
+    followUp: boolean;
+    toParents: boolean;
+    toStudent: boolean;
+    /** OGC notes: the author; a concern's state */
+    author: string | null;
+    state: "open" | "resolved" | null;
+  }[];
+  /** the school side may add a note (OGC's Conduct page) */
+  canAdd: boolean;
+}
+
+const FOLLOW_UP = /meeting|action plan|detention|suspension|counsel|risk assessment/i;
+/** EduOS's grouping of ManageBac behaviour types (code only) */
+export function behaviourGroup(label: string, positive = false): BehaviourGroup {
+  const l = label.toLowerCase();
+  if (positive || /acknowledg|recogni|commend|award|praise|merit|outstanding|achiev/.test(l))
+    return "recognition";
+  if (/absent|absence|late|tard|attendance|truan/.test(l)) return "attendance";
+  if (/unsubmitted|academic|homework|participation|assignment|work|study/.test(l))
+    return "learning";
+  if (
+    /behav|discipline|disrespect|uniform|kit|bully|phone|device|conduct|safety|fight|language/.test(
+      l,
+    )
+  )
+    return "conduct";
+  return "records";
+}
+export const isFollowUp = (nextStep: string | null): boolean =>
+  !!nextStep && FOLLOW_UP.test(nextStep);

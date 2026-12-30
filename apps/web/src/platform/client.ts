@@ -44,6 +44,8 @@ import type {
   AttendanceIntel,
   AttendanceRules,
   ClassAttendanceRead,
+  BehaviourRead,
+  StudentBehaviour,
   StudentAssignments,
   StudentAttendance,
   ClassPeriodAttendance,
@@ -2210,6 +2212,20 @@ export const platformApi = {
       "POST",
       "/v1/school/managebac/class-attendance",
       { mode, ...(since ? { since } : {}) },
+    ),
+  // SP-4a: read ManageBac's behaviour notes, page by page
+  mbBehaviourStep: (s: PlatformSession, page: number) =>
+    result<{ ok: true; behaviour: BehaviourRead } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/school/managebac/behaviour",
+      { page },
+    ),
+  // SP-4a: a learner's behaviour notes (profile tab)
+  studentBehaviour: (s: PlatformSession, id: string, range: "year" | "all") =>
+    read<StudentBehaviour>(
+      s,
+      `/v1/student-profile/${encodeURIComponent(id)}/behaviour?range=${range}`,
     ),
   // SP-2a: read ManageBac's homeroom attendance (year group × day) from an offset
   mbAttendanceStep: (s: PlatformSession, offset: number) =>

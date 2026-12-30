@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type {
   AttendanceRead,
+  BehaviourRead,
   ClassAttendanceRead,
   GradesRead,
   IiosGrantedContext,
@@ -338,6 +339,38 @@ export async function runMbSync(
           }
         }
         return `${sum.read} class-days read, ${sum.marks} period marks${sum.left ? ` · ${sum.left} class-days left for the next nights` : ""}${sum.unread ? ` · ${sum.unread} not read` : ""}`;
+      },
+      true,
+    );
+    // SP-4a: behaviour notes — every note the first time, then what changed since the newest
+    // change OGC has (less a day)
+    await step(
+      "behaviour",
+      async () => {
+        const last = await tenant((tx) =>
+          tx
+            .selectFrom("k12_mb_behaviour")
+            .select((eb) => eb.fn.max("mb_updated_at").as("at"))
+            .executeTakeFirst(),
+        );
+        const since = last?.at
+          ? new Date(new Date(last.at).getTime() - 86_400_000).toISOString()
+          : undefined;
+        let page: number | null = 1;
+        let notes = 0;
+        let skipped = 0;
+        for (let i = 0; i < 2000 && page !== null; i++) {
+          const b: BehaviourRead = (
+            (await call("POST", "/v1/school/managebac/behaviour", {
+              page,
+              ...(since ? { since } : {}),
+            })) as { behaviour: BehaviourRead }
+          ).behaviour;
+          notes += b.notes;
+          skipped += b.skipped;
+          page = b.next;
+        }
+        return `${notes} behaviour notes${since ? " changed" : ""}${skipped ? ` · ${skipped} for students OGC does not have` : ""}`;
       },
       true,
     );

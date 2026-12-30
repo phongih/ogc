@@ -62,7 +62,9 @@ import type {
   StudentProfile,
   ClassPeriodAttendance,
   ClassesPeriodAttendance,
+  BehaviourRead,
   StudentAssignments,
+  StudentBehaviour,
   StudentAttendance,
   HocBaView,
   MyHocBa,
@@ -3759,6 +3761,33 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         );
         await su.query("delete from k12_task where ext_id like 'sp3-%'");
       }
+      // SP-4a: the family sees the ManageBac notes shared with parents; the profile tile counts them
+      await su.query(
+        `insert into k12_mb_behaviour (org_id, ext_id, learner_id, type_label, incident_at, to_parents, to_student, fetched_at)
+         values ($1, '81001', $2, 'Uniform', '2026-12-10T03:00:00Z', true, false, now()),
+                ($1, '81002', $2, 'MAP Test Results', '2026-12-11T03:00:00Z', false, true, now())`,
+        [NOVA, RC],
+      );
+      try {
+        const bs = json<StudentBehaviour>(
+          await admin("GET", `/v1/student-profile/${RC}/behaviour`),
+        );
+        expect(bs.groups.conduct).toBeGreaterThanOrEqual(1);
+        expect(bs.notes.map((n) => n.type)).toEqual(
+          expect.arrayContaining(["Uniform", "MAP Test Results"]),
+        );
+        expect(bs.canAdd).toBe(true);
+        const bf = json<StudentBehaviour>(await mai("GET", `/v1/student-profile/${RC}/behaviour`));
+        const mbTypes = bf.notes.filter((n) => n.source === "managebac").map((n) => n.type);
+        expect(mbTypes).toEqual(["Uniform"]);
+        expect(bf.canAdd).toBe(false);
+        expect(bf.notes.every((n) => n.source === "managebac" || n.toParents)).toBe(true);
+        expect((await tara("GET", `/v1/student-profile/${RC}/behaviour`)).statusCode).toBe(404);
+        const kp = json<StudentProfile>(await admin("GET", `/v1/student-profile/${RC}`));
+        expect(kp.kpis.behaviour.year).toBe(bs.total);
+      } finally {
+        await su.query("delete from k12_mb_behaviour where ext_id in ('81001', '81002')");
+      }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(
         await admin("GET", `/v1/classes/${A2E}/period-attendance`),
@@ -4839,6 +4868,33 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         teacher_notes_not_read: "kept out",
       },
     };
+    // SP-4a: behaviour notes (one for a student OGC has after the import, one for nobody)
+    MB["/v2p3/behavior/notes"] = {
+      behavior_notes: [
+        {
+          id: 70001,
+          student_id: 9001,
+          behavior_type: "Communication to parents",
+          incident_time: "2026-12-16T14:55:00+07:00",
+          notes: "<p>Email notification sent home</p>",
+          next_step: "Parent meeting",
+          next_step_date: "2026-12-18",
+          visible_to_parents: true,
+          visible_to_students: false,
+          updated_at: "2026-12-16T08:00:00Z",
+        },
+        {
+          id: 70002,
+          student_id: 9001,
+          behavior_type: "Acknowledgement and recognition",
+          incident_time: "2026-09-29T08:35:00+07:00",
+          visible_to_parents: false,
+          visible_to_students: true,
+        },
+        { id: 70003, student_id: 999999, behavior_type: "Participation", created_at: "2026-09-01" },
+      ],
+      meta: { total_pages: 1 },
+    };
     MB["/v2p3/classes/201/tasks"] = {
       tasks: [
         {
@@ -5677,6 +5733,36 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       );
       expect(night!.steps.find((x) => x.step === "units")).toMatchObject({ ok: true });
       expect(night!.steps.find((x) => x.step === "coursework")).toMatchObject({ ok: true });
+      // SP-4a: the night sync reads behaviour notes; the profile groups them
+      expect(night!.steps.find((x) => x.step === "behaviour")).toMatchObject({ ok: true });
+      const br = json<{ behaviour: BehaviourRead }>(
+        await admin("POST", "/v1/school/managebac/behaviour", { page: 1 }),
+      ).behaviour;
+      expect(br).toMatchObject({ next: null, notes: 2, skipped: 1 });
+      const mbLearner = (
+        await su.query(
+          "select ogc_id from k12_ext where org_id = $1 and kind = 'student' and ext_id = '9001'",
+          [NOVA],
+        )
+      ).rows[0].ogc_id as string;
+      const sb = json<StudentBehaviour>(
+        await admin("GET", `/v1/student-profile/${mbLearner}/behaviour?range=all`),
+      );
+      expect(sb.notes.filter((n) => n.source === "managebac")).toMatchObject([
+        {
+          type: "Communication to parents",
+          group: "records",
+          details: "Email notification sent home",
+          nextStep: "Parent meeting",
+          nextStepOn: "2026-12-18",
+          followUp: true,
+        },
+        { type: "Acknowledgement and recognition", group: "recognition" },
+      ]);
+      expect(sb.followUps).toBeGreaterThanOrEqual(1);
+      expect(sb.types.find((x) => x.label === "Communication to parents")).toMatchObject({
+        n: 1,
+      });
       expect(
         json<CourseUnitsView>(await admin("GET", `/v1/courses/${u.course_ref}/units`)).units,
       ).toHaveLength(1);

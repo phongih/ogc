@@ -16,8 +16,9 @@ import { ApiError, platformApi } from "../client";
 import { Avatar } from "../avatars";
 import { useChildren } from "../children";
 import { StudentAssignmentsTab } from "./StudentAssignmentsTab";
+import { StudentBehaviourTab } from "./StudentBehaviourTab";
 
-type Tab = "overview" | "parents" | "classes" | "attendance" | "assignments";
+type Tab = "overview" | "parents" | "classes" | "attendance" | "assignments" | "behaviour";
 const dmy = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const ROLE: Record<StudentProfile["advisers"][number]["role"], string> = {
   homeroom: "Homeroom adviser",
@@ -97,11 +98,8 @@ function StudentProfileView({ id }: { id: string }) {
     },
     {
       label: t("Behaviour"),
-      value: String(k.behaviour.positive + k.behaviour.concern),
-      hint: t("{p} positive · {c} to watch, last 30 days", {
-        p: k.behaviour.positive,
-        c: k.behaviour.concern,
-      }),
+      value: String(k.behaviour.year),
+      hint: t("notes this school year · {n} in the last 30 days", { n: k.behaviour.last30 }),
     },
     {
       label: t("Achievements"),
@@ -183,6 +181,7 @@ function StudentProfileView({ id }: { id: string }) {
             ["classes", "Classes"],
             ["attendance", "Attendance"],
             ["assignments", "Assignments"],
+            ["behaviour", "Behaviour"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -209,6 +208,8 @@ function StudentProfileView({ id }: { id: string }) {
         <Parents p={p} />
       ) : tab === "attendance" ? (
         <AttendanceTab p={p} />
+      ) : tab === "behaviour" ? (
+        <StudentBehaviourTab learnerId={l.id} />
       ) : tab === "assignments" ? (
         <StudentAssignmentsTab learnerId={l.id} side={p.side} />
       ) : (

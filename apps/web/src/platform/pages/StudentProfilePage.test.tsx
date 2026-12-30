@@ -49,7 +49,7 @@ const profile = (over: Partial<StudentProfile> = {}): StudentProfile => ({
   kpis: {
     attendance: { rate: 90.4, recorded: 83, absent: 0, excused: 8, late: 1 },
     tasks: { due: 12, graded: 9 },
-    behaviour: { positive: 3, concern: 1 },
+    behaviour: { positive: 3, concern: 1, year: 8, last30: 4 },
     achievements: 0,
   },
   guardians: [{ id: "g1", name: "Phụ huynh A", phoneMasked: "•••• 670", canReveal: true }],

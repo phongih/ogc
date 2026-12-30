@@ -875,3 +875,55 @@ export async function classTermGrades(
   }
   return out;
 }
+
+/** SP-4a: one of ManageBac's behaviour notes, as /v2p3/behavior/notes gives it. */
+export interface MbBehaviourNote {
+  id: string;
+  student: string | null;
+  email: string | null;
+  type: string;
+  incidentAt: string;
+  details: string | null;
+  nextStep: string | null;
+  nextStepOn: string | null;
+  toParents: boolean;
+  toStudent: boolean;
+  updatedAt: string | null;
+}
+const isoOrNull = (v: unknown): string | null => {
+  const s = String(v ?? "");
+  return /^\d{4}-\d{2}-\d{2}/.test(s) && !Number.isNaN(Date.parse(s))
+    ? new Date(s).toISOString()
+    : null;
+};
+/** One page (100 notes) of the school's behaviour notes, oldest change first is not promised. */
+export async function behaviourPage(
+  c: MbClient,
+  page: number,
+  modifiedSince?: string,
+): Promise<{ notes: MbBehaviourNote[]; pages: number }> {
+  const q = modifiedSince ? `&modified_since=${encodeURIComponent(modifiedSince)}` : "";
+  const d = await c.get(`/v2p3/behavior/notes?per_page=100&page=${page}${q}`);
+  const notes: MbBehaviourNote[] = [];
+  for (const x of listOf(d?.behavior_notes ?? d?.behaviour_notes)) {
+    if (!x || !/^[0-9]{1,15}$/.test(String(x.id ?? ""))) continue;
+    const at = isoOrNull(x.incident_time) ?? isoOrNull(x.created_at);
+    if (!at) continue;
+    const student = String(x.student_id ?? x.student?.id ?? "");
+    const next = cut(x.next_step, 300);
+    notes.push({
+      id: String(x.id),
+      student: /^[0-9]{1,12}$/.test(student) ? student : null,
+      email: cut(x.email ?? x.student?.email, 254).toLowerCase() || null,
+      type: cut(x.behavior_type ?? x.behaviour_type, 120) || "Note",
+      incidentAt: at,
+      details: richText(x.notes ?? x.details).slice(0, 4000) || null,
+      nextStep: next && next.toUpperCase() !== "N/A" ? next : null,
+      nextStepOn: isoOrNull(x.next_step_date)?.slice(0, 10) ?? null,
+      toParents: x.visible_to_parents === true,
+      toStudent: x.visible_to_students === true,
+      updatedAt: isoOrNull(x.updated_at),
+    });
+  }
+  return { notes, pages: Math.max(1, Number(d?.meta?.total_pages ?? 1) || 1) };
+}
