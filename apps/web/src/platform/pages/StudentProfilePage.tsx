@@ -196,7 +196,7 @@ function StudentProfileView({ id }: { id: string }) {
             ["behaviour", "Behaviour"],
             ["achievements", "Awards"],
             ["portfolio", "Portfolio"],
-            ["core", "CE / CAS"],
+            ["core", "IB core"],
           ] as const
         )
           // learners do not see the Awards side (K12-4c): their own profile has no such tab

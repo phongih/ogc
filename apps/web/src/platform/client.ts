@@ -52,6 +52,9 @@ import type {
   IbManagerView,
   CoreKind,
   CoreRoster,
+  ProjectKind,
+  ProjectRoster,
+  ProjectWorksheet,
   CoreWorksheet,
   PortfolioCreated,
   PortfolioSettings,
@@ -2226,6 +2229,31 @@ export const platformApi = {
       { mode, ...(since ? { since } : {}) },
     ),
   // IB-2: MYP Community Engagement and DP CAS
+  projectRoster: (s: PlatformSession, kind: ProjectKind) =>
+    read<ProjectRoster>(s, `/v1/ib-projects/${kind}/roster`),
+  projectDeadlines: (
+    s: PlatformSession,
+    kind: ProjectKind,
+    body: { yearId: string; deadlines: Record<string, string | null> },
+  ) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/ib-projects/${kind}/deadlines`,
+      body,
+    ),
+  projects: (s: PlatformSession, learnerId: string) =>
+    read<{ projects: ProjectWorksheet[] }>(
+      s,
+      `/v1/ib-projects/learners/${encodeURIComponent(learnerId)}`,
+    ),
+  projectAct: (s: PlatformSession, kind: ProjectKind, learnerId: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/ib-projects/${kind}/learners/${encodeURIComponent(learnerId)}`,
+      body,
+    ),
   coreRoster: (s: PlatformSession, kind: CoreKind) =>
     read<CoreRoster>(s, `/v1/ib-core/${kind}/roster`),
   coreWorksheet: (s: PlatformSession, kind: CoreKind, learnerId: string) =>

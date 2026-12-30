@@ -11,6 +11,10 @@ import {
   ADVISOR_LABEL,
   ADVISOR_SHORT,
   CORE_NAME,
+  PROJECT_KINDS,
+  PROJECT_NAME,
+  PROJECT_PRESET,
+  type ProjectKind,
   type CoreKind,
   type AdvisorRole,
   type IbManagerStudent,
@@ -21,6 +25,7 @@ import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
 import { CoreRosterView } from "./ibCore";
+import { ProjectRosterView } from "./ibProjects";
 
 const INPUT = "rounded-ogc border border-border bg-surface px-2 py-1 text-sm";
 const plain = (x: string) =>
@@ -44,7 +49,9 @@ export function IbManagerPage() {
   const { t } = useI18n();
   const s = useSignedIn();
   const [programme, setProgramme] = useState<string | undefined>(undefined);
-  const [tab, setTab] = useState<"members" | "advisors" | "import" | "core">("members");
+  const [tab, setTab] = useState<"members" | "advisors" | "import" | "core" | ProjectKind>(
+    "members",
+  );
   const q = useQuery({
     queryKey: ["ib-manager", programme ?? ""],
     queryFn: () => platformApi.ibManager(s, programme),
@@ -58,6 +65,7 @@ export function IbManagerPage() {
   const v = q.data;
   const preset = v.programmes.find((p) => p.id === v.programmeId)?.preset;
   const core: CoreKind | null = preset === "ib_myp" ? "ce" : preset === "ib_dp" ? "cas" : null;
+  const projects = PROJECT_KINDS.filter((k) => PROJECT_PRESET[k] === preset);
   return (
     <section className="space-y-4">
       <PageHeader
@@ -76,7 +84,8 @@ export function IbManagerPage() {
                 aria-pressed={v.programmeId === p.id}
                 onClick={() => {
                   setProgramme(p.id);
-                  if (tab === "core") setTab("members");
+                  if (tab !== "members" && tab !== "advisors" && tab !== "import")
+                    setTab("members");
                 }}
                 className={`rounded-ogc-lg border px-4 py-2 text-left text-sm shadow-sm ${
                   v.programmeId === p.id
@@ -113,6 +122,7 @@ export function IbManagerPage() {
               [
                 ["members", "Members"],
                 ...(core ? ([["core", CORE_NAME[core]]] as const) : []),
+                ...projects.map((k) => [k, PROJECT_NAME[k]] as const),
                 ["advisors", "Advisors"],
                 ...(v.canEdit ? ([["import", "Import CSV"]] as const) : []),
               ] as const
@@ -135,6 +145,8 @@ export function IbManagerPage() {
           </div>
           {tab === "core" && core ? (
             <CoreRosterView key={core} kind={core} />
+          ) : projects.includes(tab as ProjectKind) ? (
+            <ProjectRosterView key={tab} kind={tab as ProjectKind} />
           ) : tab === "members" ? (
             <Members v={v} />
           ) : tab === "advisors" ? (
