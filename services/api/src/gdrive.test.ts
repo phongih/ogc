@@ -67,4 +67,22 @@ describe("httpDrive", () => {
     expect(await d.stat("fileABCDEFGHIJ")).toBeNull();
     expect(calls.filter((c) => c.startsWith("POST /token"))).toHaveLength(1);
   });
+  it("tells why Google refused (for the API's log)", async () => {
+    const f = (async (url: string) => {
+      const u = new URL(url);
+      if (u.hostname === "oauth2.googleapis.com")
+        return new Response(JSON.stringify({ access_token: "tok", expires_in: 3600 }));
+      return new Response(
+        JSON.stringify({ error: { message: "Shared drive not found: 1038844" } }),
+        { status: 404 },
+      );
+    }) as unknown as typeof fetch;
+    const d = httpDrive(
+      { driveId: "wrongDrive12345", email: "sa@x.iam.gserviceaccount.com", privateKey: pem },
+      f,
+    );
+    await expect(d.ensureFolder(["ogc-portfolio"])).rejects.toThrow(
+      "drive folder list HTTP 404: Shared drive not found: 1038844",
+    );
+  });
 });
