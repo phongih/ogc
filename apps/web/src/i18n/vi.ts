@@ -5240,4 +5240,6 @@ export const VI: Record<string, string> = {
   unknown_item: "mục Portfolio không hợp lệ",
   invalid: "dữ liệu không hợp lệ",
   not_found: "không tìm thấy",
+  "Same advisor for everyone shown": "Cùng một cố vấn cho mọi học sinh đang hiện",
+  "Show more ({n} left)": "Xem thêm (còn {n})",
 };

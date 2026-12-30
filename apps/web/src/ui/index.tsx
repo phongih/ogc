@@ -1,9 +1,31 @@
 // Reusable, responsive, accessible UI primitives (Architecture requirement #6).
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useT } from "../i18n";
 
 export { OgcLogo } from "./OgcLogo";
+
+/** true on a phone-width screen (below Tailwind's md), kept in step as the window resizes */
+export function useNarrow(): boolean {
+  const query = "(max-width: 767px)";
+  const mq = () =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(query)
+      : null;
+  const [on, setOn] = useState(() => mq()?.matches ?? false);
+  useEffect(() => {
+    const q = mq();
+    if (!q) return;
+    const f = (e: MediaQueryListEvent) => setOn(e.matches);
+    setOn(q.matches);
+    q.addEventListener?.("change", f);
+    return () => q.removeEventListener?.("change", f);
+  }, []);
+  return on;
+}
+
+/** a row of pills or buttons that scrolls sideways on a phone instead of wrapping */
+export const SCROLL_ROW = "-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]";
 
 // Soft, brand-tinted elevation reused by cards and tiles (OGC v2 design language).
 const CARD_SHADOW = "shadow-[0_6px_24px_-6px_rgba(40,70,140,0.10)]";
