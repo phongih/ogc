@@ -46,6 +46,7 @@ import type {
   ClassAttendanceRead,
   BehaviourRead,
   StudentBehaviour,
+  SchoolClassList,
   PortfolioCreated,
   PortfolioSettings,
   PortfolioView,
@@ -2216,6 +2217,9 @@ export const platformApi = {
       "/v1/school/managebac/class-attendance",
       { mode, ...(since ? { since } : {}) },
     ),
+  // K12-C1: the school's classes (cards / rows)
+  schoolClasses: (s: PlatformSession, range: "current" | "all") =>
+    read<SchoolClassList>(s, `/v1/school/classes?range=${range}`),
   // SP-5a: a learner's portfolio
   portfolio: (s: PlatformSession, id: string) =>
     read<PortfolioView>(s, `/v1/portfolio/${encodeURIComponent(id)}`),

@@ -18,7 +18,9 @@ import {
   type MemberRole,
   type MembersView,
 } from "../client";
-import { useSession } from "../App";
+import { useSession, useSignedIn } from "../App";
+import { usePackages } from "../packages";
+import { SchoolClasses } from "./SchoolClasses";
 import { publicOrigin } from "../miniapp";
 import { useI18n, useT, type T } from "../../i18n";
 
@@ -1428,7 +1430,16 @@ function RequestLog({ v }: { v: MembersView }) {
   );
 }
 
+/** K12-C1: a K-12 school browses its classes as cards; the roster view stays a click away */
 export function ClassesPage() {
+  const s = useSignedIn();
+  const k12 = usePackages(s).includes("k12");
+  const [directory, setDirectory] = useState(false);
+  if (k12 && !directory) return <SchoolClasses onDirectory={() => setDirectory(true)} />;
+  return <DirectoryClasses {...(k12 ? { onBack: () => setDirectory(false) } : {})} />;
+}
+
+function DirectoryClasses({ onBack }: { onBack?: () => void }) {
   const t = useT();
   const { session, view, change } = useDirectory();
   const [name, setName] = useState("");
@@ -1458,6 +1469,11 @@ export function ClassesPage() {
   );
   return (
     <section className="space-y-5">
+      {onBack ? (
+        <button type="button" className="text-sm text-brand-ink underline" onClick={onBack}>
+          ← {t("Class cards")}
+        </button>
+      ) : null}
       <PageHeader
         title="Classes"
         subtitle="Changes are applied by the server within about a minute."
@@ -1768,7 +1784,10 @@ function MicrosoftTenantsCard() {
     },
   });
   if (!on) return null;
-  const err = change.error instanceof ApiError ? String((change.error.body as { error?: unknown } | null)?.error) : "";
+  const err =
+    change.error instanceof ApiError
+      ? String((change.error.body as { error?: unknown } | null)?.error)
+      : "";
   return (
     <Card>
       <h2 className="font-semibold">{t("Sign in with Microsoft 365")}</h2>
@@ -1788,14 +1807,17 @@ function MicrosoftTenantsCard() {
               className="text-xs text-danger underline"
               disabled={change.isPending}
               onClick={() => {
-                if (window.confirm(t("Stop Microsoft sign-in for {domain}?", { domain: x.domain }))) change.mutate({ remove: x.tenantId });
+                if (window.confirm(t("Stop Microsoft sign-in for {domain}?", { domain: x.domain })))
+                  change.mutate({ remove: x.tenantId });
               }}
             >
               {t("Remove")}
             </button>
           </li>
         ))}
-        {list.data && list.data.tenants.length === 0 ? <li className="text-sm text-muted">{t("No Microsoft organization yet.")}</li> : null}
+        {list.data && list.data.tenants.length === 0 ? (
+          <li className="text-sm text-muted">{t("No Microsoft organization yet.")}</li>
+        ) : null}
       </ul>
       <form
         className="mt-3 flex flex-wrap items-center gap-2"
@@ -1816,7 +1838,11 @@ function MicrosoftTenantsCard() {
         </Button>
         {err ? (
           <span role="alert" className="text-sm text-danger">
-            {t(err === "tenant_not_found" ? "Microsoft has no organization with this domain." : "Could not save. Please try again.")}
+            {t(
+              err === "tenant_not_found"
+                ? "Microsoft has no organization with this domain."
+                : "Could not save. Please try again.",
+            )}
           </span>
         ) : null}
       </form>

@@ -4978,4 +4978,22 @@ export const VI: Record<string, string> = {
   not_in_class: "học sinh không học lớp này",
   future_date: "ngày ở tương lai",
   "Item title": "Tiêu đề",
+  "The school's classes by programme, subject and grade. Classes come from ManageBac or are made in OGC.":
+    "Các lớp của trường theo chương trình, môn và khối. Lớp đến từ ManageBac hoặc tạo trong OGC.",
+  "All classes": "Tất cả lớp",
+  "Search a class, code, subject or teacher": "Tìm lớp, mã, môn hoặc giáo viên",
+  "This school year": "Năm học này",
+  "All subject groups": "Mọi nhóm môn",
+  List: "Danh sách",
+  "Create classes, set teachers and students by hand":
+    "Tạo lớp, đặt giáo viên và học sinh bằng tay",
+  "Rosters and new classes": "Danh sách lớp và lớp mới",
+  "Class cards": "Thẻ lớp",
+  "{n} units": "{n} unit",
+  "{n} summative": "{n} summative",
+  "Units ({n})": "Unit ({n})",
+  "Tasks ({n})": "Task ({n})",
+  "Showing {a}–{b} of {n}": "Hiển thị {a}–{b} / {n}",
+  Prev: "Trước",
+  "Subject group": "Nhóm môn",
 };
