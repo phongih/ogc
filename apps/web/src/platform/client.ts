@@ -334,7 +334,7 @@ async function read<T>(s: PlatformSession, path: string): Promise<T> {
 /** A write whose body is a contract result (`ok` true or false) for any 2xx–4xx answer. */
 async function result<T extends { ok: boolean }>(
   s: PlatformSession,
-  method: "POST" | "PUT",
+  method: "POST" | "PUT" | "DELETE",
   path: string,
   body: unknown,
 ): Promise<T> {
@@ -2332,6 +2332,30 @@ export const platformApi = {
       s,
       "PUT",
       `/v1/workforce/k12/teachers/${encodeURIComponent(id)}`,
+      body,
+    ),
+  // WF-2a: rates for other duties, duties by hand, the school's exception
+  k12WorkforceRates: (s: PlatformSession, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(s, "PUT", "/v1/workforce/k12/rates", body),
+  k12WorkforceDuty: (s: PlatformSession, id: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/workforce/k12/teachers/${encodeURIComponent(id)}/duties`,
+      body,
+    ),
+  k12WorkforceDutyDelete: (s: PlatformSession, id: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "DELETE",
+      `/v1/workforce/k12/duties/${encodeURIComponent(id)}`,
+      undefined,
+    ),
+  k12WorkforceException: (s: PlatformSession, id: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/workforce/k12/teachers/${encodeURIComponent(id)}/exception`,
       body,
     ),
   // K12-C1: the school's classes (cards / rows)

@@ -107,6 +107,133 @@ export const K12_WORKFORCE_DEFAULTS: K12WorkforceSettings = {
   shortage: 20,
   weeks: null,
 };
+/**
+ * WF-2a (owner 30/12): other duties in periods a week (section B), after EduOS. A rate is the
+ * periods a week for each duty held, each advised student, or each co-taught period. Duties
+ * marked auto are read from OGC (homerooms, the IB Manager's advisors, academic roles,
+ * co-teaching); the rest are entered by hand. EduOS's figures are the defaults.
+ */
+export type K12DutyUnit = "each" | "student" | "period";
+export interface K12DutyRate {
+  code: string;
+  label: string;
+  unit: K12DutyUnit;
+  periods: number;
+  active: boolean;
+  /** read from OGC's data (not entered by hand) */
+  auto: boolean;
+}
+export const K12_DUTY_DEFAULTS: K12DutyRate[] = [
+  { code: "homeroom", label: "Homeroom", unit: "each", periods: 0.5, active: true, auto: true },
+  { code: "coordinator", label: "Coordinator", unit: "each", periods: 1, active: true, auto: true },
+  {
+    code: "academic_manager",
+    label: "Academic Manager",
+    unit: "each",
+    periods: 1,
+    active: true,
+    auto: true,
+  },
+  {
+    code: "subject_lead",
+    label: "Subject Lead",
+    unit: "each",
+    periods: 0.5,
+    active: true,
+    auto: true,
+  },
+  { code: "qa", label: "QA", unit: "each", periods: 0.5, active: true, auto: true },
+  { code: "ee", label: "EE supervision", unit: "each", periods: 0.8, active: true, auto: true },
+  { code: "cas", label: "CAS mentoring", unit: "each", periods: 0.5, active: true, auto: true },
+  { code: "tok", label: "TOK advising", unit: "each", periods: 0.3, active: true, auto: true },
+  {
+    code: "ce",
+    label: "Community Engagement",
+    unit: "each",
+    periods: 0.3,
+    active: true,
+    auto: true,
+  },
+  { code: "pp", label: "Personal Project", unit: "each", periods: 0.3, active: true, auto: true },
+  { code: "cp", label: "Community Project", unit: "each", periods: 0.3, active: true, auto: true },
+  {
+    code: "exhibition",
+    label: "PYP Exhibition mentor",
+    unit: "each",
+    periods: 0.3,
+    active: true,
+    auto: true,
+  },
+  { code: "advisor", label: "Advisory", unit: "each", periods: 0.3, active: true, auto: true },
+  {
+    code: "co_teaching",
+    label: "Co-teaching",
+    unit: "period",
+    periods: 0.5,
+    active: true,
+    auto: true,
+  },
+  {
+    code: "learning_support",
+    label: "Learning support",
+    unit: "each",
+    periods: 1,
+    active: true,
+    auto: false,
+  },
+  {
+    code: "ib_examiner",
+    label: "IB examiner",
+    unit: "each",
+    periods: 0.3,
+    active: true,
+    auto: false,
+  },
+  {
+    code: "cca",
+    label: "CCA (a weekly session)",
+    unit: "each",
+    periods: 1,
+    active: true,
+    auto: false,
+  },
+  {
+    code: "duty",
+    label: "Duty roster (a weekly slot)",
+    unit: "each",
+    periods: 0.5,
+    active: true,
+    auto: false,
+  },
+  { code: "planning", label: "Planning", unit: "each", periods: 0.5, active: true, auto: false },
+  { code: "other", label: "Other duty", unit: "each", periods: 1, active: true, auto: false },
+];
+export interface K12DutyLine {
+  /** auto:<code> for a duty read from OGC, item:<id> for one entered by hand */
+  key: string;
+  code: string;
+  label: string;
+  source: "auto" | "manual";
+  quantity: number;
+  unit: K12DutyUnit;
+  rate: number;
+  /** quantity × rate */
+  periods: number;
+  /** what it is (the homerooms, the students advised, the classes co-taught…) */
+  detail: string | null;
+  note: string | null;
+  /** the school moved it into A (the exception) */
+  inA: boolean;
+}
+export interface K12LoadException {
+  periods: number;
+  /** the B duty moved into A, or null for periods added */
+  source: string | null;
+  note: string | null;
+  by: string;
+  at: string;
+}
+
 export interface K12TeacherLoad {
   teacherId: string;
   name: string;
@@ -117,6 +244,12 @@ export interface K12TeacherLoad {
   shortage: number;
   /** periods a week as the class teacher (a period shared by two classes counts once) */
   periods: number;
+  /** WF-2a: A = teaching periods + the school's exception; the band and % are read on A */
+  aPeriods: number;
+  exception: K12LoadException | null;
+  /** WF-2a: B = other duties in periods a week (beside A, not in the band) */
+  dutyLines: K12DutyLine[];
+  bPeriods: number;
   periodsYear: number;
   pct: number | null;
   band: K12LoadBand;
@@ -146,4 +279,41 @@ export interface K12WorkforceView {
   teachers: K12TeacherLoad[];
   /** current-year classes with no period in the timetable */
   unscheduled: number;
+  /** WF-2a: the school's rates for other duties (defaults merged with its changes) */
+  rates: K12DutyRate[];
+  /** WF-2a: B of all teachers, periods a week */
+  totalB: number;
+  areas: K12SubjectAreasView;
+}
+
+/** WF-2a: teaching by subject group — demand against the teachers' capacity, single points */
+export interface K12SubjectArea {
+  /** programme · subject group (or the subject when it has no group) */
+  key: string;
+  programme: string;
+  group: string;
+  classes: number;
+  /** classes of this year with no class teacher */
+  unstaffed: number;
+  /** periods a week the group's classes need */
+  periods: number;
+  /** the teachers' standards, each in the share of their teaching that is in this group */
+  capacity: number;
+  utilizationPct: number | null;
+  teachers: { teacherId: string; name: string; periods: number; band: K12LoadBand }[];
+  subjects: {
+    subjectId: string;
+    name: string;
+    classes: number;
+    periods: number;
+    teachers: number;
+    /** the only teacher of the subject (nobody to cover) */
+    sole: string | null;
+  }[];
+}
+export interface K12SubjectAreasView {
+  areas: K12SubjectArea[];
+  /** subjects taught by one teacher only */
+  sole: number;
+  unstaffed: number;
 }
