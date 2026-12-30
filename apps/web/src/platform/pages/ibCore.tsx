@@ -18,7 +18,18 @@ import {
   type CoreRosterRow,
   type CoreWorksheet,
 } from "@ogc/contracts";
-import { Button, Card, EmptyState, ErrorState, Spinner, useNarrow } from "../../ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Spinner,
+  StatFilter,
+  StatTile,
+  useNarrow,
+  type StatIconName,
+  type StatTone,
+} from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
@@ -30,6 +41,12 @@ const IND: Record<CoreIndicator | "tbd", [string, string]> = {
   on_track: ["On-track", "bg-brand-weak text-brand-ink"],
   concern: ["Concern", "bg-danger-weak text-danger"],
   tbd: ["To be determined", "bg-surface-2 text-muted"],
+};
+const IND_TILE: Record<CoreIndicator | "tbd", [StatIconName, StatTone]> = {
+  excellent: ["star", "green"],
+  on_track: ["check", "blue"],
+  concern: ["clock", "red"],
+  tbd: ["pointer", "purple"],
 };
 const STATE: Record<CoreExperience["state"], [string, string]> = {
   proposed: ["Waiting for approval", "bg-amber-weak text-amber-ink"],
@@ -118,25 +135,25 @@ export function CoreRosterView({ kind }: { kind: CoreKind }) {
   };
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-5">
         {(["excellent", "on_track", "concern", "tbd"] as const).map((k) => (
-          <button
+          <StatFilter
             key={k}
-            type="button"
-            aria-pressed={ind === k}
+            pressed={ind === k}
             onClick={() => setInd(ind === k ? "" : k)}
-            className={`rounded-ogc-lg border p-3 text-left shadow-sm ${ind === k ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
-          >
-            <span className="block text-xs uppercase tracking-wide text-muted">{t(IND[k][0])}</span>
-            <span className="block text-2xl font-semibold">
-              {r.rows.filter((x) => key(x) === k).length}
-            </span>
-          </button>
+            label={t(IND[k][0])}
+            value={r.rows.filter((x) => key(x) === k).length}
+            icon={IND_TILE[k][0]}
+            tone={IND_TILE[k][1]}
+          />
         ))}
-        <Card className="!p-3">
-          <p className="text-xs uppercase tracking-wide text-muted">{t("To review")}</p>
-          <p className={`text-2xl font-semibold ${toReview ? "text-amber-ink" : ""}`}>{toReview}</p>
-        </Card>
+        <StatTile
+          label={t("To review")}
+          value={toReview}
+          hint={toReview ? t("experiences waiting for approval") : undefined}
+          icon="clock"
+          tone="orange"
+        />
       </div>
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">

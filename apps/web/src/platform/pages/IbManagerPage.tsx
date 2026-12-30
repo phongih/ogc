@@ -28,6 +28,8 @@ import {
   PageHeader,
   SCROLL_ROW,
   Spinner,
+  StatTile,
+  type StatTone,
   useNarrow,
 } from "../../ui";
 import { useI18n } from "../../i18n";
@@ -52,6 +54,18 @@ const ROLE_ALIASES: [RegExp, AdvisorRole][] = [
 const roleOf = (x: string): AdvisorRole | null => {
   const p = plain(x);
   return ROLE_ALIASES.find(([re]) => re.test(p))?.[1] ?? null;
+};
+
+const ROLE_TONE: Record<AdvisorRole, StatTone> = {
+  homeroom: "blue",
+  cas: "green",
+  ce: "green",
+  ee: "purple",
+  tok: "orange",
+  pp: "purple",
+  cp: "pink",
+  exhibition: "orange",
+  advisor: "blue",
 };
 
 export function IbManagerPage() {
@@ -109,21 +123,18 @@ export function IbManagerPage() {
           </div>
           <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
             {v.coverage.map((c) => (
-              <Card key={c.role} className="!p-3 sm:!p-5">
-                <p className="text-xs uppercase tracking-wide text-muted">
-                  {t(ADVISOR_SHORT[c.role])}
-                </p>
-                <p
-                  className={`mt-1 text-xl font-semibold sm:text-2xl ${c.assigned < c.students ? "text-amber-ink" : "text-success-ink"}`}
-                >
-                  {c.assigned} / {c.students}
-                </p>
-                <p className="text-xs text-muted">
-                  {c.assigned < c.students
+              <StatTile
+                key={c.role}
+                label={t(ADVISOR_SHORT[c.role])}
+                value={`${c.assigned} / ${c.students}`}
+                hint={
+                  c.assigned < c.students
                     ? t("{n} without one", { n: c.students - c.assigned })
-                    : t("everyone has one")}
-                </p>
-              </Card>
+                    : t("everyone has one")
+                }
+                icon={c.assigned < c.students ? "users" : "check"}
+                tone={ROLE_TONE[c.role]}
+              />
             ))}
           </div>
           <div role="tablist" className={SCROLL_ROW}>
