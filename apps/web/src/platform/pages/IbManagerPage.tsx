@@ -10,6 +10,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ADVISOR_LABEL,
   ADVISOR_SHORT,
+  CORE_NAME,
+  type CoreKind,
   type AdvisorRole,
   type IbManagerStudent,
   type IbManagerView,
@@ -18,6 +20,7 @@ import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../..
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
+import { CoreRosterView } from "./ibCore";
 
 const INPUT = "rounded-ogc border border-border bg-surface px-2 py-1 text-sm";
 const plain = (x: string) =>
@@ -41,7 +44,7 @@ export function IbManagerPage() {
   const { t } = useI18n();
   const s = useSignedIn();
   const [programme, setProgramme] = useState<string | undefined>(undefined);
-  const [tab, setTab] = useState<"members" | "advisors" | "import">("members");
+  const [tab, setTab] = useState<"members" | "advisors" | "import" | "core">("members");
   const q = useQuery({
     queryKey: ["ib-manager", programme ?? ""],
     queryFn: () => platformApi.ibManager(s, programme),
@@ -53,6 +56,8 @@ export function IbManagerPage() {
   if (q.isError || !q.data)
     return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
   const v = q.data;
+  const preset = v.programmes.find((p) => p.id === v.programmeId)?.preset;
+  const core: CoreKind | null = preset === "ib_myp" ? "ce" : preset === "ib_dp" ? "cas" : null;
   return (
     <section className="space-y-4">
       <PageHeader
@@ -69,7 +74,10 @@ export function IbManagerPage() {
                 key={p.id}
                 type="button"
                 aria-pressed={v.programmeId === p.id}
-                onClick={() => setProgramme(p.id)}
+                onClick={() => {
+                  setProgramme(p.id);
+                  if (tab === "core") setTab("members");
+                }}
                 className={`rounded-ogc-lg border px-4 py-2 text-left text-sm shadow-sm ${
                   v.programmeId === p.id
                     ? "border-brand bg-brand-weak font-semibold"
@@ -104,6 +112,7 @@ export function IbManagerPage() {
             {(
               [
                 ["members", "Members"],
+                ...(core ? ([["core", CORE_NAME[core]]] as const) : []),
                 ["advisors", "Advisors"],
                 ...(v.canEdit ? ([["import", "Import CSV"]] as const) : []),
               ] as const
@@ -124,7 +133,9 @@ export function IbManagerPage() {
               </button>
             ))}
           </div>
-          {tab === "members" ? (
+          {tab === "core" && core ? (
+            <CoreRosterView key={core} kind={core} />
+          ) : tab === "members" ? (
             <Members v={v} />
           ) : tab === "advisors" ? (
             <Advisors v={v} />

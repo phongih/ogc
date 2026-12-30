@@ -19,6 +19,7 @@ import { StudentAssignmentsTab } from "./StudentAssignmentsTab";
 import { StudentBehaviourTab } from "./StudentBehaviourTab";
 import { StudentAchievementsTab } from "./StudentAchievementsTab";
 import { StudentPortfolioTab } from "./StudentPortfolioTab";
+import { ProfileCoreTab } from "./ibCore";
 
 type Tab =
   | "overview"
@@ -28,7 +29,8 @@ type Tab =
   | "assignments"
   | "behaviour"
   | "achievements"
-  | "portfolio";
+  | "portfolio"
+  | "core";
 const dmy = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const ROLE = ADVISOR_LABEL;
 
@@ -194,6 +196,7 @@ function StudentProfileView({ id }: { id: string }) {
             ["behaviour", "Behaviour"],
             ["achievements", "Awards"],
             ["portfolio", "Portfolio"],
+            ["core", "CE / CAS"],
           ] as const
         )
           // learners do not see the Awards side (K12-4c): their own profile has no such tab
@@ -223,6 +226,8 @@ function StudentProfileView({ id }: { id: string }) {
         <Parents p={p} />
       ) : tab === "attendance" ? (
         <AttendanceTab p={p} />
+      ) : tab === "core" ? (
+        <ProfileCoreTab learnerId={l.id} />
       ) : tab === "portfolio" ? (
         <StudentPortfolioTab learnerId={l.id} />
       ) : tab === "achievements" ? (
