@@ -336,6 +336,24 @@ export function StatTile({
   );
 }
 
+/** a StatTile that filters the list below when pressed (press again to clear) */
+export function StatFilter({
+  pressed,
+  onClick,
+  ...tile
+}: Parameters<typeof StatTile>[0] & { pressed: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`rounded-ogc-lg text-left transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${pressed ? "ring-2 ring-brand ring-offset-2 ring-offset-bg" : ""}`}
+    >
+      <StatTile {...tile} />
+    </button>
+  );
+}
+
 export function NonProductionBanner() {
   return (
     <div className="bg-danger/10 text-danger text-center text-xs py-1 px-3 border-b border-danger/30">

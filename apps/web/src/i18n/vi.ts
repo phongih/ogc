@@ -5242,4 +5242,7 @@ export const VI: Record<string, string> = {
   not_found: "không tìm thấy",
   "Same advisor for everyone shown": "Cùng một cố vấn cho mọi học sinh đang hiện",
   "Show more ({n} left)": "Xem thêm (còn {n})",
+  "experiences waiting for approval": "trải nghiệm chờ duyệt",
+  "Project title": "Tên đề tài",
+  "Project grades": "Điểm",
 };

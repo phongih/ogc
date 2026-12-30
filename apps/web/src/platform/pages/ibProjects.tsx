@@ -16,7 +16,17 @@ import {
   type ProjectRosterRow,
   type ProjectWorksheet,
 } from "@ogc/contracts";
-import { Button, Card, EmptyState, ErrorState, Spinner, useNarrow } from "../../ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Spinner,
+  StatFilter,
+  useNarrow,
+  type StatIconName,
+  type StatTone,
+} from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
@@ -27,6 +37,13 @@ const STATUS: Record<ProjectRosterRow["status"], [string, string]> = {
   in_progress: ["In progress", "bg-brand-weak text-brand-ink"],
   submitted: ["Submitted", "bg-amber-weak text-amber-ink"],
   complete: ["Complete", "bg-success-weak text-success-ink"],
+};
+const TILE: Record<ProjectRosterRow["status"] | "overdue", [StatIconName, StatTone]> = {
+  not_started: ["pointer", "purple"],
+  in_progress: ["chart", "blue"],
+  submitted: ["book", "orange"],
+  complete: ["check", "green"],
+  overdue: ["clock", "red"],
 };
 const ENTRY: Record<string, string> = {
   reflection: "Reflection",
@@ -107,22 +124,17 @@ export function ProjectRosterView({ kind }: { kind: ProjectKind }) {
   ];
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-5">
         {tiles.map(([k, l, n]) => (
-          <button
+          <StatFilter
             key={k}
-            type="button"
-            aria-pressed={status === k}
+            pressed={status === k}
             onClick={() => setStatus(status === k ? "" : k)}
-            className={`rounded-ogc-lg border p-3 text-left shadow-sm ${status === k ? "border-brand bg-brand-weak" : "border-border bg-surface"}`}
-          >
-            <span className="block text-xs uppercase tracking-wide text-muted">{t(l)}</span>
-            <span
-              className={`block text-2xl font-semibold ${k === "overdue" && n ? "text-danger" : ""}`}
-            >
-              {n}
-            </span>
-          </button>
+            label={t(l)}
+            value={n}
+            icon={TILE[k][0]}
+            tone={TILE[k][1]}
+          />
         ))}
       </div>
       <Card className="!p-3">
@@ -216,12 +228,12 @@ export function ProjectRosterView({ kind }: { kind: ProjectKind }) {
               <thead className="text-left text-xs text-muted">
                 <tr>
                   <th className="py-2 pr-2">{t("Student")}</th>
-                  <th className="pr-2">{t("Title")}</th>
+                  <th className="pr-2">{t("Project title")}</th>
                   <th className="pr-2">{t("Status")}</th>
                   <th className="pr-2">{t("Milestones")}</th>
                   <th className="pr-2">{t("Next milestone")}</th>
                   <th className="pr-2">{t("Meetings")}</th>
-                  {grades.length ? <th className="pr-2">{t("Grades")}</th> : null}
+                  {grades.length ? <th className="pr-2">{t("Project grades")}</th> : null}
                   <th>{t("Last activity")}</th>
                 </tr>
               </thead>
@@ -474,7 +486,7 @@ function Details({ w, act }: { w: ProjectWorksheet; act: Act }) {
   if (!w.canWrite)
     return (
       <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-[10rem_1fr]">
-        <dt className="text-muted">{t("Title")}</dt>
+        <dt className="text-muted">{t("Project title")}</dt>
         <dd>{w.title ?? "—"}</dd>
         <dt className="text-muted">{t(qLabel)}</dt>
         <dd className="whitespace-pre-line">{w.question ?? "—"}</dd>
@@ -501,8 +513,8 @@ function Details({ w, act }: { w: ProjectWorksheet; act: Act }) {
     <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
       <input
         className={INPUT}
-        aria-label={t("Title")}
-        placeholder={t("Title")}
+        aria-label={t("Project title")}
+        placeholder={t("Project title")}
         maxLength={300}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
