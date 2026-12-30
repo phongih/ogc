@@ -62,6 +62,7 @@ import type {
   StudentProfile,
   ClassPeriodAttendance,
   ClassesPeriodAttendance,
+  StudentAssignments,
   StudentAttendance,
   HocBaView,
   MyHocBa,
@@ -3698,6 +3699,66 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           (x) => x.learnerId === RC,
         ),
       ).toMatchObject({ periodsAbsent: 1 });
+      // SP-3: the profile's assignments — states from the result, the due date and the hand-in
+      const spTask = async (title: string, due: string | null, dropbox: boolean) => {
+        const tid = randomUUID();
+        await su.query(
+          `insert into k12_task (org_id, id, class_id, source, ext_id, title, kind, due_at, dropbox, fetched_at)
+           values ($1, $2, $3, 'managebac', $4, $5, 'formative', $6, $7, now())`,
+          [NOVA, tid, A2E, `sp3-${title}`, title, due, dropbox],
+        );
+        return tid;
+      };
+      const spResult = (tid: string, status: string, levels: unknown, mark: string | null) =>
+        su.query(
+          `insert into k12_result (org_id, id, task_id, learner_id, source, levels, mark, status, updated_at)
+           values ($1, $2, $3, $4, 'managebac', $5, $6, $7, now())`,
+          [NOVA, randomUUID(), tid, RC, JSON.stringify(levels), mark, status],
+        );
+      const tGraded = await spTask("SP3 graded", "2026-12-01T05:00:00Z", true);
+      const tIn = await spTask("SP3 handed in", "2026-12-02T05:00:00Z", true);
+      await spTask("SP3 past due", "2026-12-03T05:00:00Z", true);
+      await spTask("SP3 paper", "2026-12-04T05:00:00Z", false);
+      await spTask("SP3 later", "2027-06-01T05:00:00Z", true);
+      await spResult(tGraded, "graded", [{ code: "A", score: 6 }], "5");
+      await spResult(tIn, "submitted", [], null);
+      try {
+        const sa = json<StudentAssignments>(
+          await admin("GET", `/v1/student-profile/${RC}/assignments`),
+        );
+        const st = (t: string) => sa.tasks.find((x) => x.title === t);
+        expect(st("SP3 graded")).toMatchObject({ state: "graded", mark: "5" });
+        expect(st("SP3 graded")!.levels).toEqual([{ code: "A", score: 6 }]);
+        expect(st("SP3 handed in")?.state).toBe("handed_in");
+        expect(st("SP3 past due")?.state).toBe("past_due");
+        expect(st("SP3 paper")?.state).toBe("no_handin");
+        expect(st("SP3 later")?.state).toBe("to_do");
+        const cnt = (k: string) => sa.tasks.filter((x) => x.state === k).length;
+        expect(sa.tiles).toMatchObject({
+          graded: cnt("graded"),
+          handedIn: cnt("handed_in"),
+          pastDue: cnt("past_due"),
+          noHandin: cnt("no_handin"),
+          toDo: cnt("to_do"),
+        });
+        expect(sa.tiles.pastDue).toBeGreaterThanOrEqual(1);
+        expect(sa.classes.reduce((a, c) => a + c.tasks, 0)).toBe(sa.tasks.length);
+        // the family: the states, not ManageBac's marks (those stay in ManageBac)
+        const sf = json<StudentAssignments>(
+          await mai("GET", `/v1/student-profile/${RC}/assignments`),
+        );
+        expect(sf.tasks.find((x) => x.title === "SP3 graded")).toMatchObject({
+          state: "graded",
+          mark: null,
+          levels: [],
+        });
+        expect((await tara("GET", `/v1/student-profile/${RC}/assignments`)).statusCode).toBe(404);
+      } finally {
+        await su.query(
+          "delete from k12_result where task_id in (select id from k12_task where ext_id like 'sp3-%')",
+        );
+        await su.query("delete from k12_task where ext_id like 'sp3-%'");
+      }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(
         await admin("GET", `/v1/classes/${A2E}/period-attendance`),
@@ -4787,6 +4848,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           category: { name: "Quizzes" },
           due_date: "2026-09-10T08:00:00+07:00",
           notes: "<p>Chapter 1</p>",
+          enable_dropbox: true,
         },
         { id: 8002, name: "Not published yet", draft: true },
         { id: 8003, name: "Unit test", assessment_type: { kind: "summative" } },
@@ -5386,6 +5448,16 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(tasks).toMatchObject([
         { title: "Quiz 1", kind: "formative", category: "Quizzes", notes: "Chapter 1" },
         { title: "Unit test", kind: "summative", dueAt: null },
+      ]);
+      expect(
+        (
+          await su.query("select title, dropbox from k12_task where class_id = $1 order by title", [
+            cls201,
+          ])
+        ).rows,
+      ).toEqual([
+        { title: "Quiz 1", dropbox: true },
+        { title: "Unit test", dropbox: false },
       ]);
       // K12-3a: the gradebook, class × term (MYP and DP answer in two shapes); a learner ManageBac
       // has that OGC does not know is left out; OGC's own results are never overwritten

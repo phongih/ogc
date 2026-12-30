@@ -747,6 +747,8 @@ export interface MbTask {
   category: string | null;
   dueAt: string | null;
   notes: string | null;
+  /** SP-3: the task takes an online hand-in */
+  dropbox: boolean;
 }
 /** A class's published tasks (drafts are left out). */
 export async function classTasks(c: MbClient, classId: string): Promise<MbTask[]> {
@@ -766,6 +768,7 @@ export async function classTasks(c: MbClient, classId: string): Promise<MbTask[]
           ? new Date(due).toISOString()
           : null,
       notes: richText(x.notes ?? x.description).slice(0, 8000) || null,
+      dropbox: x.enable_dropbox === true,
     });
   }
   return out;

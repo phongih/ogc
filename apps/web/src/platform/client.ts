@@ -44,6 +44,7 @@ import type {
   AttendanceIntel,
   AttendanceRules,
   ClassAttendanceRead,
+  StudentAssignments,
   StudentAttendance,
   ClassPeriodAttendance,
   ClassesPeriodAttendance,
@@ -2118,6 +2119,9 @@ export const platformApi = {
   // SP-2c: a ManageBac class's period attendance
   classPeriodAttendance: (s: PlatformSession, classId: string) =>
     read<ClassPeriodAttendance>(s, `/v1/classes/${encodeURIComponent(classId)}/period-attendance`),
+  // SP-3: a learner's assignments (profile tab)
+  studentAssignments: (s: PlatformSession, id: string) =>
+    read<StudentAssignments>(s, `/v1/student-profile/${encodeURIComponent(id)}/assignments`),
   // SP-2b: a learner's attendance (profile tab)
   studentAttendance: (s: PlatformSession, id: string) =>
     read<StudentAttendance>(s, `/v1/student-profile/${encodeURIComponent(id)}/attendance`),
