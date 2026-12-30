@@ -7,7 +7,15 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdtempSync, rmSync, existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  writeFileSync,
+  utimesSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,11 +52,16 @@ function run(script, args, env = {}) {
     });
     return { code: 0, stdout, stderr: "" };
   } catch (e) {
-    return { code: e.status ?? 1, stdout: e.stdout?.toString() ?? "", stderr: e.stderr?.toString() ?? "" };
+    return {
+      code: e.status ?? 1,
+      stdout: e.stdout?.toString() ?? "",
+      stderr: e.stderr?.toString() ?? "",
+    };
   }
 }
 function expectOk(r, label) {
-  if (r.code !== 0) throw new Error(`${label}: expected success, got code ${r.code} :: ${r.stderr.trim()}`);
+  if (r.code !== 0)
+    throw new Error(`${label}: expected success, got code ${r.code} :: ${r.stderr.trim()}`);
 }
 function expectFail(r, label) {
   if (r.code === 0) throw new Error(`${label}: expected fail-closed non-zero exit, got success`);
@@ -94,13 +107,18 @@ check("checkout: refuses to overwrite an existing dest", () => {
 function fakeDist() {
   const d = tmp();
   mkdirSync(join(d, "assets"), { recursive: true });
-  writeFileSync(join(d, "index.html"), "<!doctype html><title>x</title><script src=/assets/app.js></script>");
+  writeFileSync(
+    join(d, "index.html"),
+    "<!doctype html><title>x</title><script src=/assets/app.js></script>",
+  );
   writeFileSync(join(d, "assets", "app.js"), "console.log('ogc')");
   return d;
 }
 function makeManifest(dist, sha = "a".repeat(40), mode = "mock") {
   const out = join(tmp(), "manifest.json");
-  execFileSync("node", [join(SCRIPTS, "make-manifest.mjs"), dist, sha, mode, out], { stdio: "ignore" });
+  execFileSync("node", [join(SCRIPTS, "make-manifest.mjs"), dist, sha, mode, out], {
+    stdio: "ignore",
+  });
   return out;
 }
 
@@ -134,13 +152,18 @@ check("verify-artifact: rejects an invalid manifest and a non-mock build mode", 
 });
 
 check("build-manifest: rejects an unexpected build mode (no build performed)", () => {
-  expectFail(run("build-manifest.sh", [REPO, join(tmp(), "m.json")], { OGC_BUILD_MODE: "http" }), "bad mode");
+  expectFail(
+    run("build-manifest.sh", [REPO, join(tmp(), "m.json")], { OGC_BUILD_MODE: "http" }),
+    "bad mode",
+  );
 });
 
 check("make-manifest: creates a missing output parent directory (regression, fast)", () => {
   const dist = fakeDist();
   const out = join(tmp(), "no", "such", "dir", "manifest.json");
-  execFileSync("node", [join(SCRIPTS, "make-manifest.mjs"), dist, "a".repeat(40), "mock", out], { stdio: "ignore" });
+  execFileSync("node", [join(SCRIPTS, "make-manifest.mjs"), dist, "a".repeat(40), "mock", out], {
+    stdio: "ignore",
+  });
   if (!existsSync(out)) throw new Error("manifest not written into a missing parent dir");
   expectOk(run("verify-artifact.sh", [dist, out]), "verify after dir creation");
 });
@@ -164,8 +187,23 @@ function makeCert() {
   const cert = join(dir, "cert.pem");
   execFileSync(
     "openssl",
-    ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "1",
-     "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost,IP:127.0.0.1",
+    ],
     { stdio: "ignore" },
   );
   return { key, cert };
@@ -189,7 +227,9 @@ s.listen(0, "127.0.0.1", () => process.stdout.write("PORT=" + s.address().port +
 
 await (async () => {
   const cert = makeCert();
-  const child = spawn("node", ["-e", SERVER_SRC, cert.key, cert.cert], { stdio: ["ignore", "pipe", "ignore"] });
+  const child = spawn("node", ["-e", SERVER_SRC, cert.key, cert.cert], {
+    stdio: ["ignore", "pipe", "ignore"],
+  });
   const port = await new Promise((resolve, reject) => {
     let buf = "";
     child.stdout.on("data", (d) => {
@@ -251,9 +291,13 @@ function hasPlaywright() {
 if (hasPlaywright()) {
   check("smoke-routes: all major routes render on the built dist", () => {
     const dist = join(REPO, "apps/web/dist");
-    if (!existsSync(join(dist, "index.html"))) throw new Error("dist not built (build-manifest test should run first)");
+    if (!existsSync(join(dist, "index.html")))
+      throw new Error("dist not built (build-manifest test should run first)");
     try {
-      execFileSync("node", [join(SCRIPTS, "smoke-routes.mjs"), dist], { stdio: "ignore", timeout: 120000 });
+      execFileSync("node", [join(SCRIPTS, "smoke-routes.mjs"), dist], {
+        stdio: "ignore",
+        timeout: 120000,
+      });
     } catch (e) {
       throw new Error(`smoke-routes exited non-zero :: ${e.stderr?.toString() || e.message}`);
     }
@@ -274,24 +318,30 @@ function currentIndex(root) {
   return readFileSync(join(root, "current", "index.html"), "utf8");
 }
 
-check("promote + rollback rehearsal: atomic swap, previous preserved, before/after evidence", () => {
-  const root = tmp();
-  fakeRelease(root, A);
-  fakeRelease(root, B);
+check(
+  "promote + rollback rehearsal: atomic swap, previous preserved, before/after evidence",
+  () => {
+    const root = tmp();
+    fakeRelease(root, A);
+    fakeRelease(root, B);
 
-  expectOk(run("promote.sh", [root, A]), "promote A");
-  if (currentIndex(root) !== `rel ${A}`) throw new Error("current did not point at A");
+    expectOk(run("promote.sh", [root, A]), "promote A");
+    if (currentIndex(root) !== `rel ${A}`) throw new Error("current did not point at A");
 
-  expectOk(run("promote.sh", [root, B]), "promote B");
-  if (currentIndex(root) !== `rel ${B}`) throw new Error("current did not point at B");
-  if (readFileSync(join(root, ".previous"), "utf8").trim() !== A) throw new Error(".previous != A");
+    expectOk(run("promote.sh", [root, B]), "promote B");
+    if (currentIndex(root) !== `rel ${B}`) throw new Error("current did not point at B");
+    if (readFileSync(join(root, ".previous"), "utf8").trim() !== A)
+      throw new Error(".previous != A");
 
-  const r = run("rollback.sh", [root]);
-  expectOk(r, "rollback");
-  if (!/before=\S+ after=\S+/.test(r.stdout)) throw new Error(`no before/after evidence: ${r.stdout}`);
-  if (currentIndex(root) !== `rel ${A}`) throw new Error("rollback did not restore A");
-  if (!existsSync(join(root, "releases", B, "index.html"))) throw new Error("B release was not preserved");
-});
+    const r = run("rollback.sh", [root]);
+    expectOk(r, "rollback");
+    if (!/before=\S+ after=\S+/.test(r.stdout))
+      throw new Error(`no before/after evidence: ${r.stdout}`);
+    if (currentIndex(root) !== `rel ${A}`) throw new Error("rollback did not restore A");
+    if (!existsSync(join(root, "releases", B, "index.html")))
+      throw new Error("B release was not preserved");
+  },
+);
 
 check("promote: refuses the sha that is already live and keeps the rollback target", () => {
   const root = tmp();
@@ -300,7 +350,8 @@ check("promote: refuses the sha that is already live and keeps the rollback targ
   expectOk(run("promote.sh", [root, A]), "promote A");
   expectOk(run("promote.sh", [root, B]), "promote B");
   expectFail(run("promote.sh", [root, B]), "re-promote B (already live)");
-  if (readFileSync(join(root, ".previous"), "utf8").trim() !== A) throw new Error(".previous lost A");
+  if (readFileSync(join(root, ".previous"), "utf8").trim() !== A)
+    throw new Error(".previous lost A");
   if (currentIndex(root) !== `rel ${B}`) throw new Error("current moved");
 });
 
@@ -337,23 +388,39 @@ function bundle(kind, files) {
     });
     return { code: 0, stdout, stderr: "" };
   } catch (e) {
-    return { code: e.status ?? 1, stdout: e.stdout?.toString() ?? "", stderr: e.stderr?.toString() ?? "" };
+    return {
+      code: e.status ?? 1,
+      stdout: e.stdout?.toString() ?? "",
+      stderr: e.stderr?.toString() ?? "",
+    };
   }
 }
 
 check("check-bundle: a clean platform build and a clean demo build pass", () => {
-  expectOk(bundle("platform", { "platform.html": "<div id=root>", "assets/a.js": 'fetch("/v1/dev/login")' }), "platform");
-  expectOk(bundle("demo", { "index.html": "<div id=root>", "assets/a.js": 'const p="demo-teacher"' }), "demo");
+  expectOk(
+    bundle("platform", {
+      "platform.html": "<div id=root>",
+      "assets/a.js": 'fetch("/v1/dev/login")',
+    }),
+    "platform",
+  );
+  expectOk(
+    bundle("demo", { "index.html": "<div id=root>", "assets/a.js": 'const p="demo-teacher"' }),
+    "demo",
+  );
 });
 
-check("check-bundle: demo personas or storage in the platform build fail, with the hit named", () => {
-  for (const m of ["demo-teacher", "demo-admin", "ogc.demo", "registerPersistent"]) {
-    const r = bundle("platform", { "assets/deep/x.js": `var a=${JSON.stringify(m)}` });
-    expectFail(r, m);
-    if (r.code !== 1 || !r.stderr.includes(m) || !r.stderr.includes("deep/x.js"))
-      throw new Error(`${m}: hit not reported (${r.code}) ${r.stderr}`);
-  }
-});
+check(
+  "check-bundle: demo personas or storage in the platform build fail, with the hit named",
+  () => {
+    for (const m of ["demo-teacher", "demo-admin", "ogc.demo", "registerPersistent"]) {
+      const r = bundle("platform", { "assets/deep/x.js": `var a=${JSON.stringify(m)}` });
+      expectFail(r, m);
+      if (r.code !== 1 || !r.stderr.includes(m) || !r.stderr.includes("deep/x.js"))
+        throw new Error(`${m}: hit not reported (${r.code}) ${r.stderr}`);
+    }
+  },
+);
 
 check("check-bundle: the Platform dev sign-in in the demo build fails", () => {
   expectFail(bundle("demo", { "assets/a.js": 'fetch("/v1/dev/login")' }), "dev login");
@@ -392,21 +459,31 @@ function vm2Root(liveMigrations = {}) {
   return { root, snap: (sha, opts) => vm2Tree(join(tmp(), sha), sha, opts) };
 }
 const vm2 = (root, extra = {}) => ({ OGC_PLATFORM_ROOT: root, OGC_VM2_NO_SERVICES: "1", ...extra });
-const live = (root) => execFileSync("readlink", ["-f", join(root, "current")], { encoding: "utf8" }).trim();
+const live = (root) =>
+  execFileSync("readlink", ["-f", join(root, "current")], { encoding: "utf8" }).trim();
 
-check("vm2-migrations-diff: reports added / changed / removed migrations, nothing when equal", () => {
-  const a = vm2Tree(tmp(), A, { migrations: { "0001_a.sql": "x", "0002_b.sql": "y", "0003_c.sql": "z" } });
-  const same = vm2Tree(tmp(), B, { migrations: { "0001_a.sql": "x", "0002_b.sql": "y", "0003_c.sql": "z" } });
-  const r0 = run("vm2-migrations-diff.sh", [a, same]);
-  expectOk(r0, "equal");
-  if (r0.stdout !== "") throw new Error(`expected no output, got ${r0.stdout}`);
-  const b = vm2Tree(tmp(), B, { migrations: { "0001_a.sql": "x", "0002_b.sql": "CHANGED", "0004_d.sql": "n" } });
-  const r = run("vm2-migrations-diff.sh", [a, b]);
-  expectOk(r, "diff");
-  const want = "M 0002_b.sql\nA 0004_d.sql\nD 0003_c.sql\n";
-  if (r.stdout !== want) throw new Error(`got ${JSON.stringify(r.stdout)}`);
-  expectFail(run("vm2-migrations-diff.sh", ["relative", b]), "unsafe path");
-});
+check(
+  "vm2-migrations-diff: reports added / changed / removed migrations, nothing when equal",
+  () => {
+    const a = vm2Tree(tmp(), A, {
+      migrations: { "0001_a.sql": "x", "0002_b.sql": "y", "0003_c.sql": "z" },
+    });
+    const same = vm2Tree(tmp(), B, {
+      migrations: { "0001_a.sql": "x", "0002_b.sql": "y", "0003_c.sql": "z" },
+    });
+    const r0 = run("vm2-migrations-diff.sh", [a, same]);
+    expectOk(r0, "equal");
+    if (r0.stdout !== "") throw new Error(`expected no output, got ${r0.stdout}`);
+    const b = vm2Tree(tmp(), B, {
+      migrations: { "0001_a.sql": "x", "0002_b.sql": "CHANGED", "0004_d.sql": "n" },
+    });
+    const r = run("vm2-migrations-diff.sh", [a, b]);
+    expectOk(r, "diff");
+    const want = "M 0002_b.sql\nA 0004_d.sql\nD 0003_c.sql\n";
+    if (r.stdout !== want) throw new Error(`got ${JSON.stringify(r.stdout)}`);
+    expectFail(run("vm2-migrations-diff.sh", ["relative", b]), "unsafe path");
+  },
+);
 
 check("vm2-build: refuses a non-snapshot dir and a host with no live release (wrong VM)", () => {
   const { root } = vm2Root();
@@ -426,6 +503,40 @@ check("vm2-promote: places + swaps atomically, records .previous, leaves no .par
   if (existsSync(join(root, "releases", `${B}.partial`))) throw new Error("left a .partial");
   if (!r.stdout.includes(`VM2 PROMOTE DONE ${B}`)) throw new Error("no DONE line");
 });
+
+check(
+  "vm2-promote: prunes old releases and other builds, keeps current, previous, one spare, this build",
+  () => {
+    const { root, snap } = vm2Root();
+    const [C, D, E] = ["c", "d", "e"].map((x) => x.repeat(40));
+    // older releases: C oldest, D newer; a stale .partial
+    for (const [x, age] of [
+      [C, 300],
+      [D, 200],
+    ]) {
+      vm2Tree(join(root, "releases", x), x);
+      const t = new Date(Date.now() - age * 1000);
+      utimesSync(join(root, "releases", x), t, t);
+    }
+    mkdirSync(join(root, "releases", `${E}.partial`), { recursive: true });
+    // builds in a work dir: this one (B) and an old one (C)
+    const work = join(tmp(), "work");
+    const mine = vm2Tree(join(work, B), B);
+    const old = vm2Tree(join(work, C), C);
+    const keepMe = join(work, "notes");
+    mkdirSync(keepMe);
+    expectOk(run("vm2-promote.sh", [mine], vm2(root)), "promote B");
+    // current B, previous A, spare D (newest other); C and the .partial go
+    for (const x of [B, A, D])
+      if (!existsSync(join(root, "releases", x)))
+        throw new Error(`release ${x.slice(0, 1)} pruned`);
+    if (existsSync(join(root, "releases", C))) throw new Error("old release kept");
+    if (existsSync(join(root, "releases", `${E}.partial`))) throw new Error(".partial kept");
+    if (!existsSync(mine)) throw new Error("this build pruned");
+    if (existsSync(old)) throw new Error("old build kept");
+    if (!existsSync(keepMe)) throw new Error("a non-sha dir was pruned");
+  },
+);
 
 check("vm2-promote: refuses an incomplete or unmarked build, touching nothing live", () => {
   const { root, snap } = vm2Root();
@@ -455,11 +566,19 @@ check("vm2-promote: refuses already-live, wrong VM, and the live root without OG
   expectOk(run("vm2-promote.sh", [snap(B)], vm2(root)), "promote B");
   const again = run("vm2-promote.sh", [snap(B)], vm2(root));
   expectFail(again, "already live");
-  if (readFileSync(join(root, ".previous"), "utf8").trim() !== A) throw new Error(".previous overwritten");
+  if (readFileSync(join(root, ".previous"), "utf8").trim() !== A)
+    throw new Error(".previous overwritten");
   expectFail(run("vm2-promote.sh", [snap(B)], vm2(tmp())), "no current (wrong VM)");
-  expectFail(run("vm2-promote.sh", [snap(B)], { OGC_PLATFORM_ROOT: "/opt/ogc-platform" }), "live root, no OGC_LIVE");
   expectFail(
-    run("vm2-promote.sh", [snap(B)], { OGC_PLATFORM_ROOT: "/opt/ogc-platform", OGC_LIVE: "1", OGC_VM2_NO_SERVICES: "1" }),
+    run("vm2-promote.sh", [snap(B)], { OGC_PLATFORM_ROOT: "/opt/ogc-platform" }),
+    "live root, no OGC_LIVE",
+  );
+  expectFail(
+    run("vm2-promote.sh", [snap(B)], {
+      OGC_PLATFORM_ROOT: "/opt/ogc-platform",
+      OGC_LIVE: "1",
+      OGC_VM2_NO_SERVICES: "1",
+    }),
     "no-services on live root",
   );
 });
