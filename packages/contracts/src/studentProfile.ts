@@ -120,7 +120,8 @@ export interface StudentAttendance {
  *   to_do = due today or later, or no due date · exempt = N/A or not required
  * MYP marks are criterion levels (never a %); DP / PYP the grade (1–7, letters) and points.
  */
-export type AssignmentState = "graded" | "handed_in" | "past_due" | "no_handin" | "to_do" | "exempt";
+export type AssignmentState =
+  "graded" | "handed_in" | "past_due" | "no_handin" | "to_do" | "exempt";
 export interface StudentAssignments {
   today: string;
   tiles: {
