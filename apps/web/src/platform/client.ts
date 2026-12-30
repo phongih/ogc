@@ -48,6 +48,8 @@ import type {
   StudentBehaviour,
   SchoolClassList,
   K12WorkforceView,
+  IbAssignResult,
+  IbManagerView,
   PortfolioCreated,
   PortfolioSettings,
   PortfolioView,
@@ -2219,6 +2221,19 @@ export const platformApi = {
       "POST",
       "/v1/school/managebac/class-attendance",
       { mode, ...(since ? { since } : {}) },
+    ),
+  // IB-1: IB Manager — advisors by programme
+  ibManager: (s: PlatformSession, programme?: string) =>
+    read<IbManagerView>(
+      s,
+      `/v1/ib-manager${programme ? `?programme=${encodeURIComponent(programme)}` : ""}`,
+    ),
+  ibAssign: (s: PlatformSession, body: object) =>
+    result<({ ok: true } & IbAssignResult) | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/ib-manager/assign",
+      body,
     ),
   // WF-1: teacher load in periods a week (K-12)
   k12Workforce: (s: PlatformSession) => read<K12WorkforceView>(s, "/v1/workforce/k12"),

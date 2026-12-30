@@ -185,6 +185,19 @@ export async function runMbSync(
         return `${done} recorded`;
       });
       await step("students who left", () => leavers(d, orgId, tenant), true);
+      // IB-1: homeroom, CAS and PP advisors from the staged students (OGC's own stay)
+      await step(
+        "advisors",
+        async () => {
+          const a = (
+            (await call("POST", "/v1/school/managebac/advisors", {})) as {
+              advisors: { set: number; kept: number; removed: number; unmapped: number };
+            }
+          ).advisors;
+          return `${a.set} advisors set · ${a.kept} kept as set in OGC${a.removed ? ` · ${a.removed} removed` : ""}${a.unmapped ? ` · ${a.unmapped} teachers not in OGC` : ""}`;
+        },
+        true,
+      );
     }
     // timetables: changed ones get their sessions generated again (used sessions stay)
     const slotsHash = () =>

@@ -460,6 +460,8 @@ export interface MbStudent {
   gradeNumber: number | null;
   /** K12-MB-3c: the ManageBac avatar number (only the api.managebac.com/v2/avatars/<n> form) */
   photo?: string | null;
+  /** IB-1: the advisors ManageBac holds per student (its teacher ids): homeroom, CAS, PP */
+  advisors?: { homeroom?: string; cas?: string; pp?: string };
 }
 export interface MbParent {
   id: string;
@@ -523,6 +525,15 @@ export async function stagePage(
         code: String(x.program_code ?? x.program ?? ""),
         gradeNumber: num(x.class_grade_number ?? x.grade_number),
         photo: MB_AVATAR.exec(String(x.photo_url ?? "").trim())?.[1] ?? null,
+        advisors: Object.fromEntries(
+          (
+            [
+              ["homeroom", x.homeroom_advisor_id],
+              ["cas", x.cas_advisor_id],
+              ["pp", x.pp_advisor_id],
+            ] as const
+          ).flatMap(([k, v]) => (/^[0-9]{1,12}$/.test(String(v ?? "")) ? [[k, String(v)]] : [])),
+        ),
       };
       if (s.name) rows.push({ extId: s.id, data: s });
     } else if (kind === "parent") {

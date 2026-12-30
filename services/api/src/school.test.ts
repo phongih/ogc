@@ -69,6 +69,8 @@ import type {
   PortfolioView,
   SchoolClassList,
   K12WorkforceView,
+  IbAssignResult,
+  IbManagerView,
   StudentAssignments,
   StudentBehaviour,
   StudentAttendance,
@@ -4036,6 +4038,64 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           ).statusCode,
         ).toBe(403);
       }
+      // IB-1: IB Manager — advisors by role; PP only in the last MYP year; OGC's choice stays
+      {
+        const ib = json<IbManagerView>(await admin("GET", "/v1/ib-manager"));
+        const mypP = ib.programmes.find((x) => x.preset === "ib_myp")!;
+        expect(mypP).toBeTruthy();
+        const v = json<IbManagerView>(await admin("GET", `/v1/ib-manager?programme=${mypP.id}`));
+        expect(v.roles).toEqual(["homeroom", "ce", "cp", "pp"]);
+        expect(v.canEdit).toBe(true);
+        expect(v.students.length).toBeGreaterThan(0);
+        const st = v.students[0]!;
+        const teacher = v.teachers[0]!;
+        const a = json<IbAssignResult & { ok: boolean }>(
+          await admin("POST", "/v1/ib-manager/assign", {
+            yearId: v.yearId,
+            role: "ce",
+            teacherId: teacher.id,
+            learnerIds: v.students.map((x) => x.learnerId),
+          }),
+        );
+        expect(a.changed).toBe(v.students.length);
+        // PP is for the final MYP year only
+        const pp = json<IbAssignResult>(
+          await admin("POST", "/v1/ib-manager/assign", {
+            yearId: v.yearId,
+            role: "pp",
+            teacherId: teacher.id,
+            learnerIds: [st.learnerId],
+          }),
+        );
+        expect(pp.changed + pp.skipped.length).toBe(1);
+        if (!st.roles.includes("pp")) expect(pp.skipped[0]!.reason).toBe("role_not_for_grade");
+        const v2 = json<IbManagerView>(await admin("GET", `/v1/ib-manager?programme=${mypP.id}`));
+        expect(v2.students[0]!.advisors.ce).toMatchObject({ teacherId: teacher.id, source: "ogc" });
+        expect(v2.coverage.find((c) => c.role === "ce")).toMatchObject({
+          students: v2.students.length,
+          assigned: v2.students.length,
+        });
+        expect(v2.load.find((l) => l.role === "ce")!.students).toBe(v2.students.length);
+        // the family and a teacher with no academic role see nothing; a teacher cannot assign
+        expect((await mai("GET", "/v1/ib-manager")).statusCode).toBe(404);
+        expect(
+          (
+            await tara("POST", "/v1/ib-manager/assign", {
+              yearId: v.yearId,
+              role: "ce",
+              teacherId: null,
+              learnerIds: [st.learnerId],
+            })
+          ).statusCode,
+        ).toBeGreaterThanOrEqual(400);
+        for (const role of ["ce", "pp"])
+          await admin("POST", "/v1/ib-manager/assign", {
+            yearId: v.yearId,
+            role,
+            teacherId: null,
+            learnerIds: v.students.map((x) => x.learnerId),
+          });
+      }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(
         await admin("GET", `/v1/classes/${A2E}/period-attendance`),
@@ -5639,6 +5699,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       expect(synced!.steps.find((x) => x.step === "read students and parents")).toMatchObject({
         ok: true,
       });
+      // IB-1: the advisors step reads the staged students' advisors
+      expect(synced!.steps.find((x) => x.step === "advisors")).toMatchObject({ ok: true });
       const view = json<ManagebacView>(await admin("GET", "/v1/school/managebac"));
       expect(view.sync).toMatchObject({
         nightly: true,

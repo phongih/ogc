@@ -36,7 +36,7 @@ export interface StudentProfile {
   };
   enrolments: { programme: string; grade: string | null; year: string; current: boolean }[];
   homeroom: { name: string; teacher: string | null } | null;
-  advisers: { role: "homeroom" | "cas" | "pp" | "advisor"; teacher: string }[];
+  advisers: { role: import("./school.js").AdvisorRole; teacher: string }[];
   kpis: {
     /** homeroom days this school year: (present + late) / recorded */
     attendance: {

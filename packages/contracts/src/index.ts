@@ -59,3 +59,4 @@ export * from "./gdpt.js";
 export * from "./studentProfile.js";
 export * from "./attendanceIntel.js";
 export * from "./portfolio.js";
+export * from "./ibManager.js";
