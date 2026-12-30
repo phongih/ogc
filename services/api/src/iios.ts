@@ -115,6 +115,8 @@ export interface DirectoryState {
     parent: boolean;
     center: { guardianName: string; method: string; note: string; recordedBy: string; recordedAt: string } | null;
   }[];
+  /** owner 30/12: people whose access was removed (blocked in IIOS), to restore */
+  removed?: { principal: string; email: string | null; at: string }[];
 }
 
 export interface ConsentStatus {

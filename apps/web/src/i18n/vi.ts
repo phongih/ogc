@@ -4996,4 +4996,12 @@ export const VI: Record<string, string> = {
   "Showing {a}–{b} of {n}": "Hiển thị {a}–{b} / {n}",
   Prev: "Trước",
   "Subject group": "Nhóm môn",
+  "Remove {name}'s access? They are signed out at once, on every device and in Zalo, and can no longer sign in. You can restore it later.":
+    "Thu hồi quyền của {name}? Người này bị đăng xuất ngay trên mọi thiết bị và trong Zalo, và không đăng nhập được nữa. Có thể cấp lại sau.",
+  "Restore access": "Cấp lại quyền",
+  "Access removed ({n})": "Đã thu hồi quyền ({n})",
+  "Restoring gives back the person's classes and staff rights and invites their e-mail again; they sign in anew (Google, Microsoft or an e-mail code) and the Zalo link must be sent again. A parent's links to their children are checked again by another staff member.":
+    "Cấp lại sẽ trả lại các lớp và quyền nhân viên, và mời lại e-mail của người đó; họ đăng nhập lại (Google, Microsoft hoặc mã e-mail), còn link Zalo phải gửi lại. Liên kết phụ huynh với con được một nhân viên khác xác minh lại.",
+  "Restore {name}'s access?": "Cấp lại quyền cho {name}?",
+  not_removed: "người này chưa bị thu hồi quyền",
 };

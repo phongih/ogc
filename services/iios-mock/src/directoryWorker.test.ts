@@ -301,6 +301,20 @@ describe.skipIf(!ADMIN_URL)("directory worker (ADR-049)", () => {
     // owner 24/12: the removal is recorded in OGC so the Members page leaves them out
     expect(await ogcRows("select principal_id from member_removed where principal_id = 'tch-ann'")).toEqual([{ principal_id: "tch-ann" }]);
     expect(await run("deactivate_person", { id: "owner" }, "owner")).toMatchObject({ error: "cannot_deactivate_self" });
+    // owner 30/12: blocked at once (grants already issued no longer resolve), with the e-mail kept
+    expect((await w.iios.query("select email from iios_principal_block where principal_id = 'tch-ann'")).rows).toHaveLength(1);
+  });
+
+  it("restoring access brings the classes back, lifts the block and invites the e-mail again", async () => {
+    expect(await run("reactivate_person", { id: "tch-cy" })).toMatchObject({ error: "not_removed" });
+    expect(await run("reactivate_person", { id: "tch-ann" })).toMatchObject({ state: "applied" });
+    expect(await k1(
+      "select count(*)::int n from authz.class_assignments where org_id = $1 and teacher_id = $2 and (valid_to is null or valid_to > now())",
+      [O, uuid5("tch-ann")])).not.toEqual({ n: 0 });
+    expect((await w.iios.query("select count(*)::int n from iios_principal_block where principal_id = 'tch-ann'")).rows[0].n).toBe(0);
+    expect(await ogcRows("select principal_id from member_removed where principal_id = 'tch-ann'")).toEqual([]);
+    const inv = (await w.iios.query("select count(*)::int n from iios_identity_invite where principal_id = 'tch-ann' and consumed_at is null")).rows[0].n;
+    expect(inv).toBe(1);
   });
 
   it("the queue keeps every request with its outcome", async () => {

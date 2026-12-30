@@ -170,6 +170,11 @@ describe.skipIf(!hasPg)("api — user management (ADR-049)", () => {
     expect(after.classes[0]!.teacher).toBe("t1"); // the class keeps its history
     await o.query(`begin; select set_config('app.org_id', '${NOVA}', true); delete from member_removed; commit;`);
     await o.end();
+    // owner 30/12: "Restore access" goes to the queue like the removal
+    expect(
+      (await as(g, "POST", "/v1/admin/directory", { kind: "reactivate_person", payload: { id: "t1" } })).statusCode,
+    ).toBe(202);
+    expect(queue.items.at(-1)).toMatchObject({ kind: "reactivate_person", payload: { id: "t1" } });
   });
 
   it("non-admins cannot see or change members", async () => {

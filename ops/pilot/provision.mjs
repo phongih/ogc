@@ -162,6 +162,34 @@ export function kernelDeactivate(O, label, by) {
     `UPDATE authz.guardian_links SET revoked_at = clock_timestamp(), revoked_by = ${q(uuid5(by))} WHERE org_id = ${q(O)} AND guardian_id = ${q(pid)} AND revoked_at IS NULL;`,
   ].join("\n");
 }
+/**
+ * Owner 30/12 ("Restore access"): the grants and class assignments the deactivation ended (they all
+ * ended at the same moment, the latest end) start again. Guardian links are not restored: a parent
+ * links to the children again and another staff member verifies (D-14).
+ */
+export function kernelReactivate(O, label) {
+  const pid = uuid5(label);
+  return [
+    `INSERT INTO authz.staff_center_grants (org_id, staff_id, center_id, capability, catalog_version, valid_from) ` +
+      `SELECT g.org_id, g.staff_id, g.center_id, g.capability, g.catalog_version, now() - interval '1 minute' ` +
+      `FROM authz.staff_center_grants g WHERE g.org_id = ${q(O)} AND g.staff_id = ${q(pid)} ` +
+      `AND g.valid_to = (SELECT max(x.valid_to) FROM authz.staff_center_grants x WHERE x.org_id = ${q(O)} AND x.staff_id = ${q(pid)}) ` +
+      `AND NOT EXISTS (SELECT 1 FROM authz.staff_center_grants y WHERE y.org_id = g.org_id AND y.staff_id = g.staff_id ` +
+      `AND y.capability = g.capability AND y.center_id IS NOT DISTINCT FROM g.center_id AND (y.valid_to IS NULL OR y.valid_to > now()));`,
+    `INSERT INTO authz.class_assignments (org_id, teacher_id, class_id, center_id, valid_from) ` +
+      `SELECT a.org_id, a.teacher_id, a.class_id, a.center_id, now() - interval '1 minute' ` +
+      `FROM authz.class_assignments a WHERE a.org_id = ${q(O)} AND a.teacher_id = ${q(pid)} ` +
+      `AND a.valid_to = (SELECT max(x.valid_to) FROM authz.class_assignments x WHERE x.org_id = ${q(O)} AND x.teacher_id = ${q(pid)}) ` +
+      `AND NOT EXISTS (SELECT 1 FROM authz.class_assignments y WHERE y.org_id = a.org_id AND y.teacher_id = a.teacher_id ` +
+      `AND y.class_id = a.class_id AND (y.valid_to IS NULL OR y.valid_to > now()));`,
+  ].join("\n");
+}
+export function ogcReactivate(O, label) {
+  return [
+    `SELECT set_config('app.org_id', ${q(O)}, true);`,
+    `DELETE FROM member_removed WHERE org_id = ${q(O)} AND principal_id = ${q(label)};`,
+  ].join("\n");
+}
 export function ogcDeactivate(O, label) {
   return [
     `SELECT set_config('app.org_id', ${q(O)}, true);`,

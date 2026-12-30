@@ -465,6 +465,8 @@ export interface DirectoryRequestView {
 export interface MembersView {
   centers: { id: string; name: string }[];
   members: Member[];
+  /** owner 30/12: people whose access was removed, to restore */
+  removed?: { id: string; name: string; role: string | null; email: string | null; at: string }[];
   classes: {
     id: string;
     name: string;

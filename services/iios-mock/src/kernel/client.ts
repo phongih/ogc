@@ -53,8 +53,10 @@ const DERIVE = `
             WHERE g.staff_id = $1 AND g.capability = 'org.admin'
               AND now() >= g.valid_from AND (g.valid_to IS NULL OR now() < g.valid_to)) AS org_admin,
     CASE
-      WHEN EXISTS(SELECT 1 FROM authz.staff_center_grants g WHERE g.staff_id = $1) THEN 'staff'
-      WHEN EXISTS(SELECT 1 FROM authz.class_assignments a WHERE a.teacher_id = $1) THEN 'teacher'
+      WHEN EXISTS(SELECT 1 FROM authz.staff_center_grants g WHERE g.staff_id = $1
+                   AND now() >= g.valid_from AND (g.valid_to IS NULL OR now() < g.valid_to)) THEN 'staff'
+      WHEN EXISTS(SELECT 1 FROM authz.class_assignments a WHERE a.teacher_id = $1
+                   AND now() >= a.valid_from AND (a.valid_to IS NULL OR now() < a.valid_to)) THEN 'teacher'
       WHEN EXISTS(SELECT 1 FROM authz.guardian_links l WHERE l.guardian_id = $1 AND l.revoked_at IS NULL) THEN 'guardian'
       ELSE NULL
     END AS role`;
