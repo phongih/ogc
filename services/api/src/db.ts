@@ -1129,18 +1129,22 @@ export interface K12MbBehaviourTable {
   fetched_at: Date;
 }
 /** SP-5a: portfolio items, their files (on the Shared Drive), the access per programme */
-export interface K12PortfolioItemTable {
+export interface K12PortfolioPostTable {
   org_id: string;
   id: string;
-  learner_id: string;
-  kind: "note" | "reflection" | "link" | "file" | "photo" | "video";
   title: string;
   body: string | null;
-  url: string | null;
   on_date: string;
-  privacy: "all" | "family" | "school";
   class_id: string | null;
-  starred: Generated<boolean>;
+  year_id: string | null;
+  status: Generated<"draft" | "pending" | "returned" | "published">;
+  share_students: Generated<boolean>;
+  share_families: Generated<boolean>;
+  review_note: string | null;
+  reviewed_by: string | null;
+  reviewed_name: string | null;
+  reviewed_at: Date | null;
+  published_at: Date | null;
   author_pid: string;
   author_name: string;
   author_role: "staff" | "teacher" | "learner";
@@ -1148,17 +1152,46 @@ export interface K12PortfolioItemTable {
   updated_at: Date;
   hidden_at: Date | null;
 }
-export interface K12PortfolioFileTable {
+export interface K12PortfolioPostLearnerTable {
+  org_id: string;
+  post_id: string;
+  learner_id: string;
+  starred: Generated<boolean>;
+}
+export interface K12PortfolioMediaTable {
   org_id: string;
   id: string;
-  item_id: string;
+  post_id: string;
+  kind: "photo" | "video" | "audio" | "file" | "link";
   name: string;
-  mime: string;
-  size: string | number;
+  mime: string | null;
+  size: string | number | null;
   state: "uploading" | "ready";
   received: Generated<string | number>;
   session: string | null;
   drive_id: string | null;
+  url: string | null;
+  sort: Generated<number>;
+  created_at: Date;
+}
+export interface K12PortfolioCommentTable {
+  org_id: string;
+  id: string;
+  post_id: string;
+  learner_id: string;
+  body: string;
+  author_pid: string;
+  author_name: string;
+  author_role: "staff" | "teacher" | "learner" | "guardian";
+  created_at: Date;
+  hidden_at: Date | null;
+}
+export interface K12PortfolioReactionTable {
+  org_id: string;
+  post_id: string;
+  learner_id: string;
+  principal_id: string;
+  author_name: string;
   created_at: Date;
 }
 export interface K12PortfolioSettingTable {
@@ -1166,7 +1199,8 @@ export interface K12PortfolioSettingTable {
   programme_id: string;
   student_access: "full" | "read" | "none";
   parent_access: "read" | "none";
-  default_privacy: "all" | "family" | "school";
+  share_students: Generated<boolean>;
+  share_families: Generated<boolean>;
   updated_by: string;
   updated_at: Date;
 }
@@ -2148,8 +2182,11 @@ export interface DB {
   k12_core_term_eval: K12CoreTermEvalTable;
   k12_workforce_setting: K12WorkforceSettingTable;
   k12_teacher_contract: K12TeacherContractTable;
-  k12_portfolio_item: K12PortfolioItemTable;
-  k12_portfolio_file: K12PortfolioFileTable;
+  k12_portfolio_post: K12PortfolioPostTable;
+  k12_portfolio_post_learner: K12PortfolioPostLearnerTable;
+  k12_portfolio_media: K12PortfolioMediaTable;
+  k12_portfolio_comment: K12PortfolioCommentTable;
+  k12_portfolio_reaction: K12PortfolioReactionTable;
   k12_portfolio_setting: K12PortfolioSettingTable;
   k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;

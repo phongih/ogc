@@ -1,12 +1,14 @@
-# Portfolio files on the school's Google Shared Drive (SP-5a)
+# Portfolio files on the school's Google Shared Drive (SP-5a, PF-1)
 
-Portfolio notes, reflections and links work without any of this. Photos, files and videos need a
+Portfolio notes, reflections and links work without any of this. Photos, videos, voice notes and
+files need a
 Shared Drive and a service account, as EduOS's IDC and submission archive use (ADR-044 there).
-Until both are set, the portfolio says "Photos, files and videos need the school's Shared Drive".
+Until both are set, the portfolio says "Photos, videos and files need the school's Shared Drive".
 
-What OGC puts on the Drive: `ogc-portfolio/<org id>/<learner id>/<file id>.<ext>`. Folder and file
-names carry ids only, never a person's name; the original file name stays in OGC. OGC never deletes
-for good: a removed item's files go to the Drive's trash.
+What OGC puts on the Drive: `ogc-portfolio/<org id>/<learner id>/<file id>.<ext>` for a post about
+one student, `ogc-portfolio/<org id>/group/<file id>.<ext>` for a post about several (PF-1). Folder
+and file names carry ids only, never a person's name; the original file name stays in OGC. OGC
+never deletes for good: a removed post's files go to the Drive's trash.
 
 ## 1. Google side (owner, in the browser)
 

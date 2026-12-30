@@ -1,9 +1,11 @@
-// SP-5a: Student Profile › Portfolio — the timeline, a note added, a photo sent in chunks.
+// SP-5a / PF-1: Student Profile › Portfolio — the feed, a post with a photo sent in chunks,
+// a comment and a heart on the student's thread, a student's post sent for review.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PortfolioView } from "@ogc/contracts";
+import type { PortfolioPost, PortfolioView } from "@ogc/contracts";
 import { I18nProvider } from "../../i18n";
 import { platformApi } from "../client";
 import { StudentPortfolioTab } from "./StudentPortfolioTab";
@@ -14,51 +16,71 @@ afterEach(() => {
   cleanup();
 });
 
-const view: PortfolioView = {
+const post: PortfolioPost = {
+  id: "p1",
+  title: "Thuyết trình khoa học",
+  body: "Em trình bày rõ ràng.",
+  onDate: "2026-12-10",
+  status: "published",
+  shareStudents: false,
+  shareFamilies: true,
+  classId: "c1",
+  className: "MYP4 Sciences",
+  author: "Thầy Bình",
+  authorRole: "teacher",
+  canEdit: true,
+  canReview: false,
+  review: null,
+  media: [
+    {
+      id: "m1",
+      kind: "link",
+      name: "Slide",
+      mime: null,
+      size: null,
+      state: "ready",
+      received: 0,
+      url: "https://onedrive.live.com/x",
+    },
+  ],
+  learners: [{ id: "l1", name: "Học sinh A" }],
+  learnerId: "l1",
+  starred: false,
+  comments: [],
+  hearts: { count: 0, mine: false, names: [] },
+  canComment: true,
+  createdAt: "2026-12-10T03:00:00Z",
+  publishedAt: "2026-12-10T03:00:00Z",
+};
+const view = (over: Partial<PortfolioView> = {}): PortfolioView => ({
   learner: { id: "l1", name: "Học sinh A" },
   viewer: "school",
   canAdd: true,
-  privacies: ["all", "family", "school"],
-  defaultPrivacy: "family",
+  defaults: { shareStudents: false, shareFamilies: true },
   storage: true,
   classes: [{ id: "c1", name: "MYP4 Sciences" }],
-  items: [
-    {
-      id: "i1",
-      kind: "note",
-      title: "Thuyết trình khoa học",
-      body: "Em trình bày rõ ràng.",
-      url: null,
-      onDate: "2026-12-10",
-      privacy: "family",
-      classId: "c1",
-      className: "MYP4 Sciences",
-      starred: true,
-      author: "Cô Lan",
-      authorRole: "teacher",
-      canEdit: true,
-      files: [],
-      createdAt: "2026-12-10T03:00:00Z",
-    },
-  ],
-};
+  posts: [post],
+  ...over,
+});
 const show = () =>
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <I18nProvider>
-        <StudentPortfolioTab learnerId="l1" />
-      </I18nProvider>
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <I18nProvider>
+          <StudentPortfolioTab learnerId="l1" />
+        </I18nProvider>
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 
 describe("StudentPortfolioTab", () => {
-  it("shows the timeline and sends a photo in chunks", async () => {
-    vi.spyOn(platformApi, "portfolio").mockResolvedValue(view);
-    const add = vi.spyOn(platformApi, "portfolioAdd").mockResolvedValue({
+  it("shows the feed, posts a photo in chunks, comments and hearts on the thread", async () => {
+    vi.spyOn(platformApi, "portfolio").mockResolvedValue(view());
+    const add = vi.spyOn(platformApi, "portfolioPost").mockResolvedValue({
       ok: true,
-      item: { ...view.items[0]!, id: "i2", kind: "photo", files: [] },
+      post: { ...post, id: "p2" },
       uploads: [{ id: "f1", name: "a.jpg", size: 10 }],
       chunk: 4,
     });
@@ -69,26 +91,72 @@ describe("StudentPortfolioTab", () => {
         received: off + b.size,
         done: off + b.size >= 10,
       }));
+    const comment = vi
+      .spyOn(platformApi, "portfolioComment")
+      .mockResolvedValue({ ok: true, id: "k1" });
+    const heart = vi.spyOn(platformApi, "portfolioHeart").mockResolvedValue({ ok: true });
     show();
     expect(await screen.findByText("Thuyết trình khoa học")).toBeTruthy();
-    expect(screen.getByText("MYP4 Sciences")).toBeTruthy();
+    expect(screen.getByText("Slide")).toBeTruthy();
     const u = userEvent.setup();
-    await u.click(screen.getByRole("button", { name: "+ Thêm minh chứng học tập" }));
-    await u.click(screen.getAllByRole("button", { name: /Ảnh tải lên/ }).at(-1)!);
-    await u.type(screen.getByLabelText("Tiêu đề"), "Mô hình núi lửa");
+    await u.type(screen.getByLabelText("Viết bình luận…"), "Rất tốt");
+    await u.click(screen.getByRole("button", { name: "Gửi" }));
+    expect(comment).toHaveBeenCalledWith(expect.anything(), "p1", {
+      learnerId: "l1",
+      body: "Rất tốt",
+    });
+    await u.click(screen.getByRole("button", { name: /♡/ }));
+    expect(heart).toHaveBeenCalledWith(expect.anything(), "p1", { learnerId: "l1", on: true });
+
+    await u.click(screen.getByRole("button", { name: "+ Bài mới" }));
+    await u.type(screen.getByLabelText("Tiêu đề bài đăng"), "Mô hình núi lửa");
     const file = new File([new Uint8Array(10)], "a.jpg", { type: "image/jpeg" });
-    await u.upload(screen.getByLabelText("Tệp"), file);
-    await u.click(screen.getByRole("button", { name: "Thêm vào portfolio" }));
+    await u.upload(screen.getByLabelText("Ảnh"), file);
+    await u.click(screen.getByRole("button", { name: "Đăng" }));
     await waitFor(() => expect(chunk).toHaveBeenCalledTimes(3));
     expect(add).toHaveBeenCalledWith(
       expect.anything(),
-      "l1",
       expect.objectContaining({
-        kind: "photo",
-        privacy: "family",
+        learnerIds: ["l1"],
+        title: "Mô hình núi lửa",
+        status: "publish",
+        shareStudents: false,
+        shareFamilies: true,
         files: [{ name: "a.jpg", mime: "image/jpeg", size: 10 }],
       }),
     );
     expect(chunk.mock.calls.map((c) => c[2])).toEqual([0, 4, 8]);
+  });
+
+  it("a student sends their post to the teacher; the family reads without starring", async () => {
+    vi.spyOn(platformApi, "portfolio").mockResolvedValue(
+      view({ viewer: "learner", posts: [{ ...post, canEdit: false }] }),
+    );
+    const add = vi.spyOn(platformApi, "portfolioPost").mockResolvedValue({
+      ok: true,
+      post: { ...post, id: "p3", status: "pending" },
+      uploads: [],
+      chunk: 4,
+    });
+    show();
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "+ Thêm vào portfolio của em" }));
+    expect(screen.getByText("Giáo viên đọc bài của em trước khi gia đình thấy.")).toBeTruthy();
+    await u.type(screen.getByLabelText("Tiêu đề bài đăng"), "Bài luận");
+    await u.click(screen.getByRole("button", { name: "Gửi cho giáo viên" }));
+    await waitFor(() =>
+      expect(add).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ learnerIds: ["l1"], status: "submit" }),
+      ),
+    );
+    cleanup();
+    vi.spyOn(platformApi, "portfolio").mockResolvedValue(
+      view({ viewer: "guardian", canAdd: false, posts: [{ ...post, canEdit: false }] }),
+    );
+    show();
+    expect(await screen.findByText("Thuyết trình khoa học")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gắn sao|Star/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Bài mới" })).toBeNull();
   });
 });
