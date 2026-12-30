@@ -51,6 +51,8 @@ import type {
   K12PlanView,
   K12ScenarioInput,
   K12ScenarioSummary,
+  K12HiringView,
+  K12PositionView,
   IbAssignResult,
   IbManagerView,
   CoreKind,
@@ -2385,6 +2387,59 @@ export const platformApi = {
       s,
       "DELETE",
       `/v1/workforce/k12/scenarios/${encodeURIComponent(id)}`,
+      undefined,
+    ),
+  // WF-2c: hiring
+  k12Hiring: (s: PlatformSession) => read<K12HiringView>(s, "/v1/workforce/k12/hiring"),
+  k12Position: (s: PlatformSession, id: string) =>
+    read<K12PositionView>(s, `/v1/workforce/k12/hiring/positions/${encodeURIComponent(id)}`),
+  k12PositionCreate: (s: PlatformSession, body: object) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/workforce/k12/hiring/positions",
+      body,
+    ),
+  k12PositionSave: (s: PlatformSession, id: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/workforce/k12/hiring/positions/${encodeURIComponent(id)}`,
+      body,
+    ),
+  k12PositionDelete: (s: PlatformSession, id: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "DELETE",
+      `/v1/workforce/k12/hiring/positions/${encodeURIComponent(id)}`,
+      undefined,
+    ),
+  k12CandidateAdd: (s: PlatformSession, positionId: string, body: object) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/workforce/k12/hiring/positions/${encodeURIComponent(positionId)}/candidates`,
+      body,
+    ),
+  k12CandidateSave: (s: PlatformSession, id: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/workforce/k12/hiring/candidates/${encodeURIComponent(id)}`,
+      body,
+    ),
+  k12CandidateEvent: (s: PlatformSession, id: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/workforce/k12/hiring/candidates/${encodeURIComponent(id)}/events`,
+      body,
+    ),
+  k12CandidateErase: (s: PlatformSession, id: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "DELETE",
+      `/v1/workforce/k12/hiring/candidates/${encodeURIComponent(id)}`,
       undefined,
     ),
   // K12-C1: the school's classes (cards / rows)

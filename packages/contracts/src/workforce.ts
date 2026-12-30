@@ -375,7 +375,11 @@ export interface K12PlanGrade {
   now: number;
   /** from the grade below × retention, plus new students */
   next: number;
+  /** new students (an entry grade: all its students; this year's number unless the school sets it) */
   intake: number;
+  /** a number OGC carried over: an entry grade the school has not set, or a grade whose grade below
+   * has no enrolment this year */
+  estimated: boolean;
   /** the first grade of the programme: its students come from intake only */
   entry: boolean;
   /** the last grade: its students leave the programme */
@@ -436,9 +440,105 @@ export interface K12PlanView {
     hired: number;
     gap: number;
     fte: number;
+    /** the same this year: this year's periods against every teacher now */
+    fteNow: number;
     leaving: number;
     hireFte: number;
     /** groups short of at least half a teacher */
     short: number;
   };
+}
+
+/**
+ * WF-2c (owner 30/12): hiring, after EduOS's Hiring Pipeline. Positions come from the chosen
+ * plan's hires, its gaps, or by hand; candidates move through stages with a log. Candidates'
+ * details are personal data: only staff who manage the workforce see them; candidates not hired
+ * are erased 12 months after their position closes. Nothing is sent to candidates from OGC.
+ */
+export const K12_HIRING_STAGES = [
+  "new",
+  "screening",
+  "interview",
+  "offer",
+  "hired",
+  "rejected",
+  "withdrawn",
+] as const;
+export type K12HiringStage = (typeof K12_HIRING_STAGES)[number];
+export const K12_HIRING_SOURCES = [
+  "referral",
+  "website",
+  "agency",
+  "job_board",
+  "direct",
+  "other",
+] as const;
+export type K12HiringSource = (typeof K12_HIRING_SOURCES)[number];
+export type K12PositionStatus = "open" | "on_hold" | "filled" | "closed";
+export type K12Urgency = "normal" | "high" | "critical";
+export interface K12Position {
+  id: string;
+  title: string;
+  area: string | null;
+  fte: number;
+  urgency: K12Urgency;
+  hireBy: string | null;
+  reason: string | null;
+  status: K12PositionStatus;
+  /** from next year's plan */
+  scenarioId: string | null;
+  hireId: string | null;
+  createdBy: string;
+  createdAt: string;
+  closedAt: string | null;
+  /** candidates by stage */
+  stages: Record<K12HiringStage, number>;
+  /** the next interview (ISO), if any */
+  nextInterview: string | null;
+}
+export interface K12HiringSuggestion {
+  kind: "hire" | "gap";
+  area: string;
+  programme: string;
+  group: string;
+  label: string;
+  fte: number;
+  scenarioId: string;
+  hireId: string | null;
+}
+export interface K12HiringView {
+  positions: K12Position[];
+  /** from the chosen plan: its hires with no position yet, and gaps nothing covers */
+  plan: { id: string; name: string } | null;
+  suggestions: K12HiringSuggestion[];
+  /** subject groups (for a position by hand) */
+  areas: string[];
+  totals: { open: number; candidates: number; interviews: number; offers: number; hired: number };
+}
+export interface K12CandidateEvent {
+  id: string;
+  kind: "added" | "stage" | "note" | "interview";
+  stage: K12HiringStage | null;
+  text: string | null;
+  atTime: string | null;
+  by: string;
+  at: string;
+}
+export interface K12Candidate {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  source: K12HiringSource;
+  cvUrl: string | null;
+  stage: K12HiringStage;
+  interviewAt: string | null;
+  addedAt: string;
+  events: K12CandidateEvent[];
+}
+export interface K12PositionView {
+  position: K12Position;
+  candidates: K12Candidate[];
+  /** when candidates not hired are erased (12 months after the position closes) */
+  eraseOn: string | null;
 }

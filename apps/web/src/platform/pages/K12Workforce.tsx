@@ -31,6 +31,7 @@ import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
 import { WorkforcePlan } from "./K12WorkforcePlan";
+import { WorkforceHiring } from "./K12WorkforceHiring";
 
 const INPUT = "rounded-ogc border border-border bg-surface px-2 py-1 text-sm";
 const BAND: Record<K12LoadBand, { label: string; chip: string; bar: string }> = {
@@ -127,7 +128,7 @@ export function K12WorkforcePage({ onHours }: { onHours?: () => void }) {
   const [filter, setFilter] = useState<Filter>({ kind: "teaching" });
   const [picked, setPicked] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
-  const [view, setView] = useState<"load" | "areas" | "plan">("load");
+  const [view, setView] = useState<"load" | "areas" | "plan" | "hiring">("load");
   const v = q.data;
   const programmes = useMemo(
     () => [...new Set((v?.teachers ?? []).flatMap((x) => x.programmes))].sort(),
@@ -180,7 +181,12 @@ export function K12WorkforcePage({ onHours }: { onHours?: () => void }) {
           [
             ["load", "Teacher load"],
             ["areas", "Subject areas"],
-            ...(v.canManage ? ([["plan", "Next year"]] as const) : []),
+            ...(v.canManage
+              ? ([
+                  ["plan", "Next year"],
+                  ["hiring", "Hiring"],
+                ] as const)
+              : []),
           ] as const
         ).map(([k, label]) => (
           <button
@@ -204,7 +210,9 @@ export function K12WorkforcePage({ onHours }: { onHours?: () => void }) {
           </button>
         ))}
       </div>
-      {view === "plan" ? (
+      {view === "hiring" ? (
+        <WorkforceHiring />
+      ) : view === "plan" ? (
         <WorkforcePlan />
       ) : view === "areas" ? (
         <SubjectAreas v={v} />
