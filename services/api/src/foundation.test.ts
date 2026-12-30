@@ -137,8 +137,9 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0095_ib_advisors.sql",
           "0096_ib_core.sql",
           "0097_ib_projects.sql",
-      "0098_portfolio_posts.sql",
-      "0099_portfolio_tags.sql",
+          "0098_portfolio_posts.sql",
+          "0099_portfolio_tags.sql",
+          "0100_workforce_duties.sql",
         ],
       });
     });

@@ -1246,6 +1246,38 @@ export interface K12TeacherContractTable {
   updated_by: string;
   updated_at: Date;
 }
+/** WF-2a: rates for other duties, duties by hand, the school's exception */
+export interface K12DutyRateTable {
+  org_id: string;
+  code: string;
+  label: string;
+  unit: string;
+  periods: string | number;
+  active: Generated<boolean>;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12DutyItemTable {
+  org_id: string;
+  id: string;
+  teacher_id: string;
+  code: string;
+  label: string | null;
+  quantity: string | number;
+  note: string | null;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12LoadExceptionTable {
+  org_id: string;
+  teacher_id: string;
+  periods: string | number;
+  source: string | null;
+  note: string | null;
+  set_by: string;
+  set_name: string;
+  set_at: Date;
+}
 /** IB-2: MYP Community Engagement and DP CAS */
 export interface K12CoreExperienceTable {
   org_id: string;
@@ -2207,6 +2239,9 @@ export interface DB {
   k12_core_term_eval: K12CoreTermEvalTable;
   k12_workforce_setting: K12WorkforceSettingTable;
   k12_teacher_contract: K12TeacherContractTable;
+  k12_duty_rate: K12DutyRateTable;
+  k12_duty_item: K12DutyItemTable;
+  k12_load_exception: K12LoadExceptionTable;
   k12_portfolio_post: K12PortfolioPostTable;
   k12_portfolio_post_learner: K12PortfolioPostLearnerTable;
   k12_portfolio_media: K12PortfolioMediaTable;

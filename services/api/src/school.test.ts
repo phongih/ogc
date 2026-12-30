@@ -4393,6 +4393,116 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             })
           ).statusCode,
         ).toBe(403);
+        // WF-2a: B duties at the school's rates (auto + by hand); the exception counts in A
+        const w2 = await wf();
+        expect(w2.rates.find((r) => r.code === "homeroom")).toMatchObject({
+          periods: 0.5,
+          auto: true,
+        });
+        const t2 = w2.teachers.find((x) => x.teacherId === busy!.teacherId)!;
+        expect(t2.aPeriods).toBe(t2.periods);
+        expect(t2.exception).toBeNull();
+        expect(w2.areas.areas.length).toBeGreaterThan(0);
+        expect(w2.areas.areas.flatMap((a) => a.subjects).some((x) => x.classes > 0)).toBe(true);
+        // a duty by hand: only a manual code
+        expect(
+          (
+            await admin("POST", `/v1/workforce/k12/teachers/${busy!.teacherId}/duties`, {
+              code: "homeroom",
+              quantity: 1,
+            })
+          ).statusCode,
+        ).toBe(422);
+        expect(
+          (
+            await admin("POST", `/v1/workforce/k12/teachers/${busy!.teacherId}/duties`, {
+              code: "learning_support",
+              quantity: 2,
+              note: "2 nhóm",
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await ben("POST", `/v1/workforce/k12/teachers/${busy!.teacherId}/duties`, {
+              code: "cca",
+              quantity: 1,
+            })
+          ).statusCode,
+        ).toBe(403);
+        // the school's rate changes what B counts
+        expect(
+          (
+            await admin("PUT", "/v1/workforce/k12/rates", {
+              rates: [
+                {
+                  code: "learning_support",
+                  label: "Hỗ trợ học tập",
+                  unit: "each",
+                  periods: 1.5,
+                  active: true,
+                },
+              ],
+            })
+          ).statusCode,
+        ).toBe(200);
+        const t3 = (await wf()).teachers.find((x) => x.teacherId === busy!.teacherId)!;
+        const ls = t3.dutyLines.find((l) => l.code === "learning_support")!;
+        expect(ls).toMatchObject({
+          source: "manual",
+          quantity: 2,
+          rate: 1.5,
+          periods: 3,
+          label: "Hỗ trợ học tập",
+        });
+        expect(t3.bPeriods).toBeGreaterThanOrEqual(3);
+        expect(t3.band).toBe(t2.band);
+        // exception: move that duty into A — out of B, into A and the band
+        expect(
+          (
+            await admin("PUT", `/v1/workforce/k12/teachers/${busy!.teacherId}/exception`, {
+              exception: { periods: 3, source: "auto:nope", note: "Duyệt bởi BGH" },
+            })
+          ).statusCode,
+        ).toBe(422);
+        expect(
+          (
+            await admin("PUT", `/v1/workforce/k12/teachers/${busy!.teacherId}/exception`, {
+              exception: { periods: 3, source: ls.key, note: "Duyệt bởi BGH" },
+            })
+          ).statusCode,
+        ).toBe(200);
+        const t4 = (await wf()).teachers.find((x) => x.teacherId === busy!.teacherId)!;
+        expect(t4.aPeriods).toBe(Math.round((t4.periods + 3) * 10) / 10);
+        expect(t4.exception).toMatchObject({ periods: 3, source: ls.key, note: "Duyệt bởi BGH" });
+        expect(t4.dutyLines.find((l) => l.key === ls.key)!.inA).toBe(true);
+        expect(t4.bPeriods).toBe(Math.round((t3.bPeriods - 3) * 10) / 10);
+        // deleting the duty takes the exception that moved it
+        expect(
+          (await admin("DELETE", `/v1/workforce/k12/duties/${ls.key.slice(5)}`)).statusCode,
+        ).toBe(200);
+        const t5 = (await wf()).teachers.find((x) => x.teacherId === busy!.teacherId)!;
+        expect(t5.exception).toBeNull();
+        expect(t5.dutyLines.some((l) => l.code === "learning_support")).toBe(false);
+        // periods added with a note, then cleared
+        expect(
+          (
+            await admin("PUT", `/v1/workforce/k12/teachers/${busy!.teacherId}/exception`, {
+              exception: { periods: 2, source: null, note: "Dạy bù học kỳ I" },
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect((await wf()).teachers.find((x) => x.teacherId === busy!.teacherId)!.aPeriods).toBe(
+          Math.round((t5.periods + 2) * 10) / 10,
+        );
+        expect(
+          (
+            await admin("PUT", `/v1/workforce/k12/teachers/${busy!.teacherId}/exception`, {
+              exception: null,
+            })
+          ).statusCode,
+        ).toBe(200);
+        await su.query("delete from k12_duty_rate");
       }
       // IB-1: IB Manager — advisors by role; PP only in the last MYP year; OGC's choice stays
       {
