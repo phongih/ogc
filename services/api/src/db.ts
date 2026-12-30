@@ -1278,6 +1278,24 @@ export interface K12LoadExceptionTable {
   set_name: string;
   set_at: Date;
 }
+/** WF-2b: next year's plan */
+export interface K12WfScenarioTable {
+  org_id: string;
+  id: string;
+  name: string;
+  note: string | null;
+  retention: string | number;
+  intake: unknown;
+  lines: unknown;
+  staff: unknown;
+  hires: unknown;
+  chosen: boolean;
+  created_by: string;
+  created_at: Date;
+  updated_by: string;
+  updated_name: string;
+  updated_at: Date;
+}
 /** IB-2: MYP Community Engagement and DP CAS */
 export interface K12CoreExperienceTable {
   org_id: string;
@@ -2242,6 +2260,7 @@ export interface DB {
   k12_duty_rate: K12DutyRateTable;
   k12_duty_item: K12DutyItemTable;
   k12_load_exception: K12LoadExceptionTable;
+  k12_wf_scenario: K12WfScenarioTable;
   k12_portfolio_post: K12PortfolioPostTable;
   k12_portfolio_post_learner: K12PortfolioPostLearnerTable;
   k12_portfolio_media: K12PortfolioMediaTable;

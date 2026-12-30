@@ -73,6 +73,9 @@ import type {
   PortfolioView,
   SchoolClassList,
   K12WorkforceView,
+  K12PlanView,
+  K12ScenarioInput,
+  K12ScenarioSummary,
   IbAssignResult,
   IbManagerView,
   CoreRoster,
@@ -4503,6 +4506,122 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           ).statusCode,
         ).toBe(200);
         await su.query("delete from k12_duty_rate");
+      }
+      // WF-2b: next year's plan — scenarios, classes set by the school, leavers and hires
+      {
+        const made = json<{ ok: boolean; id: string }>(
+          await admin("POST", "/v1/workforce/k12/scenarios", { name: "Kế hoạch 2027-2028" }),
+        );
+        expect(made.ok).toBe(true);
+        expect((await ben("POST", "/v1/workforce/k12/scenarios", { name: "x" })).statusCode).toBe(
+          403,
+        );
+        expect((await ben("GET", "/v1/workforce/k12/scenarios")).statusCode).toBe(404);
+        expect((await mai("GET", `/v1/workforce/k12/scenarios/${made.id}`)).statusCode).toBe(404);
+        const plan = async () =>
+          json<K12PlanView>(await admin("GET", `/v1/workforce/k12/scenarios/${made.id}`));
+        const p0 = await plan();
+        expect(p0.scenario).toMatchObject({ name: "Kế hoạch 2027-2028", retention: 95 });
+        expect(p0.grades.length).toBeGreaterThan(0);
+        const area = p0.areas.find((a) => a.lines.some((l) => l.periods > 0) && a.teachers.length)!;
+        expect(area).toBeTruthy();
+        const line = area.lines.find((l) => l.periods > 0)!;
+        const t = area.teachers[0]!;
+        const body = (o: Partial<K12ScenarioInput>): K12ScenarioInput => ({
+          name: p0.scenario.name,
+          note: null,
+          retention: 95,
+          intake: {},
+          lines: [],
+          staff: [],
+          hires: [],
+          chosen: false,
+          ...o,
+        });
+        // one more class of the line; the teacher leaves; one hire in the group
+        expect(
+          (
+            await admin(
+              "PUT",
+              `/v1/workforce/k12/scenarios/${made.id}`,
+              body({
+                lines: [
+                  {
+                    gradeId: line.gradeId,
+                    subjectId: line.subjectId,
+                    classes: line.classes + 1,
+                    periods: line.periods,
+                  },
+                ],
+              }),
+            )
+          ).statusCode,
+        ).toBe(200);
+        const p1 = await plan();
+        const a1 = p1.areas.find((a) => a.key === area.key)!;
+        expect(a1.demand).toBeCloseTo(area.demand + line.periods, 1);
+        expect(
+          a1.lines.find((l) => l.subjectId === line.subjectId && l.gradeId === line.gradeId)!.set,
+        ).toBe(true);
+        expect(
+          (
+            await admin(
+              "PUT",
+              `/v1/workforce/k12/scenarios/${made.id}`,
+              body({
+                staff: [{ teacherId: t.teacherId, leaving: true, fte: null }],
+                hires: [{ id: "h1", area: area.key, label: "GV mới", fte: 1 }],
+                chosen: true,
+              }),
+            )
+          ).statusCode,
+        ).toBe(200);
+        const p2 = await plan();
+        const a2 = p2.areas.find((a) => a.key === area.key)!;
+        expect(a2.supply).toBeLessThan(area.supply);
+        expect(a2.hired).toBe(p2.standard);
+        expect(a2.teachers.find((x) => x.teacherId === t.teacherId)!.leaving).toBe(true);
+        expect(p2.totals.leaving).toBe(1);
+        expect(a2.fte).toBeCloseTo(a2.gap / p2.standard, 1);
+        // unknown grade refused; one chosen plan at a time
+        expect(
+          (
+            await admin(
+              "PUT",
+              `/v1/workforce/k12/scenarios/${made.id}`,
+              body({ intake: { "00000000-0000-4000-8000-000000000000": 5 } }),
+            )
+          ).statusCode,
+        ).toBe(422);
+        const copy = json<{ id: string }>(
+          await admin("POST", "/v1/workforce/k12/scenarios", {
+            name: "Phương án B",
+            copyOf: made.id,
+          }),
+        );
+        const pc = json<K12PlanView>(await admin("GET", `/v1/workforce/k12/scenarios/${copy.id}`));
+        expect(pc.scenario.hires).toHaveLength(1);
+        expect(pc.scenario.chosen).toBe(false);
+        expect(
+          (
+            await admin(
+              "PUT",
+              `/v1/workforce/k12/scenarios/${copy.id}`,
+              body({ name: "Phương án B", chosen: true }),
+            )
+          ).statusCode,
+        ).toBe(200);
+        const list = json<{ scenarios: K12ScenarioSummary[] }>(
+          await admin("GET", "/v1/workforce/k12/scenarios"),
+        );
+        expect(list.scenarios.filter((x) => x.chosen).map((x) => x.id)).toEqual([copy.id]);
+        expect((await admin("DELETE", `/v1/workforce/k12/scenarios/${copy.id}`)).statusCode).toBe(
+          200,
+        );
+        expect((await admin("DELETE", `/v1/workforce/k12/scenarios/${made.id}`)).statusCode).toBe(
+          200,
+        );
+        expect((await admin("GET", `/v1/workforce/k12/scenarios/${made.id}`)).statusCode).toBe(404);
       }
       // IB-1: IB Manager — advisors by role; PP only in the last MYP year; OGC's choice stays
       {

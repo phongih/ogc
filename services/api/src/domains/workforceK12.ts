@@ -46,7 +46,7 @@ const SHORT: Record<string, string> = {
   gdpt_upper: "MOET",
   cambridge: "Cambridge",
 };
-const shortOf = (preset: string, name: string) =>
+export const shortOf = (preset: string, name: string) =>
   SHORT[preset] ?? (/\bAP\b/.test(name) ? "AP" : name);
 const POSITION: Record<string, string> = {
   academic_manager: "Academic Manager",
@@ -109,23 +109,40 @@ export function bandOf(
   return "shortage";
 }
 
+export type BaseClass = {
+  class_id: string;
+  name: string;
+  teacher_id: string | null;
+  preset: string;
+  programme: string;
+  programme_id: string;
+  year_id: string;
+  grade_id: string | null;
+  students: number;
+  subject_id: string;
+  subject: string;
+  group_name: string;
+};
+
 export async function k12Workforce(tx: TenantTx, c: Caller): Promise<K12WorkforceView> {
+  return (await workforceBase(tx, c)).view;
+}
+
+/** the view, with the classes and their periods a week (WF-2b plans from these) */
+export async function workforceBase(
+  tx: TenantTx,
+  c: Caller,
+): Promise<{
+  view: K12WorkforceView;
+  classes: BaseClass[];
+  perClass: Map<string, { periods: number }>;
+}> {
   const st = await settingsOf(tx);
   const today = new Date(c.now() + 7 * 3600_000).toISOString().slice(0, 10);
   const classes = (
-    await sql<{
-      class_id: string;
-      name: string;
-      teacher_id: string | null;
-      preset: string;
-      programme: string;
-      year_id: string;
-      students: number;
-      subject_id: string;
-      subject: string;
-      group_name: string;
-    }>`
-      select k.class_id, c.name, c.teacher_id, g.preset, g.name as programme, y.id as year_id,
+    await sql<BaseClass>`
+      select k.class_id, c.name, c.teacher_id, g.preset, g.name as programme, g.id as programme_id,
+             y.id as year_id, k.grade_id,
              (select count(*) from roster r where r.class_id = k.class_id)::int as students,
              s.id as subject_id, s.name as subject, s.group_name
         from k12_class k join class c on c.id = k.class_id
@@ -417,7 +434,7 @@ export async function k12Workforce(tx: TenantTx, c: Caller): Promise<K12Workforc
   const totalStandard = r1(teaching.reduce((a, x) => a + x.standard, 0));
   const bands = { over: 0, meet: 0, under: 0, shortage: 0, none: 0 } as Record<K12LoadBand, number>;
   for (const x of out) bands[x.band]++;
-  return {
+  const view: K12WorkforceView = {
     settings: st,
     canManage:
       c.ctx.role === "staff" && authorize(c.ctx, "workforce:manage", { orgId: c.ctx.orgId }).allow,
@@ -432,6 +449,20 @@ export async function k12Workforce(tx: TenantTx, c: Caller): Promise<K12Workforc
     totalB: r1(out.reduce((a, x) => a + x.bPeriods, 0)),
     areas: subjectAreas(classes, perClass, out),
   };
+  return { view, classes, perClass };
+}
+
+/** the subject group of a class; ManageBac's container "Subject groups" (MYP) is no group */
+export function areaOf(k: {
+  preset: string;
+  programme: string;
+  group_name: string;
+  subject: string;
+}): { key: string; programme: string; group: string } {
+  const g = k.group_name.trim();
+  const group = !g || /^subject groups?$/i.test(g) ? k.subject : g;
+  const programme = shortOf(k.preset, k.programme);
+  return { key: `${programme} · ${group}`, programme, group };
 }
 
 /** WF-2a: the periods each subject group needs against its teachers; subjects with one teacher */
@@ -459,8 +490,7 @@ export function subjectAreas(
       );
   const groups = new Map<string, typeof classes>();
   for (const k of classes) {
-    const prog = shortOf(k.preset, k.programme);
-    const key = `${prog} · ${k.group_name.trim() || k.subject}`;
+    const key = areaOf(k).key;
     groups.set(key, [...(groups.get(key) ?? []), k]);
   }
   const areas: K12SubjectArea[] = [...groups.entries()].map(([key, ks]) => {
@@ -482,8 +512,8 @@ export function subjectAreas(
     for (const k of ks) subjects.set(k.subject_id, [...(subjects.get(k.subject_id) ?? []), k]);
     return {
       key,
-      programme: shortOf(first.preset, first.programme),
-      group: first.group_name.trim() || first.subject,
+      programme: areaOf(first).programme,
+      group: areaOf(first).group,
       classes: ks.length,
       unstaffed: ks.filter((k) => !k.teacher_id || !tById.has(k.teacher_id)).length,
       periods: r1(ks.reduce((a, k) => a + (perClass.get(k.class_id)?.periods ?? 0), 0)),

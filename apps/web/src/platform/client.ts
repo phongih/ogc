@@ -48,6 +48,9 @@ import type {
   StudentBehaviour,
   SchoolClassList,
   K12WorkforceView,
+  K12PlanView,
+  K12ScenarioInput,
+  K12ScenarioSummary,
   IbAssignResult,
   IbManagerView,
   CoreKind,
@@ -2357,6 +2360,32 @@ export const platformApi = {
       "PUT",
       `/v1/workforce/k12/teachers/${encodeURIComponent(id)}/exception`,
       body,
+    ),
+  // WF-2b: next year's plan
+  k12Scenarios: (s: PlatformSession) =>
+    read<{ scenarios: K12ScenarioSummary[]; total: number }>(s, "/v1/workforce/k12/scenarios"),
+  k12Scenario: (s: PlatformSession, id: string) =>
+    read<K12PlanView>(s, `/v1/workforce/k12/scenarios/${encodeURIComponent(id)}`),
+  k12ScenarioCreate: (s: PlatformSession, body: { name: string; copyOf?: string }) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/workforce/k12/scenarios",
+      body,
+    ),
+  k12ScenarioSave: (s: PlatformSession, id: string, body: K12ScenarioInput) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/workforce/k12/scenarios/${encodeURIComponent(id)}`,
+      body,
+    ),
+  k12ScenarioDelete: (s: PlatformSession, id: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "DELETE",
+      `/v1/workforce/k12/scenarios/${encodeURIComponent(id)}`,
+      undefined,
     ),
   // K12-C1: the school's classes (cards / rows)
   schoolClasses: (s: PlatformSession, range: "current" | "all") =>

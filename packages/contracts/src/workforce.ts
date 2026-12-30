@@ -317,3 +317,128 @@ export interface K12SubjectAreasView {
   sole: number;
   unstaffed: number;
 }
+
+/**
+ * WF-2b (owner 30/12): next year's plan, after EduOS's Forecast & Simulation. A scenario holds
+ * what the school changes from this year; OGC works out the rest from this year's classes,
+ * timetable and enrolment. Suggestions only: nothing is assigned or published.
+ */
+export interface K12ScenarioLine {
+  gradeId: string | null;
+  subjectId: string;
+  classes: number;
+  periods: number;
+}
+export interface K12ScenarioStaff {
+  teacherId: string;
+  leaving: boolean;
+  /** another FTE next year (null: as now) */
+  fte: number | null;
+}
+export interface K12ScenarioHire {
+  id: string;
+  /** the subject group, as K12SubjectArea.key */
+  area: string;
+  label: string;
+  fte: number;
+}
+export interface K12ScenarioInput {
+  name: string;
+  note: string | null;
+  retention: number;
+  intake: Record<string, number>;
+  lines: K12ScenarioLine[];
+  staff: K12ScenarioStaff[];
+  hires: K12ScenarioHire[];
+  chosen: boolean;
+}
+export interface K12Scenario extends K12ScenarioInput {
+  id: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+export interface K12ScenarioSummary {
+  id: string;
+  name: string;
+  chosen: boolean;
+  updatedBy: string;
+  updatedAt: string;
+  /** teachers' FTE short (+) or spare (−) over all groups */
+  fte: number;
+}
+export interface K12PlanGrade {
+  programme: string;
+  gradeId: string;
+  label: string;
+  number: number;
+  /** students this year */
+  now: number;
+  /** from the grade below × retention, plus new students */
+  next: number;
+  intake: number;
+  /** the first grade of the programme: its students come from intake only */
+  entry: boolean;
+  /** the last grade: its students leave the programme */
+  last: boolean;
+}
+export interface K12PlanLine {
+  gradeId: string | null;
+  grade: string;
+  subjectId: string;
+  subject: string;
+  classesNow: number;
+  periodsNow: number;
+  /** OGC's suggestion: this year's classes × next year's students / this year's */
+  suggested: number;
+  classes: number;
+  periods: number;
+  /** the school changed OGC's suggestion */
+  set: boolean;
+}
+export interface K12PlanArea {
+  key: string;
+  programme: string;
+  group: string;
+  demandNow: number;
+  /** periods a week next year */
+  demand: number;
+  /** teachers who stay, at next year's FTE, in the share of their periods in the group */
+  supply: number;
+  /** planned hires, periods a week */
+  hired: number;
+  /** demand − supply − hired: short (+) or spare (−) */
+  gap: number;
+  /** the gap in FTE (gap / the school's standard) */
+  fte: number;
+  lines: K12PlanLine[];
+  teachers: { teacherId: string; name: string; periods: number; leaving: boolean }[];
+}
+export interface K12PlanView {
+  scenario: K12Scenario;
+  standard: number;
+  grades: K12PlanGrade[];
+  areas: K12PlanArea[];
+  teachers: {
+    teacherId: string;
+    name: string;
+    fte: number;
+    periods: number;
+    areas: string[];
+    leaving: boolean;
+    nextFte: number | null;
+  }[];
+  totals: {
+    studentsNow: number;
+    students: number;
+    demandNow: number;
+    demand: number;
+    supply: number;
+    hired: number;
+    gap: number;
+    fte: number;
+    leaving: number;
+    hireFte: number;
+    /** groups short of at least half a teacher */
+    short: number;
+  };
+}
