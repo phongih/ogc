@@ -161,6 +161,11 @@ async function catalogue(
       select distinct u.id, u.title, coalesce(a.draft->>'title', '') as course, u.position from k12_unit u
         left join authored_course a on a.ref = u.course_ref
        where u.archived_at is null
+         -- this school year's units: a course (ManageBac's by subject and grade) keeps past years'
+         and (u.starts_on is null
+              or exists (select 1 from k12_class k join k12_year y on y.id = k.year_id
+                          where k.class_id = any(${classIds.length ? classIds : [""]}::text[])
+                            and u.starts_on between y.starts_on and y.ends_on))
          and (u.course_ref in (select course_ref from k12_class_course
                                 where class_id = any(${classIds.length ? classIds : [""]}::text[]))
               or u.id in (select unit_id from k12_unit_class
