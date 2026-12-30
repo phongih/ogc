@@ -50,6 +50,9 @@ import type {
   K12WorkforceView,
   IbAssignResult,
   IbManagerView,
+  CoreKind,
+  CoreRoster,
+  CoreWorksheet,
   PortfolioCreated,
   PortfolioSettings,
   PortfolioView,
@@ -2221,6 +2224,53 @@ export const platformApi = {
       "POST",
       "/v1/school/managebac/class-attendance",
       { mode, ...(since ? { since } : {}) },
+    ),
+  // IB-2: MYP Community Engagement and DP CAS
+  coreRoster: (s: PlatformSession, kind: CoreKind) =>
+    read<CoreRoster>(s, `/v1/ib-core/${kind}/roster`),
+  coreWorksheet: (s: PlatformSession, kind: CoreKind, learnerId: string) =>
+    read<CoreWorksheet>(s, `/v1/ib-core/${kind}/learners/${encodeURIComponent(learnerId)}`),
+  coreAddExperience: (s: PlatformSession, kind: CoreKind, learnerId: string, body: object) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/ib-core/${kind}/learners/${encodeURIComponent(learnerId)}/experiences`,
+      body,
+    ),
+  coreAct: (s: PlatformSession, experienceId: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/ib-core/experiences/${encodeURIComponent(experienceId)}`,
+      body,
+    ),
+  coreEntry: (s: PlatformSession, experienceId: string, body: object) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/ib-core/experiences/${encodeURIComponent(experienceId)}/entries`,
+      body,
+    ),
+  coreProgress: (s: PlatformSession, kind: CoreKind, learnerId: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/ib-core/${kind}/learners/${encodeURIComponent(learnerId)}/progress`,
+      body,
+    ),
+  coreTerm: (s: PlatformSession, kind: CoreKind, learnerId: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/ib-core/${kind}/learners/${encodeURIComponent(learnerId)}/term`,
+      body,
+    ),
+  coreApproveAll: (s: PlatformSession, kind: CoreKind, learnerIds: string[]) =>
+    result<{ ok: true; approved: number; skipped: number } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/ib-core/${kind}/approve`,
+      { learnerIds },
     ),
   // IB-1: IB Manager — advisors by programme
   ibManager: (s: PlatformSession, programme?: string) =>

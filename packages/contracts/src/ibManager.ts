@@ -81,3 +81,106 @@ export interface IbAssignResult {
   changed: number;
   skipped: { learnerId: string; reason: string }[];
 }
+
+// ── IB-2: MYP Community Engagement and DP CAS ───────────────────────────────────────────────
+export type CoreKind = "ce" | "cas";
+export type CoreIndicator = "excellent" | "on_track" | "concern";
+export type CoreState = "proposed" | "approved" | "needs_revision" | "complete";
+/**
+ * The seven learning outcomes, in OGC's own short words (MYP service and DP CAS share their
+ * themes): strengths and growth, a new challenge, initiative and planning, perseverance,
+ * collaboration, global engagement, ethics.
+ */
+export const CORE_OUTCOMES: { code: string; label: string }[] = [
+  { code: "LO1", label: "Strengths and growth" },
+  { code: "LO2", label: "A new challenge" },
+  { code: "LO3", label: "Initiative and planning" },
+  { code: "LO4", label: "Perseverance" },
+  { code: "LO5", label: "Working with others" },
+  { code: "LO6", label: "Global engagement" },
+  { code: "LO7", label: "Ethical choices" },
+];
+export const CAS_STRANDS = ["creativity", "activity", "service"] as const;
+export const CORE_PRESET: Record<CoreKind, string> = { ce: "ib_myp", cas: "ib_dp" };
+export const CORE_NAME: Record<CoreKind, string> = {
+  ce: "Community Engagement",
+  cas: "CAS",
+};
+
+export interface CoreEntry {
+  id: string;
+  kind: "reflection" | "evidence" | "meeting" | "comment" | "note";
+  body: string;
+  url: string | null;
+  author: string;
+  authorRole: "learner" | "teacher" | "staff";
+  at: string;
+  mine: boolean;
+}
+export interface CoreExperience {
+  id: string;
+  title: string;
+  description: string | null;
+  plannedHours: number | null;
+  hours: number | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  outcomes: string[];
+  strands: string[];
+  state: CoreState;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  byLearner: boolean;
+  entries: CoreEntry[];
+  /** the caller may edit it (the student while proposed or to revise; the school side) */
+  canEdit: boolean;
+}
+export interface CoreWorksheet {
+  kind: CoreKind;
+  learner: { id: string; name: string };
+  yearId: string;
+  year: string;
+  viewer: "school" | "guardian" | "learner";
+  /** approve, mark outcomes, the indicator, term evaluations */
+  canReview: boolean;
+  /** propose experiences, write reflections and evidence */
+  canWrite: boolean;
+  advisor: string | null;
+  experiences: CoreExperience[];
+  progress: { outcomes: string[]; indicator: CoreIndicator | null; completed: boolean };
+  terms: {
+    id: string;
+    label: string;
+    descriptor: CoreIndicator | null;
+    comment: string | null;
+    by: string | null;
+  }[];
+}
+export interface CoreRosterRow {
+  learnerId: string;
+  name: string;
+  grade: string | null;
+  advisor: string | null;
+  indicator: CoreIndicator | null;
+  completed: boolean;
+  outcomes: number;
+  experiences: number;
+  toReview: number;
+  plannedHours: number;
+  hours: number;
+  reflections: number;
+  evidence: number;
+  meetings: number;
+  /** CAS: experiences per strand */
+  strands: Record<string, number>;
+  lastActivity: string | null;
+}
+export interface CoreRoster {
+  kind: CoreKind;
+  yearId: string | null;
+  year: string | null;
+  programmeId: string | null;
+  canReview: boolean;
+  rows: CoreRosterRow[];
+}

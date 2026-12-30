@@ -71,6 +71,8 @@ import type {
   K12WorkforceView,
   IbAssignResult,
   IbManagerView,
+  CoreRoster,
+  CoreWorksheet,
   StudentAssignments,
   StudentBehaviour,
   StudentAttendance,
@@ -4095,6 +4097,121 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             teacherId: null,
             learnerIds: v.students.map((x) => x.learnerId),
           });
+      }
+      // IB-2: MYP Community Engagement — propose, review, entries, progress, term evaluation
+      {
+        const rr = json<CoreRoster>(await admin("GET", "/v1/ib-core/ce/roster"));
+        expect(rr.yearId).toBeTruthy();
+        expect(rr.rows.length).toBeGreaterThan(0);
+        const lid = rr.rows[0]!.learnerId;
+        const made = json<{ ok: boolean; id: string }>(
+          await admin("POST", `/v1/ib-core/ce/learners/${lid}/experiences`, {
+            title: "Dọn rác bãi biển",
+            plannedHours: 6,
+            outcomes: ["LO2", "LO5"],
+          }),
+        );
+        expect(made.ok).toBe(true);
+        expect(
+          (
+            await admin("POST", `/v1/ib-core/experiences/${made.id}`, {
+              action: "revise",
+              note: "Thêm kế hoạch",
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await admin("POST", `/v1/ib-core/experiences/${made.id}/entries`, {
+              kind: "meeting",
+              body: "Gặp lần 1",
+            })
+          ).statusCode,
+        ).toBe(200);
+        await admin("POST", `/v1/ib-core/experiences/${made.id}/entries`, {
+          kind: "note",
+          body: "riêng",
+        });
+        expect(
+          (
+            await admin("POST", `/v1/ib-core/experiences/${made.id}/entries`, {
+              kind: "reflection",
+              body: "x",
+            })
+          ).statusCode,
+        ).toBe(403);
+        expect(
+          (
+            await admin("PUT", `/v1/ib-core/ce/learners/${lid}/progress`, {
+              outcomes: ["LO2"],
+              indicator: "on_track",
+              completed: false,
+            })
+          ).statusCode,
+        ).toBe(200);
+        const ws = json<CoreWorksheet>(await admin("GET", `/v1/ib-core/ce/learners/${lid}`));
+        expect(ws).toMatchObject({
+          viewer: "school",
+          canReview: true,
+          progress: { outcomes: ["LO2"], indicator: "on_track" },
+        });
+        expect(ws.experiences[0]).toMatchObject({
+          title: "Dọn rác bãi biển",
+          state: "needs_revision",
+          plannedHours: 6,
+        });
+        expect(ws.experiences[0]!.entries.map((e) => e.kind)).toEqual(["meeting", "note"]);
+        if (ws.terms.length) {
+          expect(
+            (
+              await admin("PUT", `/v1/ib-core/ce/learners/${lid}/term`, {
+                termId: ws.terms[0]!.id,
+                descriptor: "excellent",
+                comment: "Tốt",
+              })
+            ).statusCode,
+          ).toBe(200);
+        }
+        const r2 = json<CoreRoster>(await admin("GET", "/v1/ib-core/ce/roster")).rows.find(
+          (r) => r.learnerId === lid,
+        )!;
+        expect(r2).toMatchObject({
+          experiences: 1,
+          plannedHours: 6,
+          meetings: 1,
+          outcomes: 1,
+          indicator: "on_track",
+        });
+        // completed: every outcome, the worksheet locks
+        await admin("PUT", `/v1/ib-core/ce/learners/${lid}/progress`, {
+          outcomes: [],
+          indicator: "excellent",
+          completed: true,
+        });
+        expect(
+          json<CoreWorksheet>(await admin("GET", `/v1/ib-core/ce/learners/${lid}`)).progress
+            .outcomes,
+        ).toHaveLength(7);
+        // a teacher of the student reads (if they reach them) but reviews nothing
+        const tr = await tara("GET", `/v1/ib-core/ce/learners/${lid}`);
+        if (tr.statusCode === 200) expect(json<CoreWorksheet>(tr).canReview).toBe(false);
+        expect(
+          (
+            await tara("PUT", `/v1/ib-core/ce/learners/${lid}/progress`, {
+              outcomes: [],
+              indicator: null,
+              completed: false,
+            })
+          ).statusCode,
+        ).toBeGreaterThanOrEqual(403);
+        if (lid === RC) {
+          const fam = json<CoreWorksheet>(await mai("GET", `/v1/ib-core/ce/learners/${lid}`));
+          expect(fam.viewer).toBe("guardian");
+          expect(fam.experiences[0]!.entries.map((e) => e.kind)).toEqual(["meeting"]);
+        }
+        await su.query(
+          "delete from k12_core_experience; delete from k12_core_progress; delete from k12_core_term_eval",
+        );
       }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(

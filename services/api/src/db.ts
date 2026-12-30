@@ -1188,6 +1188,67 @@ export interface K12TeacherContractTable {
   updated_by: string;
   updated_at: Date;
 }
+/** IB-2: MYP Community Engagement and DP CAS */
+export interface K12CoreExperienceTable {
+  org_id: string;
+  id: string;
+  kind: "ce" | "cas";
+  year_id: string;
+  learner_id: string;
+  title: string;
+  description: string | null;
+  planned_hours: string | number | null;
+  hours: string | number | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  outcomes: Generated<string[]>;
+  strands: Generated<string[]>;
+  state: "proposed" | "approved" | "needs_revision" | "complete";
+  review_note: string | null;
+  reviewed_by: string | null;
+  reviewed_name: string | null;
+  reviewed_at: Date | null;
+  author_pid: string;
+  author_role: "learner" | "teacher" | "staff";
+  created_at: Date;
+  updated_at: Date;
+  hidden_at: Date | null;
+}
+export interface K12CoreEntryTable {
+  org_id: string;
+  id: string;
+  experience_id: string;
+  kind: "reflection" | "evidence" | "meeting" | "comment" | "note";
+  body: string;
+  url: string | null;
+  author_pid: string;
+  author_name: string;
+  author_role: "learner" | "teacher" | "staff";
+  created_at: Date;
+  hidden_at: Date | null;
+}
+export interface K12CoreProgressTable {
+  org_id: string;
+  kind: "ce" | "cas";
+  year_id: string;
+  learner_id: string;
+  outcomes: Generated<string[]>;
+  indicator: "excellent" | "on_track" | "concern" | null;
+  completed: Generated<boolean>;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12CoreTermEvalTable {
+  org_id: string;
+  kind: "ce" | "cas";
+  term_id: string;
+  learner_id: string;
+  descriptor: "excellent" | "on_track" | "concern" | null;
+  comment: string | null;
+  updated_by: string;
+  updated_name: string;
+  updated_at: Date;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -2029,6 +2090,10 @@ export interface DB {
   k12_mb_class_attendance: K12MbClassAttendanceTable;
   k12_mb_class_day: K12MbClassDayTable;
   k12_mb_behaviour: K12MbBehaviourTable;
+  k12_core_experience: K12CoreExperienceTable;
+  k12_core_entry: K12CoreEntryTable;
+  k12_core_progress: K12CoreProgressTable;
+  k12_core_term_eval: K12CoreTermEvalTable;
   k12_workforce_setting: K12WorkforceSettingTable;
   k12_teacher_contract: K12TeacherContractTable;
   k12_portfolio_item: K12PortfolioItemTable;

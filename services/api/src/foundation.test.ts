@@ -135,6 +135,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0093_portfolio.sql",
           "0094_k12_workforce.sql",
           "0095_ib_advisors.sql",
+          "0096_ib_core.sql",
         ],
       });
     });
