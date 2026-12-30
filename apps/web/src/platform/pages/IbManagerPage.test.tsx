@@ -104,3 +104,51 @@ describe("IbManagerPage", () => {
     });
   });
 });
+
+describe("IbManagerPage on a phone", () => {
+  it("shows one card per student with a labelled dropdown per role", async () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: true,
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      vi.spyOn(platformApi, "ibManager").mockResolvedValue(view);
+      const assign = vi
+        .spyOn(platformApi, "ibAssign")
+        .mockResolvedValue({ ok: true, changed: 2, skipped: [] });
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <I18nProvider>
+            <IbManagerPage />
+          </I18nProvider>
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByText("Học sinh B")).toBeTruthy();
+      expect(screen.queryByRole("table")).toBeNull();
+      const u = userEvent.setup();
+      await u.selectOptions(screen.getByLabelText("EE · Học sinh B"), "t2");
+      expect(assign).toHaveBeenLastCalledWith(expect.anything(), {
+        yearId: "y-dp",
+        role: "ee",
+        teacherId: "t2",
+        learnerIds: ["l2"],
+      });
+      await u.click(screen.getByText("Cùng một cố vấn cho mọi học sinh đang hiện"));
+      await u.selectOptions(screen.getByLabelText("Vai trò"), "tok");
+      await u.selectOptions(screen.getByLabelText("Cố vấn"), "t1");
+      await u.click(screen.getByRole("button", { name: /Áp dụng cho mọi học sinh/ }));
+      expect(assign).toHaveBeenLastCalledWith(expect.anything(), {
+        yearId: "y-dp",
+        role: "tok",
+        teacherId: "t1",
+        learnerIds: ["l1", "l2"],
+      });
+    } finally {
+      window.matchMedia = mm;
+    }
+  });
+});

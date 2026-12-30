@@ -5,7 +5,7 @@
  * advisor's students, CSV import with a preview. ManageBac's rows are marked; what is set here is
  * never overwritten by ManageBac.
  */
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ADVISOR_LABEL,
@@ -20,7 +20,16 @@ import {
   type IbManagerStudent,
   type IbManagerView,
 } from "@ogc/contracts";
-import { Button, Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  SCROLL_ROW,
+  Spinner,
+  useNarrow,
+} from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
@@ -76,7 +85,7 @@ export function IbManagerPage() {
         <EmptyState title={t("No IB programme with a current school year.")} />
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className={SCROLL_ROW}>
             {v.programmes.map((p) => (
               <button
                 key={p.id}
@@ -87,7 +96,7 @@ export function IbManagerPage() {
                   if (tab !== "members" && tab !== "advisors" && tab !== "import")
                     setTab("members");
                 }}
-                className={`rounded-ogc-lg border px-4 py-2 text-left text-sm shadow-sm ${
+                className={`shrink-0 rounded-ogc-lg border px-3 py-2 text-left text-sm shadow-sm sm:px-4 ${
                   v.programmeId === p.id
                     ? "border-brand bg-brand-weak font-semibold"
                     : "border-border bg-surface hover:bg-surface-2"
@@ -98,14 +107,14 @@ export function IbManagerPage() {
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
             {v.coverage.map((c) => (
-              <Card key={c.role}>
+              <Card key={c.role} className="!p-3 sm:!p-5">
                 <p className="text-xs uppercase tracking-wide text-muted">
                   {t(ADVISOR_SHORT[c.role])}
                 </p>
                 <p
-                  className={`mt-1 text-2xl font-semibold ${c.assigned < c.students ? "text-amber-ink" : "text-success-ink"}`}
+                  className={`mt-1 text-xl font-semibold sm:text-2xl ${c.assigned < c.students ? "text-amber-ink" : "text-success-ink"}`}
                 >
                   {c.assigned} / {c.students}
                 </p>
@@ -117,7 +126,7 @@ export function IbManagerPage() {
               </Card>
             ))}
           </div>
-          <div role="tablist" className="flex gap-2">
+          <div role="tablist" className={SCROLL_ROW}>
             {(
               [
                 ["members", "Members"],
@@ -133,7 +142,7 @@ export function IbManagerPage() {
                 type="button"
                 aria-selected={tab === k}
                 onClick={() => setTab(k)}
-                className={`rounded-full border px-4 py-1.5 text-sm ${
+                className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-1.5 text-sm ${
                   tab === k
                     ? "border-brand bg-brand-weak font-semibold"
                     : "border-border bg-surface text-muted hover:bg-surface-2"
@@ -203,6 +212,7 @@ function useAssign(v: IbManagerView) {
 
 function Members({ v }: { v: IbManagerView }) {
   const { t } = useI18n();
+  const narrow = useNarrow();
   const [grade, setGrade] = useState("");
   const [find, setFind] = useState("");
   const [missing, setMissing] = useState<AdvisorRole | "">("");
@@ -214,13 +224,13 @@ function Members({ v }: { v: IbManagerView }) {
       (!find.trim() || plain(`${x.name} ${x.studentNo ?? ""}`).includes(plain(find))) &&
       (!missing || (x.roles.includes(missing) && !x.advisors[missing])),
   );
-  const cell = (x: IbManagerStudent, role: AdvisorRole) => {
+  const cell = (x: IbManagerStudent, role: AdvisorRole, wide = false) => {
     if (!x.roles.includes(role)) return <span className="text-xs text-muted">—</span>;
     const a = x.advisors[role];
     return (
-      <span className="flex items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1">
         <select
-          className={`${INPUT} min-w-36 ${a ? "" : "border-amber text-amber-ink"}`}
+          className={`${INPUT} ${wide ? "w-full min-w-0" : "min-w-36"} ${a ? "" : "border-amber text-amber-ink"}`}
           aria-label={`${t(ADVISOR_SHORT[role])} · ${x.name}`}
           disabled={!v.canEdit || busy}
           value={a?.teacherId ?? ""}
@@ -244,18 +254,27 @@ function Members({ v }: { v: IbManagerView }) {
       </span>
     );
   };
+  const applyAll = (r: AdvisorRole, teacherId: string | undefined) => {
+    if (!teacherId) return;
+    const ids = list.filter((x) => x.roles.includes(r)).map((x) => x.learnerId);
+    if (
+      ids.length &&
+      window.confirm(t("Give {n} students this {r}?", { n: ids.length, r: t(ADVISOR_SHORT[r]) }))
+    )
+      void assign(r, teacherId, ids);
+  };
   return (
     <Card className="!p-3">
       <div className="flex flex-wrap items-center gap-2">
         <input
-          className={`${INPUT} min-w-48 flex-1 rounded-full px-3`}
+          className={`${INPUT} w-full rounded-full px-3 sm:w-auto sm:min-w-48 sm:flex-1`}
           placeholder={t("Search students…")}
           aria-label={t("Search students…")}
           value={find}
           onChange={(e) => setFind(e.target.value)}
         />
         <select
-          className={INPUT}
+          className={`${INPUT} min-w-0 flex-1 sm:flex-none`}
           aria-label={t("Grade")}
           value={grade}
           onChange={(e) => setGrade(e.target.value)}
@@ -268,7 +287,7 @@ function Members({ v }: { v: IbManagerView }) {
           ))}
         </select>
         <select
-          className={INPUT}
+          className={`${INPUT} min-w-0 flex-1 sm:flex-none`}
           aria-label={t("Without an advisor")}
           value={missing}
           onChange={(e) => setMissing(e.target.value as AdvisorRole | "")}
@@ -283,82 +302,166 @@ function Members({ v }: { v: IbManagerView }) {
         <span className="text-xs text-muted">{t("{n} students", { n: list.length })}</span>
       </div>
       {msg ? <p className="mt-2 text-sm text-amber-ink">{msg}</p> : null}
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-muted">
-              <th className="py-2 pr-3">{t("Student")}</th>
-              {v.roles.map((r) => (
-                <th key={r} className="pr-3 align-bottom">
-                  <span className="block" title={t(ADVISOR_LABEL[r])}>
-                    {t(ADVISOR_SHORT[r])}
-                  </span>
-                  {v.canEdit ? (
-                    <span className="mt-1 flex items-center gap-1">
-                      <select
-                        className={`${INPUT} max-w-36 text-xs`}
-                        aria-label={t("Same {r} for everyone shown", { r: t(ADVISOR_SHORT[r]) })}
-                        value={bulk[r] ?? ""}
-                        onChange={(e) => setBulk({ ...bulk, [r]: e.target.value })}
-                      >
-                        <option value="">{t("Everyone shown…")}</option>
-                        {v.teachers.map((tt) => (
-                          <option key={tt.id} value={tt.id}>
-                            {tt.name}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        title={t("Apply to everyone shown")}
-                        aria-label={t("Apply {r} to everyone shown", { r: t(ADVISOR_SHORT[r]) })}
-                        disabled={!bulk[r] || busy}
-                        className="rounded-ogc border border-border px-1.5 py-0.5 text-xs disabled:opacity-40"
-                        onClick={() => {
-                          const ids = list
-                            .filter((x) => x.roles.includes(r))
-                            .map((x) => x.learnerId);
-                          if (
-                            ids.length &&
-                            window.confirm(
-                              t("Give {n} students this {r}?", {
-                                n: ids.length,
-                                r: t(ADVISOR_SHORT[r]),
-                              }),
-                            )
-                          )
-                            void assign(r, bulk[r]!, ids);
-                        }}
-                      >
-                        ⬇
-                      </button>
-                    </span>
-                  ) : null}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((x) => (
-              <tr key={x.learnerId} className="border-t border-border">
-                <td className="py-2 pr-3">
-                  <span className="block font-medium">{x.name}</span>
-                  <span className="block text-xs text-muted">
-                    {[x.grade, x.homeroom, x.studentNo].filter(Boolean).join(" · ")}
-                  </span>
-                </td>
+      {narrow ? (
+        <MemberCards v={v} list={list} cell={cell} busy={busy} applyAll={applyAll} />
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted">
+                <th className="py-2 pr-3">{t("Student")}</th>
                 {v.roles.map((r) => (
-                  <td key={r} className="pr-3">
-                    {cell(x, r)}
-                  </td>
+                  <th key={r} className="pr-3 align-bottom">
+                    <span className="block" title={t(ADVISOR_LABEL[r])}>
+                      {t(ADVISOR_SHORT[r])}
+                    </span>
+                    {v.canEdit ? (
+                      <span className="mt-1 flex items-center gap-1">
+                        <select
+                          className={`${INPUT} max-w-36 text-xs`}
+                          aria-label={t("Same {r} for everyone shown", { r: t(ADVISOR_SHORT[r]) })}
+                          value={bulk[r] ?? ""}
+                          onChange={(e) => setBulk({ ...bulk, [r]: e.target.value })}
+                        >
+                          <option value="">{t("Everyone shown…")}</option>
+                          {v.teachers.map((tt) => (
+                            <option key={tt.id} value={tt.id}>
+                              {tt.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          title={t("Apply to everyone shown")}
+                          aria-label={t("Apply {r} to everyone shown", { r: t(ADVISOR_SHORT[r]) })}
+                          disabled={!bulk[r] || busy}
+                          className="rounded-ogc border border-border px-1.5 py-0.5 text-xs disabled:opacity-40"
+                          onClick={() => applyAll(r, bulk[r])}
+                        >
+                          ⬇
+                        </button>
+                      </span>
+                    ) : null}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {!list.length ? <p className="py-3 text-sm text-muted">{t("No student here.")}</p> : null}
-      </div>
+            </thead>
+            <tbody>
+              {list.map((x) => (
+                <tr key={x.learnerId} className="border-t border-border">
+                  <td className="py-2 pr-3">
+                    <span className="block font-medium">{x.name}</span>
+                    <span className="block text-xs text-muted">
+                      {[x.grade, x.homeroom, x.studentNo].filter(Boolean).join(" · ")}
+                    </span>
+                  </td>
+                  {v.roles.map((r) => (
+                    <td key={r} className="pr-3">
+                      {cell(x, r)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!list.length ? <p className="py-3 text-sm text-muted">{t("No student here.")}</p> : null}
+        </div>
+      )}
     </Card>
+  );
+}
+
+/** a phone: one card per student, a labelled dropdown per role, 30 at a time */
+function MemberCards({
+  v,
+  list,
+  cell,
+  busy,
+  applyAll,
+}: {
+  v: IbManagerView;
+  list: IbManagerStudent[];
+  cell: (x: IbManagerStudent, role: AdvisorRole, wide?: boolean) => ReactNode;
+  busy: boolean;
+  applyAll: (r: AdvisorRole, teacherId: string | undefined) => void;
+}) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState(30);
+  const [role, setRole] = useState<AdvisorRole>(v.roles[0]!);
+  const [teacher, setTeacher] = useState("");
+  return (
+    <div className="mt-3 space-y-2">
+      {v.canEdit ? (
+        <details className="rounded-ogc border border-border bg-surface-2 p-2 text-sm">
+          <summary className="cursor-pointer text-xs font-medium">
+            {t("Same advisor for everyone shown")}
+          </summary>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <select
+              className={`${INPUT} min-w-0`}
+              aria-label={t("Role")}
+              value={role}
+              onChange={(e) => setRole(e.target.value as AdvisorRole)}
+            >
+              {v.roles.map((r) => (
+                <option key={r} value={r}>
+                  {t(ADVISOR_SHORT[r])}
+                </option>
+              ))}
+            </select>
+            <select
+              className={`${INPUT} min-w-0`}
+              aria-label={t("Advisor")}
+              value={teacher}
+              onChange={(e) => setTeacher(e.target.value)}
+            >
+              <option value="">{t("Everyone shown…")}</option>
+              {v.teachers.map((tt) => (
+                <option key={tt.id} value={tt.id}>
+                  {tt.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="ghost"
+              className="col-span-2"
+              disabled={!teacher || busy}
+              onClick={() => applyAll(role, teacher)}
+            >
+              {t("Apply to everyone shown")}
+            </Button>
+          </div>
+        </details>
+      ) : null}
+      <ul className="space-y-2">
+        {list.slice(0, shown).map((x) => (
+          <li key={x.learnerId} className="rounded-ogc border border-border p-3">
+            <p className="font-medium">{x.name}</p>
+            <p className="text-xs text-muted">
+              {[x.grade, x.homeroom, x.studentNo].filter(Boolean).join(" · ")}
+            </p>
+            <dl className="mt-2 grid grid-cols-[5.5rem_1fr] items-center gap-x-2 gap-y-1.5 text-sm">
+              {v.roles
+                .filter((r) => x.roles.includes(r))
+                .map((r) => (
+                  <Fragment key={r}>
+                    <dt className="text-xs text-muted" title={t(ADVISOR_LABEL[r])}>
+                      {t(ADVISOR_SHORT[r])}
+                    </dt>
+                    <dd className="min-w-0">{cell(x, r, true)}</dd>
+                  </Fragment>
+                ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+      {list.length > shown ? (
+        <Button variant="ghost" className="w-full" onClick={() => setShown(shown + 30)}>
+          {t("Show more ({n} left)", { n: list.length - shown })}
+        </Button>
+      ) : null}
+      {!list.length ? <p className="py-3 text-sm text-muted">{t("No student here.")}</p> : null}
+    </div>
   );
 }
 

@@ -18,7 +18,7 @@ import {
   type CoreRosterRow,
   type CoreWorksheet,
 } from "@ogc/contracts";
-import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
+import { Button, Card, EmptyState, ErrorState, Spinner, useNarrow } from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
@@ -51,6 +51,7 @@ export function CoreRosterView({ kind }: { kind: CoreKind }) {
   const { t, locale } = useI18n();
   const s = useSignedIn();
   const qc = useQueryClient();
+  const narrow = useNarrow();
   const [view, setView] = useState<"outcomes" | "hours" | "az">("outcomes");
   const [ind, setInd] = useState<CoreIndicator | "tbd" | "">("");
   const [find, setFind] = useState("");
@@ -140,7 +141,7 @@ export function CoreRosterView({ kind }: { kind: CoreKind }) {
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
           <input
-            className={`${INPUT} min-w-48 flex-1 rounded-full px-3`}
+            className={`${INPUT} w-full rounded-full px-3 sm:w-auto sm:min-w-48 sm:flex-1`}
             placeholder={t("Search students…")}
             aria-label={t("Search students…")}
             value={find}
@@ -193,79 +194,135 @@ export function CoreRosterView({ kind }: { kind: CoreKind }) {
           </Button>
         </div>
         {msg ? <p className="mt-2 text-sm text-success-ink">{msg}</p> : null}
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted">
-              <tr>
-                <th className="py-2 pr-2">{t("Student")}</th>
-                <th className="pr-2">{t("Status")}</th>
-                <th className="pr-2">{t("Learning outcomes")}</th>
-                <th className="pr-2">{t("Experiences")}</th>
-                <th className="pr-2">{t("Hours")}</th>
-                <th className="pr-2">{t("Reflections · evidence · meetings")}</th>
-                {kind === "cas" ? <th className="pr-2">C · A · S</th> : null}
-                <th>{t("Last activity")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((x) => (
-                <tr
-                  key={x.learnerId}
-                  className={`cursor-pointer border-t border-border hover:bg-surface-2 ${open === x.learnerId ? "bg-brand-weak" : ""}`}
+        {narrow ? (
+          <ul className="mt-3 space-y-2">
+            {list.map((x) => (
+              <li key={x.learnerId}>
+                <button
+                  type="button"
+                  aria-expanded={open === x.learnerId}
                   onClick={() => setOpen(open === x.learnerId ? null : x.learnerId)}
+                  className={`w-full rounded-ogc border p-3 text-left text-sm ${open === x.learnerId ? "border-brand bg-brand-weak" : "border-border"}`}
                 >
-                  <td className="py-2 pr-2">
-                    <span className="block font-medium">{x.name}</span>
-                    <span className="block text-xs text-muted">
-                      {[x.grade, x.advisor].filter(Boolean).join(" · ")}
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0">
+                      <span className="block font-medium">{x.name}</span>
+                      <span className="block truncate text-xs text-muted">
+                        {[x.grade, x.advisor].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
-                  </td>
-                  <td className="pr-2">
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] ${x.completed ? IND.excellent[1] : IND[key(x)][1]}`}
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${x.completed ? IND.excellent[1] : IND[key(x)][1]}`}
                     >
                       {x.completed ? t("Completed") : t(IND[key(x)][0])}
                     </span>
-                  </td>
-                  <td className="pr-2">
-                    <span className="flex items-center gap-2">
-                      <span className="h-1.5 w-16 rounded-full bg-surface-2">
-                        <span
-                          className="block h-full rounded-full"
-                          style={{ width: `${(x.outcomes / 7) * 100}%`, background: "#1f9d6b" }}
-                        />
-                      </span>
-                      {x.outcomes}/7
+                  </span>
+                  <span className="mt-2 flex items-center gap-2 text-xs">
+                    <span className="h-1.5 flex-1 rounded-full bg-surface-2">
+                      <span
+                        className="block h-full rounded-full"
+                        style={{ width: `${(x.outcomes / 7) * 100}%`, background: "#1f9d6b" }}
+                      />
                     </span>
-                  </td>
-                  <td className="pr-2">
-                    {x.experiences}
+                    LO {x.outcomes}/7
+                  </span>
+                  <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">
+                    <span>
+                      {t("Experiences")}: {x.experiences}
+                    </span>
+                    <span>
+                      {t("Hours")}: {x.hours} / {x.plannedHours}
+                    </span>
                     {x.toReview ? (
-                      <span className="ml-1 rounded-full bg-amber-weak px-1.5 text-[11px] text-amber-ink">
+                      <span className="text-amber-ink">
                         {t("{n} to review", { n: x.toReview })}
                       </span>
                     ) : null}
-                  </td>
-                  <td className="pr-2">
-                    {x.hours} / {x.plannedHours}
-                  </td>
-                  <td className="pr-2">
-                    {x.reflections} · {x.evidence} · {x.meetings}
-                  </td>
-                  {kind === "cas" ? (
-                    <td className="pr-2">
-                      {CAS_STRANDS.map((st) => x.strands[st] ?? 0).join(" · ")}
-                    </td>
-                  ) : null}
-                  <td className="text-xs text-muted">
-                    {x.lastActivity ? new Date(x.lastActivity).toLocaleDateString(locale) : "—"}
-                  </td>
+                  </span>
+                </button>
+              </li>
+            ))}
+            {!list.length ? (
+              <li className="py-3 text-sm text-muted">{t("No student here.")}</li>
+            ) : null}
+          </ul>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted">
+                <tr>
+                  <th className="py-2 pr-2">{t("Student")}</th>
+                  <th className="pr-2">{t("Status")}</th>
+                  <th className="pr-2">{t("Learning outcomes")}</th>
+                  <th className="pr-2">{t("Experiences")}</th>
+                  <th className="pr-2">{t("Hours")}</th>
+                  <th className="pr-2">{t("Reflections · evidence · meetings")}</th>
+                  {kind === "cas" ? <th className="pr-2">C · A · S</th> : null}
+                  <th>{t("Last activity")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {!list.length ? <p className="py-3 text-sm text-muted">{t("No student here.")}</p> : null}
-        </div>
+              </thead>
+              <tbody>
+                {list.map((x) => (
+                  <tr
+                    key={x.learnerId}
+                    className={`cursor-pointer border-t border-border hover:bg-surface-2 ${open === x.learnerId ? "bg-brand-weak" : ""}`}
+                    onClick={() => setOpen(open === x.learnerId ? null : x.learnerId)}
+                  >
+                    <td className="py-2 pr-2">
+                      <span className="block font-medium">{x.name}</span>
+                      <span className="block text-xs text-muted">
+                        {[x.grade, x.advisor].filter(Boolean).join(" · ")}
+                      </span>
+                    </td>
+                    <td className="pr-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] ${x.completed ? IND.excellent[1] : IND[key(x)][1]}`}
+                      >
+                        {x.completed ? t("Completed") : t(IND[key(x)][0])}
+                      </span>
+                    </td>
+                    <td className="pr-2">
+                      <span className="flex items-center gap-2">
+                        <span className="h-1.5 w-16 rounded-full bg-surface-2">
+                          <span
+                            className="block h-full rounded-full"
+                            style={{ width: `${(x.outcomes / 7) * 100}%`, background: "#1f9d6b" }}
+                          />
+                        </span>
+                        {x.outcomes}/7
+                      </span>
+                    </td>
+                    <td className="pr-2">
+                      {x.experiences}
+                      {x.toReview ? (
+                        <span className="ml-1 rounded-full bg-amber-weak px-1.5 text-[11px] text-amber-ink">
+                          {t("{n} to review", { n: x.toReview })}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="pr-2">
+                      {x.hours} / {x.plannedHours}
+                    </td>
+                    <td className="pr-2">
+                      {x.reflections} · {x.evidence} · {x.meetings}
+                    </td>
+                    {kind === "cas" ? (
+                      <td className="pr-2">
+                        {CAS_STRANDS.map((st) => x.strands[st] ?? 0).join(" · ")}
+                      </td>
+                    ) : null}
+                    <td className="text-xs text-muted">
+                      {x.lastActivity ? new Date(x.lastActivity).toLocaleDateString(locale) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!list.length ? (
+              <p className="py-3 text-sm text-muted">{t("No student here.")}</p>
+            ) : null}
+          </div>
+        )}
       </Card>
       {open ? <CoreWorksheetView kind={kind} learnerId={open} /> : null}
     </div>
@@ -711,7 +768,7 @@ function ExperienceCard({ w, x }: { w: CoreWorksheet; x: CoreExperience }) {
             ))}
           </select>
           <textarea
-            className={`${INPUT} min-w-56 flex-1`}
+            className={`${INPUT} w-full sm:w-auto sm:min-w-56 sm:flex-1`}
             rows={2}
             aria-label={t(ENTRY[entryKind]!)}
             placeholder={t(ENTRY[entryKind]!)}
@@ -799,7 +856,7 @@ function TermRow({ w, term }: { w: CoreWorksheet; term: CoreWorksheet["terms"][n
         ))}
       </select>
       <textarea
-        className={`${INPUT} min-w-56 flex-1`}
+        className={`${INPUT} w-full sm:w-auto sm:min-w-56 sm:flex-1`}
         rows={2}
         aria-label={`${t("Comment")} · ${term.label}`}
         value={comment}

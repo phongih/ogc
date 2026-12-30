@@ -16,7 +16,7 @@ import {
   type ProjectRosterRow,
   type ProjectWorksheet,
 } from "@ogc/contracts";
-import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
+import { Button, Card, EmptyState, ErrorState, Spinner, useNarrow } from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
@@ -42,6 +42,7 @@ const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 1
 export function ProjectRosterView({ kind }: { kind: ProjectKind }) {
   const { t, locale } = useI18n();
   const s = useSignedIn();
+  const narrow = useNarrow();
   const [status, setStatus] = useState<ProjectRosterRow["status"] | "overdue" | "">("");
   const [find, setFind] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -127,7 +128,7 @@ export function ProjectRosterView({ kind }: { kind: ProjectKind }) {
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
           <input
-            className={`${INPUT} min-w-48 flex-1 rounded-full px-3`}
+            className={`${INPUT} w-full rounded-full px-3 sm:w-auto sm:min-w-48 sm:flex-1`}
             placeholder={t("Search students or titles…")}
             aria-label={t("Search students or titles…")}
             value={find}
@@ -143,94 +144,164 @@ export function ProjectRosterView({ kind }: { kind: ProjectKind }) {
           </Button>
         </div>
         {deadlines ? <DeadlinesForm kind={kind} yearId={r.yearId} initial={r.deadlines} /> : null}
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted">
-              <tr>
-                <th className="py-2 pr-2">{t("Student")}</th>
-                <th className="pr-2">{t("Title")}</th>
-                <th className="pr-2">{t("Status")}</th>
-                <th className="pr-2">{t("Milestones")}</th>
-                <th className="pr-2">{t("Next milestone")}</th>
-                <th className="pr-2">{t("Meetings")}</th>
-                {grades.length ? <th className="pr-2">{t("Grades")}</th> : null}
-                <th>{t("Last activity")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((x) => {
-                const late = !!x.next?.dueOn && x.next.dueOn < today();
-                return (
-                  <tr
-                    key={x.learnerId}
-                    className={`cursor-pointer border-t border-border hover:bg-surface-2 ${open === x.learnerId ? "bg-brand-weak" : ""}`}
+        {narrow ? (
+          <ul className="mt-3 space-y-2">
+            {list.map((x) => {
+              const late = !!x.next?.dueOn && x.next.dueOn < today();
+              return (
+                <li key={x.learnerId}>
+                  <button
+                    type="button"
+                    aria-expanded={open === x.learnerId}
                     onClick={() => setOpen(open === x.learnerId ? null : x.learnerId)}
+                    className={`w-full rounded-ogc border p-3 text-left text-sm ${open === x.learnerId ? "border-brand bg-brand-weak" : "border-border"}`}
                   >
-                    <td className="py-2 pr-2">
-                      <span className="block font-medium">{x.name}</span>
-                      <span className="block text-xs text-muted">
-                        {[x.grade, x.supervisor, x.group].filter(Boolean).join(" · ")}
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="min-w-0">
+                        <span className="block font-medium">{x.name}</span>
+                        <span className="block truncate text-xs text-muted">
+                          {[x.grade, x.supervisor, x.group].filter(Boolean).join(" · ")}
+                        </span>
                       </span>
-                    </td>
-                    <td className="max-w-56 truncate pr-2" title={x.title ?? ""}>
-                      {x.title ?? <span className="text-muted">—</span>}
-                    </td>
-                    <td className="pr-2">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] ${STATUS[x.status][1]}`}
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${STATUS[x.status][1]}`}
                       >
                         {t(STATUS[x.status][0])}
                       </span>
-                    </td>
-                    <td className="pr-2">
-                      <span className="flex items-center gap-2">
-                        <span className="h-1.5 w-16 rounded-full bg-surface-2">
-                          <span
-                            className="block h-full rounded-full"
-                            style={{
-                              width: `${(x.done / Math.max(1, x.total)) * 100}%`,
-                              background: "#1f9d6b",
-                            }}
-                          />
-                        </span>
-                        {x.done}/{x.total}
+                    </span>
+                    {x.title ? <span className="mt-1 block truncate">{x.title}</span> : null}
+                    <span className="mt-2 flex items-center gap-2 text-xs">
+                      <span className="h-1.5 flex-1 rounded-full bg-surface-2">
+                        <span
+                          className="block h-full rounded-full"
+                          style={{
+                            width: `${(x.done / Math.max(1, x.total)) * 100}%`,
+                            background: "#1f9d6b",
+                          }}
+                        />
                       </span>
-                    </td>
-                    <td className="pr-2 text-xs">
+                      {x.done}/{x.total}
+                    </span>
+                    <span className="mt-1 flex flex-wrap gap-x-3 text-xs">
                       {x.next ? (
-                        <>
-                          <span className="block">{t(x.next.label)}</span>
-                          {x.next.dueOn ? (
-                            <span className={late ? "text-danger" : "text-muted"}>
-                              {new Date(x.next.dueOn).toLocaleDateString(locale)}
-                            </span>
-                          ) : null}
-                        </>
+                        <span className={late ? "text-danger" : "text-muted"}>
+                          {t(x.next.label)}
+                          {x.next.dueOn
+                            ? ` · ${new Date(x.next.dueOn).toLocaleDateString(locale)}`
+                            : ""}
+                        </span>
                       ) : (
                         <span className="text-success-ink">{t("All done")}</span>
                       )}
                       {x.overdue ? (
-                        <span className="ml-1 rounded-full bg-danger-weak px-1.5 text-[11px] text-danger">
-                          {t("{n} overdue", { n: x.overdue })}
+                        <span className="text-danger">{t("{n} overdue", { n: x.overdue })}</span>
+                      ) : null}
+                      {grades.some((g) => x.grades[g.key] !== undefined) ? (
+                        <span className="text-muted">
+                          {grades.map((g) => x.grades[g.key] ?? "–").join(" · ")}
                         </span>
                       ) : null}
-                    </td>
-                    <td className="pr-2">{x.meetings}</td>
-                    {grades.length ? (
-                      <td className="pr-2">
-                        {grades.map((g) => x.grades[g.key] ?? "–").join(" · ")}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {!list.length ? (
+              <li className="py-3 text-sm text-muted">{t("No student here.")}</li>
+            ) : null}
+          </ul>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted">
+                <tr>
+                  <th className="py-2 pr-2">{t("Student")}</th>
+                  <th className="pr-2">{t("Title")}</th>
+                  <th className="pr-2">{t("Status")}</th>
+                  <th className="pr-2">{t("Milestones")}</th>
+                  <th className="pr-2">{t("Next milestone")}</th>
+                  <th className="pr-2">{t("Meetings")}</th>
+                  {grades.length ? <th className="pr-2">{t("Grades")}</th> : null}
+                  <th>{t("Last activity")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((x) => {
+                  const late = !!x.next?.dueOn && x.next.dueOn < today();
+                  return (
+                    <tr
+                      key={x.learnerId}
+                      className={`cursor-pointer border-t border-border hover:bg-surface-2 ${open === x.learnerId ? "bg-brand-weak" : ""}`}
+                      onClick={() => setOpen(open === x.learnerId ? null : x.learnerId)}
+                    >
+                      <td className="py-2 pr-2">
+                        <span className="block font-medium">{x.name}</span>
+                        <span className="block text-xs text-muted">
+                          {[x.grade, x.supervisor, x.group].filter(Boolean).join(" · ")}
+                        </span>
                       </td>
-                    ) : null}
-                    <td className="text-xs text-muted">
-                      {x.lastActivity ? new Date(x.lastActivity).toLocaleDateString(locale) : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!list.length ? <p className="py-3 text-sm text-muted">{t("No student here.")}</p> : null}
-        </div>
+                      <td className="max-w-56 truncate pr-2" title={x.title ?? ""}>
+                        {x.title ?? <span className="text-muted">—</span>}
+                      </td>
+                      <td className="pr-2">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] ${STATUS[x.status][1]}`}
+                        >
+                          {t(STATUS[x.status][0])}
+                        </span>
+                      </td>
+                      <td className="pr-2">
+                        <span className="flex items-center gap-2">
+                          <span className="h-1.5 w-16 rounded-full bg-surface-2">
+                            <span
+                              className="block h-full rounded-full"
+                              style={{
+                                width: `${(x.done / Math.max(1, x.total)) * 100}%`,
+                                background: "#1f9d6b",
+                              }}
+                            />
+                          </span>
+                          {x.done}/{x.total}
+                        </span>
+                      </td>
+                      <td className="pr-2 text-xs">
+                        {x.next ? (
+                          <>
+                            <span className="block">{t(x.next.label)}</span>
+                            {x.next.dueOn ? (
+                              <span className={late ? "text-danger" : "text-muted"}>
+                                {new Date(x.next.dueOn).toLocaleDateString(locale)}
+                              </span>
+                            ) : null}
+                          </>
+                        ) : (
+                          <span className="text-success-ink">{t("All done")}</span>
+                        )}
+                        {x.overdue ? (
+                          <span className="ml-1 rounded-full bg-danger-weak px-1.5 text-[11px] text-danger">
+                            {t("{n} overdue", { n: x.overdue })}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="pr-2">{x.meetings}</td>
+                      {grades.length ? (
+                        <td className="pr-2">
+                          {grades.map((g) => x.grades[g.key] ?? "–").join(" · ")}
+                        </td>
+                      ) : null}
+                      <td className="text-xs text-muted">
+                        {x.lastActivity ? new Date(x.lastActivity).toLocaleDateString(locale) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!list.length ? (
+              <p className="py-3 text-sm text-muted">{t("No student here.")}</p>
+            ) : null}
+          </div>
+        )}
       </Card>
       {open ? <ProjectSheet key={open} kind={kind} learnerId={open} /> : null}
     </div>
@@ -618,7 +689,7 @@ function Entries({ w, act }: { w: ProjectWorksheet; act: Act }) {
             ))}
           </select>
           <textarea
-            className={`${INPUT} min-w-56 flex-1`}
+            className={`${INPUT} w-full sm:w-auto sm:min-w-56 sm:flex-1`}
             rows={2}
             aria-label={t(ENTRY[entryKind]!)}
             placeholder={t(ENTRY[entryKind]!)}
@@ -629,7 +700,7 @@ function Entries({ w, act }: { w: ProjectWorksheet; act: Act }) {
           {entryKind === "evidence" ? (
             <>
               <input
-                className={`${INPUT} min-w-40`}
+                className={`${INPUT} w-full sm:w-auto sm:min-w-40`}
                 aria-label={t("Link (https://…)")}
                 placeholder="https://"
                 value={url}
@@ -637,7 +708,7 @@ function Entries({ w, act }: { w: ProjectWorksheet; act: Act }) {
               />
               {w.portfolio.length ? (
                 <select
-                  className={`${INPUT} max-w-56`}
+                  className={`${INPUT} w-full sm:w-auto sm:max-w-56`}
                   aria-label={t("From the portfolio")}
                   value={item}
                   onChange={(e) => setItem(e.target.value)}
