@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   AttendanceSummaryRow,
+  ClassPeriodAttendance,
   ClassInfo,
   ClassTask,
   ClassTasksView,
@@ -443,6 +444,127 @@ export function ClassAttendanceTab({
         ))}
       </p>
     </Card>
+  );
+}
+
+/** SP-2c: a ManageBac class's period attendance, read only: the latest class-days and the year */
+export function ClassPeriodAttendanceView({ v }: { v: ClassPeriodAttendance }) {
+  const { t } = useI18n();
+  const cols = v.days.flatMap((d) => d.labels.map((l) => ({ date: d.date, label: l })));
+  const at = new Map(v.cells.map((c) => [`${c.learnerId}|${c.date}|${c.label}`, c.mark]));
+  const sum = new Map(v.summary.map((r) => [r.learnerId, r]));
+  return (
+    <>
+      <Card>
+        <h2 className="font-semibold">{t("Period attendance · ManageBac")}</h2>
+        <p className="mb-3 text-xs text-muted">
+          {t("Read only, from ManageBac's class attendance: the latest {n} days with marks.", {
+            n: v.days.length,
+          })}
+        </p>
+        {cols.length ? (
+          <div className="-mx-2 overflow-x-auto">
+            <table className="text-sm">
+              <thead>
+                <tr className="text-left text-muted">
+                  <th className="sticky left-0 z-10 bg-surface px-2 py-1 font-medium">
+                    {t("Student")}
+                  </th>
+                  {cols.map((c) => (
+                    <th
+                      key={`${c.date}|${c.label}`}
+                      className="px-1 py-1 text-center text-xs font-medium"
+                      title={c.date}
+                    >
+                      {c.date.slice(8)}/{c.date.slice(5, 7)}
+                      <span className="block text-[10px]">{c.label}</span>
+                    </th>
+                  ))}
+                  <th className="px-2 py-1 text-right font-medium">{t("Attended")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.learners.map((l) => {
+                  const r = sum.get(l.id);
+                  return (
+                    <tr key={l.id} className="border-t border-border">
+                      <td className="sticky left-0 z-10 max-w-[12rem] truncate bg-surface px-2 py-1.5 font-medium">
+                        {l.name}
+                      </td>
+                      {cols.map((c) => {
+                        const m = at.get(`${l.id}|${c.date}|${c.label}`);
+                        return (
+                          <td key={`${c.date}|${c.label}`} className="px-1 py-1 text-center">
+                            {m ? (
+                              <span
+                                title={t(CELL[m]!.label)}
+                                className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-xs font-semibold ${CELL[m]!.cls}`}
+                              >
+                                {CELL[m]!.sym}
+                              </span>
+                            ) : (
+                              <span className="text-muted">·</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td
+                        className={`px-2 py-1.5 text-right ${r && r.rate !== null && r.rate < 80 ? "font-semibold text-danger" : ""}`}
+                      >
+                        {r?.rate == null ? "—" : `${r.rate}%`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">{t("No period marked in ManageBac yet.")}</p>
+        )}
+      </Card>
+      <div className="mt-4">
+        <Card>
+          <h2 className="font-semibold">{t("Attendance summary")}</h2>
+          <p className="mb-2 text-xs text-muted">
+            {t("Every period read from ManageBac this school year ({n} class-days).", {
+              n: v.daysRead,
+            })}
+          </p>
+          <div className="-mx-2 overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead>
+                <tr className="text-left text-muted">
+                  <th className="px-2 py-1 font-medium">{t("Student")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Present")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Late")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Unexcused")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Excused")}</th>
+                  <th className="px-2 py-1 font-medium">{t("Attended")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.learners.map((l) => {
+                  const r = sum.get(l.id);
+                  return (
+                    <tr key={l.id} className="border-t border-border">
+                      <td className="px-2 py-1.5 font-medium">{l.name}</td>
+                      <td className="px-2 py-1.5">{r?.present ?? 0}</td>
+                      <td className="px-2 py-1.5">{r?.late ?? 0}</td>
+                      <td className={`px-2 py-1.5 ${r?.absent ? "text-danger" : ""}`}>
+                        {r?.absent ?? 0}
+                      </td>
+                      <td className="px-2 py-1.5">{r?.excused ?? 0}</td>
+                      <td className="px-2 py-1.5">{r?.rate == null ? "—" : `${r.rate}%`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+    </>
   );
 }
 

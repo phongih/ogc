@@ -1812,3 +1812,28 @@ export interface ClassAttendanceRead {
   removed: number;
   unread: number;
 }
+
+/** SP-2c: a class's period attendance read from ManageBac (read only), the latest class-days */
+export interface ClassPeriodAttendance {
+  /** class-days read from ManageBac in all (0: nothing read yet) */
+  daysRead: number;
+  /** the latest days with marks, oldest first, and their periods */
+  days: { date: string; labels: string[] }[];
+  learners: { id: string; name: string }[];
+  cells: {
+    learnerId: string;
+    date: string;
+    label: string;
+    mark: "present" | "late" | "absent" | "excused";
+  }[];
+  /** the school year to today, every period read */
+  summary: {
+    learnerId: string;
+    recorded: number;
+    present: number;
+    late: number;
+    absent: number;
+    excused: number;
+    rate: number | null;
+  }[];
+}

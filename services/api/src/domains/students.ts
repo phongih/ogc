@@ -18,6 +18,7 @@
 import {
   authorize,
   computeConfidence,
+  INTEL_STEPS,
   DEFAULT_SUPPORT_THRESHOLDS,
   seedProfile,
   skillLabel,
@@ -40,6 +41,7 @@ import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { sql } from "kysely";
 import { academicScope, scopeClasses } from "./academicScope.js";
+import { homeroomSummaries, type HomeroomSummary } from "./attendanceIntel.js";
 import { tuitionByLearner } from "./billing.js";
 import {
   assessableFor,
@@ -341,6 +343,58 @@ export async function loadInputs(tx: TenantTx, orgId: string): Promise<Inputs> {
   };
 }
 
+/**
+ * K-12: homeroom days take the place of session marks on the card; the session-based attendance
+ * evidence gives way to the school's follow-up rules (support = intervention, watch = monitor).
+ */
+export function withHomeroom(card: StudentCard, h: HomeroomSummary): StudentCard {
+  const evidence = card.care.evidence.filter(
+    (e) => e.kind !== "absence_streak" && e.kind !== "low_attendance",
+  );
+  const recs = card.recommendations.filter(
+    (r) => r.kind !== "absence_streak" && r.kind !== "low_attendance",
+  );
+  for (const w of h.warnings) {
+    evidence.push({
+      level: INTEL_STEPS[w.code].level === "intervention" ? "support" : "watch",
+      kind: "attendance_rule",
+      text:
+        w.code === "LOW_ATTENDANCE"
+          ? `Attendance ${w.value}% of homeroom days (school rule: under ${w.threshold}%)`
+          : w.code === "UNEXCUSED_ABSENCE"
+            ? `Unexcused absence ${w.value} days (school rule: ${w.threshold})`
+            : w.code === "FREQUENT_ABSENCE"
+              ? `Absent ${w.value} days, excused or not (school rule: ${w.threshold})`
+              : `Late ${w.value} days (school rule: ${w.threshold})`,
+    });
+  }
+  if (h.warnings.length && !recs.some((r) => r.kind === "attendance_rule"))
+    recs.push({
+      kind: "attendance_rule",
+      text: INTEL_STEPS[h.warnings[0]!.code].step,
+      link: `/students/${encodeURIComponent(card.learnerId)}`,
+    });
+  const order = { support: 0, watch: 1 } as const;
+  const level = evidence.some((e) => e.level === "support")
+    ? "support"
+    : evidence.length
+      ? "watch"
+      : "ok";
+  return {
+    ...card,
+    attendance: {
+      present: h.present,
+      late: h.late,
+      absent: h.unexcused + h.excused,
+      marked: h.recorded,
+      pct: h.rate === null ? null : Math.round(h.rate),
+      recent: h.recent.filter((m) => m !== "excused") as ("present" | "late" | "absent")[],
+    },
+    care: { level, evidence: evidence.sort((a, b) => order[a.level] - order[b.level]) },
+    recommendations: recs,
+  };
+}
+
 export function registerStudents(app: Api): void {
   const may = (c: Caller, action: "students:view" | "billing:manage", centerId: string) =>
     authorize(c.ctx, action, { orgId: c.ctx.orgId, centerId }).allow;
@@ -395,9 +449,16 @@ export function registerStudents(app: Api): void {
       const tuition = staff ? await tuitionByLearner(tx, now) : null;
       const care = await careThresholds(tx);
       const order = { support: 0, watch: 1, ok: 2 } as const;
+      // K-12 (owner 30/12): the card's attendance is the homeroom days (ManageBac's mirror or
+      // OGC's), and the school's follow-up rules are its attendance evidence
+      const homeroom = await homeroomSummaries(
+        tx,
+        [...byLearner.keys()],
+        new Date(now + 7 * 3600_000).toISOString().slice(0, 10),
+      );
       return [...byLearner.entries()]
-        .map(([learnerId, own]) =>
-          cardFor(
+        .map(([learnerId, own]) => {
+          const card = cardFor(
             x,
             learnerId,
             own,
@@ -408,8 +469,10 @@ export function registerStudents(app: Api): void {
             staff,
             care,
             now,
-          ),
-        )
+          );
+          const h = homeroom.get(learnerId);
+          return h ? withHomeroom(card, h) : card;
+        })
         .sort((a, b) => order[a.care.level] - order[b.care.level] || a.name.localeCompare(b.name));
     }),
   );

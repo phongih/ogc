@@ -47,7 +47,7 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/sessions\//, need: ["schedule:manage"] },
   {
     m: /^GET$/,
-    p: /^\/v1\/classes\/:id\/(info|sessions|attendance-summary|attendance-grid|units|tasks)$/,
+    p: /^\/v1\/classes\/:id\/(info|sessions|attendance-summary|attendance-grid|period-attendance|units|tasks)$/,
     need: ["students:view"],
   },
   { p: /^\/v1\/classes\/:id\/course$/, need: "academic" },

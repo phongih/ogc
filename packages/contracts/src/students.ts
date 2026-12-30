@@ -21,7 +21,9 @@ export type CareKind =
   | "speaking_returned"
   | "makeup_overdue"
   | "makeup_due"
-  | "no_practice";
+  | "no_practice"
+  /** K-12: the school's attendance follow-up rules (Attendance Intelligence) */
+  | "attendance_rule";
 
 export interface CareEvidence {
   level: Exclude<CareLevel, "ok">;

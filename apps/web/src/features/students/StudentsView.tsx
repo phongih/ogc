@@ -309,7 +309,7 @@ function StudentCardView({
                 key={i}
                 className={`rounded-xl px-2.5 py-1 text-xs ${e.level === "support" ? "bg-danger-weak text-danger" : e.level === "watch" ? "bg-amber-weak text-amber-ink" : "bg-surface-2"}`}
               >
-                {e.text}
+                {e.kind === "attendance_rule" ? ruleText(e.text, t) : e.text}
               </li>
             ))}
           </ul>
@@ -363,7 +363,7 @@ function StudentCardView({
                   <li key={r.kind}>
                     {r.link ? (
                       <Link className="text-brand underline" to={r.link}>
-                        {r.text}
+                        {r.kind === "attendance_rule" ? t(r.text) : r.text}
                       </Link>
                     ) : (
                       r.text
@@ -387,4 +387,31 @@ function StudentCardView({
       </div>
     </section>
   );
+}
+
+/** K-12: the school's attendance rules, as the API words them, in the reader's language */
+const RULE_TEXTS: [RegExp, string][] = [
+  [/^Late (\d+) days \(school rule: (\d+)\)$/, "Late {n} days (school rule: {r})"],
+  [
+    /^Unexcused absence (\d+) days \(school rule: (\d+)\)$/,
+    "Unexcused absence {n} days (school rule: {r})",
+  ],
+  [
+    /^Absent (\d+) days, excused or not \(school rule: (\d+)\)$/,
+    "Absent {n} days, excused or not (school rule: {r})",
+  ],
+  [
+    /^Attendance ([\d.]+)% of homeroom days \(school rule: under ([\d.]+)%\)$/,
+    "Attendance {n}% of homeroom days (school rule: under {r}%)",
+  ],
+];
+function ruleText(
+  text: string,
+  t: (k: string, v?: Record<string, string | number>) => string,
+): string {
+  for (const [re, key] of RULE_TEXTS) {
+    const m = re.exec(text);
+    if (m) return t(key, { n: m[1]!, r: m[2]! });
+  }
+  return text;
 }
