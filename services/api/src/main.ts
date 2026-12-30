@@ -5,6 +5,7 @@ import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { startMbSync } from "./domains/mbSync.js";
 import { unsplashClient } from "./unsplash.js";
+import { driveFromEnv } from "./gdrive.js";
 
 function need(name: string): string {
   const v = process.env[name];
@@ -68,6 +69,15 @@ const app = buildApi({
       })()
     : {}),
   secretsKey: parseSecretsKey(process.env.OGC_SECRETS_KEY),
+  // SP-5a: portfolio files on the school's Shared Drive (OGC_PORTFOLIO_DRIVE_ID + the key file)
+  drive: (() => {
+    const d = driveFromEnv(process.env);
+    if (!d && process.env.OGC_PORTFOLIO_DRIVE_ID)
+      console.error(
+        "portfolio: OGC_PORTFOLIO_DRIVE_ID is set but the Drive key file cannot be read",
+      );
+    return d;
+  })(),
   // OGC-ADR-056: both or neither.
   ...(process.env.OGC_PLATFORM_ORG_ID
     ? (() => {

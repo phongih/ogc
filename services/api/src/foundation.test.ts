@@ -132,6 +132,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0090_mb_class_attendance.sql",
           "0091_task_dropbox.sql",
           "0092_mb_behaviour.sql",
+          "0093_portfolio.sql",
         ],
       });
     });
