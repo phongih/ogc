@@ -307,6 +307,7 @@ export function registerMbUnits(app: Api, deps: MbUnitsDeps): void {
               category: t.category,
               due_at: t.dueAt ? new Date(t.dueAt) : null,
               notes: t.notes,
+              dropbox: t.dropbox,
               fetched_at: now,
             };
             await tx

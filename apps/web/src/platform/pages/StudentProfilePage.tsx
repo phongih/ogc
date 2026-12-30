@@ -15,8 +15,9 @@ import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
 import { Avatar } from "../avatars";
 import { useChildren } from "../children";
+import { StudentAssignmentsTab } from "./StudentAssignmentsTab";
 
-type Tab = "overview" | "parents" | "classes" | "attendance";
+type Tab = "overview" | "parents" | "classes" | "attendance" | "assignments";
 const dmy = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const ROLE: Record<StudentProfile["advisers"][number]["role"], string> = {
   homeroom: "Homeroom adviser",
@@ -181,6 +182,7 @@ function StudentProfileView({ id }: { id: string }) {
             ["parents", "Parents"],
             ["classes", "Classes"],
             ["attendance", "Attendance"],
+            ["assignments", "Assignments"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -207,6 +209,8 @@ function StudentProfileView({ id }: { id: string }) {
         <Parents p={p} />
       ) : tab === "attendance" ? (
         <AttendanceTab p={p} />
+      ) : tab === "assignments" ? (
+        <StudentAssignmentsTab learnerId={l.id} side={p.side} />
       ) : (
         <Classes p={p} />
       )}

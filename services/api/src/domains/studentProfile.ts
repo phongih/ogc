@@ -10,7 +10,12 @@
  */
 import { sql } from "kysely";
 import { z } from "zod";
-import type { StudentAttendance, StudentProfile } from "@ogc/contracts";
+import type {
+  AssignmentState,
+  StudentAssignments,
+  StudentAttendance,
+  StudentProfile,
+} from "@ogc/contracts";
 import { rulesOf, warningsOf } from "./attendanceIntel.js";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
@@ -280,6 +285,156 @@ export function registerStudentProfile(app: Api, isK12: (c: Caller) => Promise<b
             }
           : null,
         canEdit: who.canEdit,
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  // ── SP-3: the learner's assignments this school year ──────────────────────────────────────
+  app.secured("GET", "/v1/student-profile/:id/assignments", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    if (!(await isK12(caller)) || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id))
+      return reply.code(404).send({ error: "not_found" });
+    const now = caller.now();
+    const today = new Date(now + 7 * 3600_000).toISOString().slice(0, 10);
+    const week = new Date(now + 7 * 3600_000 + 7 * 86_400_000).toISOString().slice(0, 10);
+    const out = await caller.tenant(async (tx): Promise<StudentAssignments | null> => {
+      const who = await profileSide(tx, caller, id);
+      if (!who) return null;
+      const school = who.side === "school";
+      const rows = (
+        await sql<{
+          id: string;
+          class_id: string;
+          subject: string;
+          class_name: string;
+          preset: string;
+          title: string;
+          kind: "formative" | "summative" | "other";
+          due: string | null;
+          dropbox: boolean;
+          source: "managebac" | "ogc";
+          published: boolean;
+          status: string | null;
+          levels: { code: string; score: number }[] | null;
+          mark: string | null;
+          points: string | null;
+          max_points: string | null;
+        }>`
+          select t.id, t.class_id, coalesce(s.name, c.name) as subject, c.name as class_name, g.preset,
+                 t.title, t.kind,
+                 to_char(t.due_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as due,
+                 t.dropbox, t.source, t.published_at is not null as published,
+                 r.status, r.levels, r.mark, r.points::text, coalesce(r.max_points, t.max_points)::text as max_points
+            from roster ro join k12_class k on k.class_id = ro.class_id
+            join k12_year y on y.id = k.year_id and y.is_current
+            join k12_programme g on g.id = y.programme_id
+            join class c on c.id = k.class_id
+            left join k12_subject s on s.id = k.subject_id
+            join k12_task t on t.class_id = k.class_id
+            left join k12_result r on r.task_id = t.id and r.learner_id = ro.learner_id
+           where ro.learner_id = ${id}
+             and (${school} or t.source = 'managebac' or t.published_at is not null)
+           order by t.due_at desc nulls last, t.title`.execute(tx)
+      ).rows;
+      const myp = (p: string) => p === "ib_myp";
+      const tasks = rows.map((r) => {
+        // the family sees an OGC mark once it is published (K12-3b); ManageBac's own marks stay in
+        // ManageBac for the family, as on the overview: only the task's state shows here
+        const show = school || (r.source === "ogc" && r.published);
+        const status = r.status;
+        const graded = status === "graded" || status === "complete";
+        const state: AssignmentState =
+          status === "na" || status === "exempt"
+            ? "exempt"
+            : graded
+              ? "graded"
+              : status === "submitted"
+                ? "handed_in"
+                : r.due && r.due < today
+                  ? r.dropbox
+                    ? "past_due"
+                    : "no_handin"
+                  : "to_do";
+        const levels =
+          show && Array.isArray(r.levels)
+            ? r.levels.filter((l) => typeof l?.score === "number")
+            : [];
+        return {
+          id: r.id,
+          classId: r.class_id,
+          subject: r.subject,
+          className: r.class_name,
+          preset: r.preset,
+          title: r.title,
+          kind: r.kind,
+          dueAt: r.due,
+          state,
+          levels,
+          mark: show ? r.mark : null,
+          points: show && r.points !== null ? Number(r.points) : null,
+          maxPoints: r.max_points !== null ? Number(r.max_points) : null,
+        };
+      });
+      const mean = (a: number[]) =>
+        a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10 : null;
+      const gradeOf = (m: string | null) => (m && /^[1-7]$/.test(m.trim()) ? Number(m) : null);
+      const averageOf = (list: typeof tasks) => {
+        const g = list.filter((t) => t.state === "graded");
+        const lv = g.filter((t) => myp(t.preset)).flatMap((t) => t.levels.map((l) => l.score));
+        if (lv.length) return { value: mean(lv)!, scale: "level" as const };
+        const gr = g.flatMap((t) => (gradeOf(t.mark) === null ? [] : [gradeOf(t.mark)!]));
+        return gr.length ? { value: mean(gr)!, scale: "grade" as const } : null;
+      };
+      const n = (list: typeof tasks, s: AssignmentState) =>
+        list.filter((t) => t.state === s).length;
+      const ids = [...new Set(tasks.map((t) => t.classId))];
+      const classes = ids
+        .map((cid) => {
+          const list = tasks.filter((t) => t.classId === cid);
+          const codes = [
+            ...new Set(
+              list.flatMap((t) =>
+                t.state === "graded" && myp(t.preset) ? t.levels.map((l) => l.code) : [],
+              ),
+            ),
+          ].sort();
+          return {
+            classId: cid,
+            subject: list[0]!.subject,
+            name: list[0]!.className,
+            tasks: list.length,
+            graded: n(list, "graded"),
+            handedIn: n(list, "handed_in"),
+            pastDue: n(list, "past_due"),
+            noHandin: n(list, "no_handin"),
+            toDo: n(list, "to_do"),
+            criteria: codes.map((code) => ({
+              code,
+              mean: mean(
+                list
+                  .filter((t) => t.state === "graded")
+                  .flatMap((t) => t.levels.filter((l) => l.code === code).map((l) => l.score)),
+              )!,
+            })),
+            average: averageOf(list),
+          };
+        })
+        .sort((a, b) => a.subject.localeCompare(b.subject));
+      return {
+        today,
+        tiles: {
+          toDo: n(tasks, "to_do"),
+          dueThisWeek: tasks.filter((t) => t.state === "to_do" && t.dueAt && t.dueAt <= week)
+            .length,
+          handedIn: n(tasks, "handed_in"),
+          graded: n(tasks, "graded"),
+          average: averageOf(tasks),
+          pastDue: n(tasks, "past_due"),
+          noHandin: n(tasks, "no_handin"),
+        },
+        classes,
+        tasks: tasks.map(({ preset: _p, className: _c, ...t }) => t),
       };
     });
     return out ?? reply.code(404).send({ error: "not_found" });

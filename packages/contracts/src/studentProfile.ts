@@ -110,3 +110,55 @@ export interface StudentAttendance {
     lateWindow: number;
   } | null;
 }
+
+/**
+ * SP-3: a learner's assignments this school year (the tasks of their current classes), after
+ * EduOS's Student Profile › Assignments (code only):
+ *   graded = a result is recorded · handed_in = handed in online, not graded yet
+ *   past_due = due date passed, online hand-in, nothing handed in
+ *   no_handin = due date passed, no online hand-in (paper / in class), not graded yet
+ *   to_do = due today or later, or no due date · exempt = N/A or not required
+ * MYP marks are criterion levels (never a %); DP / PYP the grade (1–7, letters) and points.
+ */
+export type AssignmentState =
+  "graded" | "handed_in" | "past_due" | "no_handin" | "to_do" | "exempt";
+export interface StudentAssignments {
+  today: string;
+  tiles: {
+    toDo: number;
+    dueThisWeek: number;
+    handedIn: number;
+    graded: number;
+    /** the mean criterion level of the graded MYP tasks (1–8), else the mean grade (1–7) */
+    average: { value: number; scale: "level" | "grade" } | null;
+    pastDue: number;
+    noHandin: number;
+  };
+  classes: {
+    classId: string;
+    subject: string;
+    name: string;
+    tasks: number;
+    graded: number;
+    handedIn: number;
+    pastDue: number;
+    noHandin: number;
+    toDo: number;
+    /** MYP: the mean level per criterion; DP / PYP: empty */
+    criteria: { code: string; mean: number }[];
+    average: { value: number; scale: "level" | "grade" } | null;
+  }[];
+  tasks: {
+    id: string;
+    classId: string;
+    subject: string;
+    title: string;
+    kind: "formative" | "summative" | "other";
+    dueAt: string | null;
+    state: AssignmentState;
+    levels: { code: string; score: number }[];
+    mark: string | null;
+    points: number | null;
+    maxPoints: number | null;
+  }[];
+}

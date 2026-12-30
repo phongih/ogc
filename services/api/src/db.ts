@@ -965,6 +965,8 @@ export interface K12TaskTable {
   boundaries: unknown;
   published_at: Date | null;
   published_by: string | null;
+  /** SP-3: ManageBac's online hand-in (enable_dropbox) */
+  dropbox: Generated<boolean>;
 }
 export interface StaffAccessTable {
   org_id: string;
