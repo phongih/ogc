@@ -83,3 +83,67 @@ export interface WorkforcePort {
     weeklyMinutes: number, // the new class's teaching minutes per week (days × length)
   ): Promise<LoadCandidate[] | null>;
 }
+
+/**
+ * WF-1 (owner 30/12): a K-12 school's teacher load in timetable periods a week, after EduOS's
+ * Workforce › Teacher Load (code only). Bands against the teacher's own standard (school standard
+ * × FTE): over > standard; meet from the minimum to the standard; under from the shortage line to
+ * the minimum; shortage below it. A teacher with no period is "non-teaching".
+ */
+export type K12LoadBand = "over" | "meet" | "under" | "shortage" | "none";
+export interface K12WorkforceSettings {
+  /** periods a week of a full-time teacher (EduOS: 32) */
+  standard: number;
+  /** the lower end of "meet" (EduOS: 25) */
+  minimum: number;
+  /** below this a teacher is short of load (EduOS: 20) */
+  shortage: number;
+  /** teaching weeks a year, for periods / year; null = counted from the school year's days */
+  weeks: number | null;
+}
+export const K12_WORKFORCE_DEFAULTS: K12WorkforceSettings = {
+  standard: 32,
+  minimum: 25,
+  shortage: 20,
+  weeks: null,
+};
+export interface K12TeacherLoad {
+  teacherId: string;
+  name: string;
+  fte: number;
+  /** this teacher's standard: school standard × FTE */
+  standard: number;
+  minimum: number;
+  shortage: number;
+  /** periods a week as the class teacher (a period shared by two classes counts once) */
+  periods: number;
+  periodsYear: number;
+  pct: number | null;
+  band: K12LoadBand;
+  programmes: string[];
+  homeroom: string | null;
+  duties: string[];
+  students: number;
+  classes: {
+    classId: string;
+    name: string;
+    programme: string;
+    role: "teacher" | "co_teacher" | "observer" | "student_teacher";
+    /** periods a week (a rotation counted as an average week) */
+    periods: number;
+    periodsYear: number;
+    students: number;
+  }[];
+}
+export interface K12WorkforceView {
+  settings: K12WorkforceSettings;
+  canManage: boolean;
+  /** periods a week of all teachers, against their standards */
+  totalPeriods: number;
+  totalStandard: number;
+  utilizationPct: number | null;
+  bands: Record<K12LoadBand, number>;
+  teachers: K12TeacherLoad[];
+  /** current-year classes with no period in the timetable */
+  unscheduled: number;
+}

@@ -47,6 +47,7 @@ import type {
   BehaviourRead,
   StudentBehaviour,
   SchoolClassList,
+  K12WorkforceView,
   PortfolioCreated,
   PortfolioSettings,
   PortfolioView,
@@ -2218,6 +2219,22 @@ export const platformApi = {
       "POST",
       "/v1/school/managebac/class-attendance",
       { mode, ...(since ? { since } : {}) },
+    ),
+  // WF-1: teacher load in periods a week (K-12)
+  k12Workforce: (s: PlatformSession) => read<K12WorkforceView>(s, "/v1/workforce/k12"),
+  k12WorkforceSettings: (s: PlatformSession, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      "/v1/workforce/k12/settings",
+      body,
+    ),
+  k12WorkforceTeacher: (s: PlatformSession, id: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/workforce/k12/teachers/${encodeURIComponent(id)}`,
+      body,
     ),
   // K12-C1: the school's classes (cards / rows)
   schoolClasses: (s: PlatformSession, range: "current" | "all") =>
