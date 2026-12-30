@@ -210,7 +210,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       body: JSON.stringify({ principalId, orgId }),
     });
     const g = ((await r.json()) as { grant: string }).grant;
-    return (method: "GET" | "POST" | "PUT", url: string, body?: unknown) =>
+    return (method: "GET" | "POST" | "PUT" | "DELETE", url: string, body?: unknown) =>
       api.inject({
         method,
         url,
