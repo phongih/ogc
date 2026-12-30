@@ -7,6 +7,8 @@
  * caller intends to act in — IIOS decides whether the grant covers it). Writes also need
  * `Idempotency-Key`.
  */
+import type { DriveClient } from "./gdrive.js";
+import { registerPortfolio } from "./domains/portfolio.js";
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { sql } from "kysely";
@@ -172,6 +174,8 @@ export interface ApiDeps {
   mbSyncPauseMs?: number;
   /** K12-MB-1: how the API reaches ManageBac (tests inject a fake; unset → the real network). */
   managebacFetch?: typeof fetch;
+  /** SP-5a: the school's Shared Drive for portfolio files (gdrive.ts); unset → notes and links only */
+  drive?: DriveClient | null;
   /** Badge registers (staging: the fake Credly only — a real one is later work behind a gate). */
   credentials?: CredentialVerifier[];
 }
@@ -1041,6 +1045,13 @@ export function buildApi(deps: ApiDeps): Api {
   );
   registerStudentProfile(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
+  registerPortfolio(
+    app,
+    deps.db,
+    async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+    deps.drive ?? null,
+    deps.now ?? Date.now,
   );
   registerAttendanceIntel(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),

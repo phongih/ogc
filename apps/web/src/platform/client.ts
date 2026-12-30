@@ -46,6 +46,9 @@ import type {
   ClassAttendanceRead,
   BehaviourRead,
   StudentBehaviour,
+  PortfolioCreated,
+  PortfolioSettings,
+  PortfolioView,
   StudentAssignments,
   StudentAttendance,
   ClassPeriodAttendance,
@@ -2213,6 +2216,50 @@ export const platformApi = {
       "/v1/school/managebac/class-attendance",
       { mode, ...(since ? { since } : {}) },
     ),
+  // SP-5a: a learner's portfolio
+  portfolio: (s: PlatformSession, id: string) =>
+    read<PortfolioView>(s, `/v1/portfolio/${encodeURIComponent(id)}`),
+  portfolioAdd: (s: PlatformSession, id: string, body: object) =>
+    result<({ ok: true } & PortfolioCreated) | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/portfolio/${encodeURIComponent(id)}/items`,
+      body,
+    ),
+  /** one chunk of a file; 409 tells where the server is */
+  portfolioChunk: async (s: PlatformSession, fileId: string, offset: number, bytes: Blob) => {
+    const r = await sendRaw(
+      s,
+      "PUT",
+      `/v1/portfolio/files/${encodeURIComponent(fileId)}/chunk?offset=${offset}`,
+      "application/octet-stream",
+      bytes,
+    );
+    return r.body as
+      | { ok: true; received: number; done: boolean }
+      | { ok: false; reason: string; received?: number }
+      | null;
+  },
+  /** a short link (30 minutes) to show or download a file */
+  portfolioLink: async (s: PlatformSession, fileId: string) => {
+    const r = await result<{ ok: true; url: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/portfolio/files/${encodeURIComponent(fileId)}/link`,
+      {},
+    );
+    return r.ok ? `${BASE}${r.url}` : null;
+  },
+  portfolioAct: (s: PlatformSession, itemId: string, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/portfolio/items/${encodeURIComponent(itemId)}`,
+      body,
+    ),
+  portfolioSettings: (s: PlatformSession) => read<PortfolioSettings>(s, "/v1/portfolio/settings"),
+  savePortfolioSettings: (s: PlatformSession, body: object) =>
+    result<{ ok: true } | { ok: false; reason: string }>(s, "PUT", "/v1/portfolio/settings", body),
   // SP-4a: read ManageBac's behaviour notes, page by page
   mbBehaviourStep: (s: PlatformSession, page: number) =>
     result<{ ok: true; behaviour: BehaviourRead } | { ok: false; reason: string }>(

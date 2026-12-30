@@ -18,9 +18,17 @@ import { useChildren } from "../children";
 import { StudentAssignmentsTab } from "./StudentAssignmentsTab";
 import { StudentBehaviourTab } from "./StudentBehaviourTab";
 import { StudentAchievementsTab } from "./StudentAchievementsTab";
+import { StudentPortfolioTab } from "./StudentPortfolioTab";
 
 type Tab =
-  "overview" | "parents" | "classes" | "attendance" | "assignments" | "behaviour" | "achievements";
+  | "overview"
+  | "parents"
+  | "classes"
+  | "attendance"
+  | "assignments"
+  | "behaviour"
+  | "achievements"
+  | "portfolio";
 const dmy = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const ROLE: Record<StudentProfile["advisers"][number]["role"], string> = {
   homeroom: "Homeroom adviser",
@@ -190,6 +198,7 @@ function StudentProfileView({ id }: { id: string }) {
             ["assignments", "Assignments"],
             ["behaviour", "Behaviour"],
             ["achievements", "Awards"],
+            ["portfolio", "Portfolio"],
           ] as const
         )
           // learners do not see the Awards side (K12-4c): their own profile has no such tab
@@ -219,6 +228,8 @@ function StudentProfileView({ id }: { id: string }) {
         <Parents p={p} />
       ) : tab === "attendance" ? (
         <AttendanceTab p={p} />
+      ) : tab === "portfolio" ? (
+        <StudentPortfolioTab learnerId={l.id} />
       ) : tab === "achievements" ? (
         <StudentAchievementsTab learnerId={l.id} />
       ) : tab === "behaviour" ? (

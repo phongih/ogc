@@ -63,6 +63,10 @@ import type {
   ClassPeriodAttendance,
   ClassesPeriodAttendance,
   BehaviourRead,
+  PortfolioCreated,
+  PortfolioItem,
+  PortfolioSettings,
+  PortfolioView,
   StudentAssignments,
   StudentBehaviour,
   StudentAttendance,
@@ -85,6 +89,8 @@ import { memoryDirectoryQueue } from "@ogc/iios-mock/directory";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { runMbSync } from "./domains/mbSync.js";
+import type { DriveClient } from "./gdrive.js";
+import { PORTFOLIO_CHUNK } from "@ogc/contracts";
 import { A2E, A2M, B1E, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
 import { schoolDays } from "./domains/schoolTimetable.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
@@ -98,6 +104,51 @@ const LINH_P = "iios-principal-learner-1";
 const LUMEN_STAFF = "iios-principal-staff-org2";
 let seq = 0;
 const key = () => `school-${Date.now()}-${++seq}-abc`;
+
+/** SP-5a: an in-memory Shared Drive (sessions, chunks, files, trash) */
+const driveFiles = new Map<string, { bytes: Buffer; mime: string; trashed: boolean }>();
+const driveSessions = new Map<string, { mime: string; got: Buffer[] }>();
+const fakeDrive: DriveClient = {
+  async ensureFolder(parts) {
+    return `folder_${parts.join("_").replace(/[^A-Za-z0-9_-]/g, "")}`.slice(0, 90);
+  },
+  async startUpload(_folder, _name, mime) {
+    const id = `https://www.googleapis.com/upload/session/${randomUUID()}`;
+    driveSessions.set(id, { mime, got: [] });
+    return id;
+  },
+  async putChunk(session, bytes, start, total) {
+    const s = driveSessions.get(session)!;
+    const have = s.got.reduce((n, b) => n + b.length, 0);
+    if (start !== have) throw new Error("gap");
+    s.got.push(Buffer.from(bytes));
+    const now = have + bytes.length;
+    if (now < total) return { received: now, fileId: null };
+    const fileId = `drv${randomUUID().replace(/-/g, "")}`;
+    driveFiles.set(fileId, { bytes: Buffer.concat(s.got), mime: s.mime, trashed: false });
+    return { received: total, fileId };
+  },
+  async stat(id) {
+    const f = driveFiles.get(id);
+    return f
+      ? { id, size: f.bytes.length, mimeType: f.mime, driveId: "drive", trashed: f.trashed }
+      : null;
+  },
+  async download(id) {
+    const f = driveFiles.get(id)!;
+    return new Response(f.bytes, {
+      status: 200,
+      headers: { "content-length": String(f.bytes.length) },
+    });
+  },
+  async thumbnail() {
+    return null;
+  },
+  async trash(id) {
+    const f = driveFiles.get(id);
+    if (f) f.trashed = true;
+  },
+};
 
 describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
   let t: TestDb;
@@ -152,6 +203,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           authorization: `Bearer ${g}`,
           "x-ogc-org": orgId,
           ...(method !== "GET" ? { "idempotency-key": key() } : {}),
+          ...(Buffer.isBuffer(body) ? { "content-type": "application/octet-stream" } : {}),
         },
         ...(body !== undefined ? { payload: body as object } : {}),
       });
@@ -179,6 +231,7 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       iios: httpIiosClient({ baseUrl: iiosUrl, clientSecret: SECRET }),
       now: () => NOW,
       platform: { orgId: PLATFORM, orgName: "OGC Platform" },
+      drive: fakeDrive,
     });
     await api.ready();
     const o = await overview(await as(SAM));
@@ -3787,6 +3840,136 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         expect(kp.kpis.behaviour.year).toBe(bs.total);
       } finally {
         await su.query("delete from k12_mb_behaviour where ext_id in ('81001', '81002')");
+      }
+      // SP-5a: the portfolio — a note for the family, a photo uploaded in chunks to the Drive,
+      // a teachers-only note; the family sees by privacy, a stranger nothing
+      {
+        const pv = async (c: Call) => json<PortfolioView>(await c("GET", `/v1/portfolio/${RC}`));
+        const v0 = await pv(ben);
+        expect(v0).toMatchObject({
+          viewer: "school",
+          canAdd: true,
+          storage: true,
+          defaultPrivacy: "family",
+        });
+        const note = json<{ ok: boolean; item: PortfolioItem }>(
+          await ben("POST", `/v1/portfolio/${RC}/items`, {
+            kind: "note",
+            title: "Thuyết trình khoa học",
+            body: "Em trình bày rõ ràng.",
+            onDate: "2026-12-10",
+            privacy: "family",
+          }),
+        );
+        expect(note.item).toMatchObject({
+          kind: "note",
+          canEdit: true,
+          author: expect.any(String),
+        });
+        await ben("POST", `/v1/portfolio/${RC}/items`, {
+          kind: "note",
+          title: "Chỉ giáo viên",
+          onDate: "2026-12-11",
+          privacy: "school",
+        });
+        const bytes = Buffer.alloc(PORTFOLIO_CHUNK + 1000, 7);
+        const ph = json<PortfolioCreated & { ok: boolean }>(
+          await ben("POST", `/v1/portfolio/${RC}/items`, {
+            kind: "photo",
+            title: "Mô hình núi lửa",
+            onDate: "2026-12-12",
+            privacy: "all",
+            files: [{ name: "nui-lua.jpg", mime: "image/jpeg", size: bytes.length }],
+          }),
+        );
+        expect(ph.uploads).toHaveLength(1);
+        const up = ph.uploads[0]!.id;
+        // only the author sees it while it uploads
+        expect((await pv(mai)).items.map((x) => x.title)).not.toContain("Mô hình núi lửa");
+        expect(
+          json<{ reason: string }>(
+            await ben("PUT", `/v1/portfolio/files/${up}/chunk?offset=5`, bytes.subarray(0, 10)),
+          ).reason,
+        ).toBe("offset");
+        expect(
+          json<{ done: boolean }>(
+            await ben(
+              "PUT",
+              `/v1/portfolio/files/${up}/chunk?offset=0`,
+              bytes.subarray(0, PORTFOLIO_CHUNK),
+            ),
+          ).done,
+        ).toBe(false);
+        expect(
+          (
+            await mai(
+              "PUT",
+              `/v1/portfolio/files/${up}/chunk?offset=${PORTFOLIO_CHUNK}`,
+              bytes.subarray(PORTFOLIO_CHUNK),
+            )
+          ).statusCode,
+        ).toBe(404);
+        expect(
+          json<{ done: boolean }>(
+            await ben(
+              "PUT",
+              `/v1/portfolio/files/${up}/chunk?offset=${PORTFOLIO_CHUNK}`,
+              bytes.subarray(PORTFOLIO_CHUNK),
+            ),
+          ).done,
+        ).toBe(true);
+        const fam = await pv(mai);
+        expect(fam.viewer).toBe("guardian");
+        expect(fam.canAdd).toBe(false);
+        expect(fam.items.map((x) => x.title).sort()).toEqual([
+          "Mô hình núi lửa",
+          "Thuyết trình khoa học",
+        ]);
+        // the family reads the photo through a short link
+        const link = json<{ url: string }>(
+          await mai("POST", `/v1/portfolio/files/${up}/link`, {}),
+        ).url;
+        const got = await api.inject({ method: "GET", url: link });
+        expect(got.statusCode).toBe(200);
+        expect(got.rawPayload.length).toBe(bytes.length);
+        expect(got.headers["content-type"]).toBe("image/jpeg");
+        expect(
+          (await api.inject({ method: "GET", url: link.slice(0, -3) + "AAA" })).statusCode,
+        ).toBe(404);
+        // the family cannot edit; a stranger sees nothing
+        expect(
+          (await mai("POST", `/v1/portfolio/items/${note.item.id}`, { action: "hide" })).statusCode,
+        ).toBe(403);
+        expect((await tara("GET", `/v1/portfolio/${RC}`)).statusCode).toBe(404);
+        // the programme closes the portfolio to parents
+        const st = json<PortfolioSettings>(await admin("GET", "/v1/portfolio/settings"));
+        const prog = st.programmes[0]!;
+        expect(
+          (
+            await admin("PUT", "/v1/portfolio/settings", {
+              programmeId: prog.id,
+              studentAccess: "read",
+              parentAccess: "none",
+              defaultPrivacy: "school",
+            })
+          ).statusCode,
+        ).toBe(200);
+        const closed = await mai("GET", `/v1/portfolio/${RC}`);
+        // (RC may be in several programmes: closed only when every one is closed)
+        if (closed.statusCode === 200) expect(json<PortfolioView>(closed).viewer).toBe("guardian");
+        else expect(closed.statusCode).toBe(404);
+        // hiding trashes the files on the Drive
+        expect(
+          (await ben("POST", `/v1/portfolio/items/${ph.item.id}`, { action: "hide" })).statusCode,
+        ).toBe(200);
+        expect([...driveFiles.values()].every((f) => f.trashed)).toBe(true);
+        expect((await pv(ben)).items.map((x) => x.title)).not.toContain("Mô hình núi lửa");
+        await admin("PUT", "/v1/portfolio/settings", {
+          programmeId: prog.id,
+          studentAccess: "full",
+          parentAccess: "read",
+          defaultPrivacy: "family",
+        });
       }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(

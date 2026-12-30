@@ -58,3 +58,4 @@ export * from "./staffRoles.js";
 export * from "./gdpt.js";
 export * from "./studentProfile.js";
 export * from "./attendanceIntel.js";
+export * from "./portfolio.js";

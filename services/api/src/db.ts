@@ -1128,6 +1128,48 @@ export interface K12MbBehaviourTable {
   mb_updated_at: Date | null;
   fetched_at: Date;
 }
+/** SP-5a: portfolio items, their files (on the Shared Drive), the access per programme */
+export interface K12PortfolioItemTable {
+  org_id: string;
+  id: string;
+  learner_id: string;
+  kind: "note" | "reflection" | "link" | "file" | "photo" | "video";
+  title: string;
+  body: string | null;
+  url: string | null;
+  on_date: string;
+  privacy: "all" | "family" | "school";
+  class_id: string | null;
+  starred: Generated<boolean>;
+  author_pid: string;
+  author_name: string;
+  author_role: "staff" | "teacher" | "learner";
+  created_at: Date;
+  updated_at: Date;
+  hidden_at: Date | null;
+}
+export interface K12PortfolioFileTable {
+  org_id: string;
+  id: string;
+  item_id: string;
+  name: string;
+  mime: string;
+  size: string | number;
+  state: "uploading" | "ready";
+  received: Generated<string | number>;
+  session: string | null;
+  drive_id: string | null;
+  created_at: Date;
+}
+export interface K12PortfolioSettingTable {
+  org_id: string;
+  programme_id: string;
+  student_access: "full" | "read" | "none";
+  parent_access: "read" | "none";
+  default_privacy: "all" | "family" | "school";
+  updated_by: string;
+  updated_at: Date;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -1965,6 +2007,9 @@ export interface DB {
   k12_mb_class_attendance: K12MbClassAttendanceTable;
   k12_mb_class_day: K12MbClassDayTable;
   k12_mb_behaviour: K12MbBehaviourTable;
+  k12_portfolio_item: K12PortfolioItemTable;
+  k12_portfolio_file: K12PortfolioFileTable;
+  k12_portfolio_setting: K12PortfolioSettingTable;
   k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;
