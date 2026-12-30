@@ -60,6 +60,17 @@ export class DriveError extends Error {
   }
 }
 
+/** Google's own reason for a refused call ("Shared drive not found…"), short, for the log */
+async function reasonOf(r: Response): Promise<string> {
+  const j = (await r.json().catch(() => null)) as {
+    error?: { message?: string } | string;
+    error_description?: string;
+  } | null;
+  const m =
+    typeof j?.error === "object" ? j.error.message : (j?.error_description ?? j?.error ?? "");
+  return m ? `: ${String(m).slice(0, 160)}` : "";
+}
+
 const b64url = (b: Buffer | string) =>
   Buffer.from(b).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 
@@ -100,7 +111,7 @@ export function httpDrive(
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!r.ok) throw new DriveError(502, `drive token HTTP ${r.status}`);
+    if (!r.ok) throw new DriveError(502, `drive token HTTP ${r.status}${await reasonOf(r)}`);
     const j = (await r.json()) as { access_token: string; expires_in: number };
     tok = { value: j.access_token, until: Date.now() + j.expires_in * 1000 };
     return tok.value;
@@ -119,7 +130,11 @@ export function httpDrive(
   const q = (p: Record<string, string>) =>
     new URLSearchParams({ supportsAllDrives: "true", ...p }).toString();
   const json = async <T>(r: Response, what: string): Promise<T> => {
-    if (!r.ok) throw new DriveError(r.status === 404 ? 404 : 502, `drive ${what} HTTP ${r.status}`);
+    if (!r.ok)
+      throw new DriveError(
+        r.status === 404 ? 404 : 502,
+        `drive ${what} HTTP ${r.status}${await reasonOf(r)}`,
+      );
     return (await r.json()) as T;
   };
   const folderIn = async (parent: string, name: string) => {
@@ -171,7 +186,7 @@ export function httpDrive(
       });
       const loc = r.headers.get("location");
       if (!r.ok || !loc || !loc.startsWith("https://www.googleapis.com/"))
-        throw new DriveError(502, `drive session HTTP ${r.status}`);
+        throw new DriveError(502, `drive session HTTP ${r.status}${await reasonOf(r)}`);
       return loc;
     },
     async putChunk(session, bytes, start, total) {

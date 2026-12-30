@@ -85,6 +85,9 @@ const ymd = (d: unknown): string => {
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
 };
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
+/** why a Drive call failed, for the API's log: the step and Google's status, never a token */
+const driveWhy = (e: unknown) =>
+  e instanceof Error ? e.message.replace(/Bearer\s+\S+/g, "Bearer …").slice(0, 200) : String(e);
 
 /** the access the learner's current programmes give (the most open one when several) */
 async function accessOf(tx: TenantTx, learnerId: string): Promise<Access> {
@@ -635,7 +638,8 @@ export function registerPortfolio(
           });
         }
       }
-    } catch {
+    } catch (e) {
+      req.log.warn({ drive: driveWhy(e) }, "portfolio: Drive upload session failed");
       return reply.code(502).send({ ok: false, reason: "storage_unreachable" });
     }
     const role = caller.ctx.role === "staff" ? "staff" : isLearner ? "learner" : "teacher";
@@ -803,12 +807,16 @@ export function registerPortfolio(
       let r: { received: number; fileId: string | null };
       try {
         r = await drive.putChunk(f.session!, bytes, offset, size);
-      } catch {
+      } catch (e) {
+        req.log.warn({ drive: driveWhy(e) }, "portfolio: Drive chunk failed");
         return reply.code(502).send({ ok: false, reason: "storage_unreachable" });
       }
       let ready = false;
       if (r.fileId) {
-        const st = await drive.stat(r.fileId).catch(() => null);
+        const st = await drive.stat(r.fileId).catch((e: unknown) => {
+          req.log.warn({ drive: driveWhy(e) }, "portfolio: Drive stat failed");
+          return null;
+        });
         if (!st || st.size !== size)
           return reply.code(502).send({ ok: false, reason: "storage_mismatch" });
         ready = true;
@@ -862,7 +870,11 @@ export function registerPortfolio(
   const serve = async (
     token: string,
     thumb: boolean,
-    req: { id: string; headers: Record<string, unknown> },
+    req: {
+      id: string;
+      headers: Record<string, unknown>;
+      log: { warn: (o: object, m: string) => void };
+    },
     reply: import("fastify").FastifyReply,
   ) => {
     reply.header("cache-control", "private, max-age=600");
@@ -890,7 +902,10 @@ export function registerPortfolio(
       typeof req.headers.range === "string" && /^bytes=\d*-\d*$/.test(req.headers.range)
         ? req.headers.range
         : undefined;
-    const r = await drive.download(f.drive_id, range).catch(() => null);
+    const r = await drive.download(f.drive_id, range).catch((e: unknown) => {
+      req.log.warn({ drive: driveWhy(e) }, "portfolio: Drive download failed");
+      return null;
+    });
     if (!r || !(r.status === 200 || r.status === 206) || !r.body)
       return reply.code(502).send({ error: "storage_unreachable" });
     const mime = f.mime ?? "application/octet-stream";
@@ -999,7 +1014,11 @@ export function registerPortfolio(
       }
     }
     if (a.action === "hide" && drive)
-      for (const f of found.files) if (f.drive_id) await drive.trash(f.drive_id).catch(() => {});
+      for (const f of found.files)
+        if (f.drive_id)
+          await drive.trash(f.drive_id).catch((e: unknown) => {
+            req.log.warn({ drive: driveWhy(e) }, "portfolio: Drive trash failed");
+          });
     return caller.write<unknown>("POST /v1/portfolio/posts/:id", { postId, ...a }, async (tx) => {
       const at = new Date(caller.now());
       const upd = tx.updateTable("k12_portfolio_post").where("id", "=", postId);
