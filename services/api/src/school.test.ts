@@ -67,6 +67,7 @@ import type {
   PortfolioItem,
   PortfolioSettings,
   PortfolioView,
+  SchoolClassList,
   StudentAssignments,
   StudentBehaviour,
   StudentAttendance,
@@ -3970,6 +3971,20 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           parentAccess: "read",
           defaultPrivacy: "family",
         });
+      }
+      // K12-C1: the class list — programme, subject, teachers, counts; the school side only
+      {
+        const cl = json<SchoolClassList>(await admin("GET", "/v1/school/classes"));
+        const a2e = cl.classes.find((x) => x.classId === A2E)!;
+        expect(a2e).toMatchObject({ current: true, students: expect.any(Number) });
+        expect(a2e.students).toBeGreaterThanOrEqual(1);
+        expect(a2e.attendance).not.toBeUndefined();
+        expect(a2e.programme.name).toBeTruthy();
+        const benView = json<SchoolClassList>(await ben("GET", "/v1/school/classes?range=all"));
+        expect(benView.range).toBe("all");
+        expect(benView.classes.length).toBeGreaterThanOrEqual(cl.classes.length);
+        expect(benView.classes.some((x) => x.mine)).toBe(true);
+        expect((await mai("GET", "/v1/school/classes")).statusCode).toBe(404);
       }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(

@@ -1837,3 +1837,34 @@ export interface ClassPeriodAttendance {
     rate: number | null;
   }[];
 }
+
+/**
+ * K12-C1 (owner 30/12): the school's classes, to browse as ManageBac's "Browse All Classes" and
+ * EduOS's class cards: programme, subject group, grade, year, teachers, students, units, tasks.
+ */
+export interface SchoolClassRow {
+  classId: string;
+  name: string;
+  /** ManageBac's id when the class came from there */
+  mbId: string | null;
+  programme: { id: string; name: string; preset: string };
+  subject: string;
+  group: string;
+  grade: string | null;
+  year: string;
+  current: boolean;
+  /** the main teacher first */
+  teachers: { name: string; role: "teacher" | "co_teacher" | "observer" | "student_teacher" }[];
+  students: number;
+  units: number;
+  tasks: number;
+  summative: number;
+  /** period attendance read from ManageBac, last 30 days (null: none read) */
+  attendance: number | null;
+  /** the caller teaches it */
+  mine: boolean;
+}
+export interface SchoolClassList {
+  range: "current" | "all";
+  classes: SchoolClassRow[];
+}
