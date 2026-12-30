@@ -65,7 +65,11 @@ export function WorkforcePlan() {
               {x.name}
               <span
                 className={`ml-1.5 rounded-full px-1.5 text-[11px] ${
-                  x.fte >= 0.5 ? "bg-danger-weak text-danger" : "bg-success-weak text-success-ink"
+                  x.fte >= 0.5
+                    ? "bg-danger-weak text-danger"
+                    : x.fte > 0
+                      ? "bg-amber-weak text-amber-ink"
+                      : "bg-success-weak text-success-ink"
                 }`}
               >
                 {fmt(x.fte)} FTE
@@ -295,7 +299,15 @@ function Scenario({ id }: { id: string }) {
         <StatTile
           label={T.fte > 0 ? t("Teachers short") : t("Teachers spare")}
           value={`${Math.abs(T.fte)} FTE`}
-          hint={t("{n} groups short of half a teacher or more", { n: T.short })}
+          hint={`${t("{n} groups short of half a teacher or more", { n: T.short })} · ${t(
+            "this year: {n}",
+            {
+              n:
+                T.fteNow > 0
+                  ? t("short {n} FTE", { n: T.fteNow })
+                  : t("spare {n} FTE", { n: -T.fteNow }),
+            },
+          )}`}
           icon="chart"
           tone={T.fte >= 0.5 ? "red" : "green"}
         />
@@ -305,7 +317,7 @@ function Scenario({ id }: { id: string }) {
         <h3 className="font-semibold">{t("Students by grade")}</h3>
         <p className="text-xs text-muted">
           {t(
-            "Next year = this year's grade below × the share who go on, plus new students. A programme's first grade continues from the one before it (PYP → MYP → DP).",
+            "Next year = this year's grade below × the share who go on, plus new students. A programme's first grade continues from the one before it (PYP → MYP → DP); a first grade with no grade before it takes new students only (empty: as many as this year). ≈: kept from this year where the grade below has no enrolment.",
           )}
         </p>
         <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -334,19 +346,41 @@ function Scenario({ id }: { id: string }) {
                             type="number"
                             min={0}
                             aria-label={t("New students in {g}", { g: g.label })}
-                            value={d.intake[g.gradeId] ?? 0}
+                            value={d.intake[g.gradeId] ?? ""}
+                            placeholder={String(g.intake)}
+                            title={
+                              g.entry
+                                ? t(
+                                    "First grade: all its students are new. Empty: as many as this year.",
+                                  )
+                                : undefined
+                            }
                             onChange={(e) =>
                               edit((x) => ({
                                 ...x,
                                 intake: {
-                                  ...x.intake,
-                                  [g.gradeId]: Math.max(0, Number(e.target.value) || 0),
+                                  ...Object.fromEntries(
+                                    Object.entries(x.intake).filter(([k]) => k !== g.gradeId),
+                                  ),
+                                  ...(e.target.value === ""
+                                    ? {}
+                                    : { [g.gradeId]: Math.max(0, Number(e.target.value) || 0) }),
                                 },
                               }))
                             }
                           />
                         </td>
-                        <td className="px-3 text-right font-semibold">{g.next}</td>
+                        <td
+                          className="px-3 text-right font-semibold"
+                          title={
+                            g.estimated
+                              ? t("Estimated: kept from this year (no enrolment to carry over)")
+                              : undefined
+                          }
+                        >
+                          {g.estimated ? "≈ " : ""}
+                          {g.next}
+                        </td>
                       </tr>
                     ))}
                 </tbody>
@@ -499,7 +533,7 @@ function AreaRow({
             className={`rounded-full px-2 py-0.5 text-[11px] ${
               short
                 ? "bg-danger-weak text-danger"
-                : a.fte <= -0.5
+                : a.fte > 0
                   ? "bg-amber-weak text-amber-ink"
                   : "bg-success-weak text-success-ink"
             }`}

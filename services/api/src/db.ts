@@ -1296,6 +1296,51 @@ export interface K12WfScenarioTable {
   updated_name: string;
   updated_at: Date;
 }
+/** WF-2c: hiring */
+export interface K12WfPositionTable {
+  org_id: string;
+  id: string;
+  title: string;
+  area: string | null;
+  fte: string | number;
+  urgency: string;
+  hire_by: string | Date | null;
+  reason: string | null;
+  status: string;
+  scenario_id: string | null;
+  hire_id: string | null;
+  closed_at: Date | null;
+  created_by: string;
+  created_name: string;
+  created_at: Date;
+  updated_at: Date;
+}
+export interface K12WfCandidateTable {
+  org_id: string;
+  id: string;
+  position_id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  source: string;
+  cv_url: string | null;
+  stage: string;
+  interview_at: Date | null;
+  added_by: string;
+  added_at: Date;
+  updated_at: Date;
+}
+export interface K12WfCandidateEventTable {
+  org_id: string;
+  id: string;
+  candidate_id: string;
+  kind: string;
+  stage: string | null;
+  text: string | null;
+  at_time: Date | null;
+  by_name: string;
+  at: Date;
+}
 /** IB-2: MYP Community Engagement and DP CAS */
 export interface K12CoreExperienceTable {
   org_id: string;
@@ -2261,6 +2306,9 @@ export interface DB {
   k12_duty_item: K12DutyItemTable;
   k12_load_exception: K12LoadExceptionTable;
   k12_wf_scenario: K12WfScenarioTable;
+  k12_wf_position: K12WfPositionTable;
+  k12_wf_candidate: K12WfCandidateTable;
+  k12_wf_candidate_event: K12WfCandidateEventTable;
   k12_portfolio_post: K12PortfolioPostTable;
   k12_portfolio_post_learner: K12PortfolioPostLearnerTable;
   k12_portfolio_media: K12PortfolioMediaTable;

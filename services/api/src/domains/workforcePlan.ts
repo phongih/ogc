@@ -27,7 +27,7 @@ import {
 } from "@ogc/contracts";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
-import { areaOf, shortOf, workforceBase } from "./workforceK12.js";
+import { actorName, areaOf, shortOf, workforceBase } from "./workforceK12.js";
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -95,7 +95,7 @@ type Row = {
   updated_name: string;
   updated_at: Date;
 };
-const toScenario = (r: Row): K12Scenario => ({
+export const toScenario = (r: Row): K12Scenario => ({
   id: r.id,
   name: r.name,
   note: r.note,
@@ -136,7 +136,6 @@ export async function planOf(tx: TenantTx, c: Caller, s: K12Scenario): Promise<K
   ).rows;
   const byProg = new Map<string, typeof grades>();
   for (const g of grades) byProg.set(g.programme_id, [...(byProg.get(g.programme_id) ?? []), g]);
-  const firstOf = (pid: string) => byProg.get(pid)![0]!;
   const lastOf = (pid: string) => byProg.get(pid)!.at(-1)!;
   const ret = s.retention / 100;
   const planGrades: K12PlanGrade[] = grades.map((g) => {
@@ -150,17 +149,23 @@ export async function planOf(tx: TenantTx, c: Caller, s: K12Scenario): Promise<K
         .map(lastOf)
         .find((l) => FAMILY(l.preset) === FAMILY(g.preset) && l.number === g.number - 1);
     }
-    const intake = s.intake[g.id] ?? 0;
+    // an entry grade takes this year's number of new students unless the school sets it; a grade
+    // whose feeder has no enrolment this year (data not there) keeps its own number
+    const set = s.intake[g.id];
+    const estimated = (!feeder && set === undefined) || (!!feeder && feeder.now === 0 && g.now > 0);
+    const intake = set ?? (!feeder ? g.now : 0);
+    const carried = !feeder ? 0 : feeder.now === 0 && g.now > 0 ? g.now * ret : feeder.now * ret;
     return {
       programme: shortOf(g.preset, g.programme),
       gradeId: g.id,
       label: g.label,
       number: g.number,
       now: g.now,
-      next: Math.round((feeder ? feeder.now * ret : 0) + intake),
+      next: Math.round(carried + intake),
       intake,
+      estimated,
       entry: !feeder,
-      last: lastOf(g.programme_id).id === g.id && firstOf(g.programme_id) !== undefined,
+      last: lastOf(g.programme_id).id === g.id,
     };
   });
   const gradeById = new Map(planGrades.map((g) => [g.gradeId, g]));
@@ -229,6 +234,7 @@ export async function planOf(tx: TenantTx, c: Caller, s: K12Scenario): Promise<K
   });
   const areaKeys = new Map<string, { programme: string; group: string }>();
   for (const { area } of lineMap.values()) areaKeys.set(area.key, area);
+  let supplyNow = 0;
   const areas: K12PlanArea[] = [...areaKeys.entries()].map(([key, a]) => {
     const lines = [...lineMap.values()]
       .filter((x) => x.area.key === key)
@@ -245,6 +251,8 @@ export async function planOf(tx: TenantTx, c: Caller, s: K12Scenario): Promise<K
     for (const t of teachers) {
       const p = t.m.get(key);
       if (!p) continue;
+      const share = p / [...t.m.values()].reduce((x, y) => x + y, 0);
+      supplyNow += standard * t.fte * share;
       ts.push({ teacherId: t.teacherId, name: t.name, periods: r1(p), leaving: t.leaving });
       if (t.leaving) continue;
       const all = [...t.m.values()].reduce((x, y) => x + y, 0);
@@ -266,14 +274,16 @@ export async function planOf(tx: TenantTx, c: Caller, s: K12Scenario): Promise<K
       teachers: ts.sort((p, q) => q.periods - p.periods || p.name.localeCompare(q.name)),
     };
   });
-  areas.sort((p, q) => q.gap - p.gap || p.key.localeCompare(q.key));
   const sum = (f: (a: K12PlanArea) => number) => r1(areas.reduce((x, a) => x + f(a), 0));
+  const fteNow = standard > 0 ? r1((sum((a) => a.demandNow) - supplyNow) / standard) : 0;
+  areas.sort((p, q) => q.gap - p.gap || p.key.localeCompare(q.key));
   const gap = sum((a) => a.gap);
   return {
     scenario: s,
     standard,
     grades: planGrades,
-    areas,
+    // a group with nothing to teach and nobody in it says nothing
+    areas: areas.filter((a) => a.demand > 0 || a.demandNow > 0 || a.supply > 0 || a.hired > 0),
     teachers: teachers.map(({ m: _m, ...t }) => t),
     totals: {
       studentsNow: planGrades.reduce((x, g) => x + g.now, 0),
@@ -284,6 +294,7 @@ export async function planOf(tx: TenantTx, c: Caller, s: K12Scenario): Promise<K
       hired: sum((a) => a.hired),
       gap,
       fte: standard > 0 ? r1(gap / standard) : 0,
+      fteNow,
       leaving: teachers.filter((t) => t.leaving).length,
       hireFte: r1(s.hires.reduce((x, h) => x + h.fte, 0)),
       short: areas.filter((a) => a.fte >= 0.5).length,
@@ -334,19 +345,6 @@ export function registerWorkforcePlan(app: Api, isK12: (c: Caller) => Promise<bo
     });
     return v ?? reply.code(404).send({ error: "not_found" });
   });
-
-  const nameOf = async (tx: TenantTx, c: Caller) =>
-    (
-      (
-        await tx
-          .selectFrom("teacher")
-          .select("name")
-          .where((w) =>
-            w.or([w("id", "=", c.ctx.principalId), w("principal_id", "=", c.ctx.principalId)]),
-          )
-          .executeTakeFirst()
-      )?.name ?? c.ctx.principalId
-    ).slice(0, 120);
 
   const denied = (resource: Record<string, unknown>) => ({
     status: 403,
@@ -413,7 +411,7 @@ export function registerWorkforcePlan(app: Api, isK12: (c: Caller) => Promise<bo
         };
       const id = crypto.randomUUID();
       const at = new Date(caller.now());
-      const who = await nameOf(tx, caller);
+      const who = await actorName(tx, caller);
       await tx
         .insertInto("k12_wf_scenario")
         .values({
@@ -514,7 +512,7 @@ export function registerWorkforcePlan(app: Api, isK12: (c: Caller) => Promise<bo
             hires: JSON.stringify(b.hires),
             chosen: b.chosen,
             updated_by: caller.ctx.principalId,
-            updated_name: await nameOf(tx, caller),
+            updated_name: await actorName(tx, caller),
             updated_at: new Date(caller.now()),
           })
           .where("id", "=", id)

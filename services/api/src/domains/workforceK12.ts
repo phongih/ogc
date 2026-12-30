@@ -452,6 +452,25 @@ export async function workforceBase(
   return { view, classes, perClass };
 }
 
+/** the name of who acts: staff name, else teacher name, else the principal id */
+export async function actorName(tx: TenantTx, c: Caller): Promise<string> {
+  const staff = await tx
+    .selectFrom("staff_member")
+    .select("display_name")
+    .where("principal_id", "=", c.ctx.principalId)
+    .executeTakeFirst();
+  const teacher = staff
+    ? null
+    : await tx
+        .selectFrom("teacher")
+        .select("name")
+        .where((w) =>
+          w.or([w("id", "=", c.ctx.principalId), w("principal_id", "=", c.ctx.principalId)]),
+        )
+        .executeTakeFirst();
+  return (staff?.display_name ?? teacher?.name ?? c.ctx.principalId).slice(0, 120);
+}
+
 /** the subject group of a class; ManageBac's container "Subject groups" (MYP) is no group */
 export function areaOf(k: {
   preset: string;
@@ -782,22 +801,12 @@ export function registerK12Workforce(app: Api, isK12: (c: Caller) => Promise<boo
           const me = view.teachers.find((x) => x.teacherId === id);
           if (!me?.dutyLines.some((l) => l.key === e.source)) return "unknown_duty";
         }
-        const me = await tx
-          .selectFrom("teacher")
-          .select("name")
-          .where((w) =>
-            w.or([
-              w("id", "=", caller.ctx.principalId),
-              w("principal_id", "=", caller.ctx.principalId),
-            ]),
-          )
-          .executeTakeFirst();
         const v = {
           periods: String(Math.round(e.periods * 10) / 10),
           source: e.source,
           note: e.note,
           set_by: caller.ctx.principalId,
-          set_name: (me?.name ?? caller.ctx.principalId).slice(0, 120),
+          set_name: await actorName(tx, caller),
           set_at: new Date(caller.now()),
         };
         await tx

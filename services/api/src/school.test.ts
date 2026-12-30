@@ -76,6 +76,8 @@ import type {
   K12PlanView,
   K12ScenarioInput,
   K12ScenarioSummary,
+  K12HiringView,
+  K12PositionView,
   IbAssignResult,
   IbManagerView,
   CoreRoster,
@@ -4622,6 +4624,158 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           200,
         );
         expect((await admin("GET", `/v1/workforce/k12/scenarios/${made.id}`)).statusCode).toBe(404);
+      }
+      // WF-2c: hiring — positions from the chosen plan, candidates by stage, erasure after 12 months
+      {
+        const sc = json<{ id: string }>(
+          await admin("POST", "/v1/workforce/k12/scenarios", { name: "Tuyển 2027" }),
+        );
+        const p0 = json<K12PlanView>(await admin("GET", `/v1/workforce/k12/scenarios/${sc.id}`));
+        const area = p0.areas[0]!.key;
+        expect(
+          (
+            await admin("PUT", `/v1/workforce/k12/scenarios/${sc.id}`, {
+              name: "Tuyển 2027",
+              note: null,
+              retention: 95,
+              intake: {},
+              lines: [],
+              staff: [],
+              hires: [{ id: "h1", area, label: "GV Hoá", fte: 1 }],
+              chosen: true,
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect((await ben("GET", "/v1/workforce/k12/hiring")).statusCode).toBe(404);
+        const h0 = json<K12HiringView>(await admin("GET", "/v1/workforce/k12/hiring"));
+        expect(h0.plan?.id).toBe(sc.id);
+        const sug = h0.suggestions.find((x) => x.kind === "hire")!;
+        expect(sug).toMatchObject({ area, label: "GV Hoá", fte: 1, hireId: "h1" });
+        const pos = json<{ ok: boolean; id: string }>(
+          await admin("POST", "/v1/workforce/k12/hiring/positions", {
+            title: "Giáo viên Hoá DP",
+            area,
+            fte: 1,
+            urgency: "high",
+            hireBy: "2027-05-31",
+            reason: null,
+            scenarioId: sc.id,
+            hireId: "h1",
+          }),
+        );
+        expect(pos.ok).toBe(true);
+        // the same hire twice: refused; the suggestion is gone
+        expect(
+          (
+            await admin("POST", "/v1/workforce/k12/hiring/positions", {
+              title: "x",
+              area,
+              fte: 1,
+              urgency: "normal",
+              hireBy: null,
+              reason: null,
+              scenarioId: sc.id,
+              hireId: "h1",
+            })
+          ).statusCode,
+        ).toBe(422);
+        const h1 = json<K12HiringView>(await admin("GET", "/v1/workforce/k12/hiring"));
+        expect(h1.suggestions.some((x) => x.hireId === "h1")).toBe(false);
+        expect(h1.totals.open).toBe(1);
+        const cand = (o: object) =>
+          admin("POST", `/v1/workforce/k12/hiring/positions/${pos.id}/candidates`, {
+            name: "Ứng viên A",
+            email: "ung.vien.a@example.com",
+            phone: "0900 000 000",
+            source: "referral",
+            cvUrl: "https://drive.google.com/file/d/x",
+            note: "Giới thiệu từ tổ Khoa học",
+            ...o,
+          });
+        expect((await cand({ cvUrl: "http://x.example.com/cv" })).statusCode).toBe(400);
+        const c1 = json<{ ok: boolean; id: string }>(await cand({}));
+        expect(c1.ok).toBe(true);
+        expect((await cand({ email: "UNG.VIEN.A@example.com" })).statusCode).toBe(422);
+        expect(
+          (
+            await admin("POST", `/v1/workforce/k12/hiring/candidates/${c1.id}/events`, {
+              stage: "interview",
+              interviewAt: "2027-01-12T02:00:00Z",
+              text: "Mời phỏng vấn",
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await ben("POST", `/v1/workforce/k12/hiring/candidates/${c1.id}/events`, {
+              text: "x",
+            })
+          ).statusCode,
+        ).toBe(403);
+        const v1 = json<K12PositionView>(
+          await admin("GET", `/v1/workforce/k12/hiring/positions/${pos.id}`),
+        );
+        expect(v1.position.stages.interview).toBe(1);
+        expect(v1.position.nextInterview).toBe("2027-01-12T02:00:00.000Z");
+        expect(v1.candidates[0]!.events.map((e) => e.kind)).toEqual([
+          "interview",
+          "stage",
+          "added",
+        ]);
+        // the audit keeps no candidate name or contact
+        const aud = await su.query(
+          "select count(*)::int as n from audit_event where resource::text ilike '%example.com%' or resource::text ilike '%Ứng viên%'",
+        );
+        expect(aud.rows[0].n).toBe(0);
+        // a second candidate not hired; the position is filled; 12 months on, only the hired stays
+        const c2 = json<{ id: string }>(
+          await cand({ name: "Ứng viên B", email: "ung.vien.b@example.com" }),
+        );
+        await admin("POST", `/v1/workforce/k12/hiring/candidates/${c1.id}/events`, {
+          stage: "hired",
+        });
+        await admin("POST", `/v1/workforce/k12/hiring/candidates/${c2.id}/events`, {
+          stage: "rejected",
+        });
+        const put = (status: string) =>
+          admin("PUT", `/v1/workforce/k12/hiring/positions/${pos.id}`, {
+            title: "Giáo viên Hoá DP",
+            area,
+            fte: 1,
+            urgency: "high",
+            hireBy: "2027-05-31",
+            reason: null,
+            status,
+          });
+        expect((await put("filled")).statusCode).toBe(200);
+        const v2 = json<K12PositionView>(
+          await admin("GET", `/v1/workforce/k12/hiring/positions/${pos.id}`),
+        );
+        expect(v2.eraseOn).toBeTruthy();
+        expect((await cand({ email: "c@example.com" })).statusCode).toBe(422);
+        await su.query(
+          "update k12_wf_position set closed_at = closed_at - interval '13 months' where id = $1",
+          [pos.id],
+        );
+        const v3 = json<K12PositionView>(
+          await admin("GET", `/v1/workforce/k12/hiring/positions/${pos.id}`),
+        );
+        expect(v3.candidates.map((x) => x.id)).toEqual([c1.id]);
+        await put("filled"); // a write erases what is due
+        const left = await su.query(
+          "select count(*)::int as n from k12_wf_candidate where id = $1",
+          [c2.id],
+        );
+        expect(left.rows[0].n).toBe(0);
+        expect(
+          (await admin("DELETE", `/v1/workforce/k12/hiring/candidates/${c1.id}`)).statusCode,
+        ).toBe(200);
+        expect(
+          (await admin("DELETE", `/v1/workforce/k12/hiring/positions/${pos.id}`)).statusCode,
+        ).toBe(200);
+        expect((await admin("DELETE", `/v1/workforce/k12/scenarios/${sc.id}`)).statusCode).toBe(
+          200,
+        );
       }
       // IB-1: IB Manager — advisors by role; PP only in the last MYP year; OGC's choice stays
       {
