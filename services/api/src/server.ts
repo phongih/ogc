@@ -7,6 +7,7 @@
  * caller intends to act in — IIOS decides whether the grant covers it). Writes also need
  * `Idempotency-Key`.
  */
+import { registerK12Workforce } from "./domains/workforceK12.js";
 import { registerSchoolClasses } from "./domains/schoolClasses.js";
 import type { DriveClient } from "./gdrive.js";
 import { registerPortfolio } from "./domains/portfolio.js";
@@ -1053,6 +1054,9 @@ export function buildApi(deps: ApiDeps): Api {
     async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
     deps.drive ?? null,
     deps.now ?? Date.now,
+  );
+  registerK12Workforce(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
   registerSchoolClasses(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),

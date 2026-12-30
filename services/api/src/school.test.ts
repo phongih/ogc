@@ -68,6 +68,7 @@ import type {
   PortfolioSettings,
   PortfolioView,
   SchoolClassList,
+  K12WorkforceView,
   StudentAssignments,
   StudentBehaviour,
   StudentAttendance,
@@ -3985,6 +3986,55 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         expect(benView.classes.length).toBeGreaterThanOrEqual(cl.classes.length);
         expect(benView.classes.some((x) => x.mine)).toBe(true);
         expect((await mai("GET", "/v1/school/classes")).statusCode).toBe(404);
+      }
+      // WF-1: teacher load in periods a week from the timetable; FTE halves the standard
+      {
+        const wf = async () => json<K12WorkforceView>(await admin("GET", "/v1/workforce/k12"));
+        const w0 = await wf();
+        expect(w0.settings).toMatchObject({ standard: 32, minimum: 25, shortage: 20 });
+        expect(Object.values(w0.bands).reduce((a, b) => a + b, 0)).toBe(w0.teachers.length);
+        const busy = w0.teachers.find((x) => x.periods > 0);
+        expect(busy).toBeTruthy();
+        expect(busy!.classes.some((k) => k.role === "teacher" && k.periods > 0)).toBe(true);
+        expect(busy!.periodsYear).toBeGreaterThan(0);
+        expect(
+          (await admin("PUT", `/v1/workforce/k12/teachers/${busy!.teacherId}`, { fte: 0.5 }))
+            .statusCode,
+        ).toBe(200);
+        const w1 = (await wf()).teachers.find((x) => x.teacherId === busy!.teacherId)!;
+        expect(w1).toMatchObject({ fte: 0.5, standard: 16, minimum: 12.5, shortage: 10 });
+        expect(
+          (
+            await admin("PUT", "/v1/workforce/k12/settings", {
+              standard: 30,
+              minimum: 31,
+              shortage: 20,
+              weeks: null,
+            })
+          ).statusCode,
+        ).toBe(422);
+        expect(
+          (
+            await admin("PUT", "/v1/workforce/k12/settings", {
+              standard: 30,
+              minimum: 24,
+              shortage: 18,
+              weeks: 36,
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect((await wf()).settings).toMatchObject({ standard: 30, weeks: 36 });
+        expect((await mai("GET", "/v1/workforce/k12")).statusCode).toBe(404);
+        expect(
+          (
+            await ben("PUT", "/v1/workforce/k12/settings", {
+              standard: 30,
+              minimum: 24,
+              shortage: 18,
+              weeks: 36,
+            })
+          ).statusCode,
+        ).toBe(403);
       }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(

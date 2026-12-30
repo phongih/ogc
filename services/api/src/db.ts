@@ -1170,6 +1170,24 @@ export interface K12PortfolioSettingTable {
   updated_by: string;
   updated_at: Date;
 }
+/** WF-1: the school's load standard, and each teacher's FTE */
+export interface K12WorkforceSettingTable {
+  org_id: string;
+  standard: number;
+  minimum: number;
+  shortage: number;
+  weeks: number | null;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12TeacherContractTable {
+  org_id: string;
+  teacher_id: string;
+  fte: string | number;
+  note: string | null;
+  updated_by: string;
+  updated_at: Date;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -2007,6 +2025,8 @@ export interface DB {
   k12_mb_class_attendance: K12MbClassAttendanceTable;
   k12_mb_class_day: K12MbClassDayTable;
   k12_mb_behaviour: K12MbBehaviourTable;
+  k12_workforce_setting: K12WorkforceSettingTable;
+  k12_teacher_contract: K12TeacherContractTable;
   k12_portfolio_item: K12PortfolioItemTable;
   k12_portfolio_file: K12PortfolioFileTable;
   k12_portfolio_setting: K12PortfolioSettingTable;
