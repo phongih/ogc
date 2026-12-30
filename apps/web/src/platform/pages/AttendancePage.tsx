@@ -4,6 +4,7 @@
 //  - Learners and parents: their own month and the absences of the last 14 days.
 import { usePackages } from "../packages";
 import { AttendanceIntelView } from "./AttendanceIntel";
+import { AttendanceClassesView } from "./AttendanceClasses";
 import { ClassReports } from "../live/reports";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -516,7 +517,11 @@ export function AttendancePage() {
           </button>
         ))}
       </div>
-      {view === "intel" ? <AttendanceIntelView /> : <AttendanceSessions />}
+      {view === "intel" ? (
+        <AttendanceIntelView />
+      ) : (
+        <AttendanceClassesView sessions={<AttendanceSessions />} />
+      )}
     </section>
   );
 }

@@ -61,6 +61,7 @@ import type {
   AttendanceIntel,
   StudentProfile,
   ClassPeriodAttendance,
+  ClassesPeriodAttendance,
   StudentAttendance,
   HocBaView,
   MyHocBa,
@@ -3739,6 +3740,25 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         "Absent 5 days, excused or not (school rule: 5)",
         "Attendance 72.2% of homeroom days (school rule: under 90%)",
       ]);
+      // SP-2d: every class's period attendance (the Classes tab of Attendance)
+      await su.query(
+        "insert into k12_mb_class_day (org_id, class_id, on_date, read_at, marks) values ($1, $2, '2026-12-18', now(), 1)",
+        [NOVA, A2E],
+      );
+      const cpl = json<ClassesPeriodAttendance>(await admin("GET", "/v1/attendance/classes"));
+      expect(cpl.classes.find((c) => c.classId === A2E)).toMatchObject({
+        recorded: 1,
+        absent: 1,
+        rate: 0,
+        lastDate: "2026-12-18",
+      });
+      expect(cpl.totals).toMatchObject({ absent: 1, classes: 1 });
+      expect(
+        json<ClassesPeriodAttendance>(
+          await ben("GET", "/v1/attendance/classes?range=year"),
+        ).classes.map((c) => c.classId),
+      ).toEqual([A2E]);
+      expect((await mai("GET", "/v1/attendance/classes")).statusCode).toBe(403);
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");

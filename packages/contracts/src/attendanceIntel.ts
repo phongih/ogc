@@ -125,3 +125,36 @@ export interface AttendanceIntel {
   students: IntelStudent[];
   rules: AttendanceRules & { canEdit: boolean; updatedBy: string | null; updatedAt: string | null };
 }
+
+/** SP-2d: period attendance of every class (ManageBac's class attendance), for the Classes tab */
+export interface ClassesPeriodAttendance {
+  from: string;
+  to: string;
+  /** class-days read from ManageBac (every class, the whole year) */
+  daysRead: number;
+  totals: {
+    recorded: number;
+    present: number;
+    late: number;
+    absent: number;
+    excused: number;
+    rate: number | null;
+    classes: number;
+  };
+  classes: {
+    classId: string;
+    name: string;
+    subject: string | null;
+    programme: string | null;
+    grade: string | null;
+    teacher: string | null;
+    recorded: number;
+    present: number;
+    late: number;
+    absent: number;
+    excused: number;
+    rate: number | null;
+    /** the latest day with a mark */
+    lastDate: string | null;
+  }[];
+}

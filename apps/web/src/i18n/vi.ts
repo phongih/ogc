@@ -4861,4 +4861,17 @@ export const VI: Record<string, string> = {
   "No period marked in ManageBac yet.": "ManageBac chưa có tiết nào được điểm danh.",
   "Every period read from ManageBac this school year ({n} class-days).":
     "Mọi tiết đã đọc từ ManageBac trong năm học ({n} lớp-ngày).",
+  "By programme and grade": "Theo chương trình và khối",
+  "Classes: period attendance": "Các lớp: điểm danh theo tiết",
+  "Latest marks": "Điểm danh gần nhất",
+  "Lowest attendance first": "Chuyên cần thấp trước",
+  "Read only, from ManageBac's class attendance": "Chỉ đọc, từ điểm danh lớp của ManageBac",
+  "Search a class, subject or teacher…": "Tìm lớp, môn hoặc giáo viên…",
+  "Sessions marked in OGC": "Buổi học điểm danh trong OGC",
+  Sort: "Sắp xếp",
+  periods: "tiết",
+  "{n} class-days read in all": "đã đọc {n} lớp-ngày",
+  "{n} classes · from {a} to {b}": "{n} lớp · từ {a} đến {b}",
+  "{n} periods recorded": "{n} tiết đã điểm danh",
+  "← Period attendance from ManageBac": "← Điểm danh theo tiết từ ManageBac",
 };

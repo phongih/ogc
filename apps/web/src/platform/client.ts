@@ -46,6 +46,7 @@ import type {
   ClassAttendanceRead,
   StudentAttendance,
   ClassPeriodAttendance,
+  ClassesPeriodAttendance,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2101,6 +2102,9 @@ export const platformApi = {
       `/v1/classes/${encodeURIComponent(classId)}/report-atl`,
       body,
     ),
+  // SP-2d: every class's period attendance (ManageBac)
+  classesPeriodAttendance: (s: PlatformSession, range: "30d" | "year") =>
+    read<ClassesPeriodAttendance>(s, `/v1/attendance/classes?range=${range}`),
   // AI-1: Attendance Intelligence (K-12)
   attendanceIntel: (s: PlatformSession, q: { programme: string; grade: string; asOf: string }) =>
     read<AttendanceIntel>(s, `/v1/attendance/intel?${new URLSearchParams(q)}`),
