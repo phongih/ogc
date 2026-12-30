@@ -156,9 +156,10 @@ describe("School page", () => {
     });
   });
 
-  it("IB programmes use CAS and personal-project advisors", () => {
-    expect(advisorRolesFor("ib_dp")).toEqual(["homeroom", "cas"]);
-    expect(advisorRolesFor("ib_myp")).toEqual(["homeroom", "pp"]);
+  it("IB programmes use their advisors (IB-1: the IB Manager's roles)", () => {
+    expect(advisorRolesFor("ib_dp")).toEqual(["homeroom", "cas", "ee", "tok"]);
+    expect(advisorRolesFor("ib_myp")).toEqual(["homeroom", "ce", "cp", "pp"]);
+    expect(advisorRolesFor("ib_pyp")).toEqual(["homeroom", "exhibition"]);
     expect(advisorRolesFor("gdpt_upper")).toEqual(["homeroom"]);
   });
 
