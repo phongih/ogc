@@ -16,7 +16,15 @@ import type {
   AttendanceOverview,
   BoardSession,
 } from "@ogc/contracts";
-import { Button, EmptyState, ErrorState, PageHeader, Spinner, StatTile } from "../../ui";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  SCROLL_ROW,
+  Spinner,
+  StatTile,
+} from "../../ui";
 import { useI18n, useT } from "../../i18n";
 import { formatCenterDate, formatCenterDateTime } from "../../lib/centerTime";
 import { useSignedIn } from "../App";
@@ -494,7 +502,11 @@ export function AttendancePage() {
   if (!k12) return <AttendanceSessions />;
   return (
     <section className="space-y-4">
-      <div role="tablist" aria-label={t("Attendance")} className="flex gap-2">
+      <PageHeader
+        title="Attendance"
+        subtitle="Homeroom days and class periods: the school's rate, who needs someone to look, and each class."
+      />
+      <div role="tablist" aria-label={t("Attendance")} className={SCROLL_ROW}>
         {(
           [
             ["intel", "Attendance Intelligence"],
@@ -507,7 +519,7 @@ export function AttendancePage() {
             type="button"
             aria-selected={view === k}
             onClick={() => setView(k)}
-            className={`rounded-full border px-4 py-1.5 text-sm ${
+            className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-1.5 text-sm ${
               view === k
                 ? "border-brand bg-brand-weak font-semibold"
                 : "border-border bg-surface text-muted hover:bg-surface-2"

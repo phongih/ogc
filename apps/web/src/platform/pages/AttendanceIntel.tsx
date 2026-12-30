@@ -17,7 +17,7 @@ import {
   type IntelLevel,
   type IntelStudent,
 } from "@ogc/contracts";
-import { Button, Card, ErrorState, Spinner } from "../../ui";
+import { Button, Card, ErrorState, SCROLL_ROW, Spinner, StatTile, useNarrow } from "../../ui";
 import { useT } from "../../i18n";
 import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
@@ -93,101 +93,109 @@ export function AttendanceIntelView() {
   const T = v.totals;
   return (
     <div className="space-y-4">
-      <div className="rounded-ogc-lg bg-gradient-to-br from-[#0f2747] to-[#155e75] p-5 text-white">
-        <p className="text-xs text-white/70">
-          {v.lastMark
-            ? t("Homeroom marks up to {d}", {
-                d: new Date(v.lastMark)
-                  .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
-                  .slice(0, 16),
-              })
-            : t("No homeroom mark yet: read attendance in the ManageBac tab, or mark in OGC.")}
-        </p>
-        <h2 className="mt-1 text-2xl font-semibold">{t("Attendance overview")}</h2>
-        <p className="text-sm text-white/75">
+      <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-xl font-semibold">{t("Attendance overview")}</h2>
+          <p className="text-xs text-muted">
+            {v.lastMark
+              ? t("Homeroom marks up to {d}", {
+                  d: new Date(v.lastMark)
+                    .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+                    .slice(0, 16),
+                })
+              : t("No homeroom mark yet: read attendance in the ManageBac tab, or mark in OGC.")}
+          </p>
+        </div>
+        <p className="text-sm text-muted">
           {t("Homeroom days, school year to date · as of {d}", { d: v.asOf })}
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          {[{ id: "", name: t("All") }, ...progs].map((p) => (
-            <button
-              key={p.id || "all"}
-              type="button"
-              aria-pressed={programme === p.id}
-              onClick={() => {
-                setProgramme(p.id);
-                setGrade("");
-              }}
-              className={`rounded-full px-3 py-1 ${programme === p.id ? "bg-white font-semibold text-[#0f2747]" : "bg-white/10 hover:bg-white/20"}`}
-            >
-              {p.name}
-            </button>
-          ))}
-          <select
-            aria-label={t("Grade")}
-            className="rounded-full bg-white/10 px-3 py-1"
-            value={grade}
-            onChange={(e) => setGrade(e.target.value)}
-          >
-            <option value="" className="text-black">
-              {t("All grades")}
-            </option>
-            {v.grades.map((g) => (
-              <option key={g.id} value={g.id} className="text-black">
-                {g.label}
-              </option>
-            ))}
-          </select>
-          <input
-            type="date"
-            aria-label={t("As of")}
-            className="rounded-full bg-white/10 px-3 py-1 [color-scheme:dark]"
-            max={vnNow()}
-            value={asOf || v.asOf}
-            onChange={(e) => setAsOf(e.target.value)}
-          />
+      </div>
+      <div className={SCROLL_ROW}>
+        {[{ id: "", name: t("All") }, ...progs].map((p) => (
           <button
+            key={p.id || "all"}
             type="button"
-            className="ml-auto rounded-full bg-white px-3 py-1 font-semibold text-[#0f2747]"
-            onClick={() => exportList(v)}
+            aria-pressed={programme === p.id}
+            onClick={() => {
+              setProgramme(p.id);
+              setGrade("");
+            }}
+            className={`shrink-0 whitespace-nowrap rounded-ogc-lg border px-4 py-2 text-sm shadow-sm ${
+              programme === p.id
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface hover:bg-surface-2"
+            }`}
           >
-            {t("Export list")}
+            {p.name}
           </button>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {[
-            {
-              label: t("Attendance"),
-              value: fmt(T.rate),
-              hint: t("{n} students", { n: T.students }),
-            },
-            {
-              label: t("Need intervention"),
-              value: String(T.intervention),
-              hint: t("{n} more to monitor", { n: T.monitor }),
-            },
-            {
-              label: t("Unexcused absence"),
-              value: t("{n} days", { n: T.unexcused }),
-              hint: t("{n} excused", { n: T.excused }),
-            },
-            {
-              label: t("Late arrivals"),
-              value: t("{n} days", { n: T.late }),
-              hint: t("{n} days recorded", { n: T.recorded }),
-            },
-            {
-              label: t("Present"),
-              value: t("{n} days", { n: T.present }),
-              hint: t("present on time"),
-            },
-          ].map((x) => (
-            <div key={x.label} className="rounded-ogc border border-white/15 bg-white/10 p-3">
-              <p className="text-xs uppercase tracking-wide text-white/70">{x.label}</p>
-              <p className="mt-1 text-2xl font-semibold">{x.value}</p>
-              <p className="text-xs text-white/70">{x.hint}</p>
-            </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <select
+          aria-label={t("Grade")}
+          className="min-w-0 flex-1 rounded-full border border-border bg-surface px-3 py-1.5 sm:flex-none"
+          value={grade}
+          onChange={(e) => setGrade(e.target.value)}
+        >
+          <option value="">{t("All grades")}</option>
+          {v.grades.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.label}
+            </option>
           ))}
-        </div>
+        </select>
+        <input
+          type="date"
+          aria-label={t("As of")}
+          className="min-w-0 flex-1 rounded-full border border-border bg-surface px-3 py-1.5 sm:flex-none"
+          max={vnNow()}
+          value={asOf || v.asOf}
+          onChange={(e) => setAsOf(e.target.value)}
+        />
+        <Button
+          variant="ghost"
+          className="w-full !py-1.5 sm:ml-auto sm:w-auto"
+          onClick={() => exportList(v)}
+        >
+          {t("Export list")}
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatTile
+          label={t("Attendance")}
+          value={fmt(T.rate)}
+          hint={t("{n} students", { n: T.students })}
+          icon="chart"
+          tone="green"
+        />
+        <StatTile
+          label={t("Need intervention")}
+          value={T.intervention}
+          hint={t("{n} more to monitor", { n: T.monitor })}
+          icon="users"
+          tone="red"
+        />
+        <StatTile
+          label={t("Unexcused absence")}
+          value={t("{n} days", { n: T.unexcused })}
+          hint={t("{n} excused", { n: T.excused })}
+          icon="clock"
+          tone="orange"
+        />
+        <StatTile
+          label={t("Late arrivals")}
+          value={t("{n} days", { n: T.late })}
+          hint={t("{n} days recorded", { n: T.recorded })}
+          icon="clock"
+          tone="purple"
+        />
+        <StatTile
+          label={t("Present")}
+          value={t("{n} days", { n: T.present })}
+          hint={t("present on time")}
+          icon="check"
+          tone="blue"
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -245,7 +253,7 @@ export function AttendanceIntelView() {
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ background: colour(g.programmeId) }}
                   />
-                  <span className="w-28 shrink-0 truncate">{g.label}</span>
+                  <span className="w-20 shrink-0 truncate sm:w-28">{g.label}</span>
                   <span className="relative h-2 flex-1 rounded-full bg-surface-2">
                     <span
                       className="absolute inset-y-0 left-0 rounded-full"
@@ -484,6 +492,7 @@ function Gauge({ v }: { v: AttendanceIntel }) {
 
 function Students({ v }: { v: AttendanceIntel }) {
   const t = useT();
+  const narrow = useNarrow();
   const [tab, setTab] = useState<"attention" | "intervention" | "monitor" | "all">("attention");
   const [find, setFind] = useState("");
   const [shown, setShown] = useState(25);
@@ -520,35 +529,43 @@ function Students({ v }: { v: AttendanceIntel }) {
           </button>
         ))}
         <input
-          className="ml-auto rounded-full border border-border bg-surface px-3 py-1 text-sm"
+          className="w-full rounded-full border border-border bg-surface px-3 py-1 text-sm sm:ml-auto sm:w-auto"
           placeholder={t("Search a student…")}
           value={find}
           onChange={(e) => setFind(e.target.value)}
         />
       </div>
-      <div className="mt-2 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-xs text-muted">
-            <tr>
-              <th className="py-1 text-left">{t("Student")}</th>
-              <th className="px-2 text-left">{t("Class")}</th>
-              <th className="px-2 text-left">{t("Level")}</th>
-              <th className="px-2 text-right">{t("Attendance")}</th>
-              <th className="px-2 text-right">{t("Unexcused")}</th>
-              <th className="px-2 text-right">{t("Excused")}</th>
-              <th className="px-2 text-right">{t("Late (window / year)")}</th>
-              <th className="px-2 text-right">{t("Periods")}</th>
-              <th className="px-2 text-left">{t("Next step")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.slice(0, shown).map((x) => (
-              <Row key={x.learnerId} x={x} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+      {narrow ? (
+        <ul className="mt-2 space-y-2">
+          {list.slice(0, shown).map((x) => (
+            <StudentCard key={x.learnerId} x={x} />
+          ))}
+        </ul>
+      ) : (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-muted">
+              <tr>
+                <th className="py-1 text-left">{t("Student")}</th>
+                <th className="px-2 text-left">{t("Class")}</th>
+                <th className="px-2 text-left">{t("Level")}</th>
+                <th className="px-2 text-right">{t("Attendance")}</th>
+                <th className="px-2 text-right">{t("Unexcused")}</th>
+                <th className="px-2 text-right">{t("Excused")}</th>
+                <th className="px-2 text-right">{t("Late (window / year)")}</th>
+                <th className="px-2 text-right">{t("Periods")}</th>
+                <th className="px-2 text-left">{t("Next step")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.slice(0, shown).map((x) => (
+                <Row key={x.learnerId} x={x} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
         {t("Showing {a} of {b}", { a: Math.min(shown, list.length), b: list.length })}
         {list.length > shown ? (
           <>
@@ -562,6 +579,50 @@ function Students({ v }: { v: AttendanceIntel }) {
         ) : null}
       </div>
     </Card>
+  );
+}
+
+function StudentCard({ x }: { x: IntelStudent }) {
+  const t = useT();
+  const first = x.warnings[0];
+  return (
+    <li className="rounded-ogc border border-border p-3 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link
+            to={`/students/${encodeURIComponent(x.learnerId)}`}
+            className="font-medium hover:underline"
+          >
+            {x.name}
+          </Link>
+          <p className="truncate text-xs text-muted">{x.homeroom ?? x.grade ?? ""}</p>
+        </div>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${LEVEL_CHIP[x.level]}`}>
+          {t(LEVEL[x.level])}
+        </span>
+      </div>
+      <dl className="mt-2 grid grid-cols-4 gap-1 text-center text-xs">
+        {(
+          [
+            ["Attendance", fmt(x.rate)],
+            ["Unexcused", x.unexcused],
+            ["Excused", x.excused],
+            ["Late", `${x.lateWindow} / ${x.late}`],
+          ] as const
+        ).map(([k, val]) => (
+          <div key={k} className="rounded-ogc bg-surface-2 px-1 py-1">
+            <dt className="text-[10px] text-muted">{t(k)}</dt>
+            <dd className="font-semibold">{val}</dd>
+          </div>
+        ))}
+      </dl>
+      {first ? (
+        <p className="mt-2 text-xs">
+          {t(INTEL_STEPS[first.code].step)}
+          {x.warnings.length > 1 ? ` +${x.warnings.length - 1}` : ""}
+        </p>
+      ) : null}
+    </li>
   );
 }
 

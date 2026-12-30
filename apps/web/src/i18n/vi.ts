@@ -5245,4 +5245,6 @@ export const VI: Record<string, string> = {
   "experiences waiting for approval": "trải nghiệm chờ duyệt",
   "Project title": "Tên đề tài",
   "Project grades": "Điểm",
+  "Homeroom days and class periods: the school's rate, who needs someone to look, and each class.":
+    "Ngày chủ nhiệm và tiết học: tỉ lệ toàn trường, học sinh cần được quan tâm, và từng lớp.",
 };
