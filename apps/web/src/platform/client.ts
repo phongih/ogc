@@ -45,6 +45,7 @@ import type {
   AttendanceRules,
   ClassAttendanceRead,
   StudentAttendance,
+  ClassPeriodAttendance,
 } from "@ogc/contracts";
 import type {
   ActionLogEntry,
@@ -2110,6 +2111,9 @@ export const platformApi = {
       "/v1/attendance/intel/rules",
       body,
     ),
+  // SP-2c: a ManageBac class's period attendance
+  classPeriodAttendance: (s: PlatformSession, classId: string) =>
+    read<ClassPeriodAttendance>(s, `/v1/classes/${encodeURIComponent(classId)}/period-attendance`),
   // SP-2b: a learner's attendance (profile tab)
   studentAttendance: (s: PlatformSession, id: string) =>
     read<StudentAttendance>(s, `/v1/student-profile/${encodeURIComponent(id)}/attendance`),

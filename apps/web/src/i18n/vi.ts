@@ -4849,4 +4849,16 @@ export const VI: Record<string, string> = {
     "đã đọc {n} lượt lớp-ngày, {m} dấu điểm danh tiết · còn {left} lượt",
   "{n} in the rules' window": "{n} trong khoảng của quy định",
   "{n} of {m}": "{n} / {m}",
+  "Late {n} days (school rule: {r})": "Đi muộn {n} ngày (quy định: {r})",
+  "Unexcused absence {n} days (school rule: {r})": "Nghỉ không phép {n} ngày (quy định: {r})",
+  "Absent {n} days, excused or not (school rule: {r})":
+    "Nghỉ {n} ngày, có phép hoặc không (quy định: {r})",
+  "Attendance {n}% of homeroom days (school rule: under {r}%)":
+    "Chuyên cần {n}% ngày chủ nhiệm (quy định: dưới {r}%)",
+  "Period attendance · ManageBac": "Điểm danh theo tiết · ManageBac",
+  "Read only, from ManageBac's class attendance: the latest {n} days with marks.":
+    "Chỉ đọc, từ điểm danh lớp của ManageBac: {n} ngày gần nhất có điểm danh.",
+  "No period marked in ManageBac yet.": "ManageBac chưa có tiết nào được điểm danh.",
+  "Every period read from ManageBac this school year ({n} class-days).":
+    "Mọi tiết đã đọc từ ManageBac trong năm học ({n} lớp-ngày).",
 };

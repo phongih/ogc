@@ -10,6 +10,7 @@
  */
 import { authorize } from "@ogc/contracts";
 import type {
+  ClassPeriodAttendance,
   ClassAttendanceGrid,
   ClassCourseOption,
   ClassUnitsView,
@@ -285,6 +286,94 @@ export function registerClassTabs(app: Api): void {
   });
 
   // K12-MB-4 / CP-3: the class's tasks are in classTaskLinks.ts
+
+  // SP-2c (owner 30/12): the class's period attendance read from ManageBac — the latest 12
+  // class-days with marks, and a summary over the school year. Read only.
+  app.secured("GET", "/v1/classes/:id/period-attendance", async (caller, req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const out = await caller.tenant(async (tx): Promise<ClassPeriodAttendance | null> => {
+      if (!(await ownsClass(tx, caller, id))) return null;
+      const daysRead = Number(
+        (
+          await sql<{
+            n: number;
+          }>`select count(*)::int as n from k12_mb_class_day where class_id = ${id}`.execute(tx)
+        ).rows[0]?.n ?? 0,
+      );
+      const recent = (
+        await sql<{ d: string }>`
+          select distinct to_char(on_date, 'YYYY-MM-DD') as d from k12_mb_class_attendance
+           where class_id = ${id} order by d desc limit 12`.execute(tx)
+      ).rows
+        .map((r) => r.d)
+        .reverse();
+      const cells = recent.length
+        ? (
+            await sql<{
+              learner_id: string;
+              d: string;
+              label: string;
+              period: number;
+              mark: "present" | "late" | "absent" | "excused";
+            }>`
+              select learner_id, to_char(on_date, 'YYYY-MM-DD') as d, label, period, mark
+                from k12_mb_class_attendance
+               where class_id = ${id} and on_date between ${recent[0]}::date and ${recent.at(-1)}::date
+               order by on_date, period`.execute(tx)
+          ).rows
+        : [];
+      const sum = (
+        await sql<{
+          learner_id: string;
+          recorded: number;
+          present: number;
+          late: number;
+          absent: number;
+          excused: number;
+        }>`
+          select learner_id, count(*)::int as recorded,
+                 count(*) filter (where mark = 'present')::int as present,
+                 count(*) filter (where mark = 'late')::int as late,
+                 count(*) filter (where mark = 'absent')::int as absent,
+                 count(*) filter (where mark = 'excused')::int as excused
+            from k12_mb_class_attendance where class_id = ${id}
+           group by learner_id`.execute(tx)
+      ).rows;
+      const learners = (
+        await sql<{ id: string; name: string }>`
+          select l.id, l.display_name as name from roster r join learner l on l.id = r.learner_id
+           where r.class_id = ${id} order by l.display_name`.execute(tx)
+      ).rows;
+      return {
+        daysRead,
+        days: recent.map((d) => ({
+          date: d,
+          labels: [
+            ...new Map(cells.filter((c) => c.d === d).map((c) => [c.period, c.label])).entries(),
+          ]
+            .sort((a, b) => a[0] - b[0])
+            .map(([, l]) => l),
+        })),
+        learners,
+        cells: cells.map((c) => ({
+          learnerId: c.learner_id,
+          date: c.d,
+          label: c.label,
+          mark: c.mark,
+        })),
+        summary: sum.map((r) => ({
+          learnerId: r.learner_id,
+          recorded: r.recorded,
+          present: r.present,
+          late: r.late,
+          absent: r.absent,
+          excused: r.excused,
+          rate: r.recorded ? Math.round(((r.present + r.late) / r.recorded) * 1000) / 10 : null,
+        })),
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
 
   app.secured("GET", "/v1/classes/:id/attendance-grid", async (caller, req, reply) => {
     const id = (req.params as { id: string }).id;

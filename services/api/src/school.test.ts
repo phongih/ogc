@@ -60,6 +60,7 @@ import type {
   GdptClassMarks,
   AttendanceIntel,
   StudentProfile,
+  ClassPeriodAttendance,
   StudentAttendance,
   HocBaView,
   MyHocBa,
@@ -3696,6 +3697,48 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           (x) => x.learnerId === RC,
         ),
       ).toMatchObject({ periodsAbsent: 1 });
+      // SP-2c: the class's period attendance (read only), and the student card from homeroom days
+      const cpa = json<ClassPeriodAttendance>(
+        await admin("GET", `/v1/classes/${A2E}/period-attendance`),
+      );
+      expect(cpa.days).toEqual([{ date: "2026-12-18", labels: ["P3"] }]);
+      expect(cpa.summary.find((x) => x.learnerId === RC)).toMatchObject({
+        recorded: 1,
+        absent: 1,
+        rate: 0,
+      });
+      expect(cpa.cells).toEqual([
+        { learnerId: RC, date: "2026-12-18", label: "P3", mark: "absent" },
+      ]);
+      const rcCard = json<StudentCard[]>(await admin("GET", "/v1/students")).find(
+        (c) => c.learnerId === RC,
+      )!;
+      expect(rcCard.attendance).toMatchObject({
+        marked: 18,
+        present: 10,
+        late: 3,
+        absent: 5,
+        pct: 72,
+      });
+      await admin("POST", "/v1/attendance/intel/rules", {
+        tardyWindow: "term",
+        tardyStage2: 2,
+        tardyStage3: 3,
+        unexcusedIntervention: 3,
+        absenceMonitor: 5,
+        rateConcern: 90,
+      });
+      const card2 = json<StudentCard[]>(await admin("GET", "/v1/students")).find(
+        (c) => c.learnerId === RC,
+      )!;
+      expect(card2.care.level).toBe("support");
+      expect(
+        card2.care.evidence.filter((e) => e.kind === "attendance_rule").map((e) => e.text),
+      ).toEqual([
+        "Late 3 days (school rule: 3)",
+        "Absent 5 days, excused or not (school rule: 5)",
+        "Attendance 72.2% of homeroom days (school rule: under 90%)",
+      ]);
     } finally {
       await su.query("delete from k12_contact_read");
       await su.query("delete from k12_contact_entry where parent_id is not null");

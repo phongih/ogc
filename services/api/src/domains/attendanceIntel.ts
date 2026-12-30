@@ -84,6 +84,76 @@ export function warningsOf(
   return { level, warnings: w };
 }
 
+/**
+ * The homeroom-day attendance of these learners in the current school years, with the school's
+ * rules applied (cards of the Students page). Learners with no homeroom mark are left out.
+ */
+export interface HomeroomSummary {
+  recorded: number;
+  present: number;
+  late: number;
+  unexcused: number;
+  excused: number;
+  rate: number | null;
+  recent: ("present" | "late" | "absent" | "excused")[];
+  level: IntelLevel;
+  warnings: IntelWarning[];
+}
+export async function homeroomSummaries(tx: TenantTx, learnerIds: string[], today: string) {
+  const out = new Map<string, HomeroomSummary>();
+  if (!learnerIds.length) return out;
+  const rows = (
+    await sql<{
+      learner_id: string;
+      d: string;
+      mark: "present" | "late" | "absent" | "excused";
+      term_from: string | null;
+      year_from: string;
+    }>`
+      select a.learner_id, to_char(a.on_date, 'YYYY-MM-DD') as d, a.mark,
+             (select to_char(t.starts_on, 'YYYY-MM-DD') from k12_term t
+               where t.year_id = y.id and ${today}::date between t.starts_on and t.ends_on
+               order by t.ends_on - t.starts_on desc limit 1) as term_from,
+             to_char(y.starts_on, 'YYYY-MM-DD') as year_from
+        from k12_homeroom_attendance a join k12_homeroom h on h.id = a.homeroom_id
+        join k12_year y on y.id = h.year_id and y.is_current
+       where a.learner_id = any(${learnerIds}::text[])
+         and a.on_date between y.starts_on and ${today}::date
+       order by a.on_date`.execute(tx)
+  ).rows;
+  if (!rows.length) return out;
+  const { rules } = await rulesOf(tx);
+  const by = new Map<string, typeof rows>();
+  for (const r of rows)
+    (by.get(r.learner_id) ?? by.set(r.learner_id, []).get(r.learner_id)!).push(r);
+  for (const [id, rs] of by) {
+    const n = (m: string) => rs.filter((r) => r.mark === m).length;
+    const rate = pct(n("present") + n("late"), rs.length);
+    const from =
+      rules.tardyWindow === "ytd"
+        ? rs[0]!.year_from
+        : rules.tardyWindow === "30d"
+          ? new Date(Date.parse(today) - 29 * 86_400_000).toISOString().slice(0, 10)
+          : (rs[0]!.term_from ?? rs[0]!.year_from);
+    const lateWindow = rs.filter((r) => r.mark === "late" && r.d >= from).length;
+    const w = warningsOf(
+      { recorded: rs.length, rate, unexcused: n("absent"), excused: n("excused"), lateWindow },
+      rules,
+    );
+    out.set(id, {
+      recorded: rs.length,
+      present: n("present"),
+      late: n("late"),
+      unexcused: n("absent"),
+      excused: n("excused"),
+      rate,
+      recent: rs.slice(-6).map((r) => r.mark),
+      ...w,
+    });
+  }
+  return out;
+}
+
 function schoolDays(from: string, to: string, off: { from: string; to: string }[]): string[] {
   const out: string[] = [];
   const d = new Date(`${from}T00:00:00Z`);

@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ClassAttendanceTab, ClassMembersTab, ClassTasksTab, ClassUnitsTab } from "./classTabs";
+import {
+  ClassAttendanceTab,
+  ClassMembersTab,
+  ClassPeriodAttendanceView,
+  ClassTasksTab,
+  ClassUnitsTab,
+} from "./classTabs";
 import { ClassGradebookTab } from "./classGradebook";
 import { Card, EmptyState, ErrorState, PageHeader, Spinner } from "../../ui";
 import { formatCenterDateTime } from "../../lib/centerTime";
@@ -55,6 +61,13 @@ export function ClassPage() {
   const tab: Tab = TABS.some((x) => x.id === params.get("tab"))
     ? (params.get("tab") as Tab)
     : "overview";
+  // SP-2c: a ManageBac class's period attendance (read only)
+  const period = useQuery({
+    queryKey: ["class-period-attendance", id],
+    queryFn: () => platformApi.classPeriodAttendance(session, id),
+    enabled: tab === "attendance",
+    retry: false,
+  });
   const [ahead, setAhead] = useState(STEP);
   const [back, setBack] = useState(STEP);
   if (sessions.isLoading || summary.isLoading) return <Spinner label="Loading class" />;
@@ -182,51 +195,62 @@ export function ClassPage() {
         <ClassGradebookTab classId={id} />
       ) : tab === "attendance" ? (
         <>
-          <ClassAttendanceTab classId={id} summary={summary.data ?? []} />
-          <div className="mt-4">
-            <Card>
-              <h2 className="font-semibold">{t("Attendance summary")}</h2>
-              <p className="mb-2 text-xs text-muted">
-                {t("Attendance summary counts marked sessions only.")}
-              </p>
-              {summary.data?.length ? (
-                <div className="-mx-2 overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-sm">
-                    <thead>
-                      <tr className="text-left text-muted">
-                        <th className="px-2 py-1 font-medium">{t("Learner")}</th>
-                        <th className="px-2 py-1 font-medium">{t("Present")}</th>
-                        <th className="px-2 py-1 font-medium">{t("Late")}</th>
-                        <th className="px-2 py-1 font-medium">{t("Absent")}</th>
-                        <th className="px-2 py-1 font-medium">{t("Attended")}</th>
-                        <th className="px-2 py-1 font-medium">{t("Absent streak")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {summary.data.map((r) => (
-                        <tr key={r.learnerId} className="border-t border-border">
-                          <td className="px-2 py-2 font-medium">{r.displayName}</td>
-                          <td className="px-2 py-2">{r.present}</td>
-                          <td className="px-2 py-2">{r.late}</td>
-                          <td className="px-2 py-2">{r.absent}</td>
-                          <td className="px-2 py-2">
-                            {r.attendedPct === null ? "—" : `${r.attendedPct}%`}
-                          </td>
-                          <td
-                            className={`px-2 py-2 ${r.absentStreak >= 2 ? "font-semibold text-danger" : ""}`}
-                          >
-                            {r.absentStreak}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <EmptyState title="No learners." />
-              )}
-            </Card>
-          </div>
+          {period.data && period.data.daysRead > 0 ? (
+            <div className="mb-4">
+              <ClassPeriodAttendanceView v={period.data} />
+            </div>
+          ) : null}
+          {period.data &&
+          period.data.daysRead > 0 &&
+          !(summary.data ?? []).some((r) => r.marked > 0) ? null : (
+            <>
+              <ClassAttendanceTab classId={id} summary={summary.data ?? []} />
+              <div className="mt-4">
+                <Card>
+                  <h2 className="font-semibold">{t("Attendance summary")}</h2>
+                  <p className="mb-2 text-xs text-muted">
+                    {t("Attendance summary counts marked sessions only.")}
+                  </p>
+                  {summary.data?.length ? (
+                    <div className="-mx-2 overflow-x-auto">
+                      <table className="w-full min-w-[520px] text-sm">
+                        <thead>
+                          <tr className="text-left text-muted">
+                            <th className="px-2 py-1 font-medium">{t("Learner")}</th>
+                            <th className="px-2 py-1 font-medium">{t("Present")}</th>
+                            <th className="px-2 py-1 font-medium">{t("Late")}</th>
+                            <th className="px-2 py-1 font-medium">{t("Absent")}</th>
+                            <th className="px-2 py-1 font-medium">{t("Attended")}</th>
+                            <th className="px-2 py-1 font-medium">{t("Absent streak")}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {summary.data.map((r) => (
+                            <tr key={r.learnerId} className="border-t border-border">
+                              <td className="px-2 py-2 font-medium">{r.displayName}</td>
+                              <td className="px-2 py-2">{r.present}</td>
+                              <td className="px-2 py-2">{r.late}</td>
+                              <td className="px-2 py-2">{r.absent}</td>
+                              <td className="px-2 py-2">
+                                {r.attendedPct === null ? "—" : `${r.attendedPct}%`}
+                              </td>
+                              <td
+                                className={`px-2 py-2 ${r.absentStreak >= 2 ? "font-semibold text-danger" : ""}`}
+                              >
+                                {r.absentStreak}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <EmptyState title="No learners." />
+                  )}
+                </Card>
+              </div>
+            </>
+          )}
         </>
       ) : (
         <ClassMembersTab info={c} summary={summary.data ?? []} />
