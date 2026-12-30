@@ -22,6 +22,7 @@ import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { ApiError, platformApi } from "../client";
+import { ProjectView } from "./ibProjects";
 
 const INPUT = "rounded-ogc border border-border bg-surface px-2 py-1 text-sm";
 const IND: Record<CoreIndicator | "tbd", [string, string]> = {
@@ -821,7 +822,7 @@ function TermRow({ w, term }: { w: CoreWorksheet; term: CoreWorksheet["terms"][n
   );
 }
 
-/** Student Profile: the student's CE (MYP) or CAS (DP) worksheet, whichever applies */
+/** Student Profile: the student's CE (MYP) or CAS (DP) worksheet, and their IB projects (IB-3) */
 export function ProfileCoreTab({ learnerId }: { learnerId: string }) {
   const { t } = useI18n();
   const s = useSignedIn();
@@ -835,15 +836,23 @@ export function ProfileCoreTab({ learnerId }: { learnerId: string }) {
     queryFn: () => platformApi.coreWorksheet(s, "cas", learnerId),
     retry: false,
   });
+  const pr = useQuery({
+    queryKey: ["ib-projects", learnerId],
+    queryFn: () => platformApi.projects(s, learnerId),
+    retry: false,
+  });
   const qs = [ce, cas];
-  if (qs.some((q) => q.isLoading)) return <Spinner label="Loading" />;
+  if ([...qs, pr].some((q) => q.isLoading)) return <Spinner label="Loading" />;
   const kinds = (["ce", "cas"] as const).filter((_, i) => qs[i]!.data);
-  if (!kinds.length)
-    return <EmptyState title={t("Community Engagement and CAS are for MYP and DP students.")} />;
+  if (!kinds.length && !pr.data?.projects.length)
+    return <EmptyState title={t("The IB core and projects are for IB students.")} />;
   return (
     <div className="space-y-4">
       {kinds.map((k) => (
         <CoreWorksheetView key={k} kind={k} learnerId={learnerId} />
+      ))}
+      {pr.data?.projects.map((w) => (
+        <ProjectView key={w.kind} w={w} />
       ))}
     </div>
   );

@@ -184,3 +184,163 @@ export interface CoreRoster {
   canReview: boolean;
   rows: CoreRosterRow[];
 }
+
+// ── IB-3: EE, TOK, Personal / Community Project, PYP Exhibition ─────────────────────────────
+export type ProjectKind = "ee" | "tok" | "pp" | "cp" | "exhibition";
+export const PROJECT_KINDS: ProjectKind[] = ["ee", "tok", "pp", "cp", "exhibition"];
+export const PROJECT_PRESET: Record<ProjectKind, string> = {
+  ee: "ib_dp",
+  tok: "ib_dp",
+  pp: "ib_myp",
+  cp: "ib_myp",
+  exhibition: "ib_pyp",
+};
+export const PROJECT_NAME: Record<ProjectKind, string> = {
+  ee: "Extended Essay",
+  tok: "Theory of Knowledge",
+  pp: "Personal Project",
+  cp: "Community Project",
+  exhibition: "PYP Exhibition",
+};
+/**
+ * The milestones of each project, in OGC's own words; `by` says who ticks it: the student (they
+ * did it) or the supervisor (they checked it). Deadlines per milestone are the programme's.
+ */
+export const PROJECT_STEPS: Record<
+  ProjectKind,
+  { code: string; label: string; by: "learner" | "advisor" }[]
+> = {
+  ee: [
+    { code: "topic", label: "Subject, topic and research question", by: "learner" },
+    { code: "approved", label: "Supervisor agrees the research question", by: "advisor" },
+    { code: "first_session", label: "First reflection session", by: "advisor" },
+    { code: "research", label: "Research and outline", by: "learner" },
+    { code: "interim_session", label: "Interim reflection session", by: "advisor" },
+    { code: "draft", label: "Full draft handed in", by: "learner" },
+    { code: "draft_feedback", label: "Feedback on the draft", by: "advisor" },
+    { code: "final", label: "Final essay handed in", by: "learner" },
+    { code: "final_session", label: "Final reflection session (viva voce)", by: "advisor" },
+  ],
+  tok: [
+    { code: "prompt", label: "Exhibition prompt chosen", by: "learner" },
+    { code: "objects", label: "Three objects and commentary", by: "learner" },
+    { code: "exhibition", label: "Exhibition handed in", by: "learner" },
+    { code: "exhibition_marked", label: "Exhibition marked", by: "advisor" },
+    { code: "title", label: "Essay title chosen", by: "learner" },
+    { code: "outline", label: "Essay outline", by: "learner" },
+    { code: "draft_feedback", label: "Feedback on the draft", by: "advisor" },
+    { code: "essay", label: "Essay handed in", by: "learner" },
+  ],
+  pp: [
+    { code: "goal", label: "Learning goal and product goal", by: "learner" },
+    { code: "criteria", label: "Success criteria and plan", by: "learner" },
+    { code: "plan_checked", label: "Plan checked by the supervisor", by: "advisor" },
+    { code: "journal", label: "Process journal kept", by: "learner" },
+    { code: "product", label: "Product finished", by: "learner" },
+    { code: "report", label: "Report handed in", by: "learner" },
+    { code: "presented", label: "Presented at the exhibition", by: "advisor" },
+  ],
+  cp: [
+    { code: "need", label: "Community need and group goal", by: "learner" },
+    { code: "plan", label: "Action plan", by: "learner" },
+    { code: "plan_checked", label: "Plan checked by the supervisor", by: "advisor" },
+    { code: "action", label: "Action taken", by: "learner" },
+    { code: "reflection", label: "Reflection on the action", by: "learner" },
+    { code: "presented", label: "Presentation", by: "advisor" },
+  ],
+  exhibition: [
+    { code: "theme", label: "Issue, central idea and lines of inquiry", by: "learner" },
+    { code: "questions", label: "Research questions", by: "learner" },
+    { code: "mentor_check", label: "Mentor check-in", by: "advisor" },
+    { code: "action", label: "Action or product", by: "learner" },
+    { code: "presented", label: "Exhibition presented", by: "advisor" },
+    { code: "reflection", label: "Reflection", by: "learner" },
+  ],
+};
+/** what is graded: EE a letter; TOK two marks out of 10; PP / CP levels 0–8 on A–C; none for PYP */
+export const PROJECT_GRADES: Record<
+  ProjectKind,
+  { key: string; label: string; scale: "letter" | "ten" | "eight" }[]
+> = {
+  ee: [{ key: "grade", label: "Grade (A–E)", scale: "letter" }],
+  tok: [
+    { key: "exhibition", label: "Exhibition (/10)", scale: "ten" },
+    { key: "essay", label: "Essay (/10)", scale: "ten" },
+  ],
+  pp: [
+    { key: "A", label: "A Planning", scale: "eight" },
+    { key: "B", label: "B Applying skills", scale: "eight" },
+    { key: "C", label: "C Reflecting", scale: "eight" },
+  ],
+  cp: [
+    { key: "A", label: "A Planning", scale: "eight" },
+    { key: "B", label: "B Applying skills", scale: "eight" },
+    { key: "C", label: "C Reflecting", scale: "eight" },
+  ],
+  exhibition: [],
+};
+
+export interface ProjectEntry {
+  id: string;
+  kind: "reflection" | "evidence" | "meeting" | "comment" | "note";
+  body: string;
+  url: string | null;
+  portfolioItem: { id: string; title: string } | null;
+  author: string;
+  authorRole: "learner" | "teacher" | "staff";
+  at: string;
+}
+export interface ProjectWorksheet {
+  kind: ProjectKind;
+  learner: { id: string; name: string };
+  yearId: string;
+  year: string;
+  viewer: "school" | "guardian" | "learner";
+  canReview: boolean;
+  canWrite: boolean;
+  supervisor: string | null;
+  title: string | null;
+  question: string | null;
+  subject: string | null;
+  group: string | null;
+  status: "in_progress" | "submitted" | "complete";
+  grades: Record<string, string | number>;
+  steps: {
+    code: string;
+    label: string;
+    by: "learner" | "advisor";
+    dueOn: string | null;
+    doneAt: string | null;
+    doneBy: string | null;
+  }[];
+  entries: ProjectEntry[];
+  /** the student's portfolio items, to attach as evidence (the school side and the student) */
+  portfolio: { id: string; title: string }[];
+}
+export interface ProjectRosterRow {
+  learnerId: string;
+  name: string;
+  grade: string | null;
+  supervisor: string | null;
+  title: string | null;
+  group: string | null;
+  status: "not_started" | "in_progress" | "submitted" | "complete";
+  done: number;
+  total: number;
+  /** the first milestone not done, and its deadline */
+  next: { label: string; dueOn: string | null } | null;
+  overdue: number;
+  grades: Record<string, string | number>;
+  meetings: number;
+  lastActivity: string | null;
+}
+export interface ProjectRoster {
+  kind: ProjectKind;
+  yearId: string | null;
+  year: string | null;
+  canReview: boolean;
+  /** the coordinator sets the deadlines */
+  canSetDeadlines: boolean;
+  deadlines: Record<string, string>;
+  rows: ProjectRosterRow[];
+}

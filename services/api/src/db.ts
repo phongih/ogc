@@ -1249,6 +1249,54 @@ export interface K12CoreTermEvalTable {
   updated_name: string;
   updated_at: Date;
 }
+/** IB-3: EE, TOK, Personal / Community Project, PYP Exhibition */
+export type K12ProjectKind = "ee" | "tok" | "pp" | "cp" | "exhibition";
+export interface K12ProjectTable {
+  org_id: string;
+  id: string;
+  kind: K12ProjectKind;
+  year_id: string;
+  learner_id: string;
+  title: string | null;
+  question: string | null;
+  subject: string | null;
+  group_name: string | null;
+  status: Generated<"in_progress" | "submitted" | "complete">;
+  grades: Generated<Record<string, string | number>>;
+  updated_by: string;
+  updated_at: Date;
+}
+export interface K12ProjectStepTable {
+  org_id: string;
+  project_id: string;
+  code: string;
+  done_at: Date;
+  done_by: string;
+  done_name: string;
+}
+export interface K12ProjectDeadlineTable {
+  org_id: string;
+  year_id: string;
+  kind: K12ProjectKind;
+  code: string;
+  due_on: string;
+  set_by: string;
+  set_at: Date;
+}
+export interface K12ProjectEntryTable {
+  org_id: string;
+  id: string;
+  project_id: string;
+  kind: "reflection" | "evidence" | "meeting" | "comment" | "note";
+  body: string;
+  url: string | null;
+  portfolio_item_id: string | null;
+  author_pid: string;
+  author_name: string;
+  author_role: "learner" | "teacher" | "staff";
+  created_at: Date;
+  hidden_at: Date | null;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -2091,6 +2139,10 @@ export interface DB {
   k12_mb_class_day: K12MbClassDayTable;
   k12_mb_behaviour: K12MbBehaviourTable;
   k12_core_experience: K12CoreExperienceTable;
+  k12_project: K12ProjectTable;
+  k12_project_step: K12ProjectStepTable;
+  k12_project_deadline: K12ProjectDeadlineTable;
+  k12_project_entry: K12ProjectEntryTable;
   k12_core_entry: K12CoreEntryTable;
   k12_core_progress: K12CoreProgressTable;
   k12_core_term_eval: K12CoreTermEvalTable;

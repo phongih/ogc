@@ -72,6 +72,9 @@ import type {
   IbAssignResult,
   IbManagerView,
   CoreRoster,
+  ProjectKind,
+  ProjectRoster,
+  ProjectWorksheet,
   CoreWorksheet,
   StudentAssignments,
   StudentBehaviour,
@@ -96,7 +99,7 @@ import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { runMbSync } from "./domains/mbSync.js";
 import type { DriveClient } from "./gdrive.js";
-import { PORTFOLIO_CHUNK } from "@ogc/contracts";
+import { PORTFOLIO_CHUNK, PROJECT_GRADES, PROJECT_STEPS } from "@ogc/contracts";
 import { A2E, A2M, B1E, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
 import { schoolDays } from "./domains/schoolTimetable.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
@@ -4212,6 +4215,127 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         await su.query(
           "delete from k12_core_experience; delete from k12_core_progress; delete from k12_core_term_eval",
         );
+      }
+      // IB-3: projects by milestones — details, steps, deadlines, entries, grades; who may do what
+      {
+        let kind: ProjectKind | null = null;
+        let rr: ProjectRoster | null = null;
+        for (const k of ["pp", "cp", "ee", "tok", "exhibition"] as const) {
+          const r = json<ProjectRoster>(await admin("GET", `/v1/ib-projects/${k}/roster`));
+          if (r.rows.length) {
+            kind = k;
+            rr = r;
+            break;
+          }
+        }
+        expect(kind).toBeTruthy();
+        const lid = rr!.rows[0]!.learnerId;
+        expect(rr!.rows[0]).toMatchObject({ status: "not_started", done: 0 });
+        expect(rr!.canSetDeadlines).toBe(true);
+        const steps = PROJECT_STEPS[kind!];
+        const mine = steps.find((x) => x.by === "learner")!;
+        const sup = steps.find((x) => x.by === "advisor")!;
+        expect(
+          (
+            await admin("PUT", `/v1/ib-projects/${kind}/deadlines`, {
+              yearId: rr!.yearId,
+              deadlines: { [steps[0]!.code]: "2026-01-15", [steps[1]!.code]: "2027-05-01" },
+            })
+          ).statusCode,
+        ).toBe(200);
+        const post = (who: typeof admin, body: Record<string, unknown>) =>
+          who("POST", `/v1/ib-projects/${kind}/learners/${lid}`, body);
+        expect(
+          (
+            await post(admin, {
+              action: "details",
+              title: "Vườn rau trên sân thượng",
+              question: "Làm sao trồng rau sạch ở trường?",
+              subject: "",
+              group: "",
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect((await post(admin, { action: "step", code: sup.code })).statusCode).toBe(200);
+        expect((await post(admin, { action: "step", code: "nope" })).statusCode).toBe(422);
+        expect(
+          (await post(admin, { action: "entry", kind: "meeting", body: "Gặp lần 1" })).statusCode,
+        ).toBe(200);
+        expect(
+          (await post(admin, { action: "entry", kind: "note", body: "Ghi chú riêng" })).statusCode,
+        ).toBe(200);
+        // the school does not write the student's reflection
+        expect(
+          (await post(admin, { action: "entry", kind: "reflection", body: "x" })).statusCode,
+        ).toBe(403);
+        const grade = PROJECT_GRADES[kind!][0];
+        if (grade) {
+          const bad = grade.scale === "letter" ? "F" : 11;
+          expect(
+            (
+              await post(admin, {
+                action: "review",
+                status: "submitted",
+                grades: { [grade.key]: bad },
+              })
+            ).statusCode,
+          ).toBe(422);
+          const good = grade.scale === "letter" ? "B" : 6;
+          expect(
+            (
+              await post(admin, {
+                action: "review",
+                status: "submitted",
+                grades: { [grade.key]: good },
+              })
+            ).statusCode,
+          ).toBe(200);
+        }
+        const list = json<{ projects: ProjectWorksheet[] }>(
+          await admin("GET", `/v1/ib-projects/learners/${lid}`),
+        ).projects;
+        const ws = list.find((x) => x.kind === kind)!;
+        expect(ws).toMatchObject({
+          title: "Vườn rau trên sân thượng",
+          canReview: true,
+          viewer: "school",
+        });
+        expect(ws.steps.find((x) => x.code === sup.code)!.doneAt).toBeTruthy();
+        expect(ws.steps[1]!.dueOn).toBe("2027-05-01");
+        expect(ws.entries.map((e) => e.kind)).toEqual(["meeting", "note"]);
+        const r2 = json<ProjectRoster>(
+          await admin("GET", `/v1/ib-projects/${kind}/roster`),
+        ).rows.find((x) => x.learnerId === lid)!;
+        expect(r2).toMatchObject({ done: 1, meetings: 1, title: "Vườn rau trên sân thượng" });
+        expect(r2.overdue).toBeGreaterThanOrEqual(steps[0]!.code === sup.code ? 0 : 1);
+        if (grade) expect(r2.status).toBe("submitted");
+        // a teacher who is not the supervisor or coordinator cannot set deadlines or review
+        expect(
+          (
+            await tara("PUT", `/v1/ib-projects/${kind}/deadlines`, {
+              yearId: rr!.yearId,
+              deadlines: {},
+            })
+          ).statusCode,
+        ).toBe(403);
+        const tr = await tara("GET", `/v1/ib-projects/learners/${lid}`);
+        if (tr.statusCode === 200)
+          for (const p of json<{ projects: ProjectWorksheet[] }>(tr).projects)
+            expect(p.canReview).toBe(false);
+        expect(
+          (await post(tara, { action: "step", code: sup.code })).statusCode,
+        ).toBeGreaterThanOrEqual(403);
+        // the family reads without the private note and writes nothing
+        if (lid === RC) {
+          const fam = json<{ projects: ProjectWorksheet[] }>(
+            await mai("GET", `/v1/ib-projects/learners/${lid}`),
+          ).projects.find((x) => x.kind === kind)!;
+          expect(fam.viewer).toBe("guardian");
+          expect(fam.entries.map((e) => e.kind)).toEqual(["meeting"]);
+          expect(fam.portfolio).toEqual([]);
+          expect((await post(mai, { action: "step", code: mine.code })).statusCode).toBe(403);
+        }
+        await su.query("delete from k12_project; delete from k12_project_deadline");
       }
       // SP-2c: the class's period attendance (read only), and the student card from homeroom days
       const cpa = json<ClassPeriodAttendance>(
