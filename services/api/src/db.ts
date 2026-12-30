@@ -1542,8 +1542,12 @@ export interface K12AdvisorTable {
   org_id: string;
   year_id: string;
   learner_id: string;
-  role: "homeroom" | "cas" | "pp" | "advisor";
+  role: "homeroom" | "cas" | "ee" | "tok" | "ce" | "pp" | "cp" | "exhibition" | "advisor";
   teacher_id: string;
+  /** IB-1: who set it: the school in OGC, or the ManageBac read */
+  source: Generated<"ogc" | "managebac">;
+  updated_by: string | null;
+  updated_at: Date | null;
 }
 export interface K12ClassTable {
   org_id: string;

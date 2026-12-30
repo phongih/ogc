@@ -12,6 +12,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { behaviourGroup, isFollowUp } from "@ogc/contracts";
 import type {
+  AdvisorRole,
   AssignmentState,
   BehaviourGroup,
   StudentBehaviour,
@@ -262,7 +263,7 @@ export function registerStudentProfile(app: Api, isK12: (c: Caller) => Promise<b
            order by y.starts_on desc limit 1`.execute(tx)
       ).rows[0];
       const advisers = (
-        await sql<{ role: "homeroom" | "cas" | "pp" | "advisor"; teacher: string }>`
+        await sql<{ role: AdvisorRole; teacher: string }>`
           select a.role, t.name as teacher
             from k12_advisor a join k12_year y on y.id = a.year_id and y.is_current
             join teacher t on t.id = a.teacher_id

@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { INTEL_STEPS, type IntelCode, type StudentProfile } from "@ogc/contracts";
+import { ADVISOR_LABEL, INTEL_STEPS, type IntelCode, type StudentProfile } from "@ogc/contracts";
 import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
 import { useT } from "../../i18n";
 import { useSignedIn } from "../App";
@@ -30,12 +30,7 @@ type Tab =
   | "achievements"
   | "portfolio";
 const dmy = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
-const ROLE: Record<StudentProfile["advisers"][number]["role"], string> = {
-  homeroom: "Homeroom adviser",
-  cas: "CAS adviser",
-  pp: "Personal Project supervisor",
-  advisor: "Adviser",
-};
+const ROLE = ADVISOR_LABEL;
 
 /** the family's entry: the chosen child (a parent) or oneself (a learner) */
 export function MyProfilePage() {

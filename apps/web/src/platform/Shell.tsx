@@ -148,7 +148,17 @@ function schoolNav(s: NavSession): NavGroup[] {
   if (s.role === "staff") {
     g.push(
       { title: "Overview", items: [{ to: "/dashboard", label: "Dashboard" }] },
-      ...(s.k12 ? [{ title: "School", items: [{ to: "/school", label: "School" }] }] : []),
+      ...(s.k12
+        ? [
+            {
+              title: "School",
+              items: [
+                { to: "/school", label: "School" },
+                { to: "/ib-manager", label: "IB Manager" },
+              ],
+            },
+          ]
+        : []),
       {
         title: "Teaching & learning",
         items: [
@@ -199,7 +209,12 @@ function schoolNav(s: NavSession): NavGroup[] {
         ...(s.k12 ? [{ to: "/conduct", label: "Conduct" }] : []),
         ...(s.k12 ? [{ to: "/awards", label: "Awards" }] : []),
         { to: "/public-profile", label: "Public profile" },
-        ...(s.k12 ? [{ to: "/school", label: "School" }] : []),
+        ...(s.k12
+          ? [
+              { to: "/school", label: "School" },
+              { to: "/ib-manager", label: "IB Manager" },
+            ]
+          : []),
       ],
     });
   if (s.role === "learner")

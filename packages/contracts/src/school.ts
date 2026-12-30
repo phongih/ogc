@@ -426,8 +426,19 @@ export const INTEGRATED_CORE: Record<string, string[]> = {
 };
 
 export type StudentStatus = "active" | "graduated" | "left";
-export type AdvisorRole = "homeroom" | "cas" | "pp" | "advisor";
-export const ADVISOR_ROLES: AdvisorRole[] = ["homeroom", "cas", "pp", "advisor"];
+export type AdvisorRole =
+  "homeroom" | "cas" | "ee" | "tok" | "ce" | "pp" | "cp" | "exhibition" | "advisor";
+export const ADVISOR_ROLES: AdvisorRole[] = [
+  "homeroom",
+  "cas",
+  "ee",
+  "tok",
+  "ce",
+  "pp",
+  "cp",
+  "exhibition",
+  "advisor",
+];
 export type ClassTeacherRole = "co_teacher" | "observer" | "student_teacher";
 export const CLASS_TEACHER_ROLES: ClassTeacherRole[] = [
   "co_teacher",

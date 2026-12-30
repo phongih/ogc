@@ -10,6 +10,8 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ADVISOR_LABEL,
+  ibRolesFor,
   PRESET_INFO,
   PRESET_PICKER,
   PRESET_SUBJECTS,
@@ -57,17 +59,9 @@ const PRESET_LABEL: Record<ProgrammePreset, string> = {
   integrated: "Integrated Maths, Science, English (enrichment)",
   us_ap: "AP — Advanced Placement (College Board, grades 9–12)",
 };
-const ADVISOR_LABEL: Record<AdvisorRole, string> = {
-  homeroom: "Homeroom advisor",
-  cas: "CAS advisor",
-  pp: "Personal project supervisor",
-  advisor: "Advisor",
-};
-/** Which advisor roles a programme uses (IB: CAS in the DP, the personal project in the MYP). */
+/** Which advisor roles a programme uses (IB-1: the IB Manager's roles). */
 export function advisorRolesFor(preset: ProgrammePreset): AdvisorRole[] {
-  if (preset === "ib_dp") return ["homeroom", "cas"];
-  if (preset === "ib_myp") return ["homeroom", "pp"];
-  return ["homeroom"];
+  return ibRolesFor(preset);
 }
 
 type Tab =

@@ -73,6 +73,7 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   // SP-1: a learner's profile (the handler decides the side: school or family)
   { p: /^\/v1\/student-profile(\/|$)/, need: ["students:view"] },
   { p: /^\/v1\/portfolio\/settings$/, need: "academic" },
+  { p: /^\/v1\/ib-manager(\/|$)/, need: "academic" },
   { p: /^\/v1\/portfolio(\/|$)/, need: ["students:view"] },
   // K12-4d: school fees (billing:manage proposes; an org admin decides)
   { p: /^\/v1\/school-fees(\/|$)/, need: ["billing:manage"] },

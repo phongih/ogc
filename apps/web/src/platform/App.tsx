@@ -58,6 +58,7 @@ import { LettersPage } from "./pages/LettersPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ZaloNotifyPage, ZaloOaCallbackPage } from "./pages/ZaloNotifyPage";
 import { PlatformWorkforcePage } from "./pages/WorkforcePage";
+import { IbManagerPage } from "./pages/IbManagerPage";
 import { SchoolPage } from "./school";
 import { PlatformAdmissionsPage } from "./pages/AdmissionsPage";
 import { PlatformBillingPage, PlatformTuitionPage } from "./pages/BillingPage";
@@ -386,6 +387,14 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                       element={
                         <Protected>
                           <SchoolPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/ib-manager"
+                      element={
+                        <Protected>
+                          <IbManagerPage />
                         </Protected>
                       }
                     />
