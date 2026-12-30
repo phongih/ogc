@@ -507,7 +507,7 @@ check("vm2-promote: places + swaps atomically, records .previous, leaves no .par
 check(
   "vm2-promote: prunes old releases and other builds, keeps current, previous, one spare, this build",
   () => {
-    const { root, snap } = vm2Root();
+    const { root } = vm2Root();
     const [C, D, E] = ["c", "d", "e"].map((x) => x.repeat(40));
     // older releases: C oldest, D newer; a stale .partial
     for (const [x, age] of [
