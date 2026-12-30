@@ -22,6 +22,28 @@ const GROUP: Record<BehaviourGroup, { en: string; vi: string; color: string; ico
 };
 const ORDER: BehaviourGroup[] = ["attendance", "learning", "conduct", "recognition", "records"];
 const PAGE = 30;
+const SHORT = 220;
+
+/** a long note (a letter home, a test report) shows its start, with "More" */
+function Details({ text }: { text: string }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const long = text.length > SHORT + 40;
+  return (
+    <p className="mt-1 whitespace-pre-line break-words text-sm">
+      {open || !long ? text : `${text.slice(0, SHORT).trimEnd()}… `}
+      {long ? (
+        <button
+          type="button"
+          className="text-brand-ink hover:underline"
+          onClick={() => setOpen(!open)}
+        >
+          {t(open ? "Less" : "More")}
+        </button>
+      ) : null}
+    </p>
+  );
+}
 
 export function StudentBehaviourTab({ learnerId }: { learnerId: string }) {
   const t = useT();
@@ -88,7 +110,7 @@ export function StudentBehaviourTab({ learnerId }: { learnerId: string }) {
           </span>
           {b.groups.records ? (
             <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs">
-              🗂️ {t("{n} records", { n: b.groups.records })}
+              🗂️ {t(b.groups.records === 1 ? "{n} record" : "{n} records", { n: b.groups.records })}
             </span>
           ) : null}
           <span className="ml-auto flex gap-1">
@@ -268,9 +290,7 @@ export function StudentBehaviourTab({ learnerId }: { learnerId: string }) {
                         {dt(n.at, n.source === "managebac")}
                       </span>
                     </div>
-                    {n.details ? (
-                      <p className="mt-1 whitespace-pre-line break-words text-sm">{n.details}</p>
-                    ) : null}
+                    {n.details ? <Details text={n.details} /> : null}
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                       {n.nextStep ? (
                         <span className={n.followUp ? "font-semibold text-amber-ink" : ""}>

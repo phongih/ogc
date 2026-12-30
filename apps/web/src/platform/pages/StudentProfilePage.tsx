@@ -17,8 +17,10 @@ import { Avatar } from "../avatars";
 import { useChildren } from "../children";
 import { StudentAssignmentsTab } from "./StudentAssignmentsTab";
 import { StudentBehaviourTab } from "./StudentBehaviourTab";
+import { StudentAchievementsTab } from "./StudentAchievementsTab";
 
-type Tab = "overview" | "parents" | "classes" | "attendance" | "assignments" | "behaviour";
+type Tab =
+  "overview" | "parents" | "classes" | "attendance" | "assignments" | "behaviour" | "achievements";
 const dmy = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const ROLE: Record<StudentProfile["advisers"][number]["role"], string> = {
   homeroom: "Homeroom adviser",
@@ -99,7 +101,12 @@ function StudentProfileView({ id }: { id: string }) {
     {
       label: t("Behaviour"),
       value: String(k.behaviour.year),
-      hint: t("notes this school year · {n} in the last 30 days", { n: k.behaviour.last30 }),
+      hint: t(
+        k.behaviour.year === 1
+          ? "note this school year · {n} in the last 30 days"
+          : "notes this school year · {n} in the last 30 days",
+        { n: k.behaviour.last30 },
+      ),
     },
     {
       label: t("Achievements"),
@@ -182,25 +189,29 @@ function StudentProfileView({ id }: { id: string }) {
             ["attendance", "Attendance"],
             ["assignments", "Assignments"],
             ["behaviour", "Behaviour"],
+            ["achievements", "Awards"],
           ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            type="button"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`rounded-full border px-4 py-1.5 text-sm ${
-              tab === key
-                ? "border-brand bg-brand-weak font-semibold"
-                : "border-border bg-surface text-muted hover:bg-surface-2"
-            }`}
-          >
-            {t(label)}
-            {key === "parents" && p.guardians.length ? ` · ${p.guardians.length}` : ""}
-            {key === "classes" && p.classes.length ? ` · ${p.classes.length}` : ""}
-          </button>
-        ))}
+        )
+          // learners do not see the Awards side (K12-4c): their own profile has no such tab
+          .filter(([key]) => key !== "achievements" || s.role !== "learner")
+          .map(([key, label]) => (
+            <button
+              key={key}
+              role="tab"
+              type="button"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`rounded-full border px-4 py-1.5 text-sm ${
+                tab === key
+                  ? "border-brand bg-brand-weak font-semibold"
+                  : "border-border bg-surface text-muted hover:bg-surface-2"
+              }`}
+            >
+              {t(label)}
+              {key === "parents" && p.guardians.length ? ` · ${p.guardians.length}` : ""}
+              {key === "classes" && p.classes.length ? ` · ${p.classes.length}` : ""}
+            </button>
+          ))}
       </div>
       {tab === "overview" ? (
         <Overview p={p} />
@@ -208,6 +219,8 @@ function StudentProfileView({ id }: { id: string }) {
         <Parents p={p} />
       ) : tab === "attendance" ? (
         <AttendanceTab p={p} />
+      ) : tab === "achievements" ? (
+        <StudentAchievementsTab learnerId={l.id} />
       ) : tab === "behaviour" ? (
         <StudentBehaviourTab learnerId={l.id} />
       ) : tab === "assignments" ? (
