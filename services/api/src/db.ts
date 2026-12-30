@@ -1186,6 +1186,30 @@ export interface K12PortfolioCommentTable {
   created_at: Date;
   hidden_at: Date | null;
 }
+export interface K12PortfolioTagTable {
+  org_id: string;
+  id: string;
+  post_id: string;
+  learner_id: string;
+  target: "criterion" | "atl" | "learner_profile" | "standard" | "core_outcome" | "unit";
+  target_id: string;
+  label: string;
+  level: string | null;
+  set_role: "staff" | "teacher" | "learner";
+  set_by: string;
+  set_name: string;
+  set_at: Date;
+}
+export interface K12TermEvidenceTable {
+  org_id: string;
+  class_id: string;
+  term_id: string;
+  learner_id: string;
+  post_id: string;
+  sort: Generated<number>;
+  set_by: string;
+  set_at: Date;
+}
 export interface K12PortfolioReactionTable {
   org_id: string;
   post_id: string;
@@ -1260,6 +1284,7 @@ export interface K12CoreEntryTable {
   author_role: "learner" | "teacher" | "staff";
   created_at: Date;
   hidden_at: Date | null;
+  portfolio_post_id: string | null;
 }
 export interface K12CoreProgressTable {
   org_id: string;
@@ -2187,6 +2212,8 @@ export interface DB {
   k12_portfolio_media: K12PortfolioMediaTable;
   k12_portfolio_comment: K12PortfolioCommentTable;
   k12_portfolio_reaction: K12PortfolioReactionTable;
+  k12_portfolio_tag: K12PortfolioTagTable;
+  k12_term_evidence: K12TermEvidenceTable;
   k12_portfolio_setting: K12PortfolioSettingTable;
   k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;

@@ -1046,6 +1046,20 @@ export function ReportCardPage() {
 }
 
 /** a card, the school's draft or a released version (the family's) */
+/** a report card's evidence photo, through the portfolio's short signed link */
+function EvidencePhoto({ id, name }: { id: string; name: string }) {
+  const s = useSignedIn();
+  const q = useQuery({
+    queryKey: ["portfolio-link", id],
+    queryFn: () => platformApi.portfolioLink(s, id),
+    staleTime: 20 * 60_000,
+    retry: false,
+  });
+  return q.data ? (
+    <img src={q.data} alt={name} className="mb-1 aspect-[4/3] w-full rounded object-cover" />
+  ) : null;
+}
+
 export function ReportCardView({ c, school }: { c: ReportCard; school: string }) {
   const { t, lang } = useI18n();
   const p = c.period;
@@ -1151,6 +1165,23 @@ export function ReportCardView({ c, school }: { c: ReportCard; school: string })
               </p>
             ) : null}
             {x.comment ? <p className="mt-1 whitespace-pre-line text-sm">{x.comment}</p> : null}
+            {x.evidence?.length ? (
+              <div className="mt-2">
+                <p className="text-xs font-semibold uppercase text-muted">
+                  {t("Portfolio evidence")}
+                </p>
+                <ul className="mt-1 grid gap-2 sm:grid-cols-3">
+                  {x.evidence.map((e) => (
+                    <li key={e.postId} className="rounded-ogc border border-border p-2 text-xs">
+                      {e.photoId ? <EvidencePhoto id={e.photoId} name={e.title} /> : null}
+                      <p className="font-medium">{e.title}</p>
+                      <p className="text-muted">{e.onDate.split("-").reverse().join("/")}</p>
+                      {e.tags.length ? <p className="mt-0.5">{e.tags.join(" · ")}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </article>
         ))}
         {c.units?.length ? (

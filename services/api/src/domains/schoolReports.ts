@@ -51,6 +51,7 @@ import {
   CORE_STATUS,
   TOK_GRADES,
 } from "@ogc/contracts";
+import { tagsForPost, tagsOf } from "./portfolioTags.js";
 import type { TenantTx } from "../db.js";
 import type { Api, Caller } from "../server.js";
 import { academicScope } from "./academicScope.js";
@@ -287,7 +288,36 @@ async function gather(tx: TenantTx, period: ReportPeriod, term: Term, only?: str
     .where("period_id", "=", period.id)
     .where("learner_id", "in", ids.length ? ids : none)
     .execute();
+  // PF-2: the portfolio posts each subject shows (published, shared with families)
+  const evidence = (
+    await sql<{
+      class_id: string;
+      learner_id: string;
+      post_id: string;
+      title: string;
+      on_date: string;
+      photo: string | null;
+    }>`
+      select e.class_id, e.learner_id, p.id as post_id, p.title, to_char(p.on_date, 'YYYY-MM-DD') as on_date,
+             (select m.id from k12_portfolio_media m where m.post_id = p.id and m.kind = 'photo'
+               and m.state = 'ready' order by m.sort limit 1) as photo
+        from k12_term_evidence e join k12_portfolio_post p on p.id = e.post_id
+       where e.term_id = ${term.id}
+         and e.learner_id = any(${ids.length ? ids : [""]}::text[])
+         and p.hidden_at is null and p.status = 'published' and p.share_families
+       order by e.sort`.execute(tx)
+  ).rows;
+  const evTags = await tagsOf(
+    tx,
+    evidence.map((e) => e.post_id),
+  );
   return {
+    evidence: evidence.map((e) => ({
+      ...e,
+      tags: tagsForPost(evTags, e.post_id, e.learner_id)
+        .filter((t) => ["criterion", "atl", "learner_profile"].includes(t.target))
+        .map((t) => (t.levelLabel ? `${t.label} (${t.levelLabel})` : t.label)),
+    })),
     core,
     learners,
     classes,
@@ -327,6 +357,20 @@ function cardsOf(
   const skillsOf = new Map(g.atlSkills.map((x) => [x.class_id, x.skills as AtlSkill[]]));
   const atlOf = new Map(g.atl.map((x) => [`${x.class_id}:${x.learner_id}:${x.skill}`, x.level]));
   const coreOf = new Map(g.core.map((x) => [`${x.learner_id}:${x.kind}`, x]));
+  const evidenceOf = new Map<string, NonNullable<ReportCardSubject["evidence"]>>();
+  for (const e of g.evidence) {
+    const k = `${e.class_id}:${e.learner_id}`;
+    evidenceOf.set(k, [
+      ...(evidenceOf.get(k) ?? []),
+      {
+        postId: e.post_id,
+        title: e.title,
+        onDate: e.on_date,
+        tags: e.tags ?? [],
+        photoId: e.photo,
+      },
+    ]);
+  }
   // RC-3b: which core parts this card shows
   const coreKinds: ReportCoreKind[] = [
     ...(period.sections.idu && preset === "ib_myp" ? (["idu"] as const) : []),
@@ -361,6 +405,7 @@ function cardsOf(
       };
       unmarked += att.sessions - att.present - att.late - att.absent;
       const subject = c.subject;
+      const ev = evidenceOf.get(`${c.class_id}:${l.id}`);
       subjects.push({
         classId: c.class_id,
         className: c.name,
@@ -386,6 +431,8 @@ function cardsOf(
               })),
             }
           : {}),
+        // only when there is some: a card without it keeps its hash (and its approval)
+        ...(ev?.length ? { evidence: ev } : {}),
       });
       // the checks of §5.6 (ATL: at least one skill with a level)
       if (

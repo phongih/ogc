@@ -62,7 +62,7 @@ type Access = {
   year: Year;
   completed: boolean;
 };
-async function accessFor(
+export async function accessFor(
   tx: TenantTx,
   c: Caller,
   learnerId: string,
@@ -151,15 +151,19 @@ async function worksheet(
     .execute();
   const entries = exps.length
     ? await tx
-        .selectFrom("k12_core_entry")
-        .selectAll()
+        .selectFrom("k12_core_entry as n")
+        .leftJoin("k12_portfolio_post as pp", (j) =>
+          j.onRef("pp.id", "=", "n.portfolio_post_id").on("pp.hidden_at", "is", null),
+        )
+        .selectAll("n")
+        .select("pp.title as post_title")
         .where(
-          "experience_id",
+          "n.experience_id",
           "in",
           exps.map((e) => e.id),
         )
-        .where("hidden_at", "is", null)
-        .orderBy("created_at")
+        .where("n.hidden_at", "is", null)
+        .orderBy("n.created_at")
         .execute()
     : [];
   const p = await tx
@@ -232,6 +236,10 @@ async function worksheet(
           authorRole: x.author_role,
           at: new Date(x.created_at).toISOString(),
           mine: x.author_pid === pid,
+          portfolioPost:
+            x.portfolio_post_id && x.post_title
+              ? { id: x.portfolio_post_id, title: x.post_title }
+              : null,
         })),
     })),
     progress: {
@@ -597,6 +605,8 @@ export function registerIbCore(app: Api, isK12: (c: Caller) => Promise<boolean>)
             author_name: au.name,
             author_role: au.role,
             created_at: new Date(caller.now()),
+            hidden_at: null,
+            portfolio_post_id: null,
           })
           .execute();
         await tx

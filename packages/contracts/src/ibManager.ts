@@ -116,6 +116,8 @@ export interface CoreEntry {
   authorRole: "learner" | "teacher" | "staff";
   at: string;
   mine: boolean;
+  /** PF-2: the entry is a portfolio post (pushed from the Portfolio, not entered again) */
+  portfolioPost?: { id: string; title: string } | null;
 }
 export interface CoreExperience {
   id: string;

@@ -4,6 +4,7 @@
  * year's boundaries; DP a 1–7 grade; a comment. OGC's suggestion is the level met most often in
  * the term's (summative) results, never an average; the evidence shows on hover.
  */
+import { ClassTermEvidence } from "./classTermEvidence";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { gradeFor, levelLabel, SCALE_RANGE } from "@ogc/contracts";
@@ -304,6 +305,7 @@ export function ClassTermGradesView({ classId }: { classId: string }) {
           </span>
         ) : null}
       </div>
+      <ClassTermEvidence classId={classId} termId={v.term.id} />
     </div>
   );
 }

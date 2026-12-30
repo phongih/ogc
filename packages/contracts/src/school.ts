@@ -1753,6 +1753,14 @@ export interface ReportCardSubject {
   attendance: { present: number; late: number; absent: number; sessions: number };
   /** RC-3: the class's ATL skills of the period and the learner's level (absent before RC-3) */
   atl?: { skill: AtlSkill; level: AtlLevel | null }[];
+  /** PF-2: the portfolio posts the teacher chose for this subject (shared with families) */
+  evidence?: {
+    postId: string;
+    title: string;
+    onDate: string;
+    tags: string[];
+    photoId: string | null;
+  }[];
 }
 export interface ReportCard {
   period: ReportPeriod;

@@ -8,6 +8,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ATL_LEVELS,
+  type AtlLevel,
+  SCALE_RANGE,
+  levelLabel,
+  type PortfolioTag,
+  type PortfolioTagTarget,
   PORTFOLIO_FILES,
   PORTFOLIO_MAX_FILES,
   PORTFOLIO_MAX_LINKS,
@@ -21,6 +27,7 @@ import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
 import type { PlatformSession } from "../session";
+import { atlLevelText, atlSkillText } from "../atlText";
 
 export const INPUT = "rounded-ogc border border-border bg-surface px-2 py-1 text-sm";
 export const vnToday = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -313,6 +320,8 @@ export function PostCard({
   const [editing, setEditing] = useState(false);
   const [comment, setComment] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [tagging, setTagging] = useState(false);
+  const [coring, setCoring] = useState(false);
   const act = async (body: object) => {
     const r = await platformApi.portfolioAct(s, p.id, body);
     setMsg(r.ok ? null : t("Could not save: {r}", { r: t(r.reason) }));
@@ -396,6 +405,30 @@ export function PostCard({
           <MediaBlock media={p.media} />
         </div>
       ) : null}
+      {p.tags.length ? (
+        <div className="mt-2">
+          <TagChips tags={p.tags} />
+        </div>
+      ) : null}
+      {tagging ? (
+        <TagPanel
+          p={p}
+          learnerId={feed ? null : p.learnerId}
+          onDone={(saved) => {
+            setTagging(false);
+            if (saved) void onChanged();
+          }}
+        />
+      ) : null}
+      {coring ? (
+        <CorePush
+          p={p}
+          onDone={() => {
+            setCoring(false);
+            void onChanged();
+          }}
+        />
+      ) : null}
       {feed && p.learners.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {p.learners.map((l) => (
@@ -441,6 +474,20 @@ export function PostCard({
           <span>{t("{n} comments on this post", { n: p.comments.length })}</span>
         ) : null}
         <span className="ml-auto flex flex-wrap gap-3">
+          {p.canTag && !tagging ? (
+            <button
+              type="button"
+              className="font-semibold text-brand-ink underline"
+              onClick={() => setTagging(true)}
+            >
+              {t(p.tags.length ? "Tags & levels" : "Tag & assess")}
+            </button>
+          ) : null}
+          {p.canTag && p.status === "published" && !feed && !coring ? (
+            <button type="button" className="underline" onClick={() => setCoring(true)}>
+              {t("Add to CAS / CE")}
+            </button>
+          ) : null}
           {p.canEdit && p.status === "draft" && p.authorRole !== "learner" ? (
             <button
               type="button"
@@ -1066,6 +1113,377 @@ export function Composer({
           {busy ? t("Uploading…") : t(asLearner ? "Send to my teacher" : "Post")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+// ── PF-2: tags and levels at the post ────────────────────────────────────────────────────────
+const TARGET_LABEL: Record<PortfolioTagTarget, string> = {
+  criterion: "Criteria",
+  atl: "ATL skills",
+  learner_profile: "Learner profile",
+  core_outcome: "CAS / CE outcomes",
+  unit: "Units",
+  standard: "Standards",
+};
+const TAG_TONE: Record<PortfolioTagTarget, string> = {
+  criterion: "bg-brand-weak text-brand-ink",
+  atl: "bg-success-weak text-success-ink",
+  learner_profile: "bg-amber-weak text-amber-ink",
+  core_outcome: "bg-danger-weak text-danger",
+  unit: "bg-surface-2 text-fg",
+  standard: "bg-surface-2 text-muted",
+};
+export function TagChips({ tags }: { tags: PortfolioTag[] }) {
+  const { t, lang } = useI18n();
+  if (!tags.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {tags.map((x) => (
+        <span
+          key={`${x.target}:${x.targetId}`}
+          title={x.label}
+          className={`max-w-full truncate rounded-full px-2 py-0.5 text-[11px] ${TAG_TONE[x.target]}`}
+        >
+          {x.target === "atl" || x.target === "learner_profile" ? "◆ " : ""}
+          {x.target === "atl"
+            ? atlSkillText(lang, x.targetId)
+            : x.target === "learner_profile"
+              ? t(x.label)
+              : x.label.length > 48
+                ? `${x.label.slice(0, 46)}…`
+                : x.label}
+          {x.levelLabel ? (
+            <span className="font-semibold">
+              {" "}
+              ·{" "}
+              {x.target === "atl" && x.level
+                ? atlLevelText(lang, x.level as AtlLevel)
+                : x.levelLabel}
+            </span>
+          ) : null}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+type Picked = Map<string, string | null>;
+const keyOf = (t: PortfolioTagTarget, id: string) => `${t}:${id}`;
+
+function Chip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`rounded-full border px-2.5 py-1 text-xs ${on ? "border-brand bg-brand text-white" : "border-border bg-surface hover:bg-surface-2"}`}
+    >
+      {label}
+    </button>
+  );
+}
+
+/** pick the targets (and levels) of a post for its students */
+export function TagPanel({
+  p,
+  learnerId,
+  onDone,
+}: {
+  p: PortfolioPost;
+  /** the student in view; none = every student on the post the caller may tag */
+  learnerId: string | null;
+  onDone: (saved: boolean) => void;
+}) {
+  const { t, lang } = useI18n();
+  const s = useSignedIn();
+  const q = useQuery({
+    queryKey: ["portfolio-targets", p.id, learnerId ?? ""],
+    queryFn: () => platformApi.portfolioTargets(s, p.id, learnerId ?? undefined),
+  });
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [find, setFind] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (q.data && !picked)
+      setPicked(new Map(q.data.current.map((x) => [keyOf(x.target, x.targetId), x.level])));
+  }, [q.data, picked]);
+  if (!q.data || !picked) return <p className="mt-2 text-xs text-muted">{t("Loading")}</p>;
+  const v = q.data;
+  const toggle = (k: string) => {
+    const m = new Map(picked);
+    if (m.has(k)) m.delete(k);
+    else m.set(k, null);
+    setPicked(m);
+  };
+  const setLevel = (k: string, l: string) => {
+    const m = new Map(picked);
+    m.set(k, l || null);
+    setPicked(m);
+  };
+  const plain = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const stds = find.trim()
+    ? v.standards.filter((x) => plain(`${x.code} ${x.description}`).includes(plain(find)))
+    : v.standards.filter((x) => picked.has(keyOf("standard", x.id)));
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await platformApi.portfolioSetTags(s, p.id, {
+        learnerIds: v.learnerIds,
+        tags: [...picked.entries()].map(([k, level]) => {
+          const i = k.indexOf(":");
+          return { target: k.slice(0, i), targetId: k.slice(i + 1), level };
+        }),
+      });
+      setMsg(r.ok ? null : t("Could not save: {r}", { r: t(r.reason) }));
+      if (r.ok) onDone(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const subjects = [...new Set(v.criteria.map((c) => c.subject))];
+  return (
+    <div className="mt-3 space-y-3 rounded-ogc border border-border bg-surface-2 p-3 text-sm">
+      <p className="text-xs text-muted">
+        {v.learnerIds.length > 1
+          ? t("Tags and levels for the {n} students on this post", { n: v.learnerIds.length })
+          : v.canLevel
+            ? t("Tag the learning this post shows, and assess it here")
+            : t("Tag what your post shows (your teacher sets the levels)")}
+      </p>
+      {v.criteria.length ? (
+        <section>
+          <h5 className="text-xs font-semibold uppercase text-muted">
+            {t(TARGET_LABEL.criterion)}
+          </h5>
+          {subjects.map((sub) => (
+            <div key={sub} className="mt-1">
+              {subjects.length > 1 ? <p className="text-xs text-muted">{sub}</p> : null}
+              <ul className="space-y-1">
+                {v.criteria
+                  .filter((c) => c.subject === sub)
+                  .map((c) => {
+                    const k = keyOf("criterion", c.id);
+                    const on = picked.has(k);
+                    const rg = SCALE_RANGE[c.scale];
+                    return (
+                      <li key={c.id} className="flex flex-wrap items-center gap-2">
+                        <label className="flex min-w-0 flex-1 items-center gap-2">
+                          <input type="checkbox" checked={on} onChange={() => toggle(k)} />
+                          <span className="truncate">
+                            <span className="font-semibold">{c.code}</span> · {c.name}
+                          </span>
+                        </label>
+                        {on ? (
+                          <select
+                            className={INPUT}
+                            aria-label={t("Level for {c}", { c: c.code })}
+                            value={picked.get(k) ?? ""}
+                            onChange={(e) => setLevel(k, e.target.value)}
+                          >
+                            <option value="">{t("No level")}</option>
+                            {Array.from({ length: rg.max - rg.min + 1 }, (_, i) => rg.min + i).map(
+                              (n) => (
+                                <option key={n} value={String(n)}>
+                                  {levelLabel(c.scale, n)}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          ))}
+        </section>
+      ) : null}
+      <section>
+        <h5 className="text-xs font-semibold uppercase text-muted">{t(TARGET_LABEL.atl)}</h5>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {v.atl.map((a) => (
+            <Chip
+              key={a.code}
+              on={picked.has(keyOf("atl", a.code))}
+              label={atlSkillText(lang, a.code)}
+              onClick={() => toggle(keyOf("atl", a.code))}
+            />
+          ))}
+        </div>
+        {v.canLevel
+          ? v.atl
+              .filter((a) => picked.has(keyOf("atl", a.code)))
+              .map((a) => (
+                <label key={a.code} className="mt-1 flex items-center gap-2 text-xs">
+                  <span className="w-36 truncate">{atlSkillText(lang, a.code)}</span>
+                  <select
+                    className={INPUT}
+                    aria-label={t("Level for {c}", { c: atlSkillText(lang, a.code) })}
+                    value={picked.get(keyOf("atl", a.code)) ?? ""}
+                    onChange={(e) => setLevel(keyOf("atl", a.code), e.target.value)}
+                  >
+                    <option value="">{t("No level")}</option>
+                    {ATL_LEVELS.map((l) => (
+                      <option key={l} value={l}>
+                        {atlLevelText(lang, l)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))
+          : null}
+      </section>
+      <section>
+        <h5 className="text-xs font-semibold uppercase text-muted">
+          {t(TARGET_LABEL.learner_profile)}
+        </h5>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {v.profile.map((x) => (
+            <Chip
+              key={x}
+              on={picked.has(keyOf("learner_profile", x))}
+              label={t(x)}
+              onClick={() => toggle(keyOf("learner_profile", x))}
+            />
+          ))}
+        </div>
+      </section>
+      {v.outcomes.length ? (
+        <section>
+          <h5 className="text-xs font-semibold uppercase text-muted">
+            {t(TARGET_LABEL.core_outcome)}
+          </h5>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {v.outcomes.map((o) => (
+              <Chip
+                key={o.code}
+                on={picked.has(keyOf("core_outcome", o.code))}
+                label={`${o.code} · ${t(o.label)}`}
+                onClick={() => toggle(keyOf("core_outcome", o.code))}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {v.units.length ? (
+        <section>
+          <h5 className="text-xs font-semibold uppercase text-muted">{t(TARGET_LABEL.unit)}</h5>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {v.units.map((u) => (
+              <Chip
+                key={u.id}
+                on={picked.has(keyOf("unit", u.id))}
+                label={u.title}
+                onClick={() => toggle(keyOf("unit", u.id))}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {v.standards.length ? (
+        <section>
+          <h5 className="text-xs font-semibold uppercase text-muted">{t(TARGET_LABEL.standard)}</h5>
+          <input
+            className={`${INPUT} mt-1 w-full`}
+            placeholder={t("Search a standard by code or words…")}
+            aria-label={t("Search a standard by code or words…")}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+          />
+          <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
+            {stds.slice(0, 30).map((x) => (
+              <li key={x.id}>
+                <label className="flex items-start gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={picked.has(keyOf("standard", x.id))}
+                    onChange={() => toggle(keyOf("standard", x.id))}
+                  />
+                  <span>
+                    <span className="font-semibold">{x.code}</span> {x.description}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {msg ? <p className="text-xs text-danger">{msg}</p> : null}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" className="!py-1.5" onClick={() => onDone(false)}>
+          {t("Cancel")}
+        </Button>
+        <Button className="!py-1.5" disabled={busy} onClick={() => void save()}>
+          {t("Save tags")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** a post as the evidence of one of the student's CAS / CE experiences */
+export function CorePush({ p, onDone }: { p: PortfolioPost; onDone: () => void }) {
+  const { t } = useI18n();
+  const s = useSignedIn();
+  const ws = useQuery({
+    queryKey: ["portfolio-core-targets", p.learnerId],
+    queryFn: async () => {
+      const out: { kind: "ce" | "cas"; id: string; title: string }[] = [];
+      for (const kind of ["ce", "cas"] as const) {
+        const w = await platformApi.coreWorksheet(s, kind, p.learnerId).catch(() => null);
+        if (w && w.canWrite)
+          for (const x of w.experiences) out.push({ kind, id: x.id, title: x.title });
+      }
+      return out;
+    },
+  });
+  const [exp, setExp] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  if (!ws.data) return <p className="mt-2 text-xs text-muted">{t("Loading")}</p>;
+  if (!ws.data.length)
+    return (
+      <p className="mt-2 text-xs text-muted">
+        {t("No CAS / CE experience to add this to yet.")}{" "}
+        <button type="button" className="underline" onClick={onDone}>
+          {t("Close")}
+        </button>
+      </p>
+    );
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-ogc border border-border p-2 text-sm">
+      <select
+        className={`${INPUT} min-w-0 flex-1`}
+        aria-label={t("Experience")}
+        value={exp}
+        onChange={(e) => setExp(e.target.value)}
+      >
+        <option value="">{t("Choose an experience…")}</option>
+        {ws.data.map((x) => (
+          <option key={x.id} value={x.id}>
+            {x.kind === "cas" ? "CAS" : "CE"} · {x.title}
+          </option>
+        ))}
+      </select>
+      <Button
+        className="!py-1.5"
+        disabled={!exp}
+        onClick={async () => {
+          const r = await platformApi.portfolioToCore(s, p.id, {
+            learnerId: p.learnerId,
+            experienceId: exp,
+          });
+          setMsg(r.ok ? t("Added as evidence") : t("Could not save: {r}", { r: t(r.reason) }));
+          if (r.ok) setTimeout(onDone, 900);
+        }}
+      >
+        {t("Add as evidence")}
+      </Button>
+      <Button variant="ghost" className="!py-1.5" onClick={onDone}>
+        {t("Cancel")}
+      </Button>
+      {msg ? <span className="w-full text-xs text-muted">{msg}</span> : null}
     </div>
   );
 }

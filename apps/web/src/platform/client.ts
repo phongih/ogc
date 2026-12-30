@@ -59,6 +59,9 @@ import type {
   PortfolioClassRoster,
   PortfolioCreated,
   PortfolioFeed,
+  PortfolioEvidence,
+  PortfolioTargets,
+  ClassPortfolioEvidence,
   PortfolioSettings,
   PortfolioView,
   StudentAssignments,
@@ -2342,6 +2345,53 @@ export const platformApi = {
       s,
       "POST",
       "/v1/portfolio/posts",
+      body,
+    ),
+  portfolioTargets: (s: PlatformSession, postId: string, learnerId?: string) =>
+    read<PortfolioTargets>(
+      s,
+      `/v1/portfolio/posts/${encodeURIComponent(postId)}/targets${learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : ""}`,
+    ),
+  portfolioSetTags: (
+    s: PlatformSession,
+    postId: string,
+    body: {
+      learnerIds: string[];
+      tags: { target: string; targetId: string; level?: string | null }[];
+    },
+  ) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/portfolio/posts/${encodeURIComponent(postId)}/tags`,
+      body,
+    ),
+  portfolioEvidence: (s: PlatformSession, learnerId: string) =>
+    read<PortfolioEvidence>(s, `/v1/portfolio/${encodeURIComponent(learnerId)}/evidence`),
+  classPortfolioEvidence: (s: PlatformSession, classId: string, termId?: string) =>
+    read<ClassPortfolioEvidence>(
+      s,
+      `/v1/portfolio/class-evidence?classId=${encodeURIComponent(classId)}${termId ? `&termId=${encodeURIComponent(termId)}` : ""}`,
+    ),
+  setClassPortfolioEvidence: (
+    s: PlatformSession,
+    body: { classId: string; termId: string; learnerId: string; postIds: string[] },
+  ) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      "/v1/portfolio/class-evidence",
+      body,
+    ),
+  portfolioToCore: (
+    s: PlatformSession,
+    postId: string,
+    body: { learnerId: string; experienceId: string },
+  ) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/portfolio/posts/${encodeURIComponent(postId)}/core`,
       body,
     ),
   portfolioFeed: (

@@ -36,6 +36,8 @@ const pending: PortfolioPost = {
   starred: false,
   comments: [],
   hearts: { count: 0, mine: false, names: [] },
+  tags: [],
+  canTag: true,
   canComment: false,
   createdAt: "2026-12-20T03:00:00Z",
   publishedAt: null,

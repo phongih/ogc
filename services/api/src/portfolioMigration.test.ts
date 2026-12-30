@@ -1,5 +1,5 @@
 // PF-1: migration 0098 moves SP-5a portfolio items, files and settings into the post model.
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
@@ -21,7 +21,8 @@ it.skipIf(!hasPg)(
     own.password = "ogc_owner_test_only";
     const dir = await mkdtemp(join(tmpdir(), "m98-"));
     await cp(MIGRATIONS_DIR, dir, { recursive: true });
-    await rm(join(dir, "0098_portfolio_posts.sql"));
+    // everything from 0098 on (later migrations build on it)
+    for (const f of await readdir(dir)) if (f >= "0098") await rm(join(dir, f));
     await migrate(own.toString(), dir);
     const c = new pg.Client({ connectionString: u.toString() });
     await c.connect();
