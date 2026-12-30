@@ -157,6 +157,13 @@ const PATHS: Record<string, ReactNode> = {
       {P("M10 20.5v-4.5h4v4.5M8 12.5h1.5M14.5 12.5H16")}
     </>
   ),
+  // PF-1: a photo album
+  "/portfolio": (
+    <>
+      {P("M3.5 6.5h13v12h-13z")}
+      {P("M7 3.5h13.5v12M3.5 15l3.5-3.5 3 3 2-2 4.5 4.5M7.5 10a1 1 0 1 0 0-.01")}
+    </>
+  ),
   // IB-1: a graduation cap
   "/ib-manager": (
     <>
@@ -269,6 +276,7 @@ export const TONE: Record<string, Tone> = {
   "/brand": "amber",
   "/school": "brand",
   "/ib-manager": "practice",
+  "/portfolio": "amber",
   "/teaching": "brand",
   "/public-profile": "practice",
   "/home": "brand",

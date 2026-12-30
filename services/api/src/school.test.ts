@@ -64,7 +64,8 @@ import type {
   ClassesPeriodAttendance,
   BehaviourRead,
   PortfolioCreated,
-  PortfolioItem,
+  PortfolioClassRoster,
+  PortfolioFeed,
   PortfolioSettings,
   PortfolioView,
   SchoolClassList,
@@ -3850,51 +3851,82 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
       } finally {
         await su.query("delete from k12_mb_behaviour where ext_id in ('81001', '81002')");
       }
-      // SP-5a: the portfolio — a note for the family, a photo uploaded in chunks to the Drive,
-      // a teachers-only note; the family sees by privacy, a stranger nothing
+      // PF-1 (SP-5a grown): posts for one or several students, media on the Drive in chunks,
+      // sharing per post, a student's post reviewed, comments and hearts per student's thread
       {
-        const pv = async (c: Call) => json<PortfolioView>(await c("GET", `/v1/portfolio/${RC}`));
+        const lin = await as(LINH_P);
+        const LIN = (await su.query("select id from learner where principal_id = $1", [LINH_P]))
+          .rows[0].id as string;
+        const pv = async (c: Call, l = RC) =>
+          json<PortfolioView>(await c("GET", `/v1/portfolio/${l}`));
+        const titles = (v: PortfolioView) => v.posts.map((x) => x.title).sort();
         const v0 = await pv(ben);
         expect(v0).toMatchObject({
           viewer: "school",
           canAdd: true,
           storage: true,
-          defaultPrivacy: "family",
+          defaults: { shareStudents: false, shareFamilies: true },
         });
-        const note = json<{ ok: boolean; item: PortfolioItem }>(
-          await ben("POST", `/v1/portfolio/${RC}/items`, {
-            kind: "note",
+        const post = (c: Call, b: Record<string, unknown>) =>
+          c("POST", "/v1/portfolio/posts", {
+            onDate: "2026-12-10",
+            shareStudents: false,
+            shareFamilies: true,
+            status: "publish",
+            ...b,
+          });
+        const note = json<PortfolioCreated & { ok: boolean }>(
+          await post(ben, {
+            learnerIds: [RC],
             title: "Thuyết trình khoa học",
             body: "Em trình bày rõ ràng.",
-            onDate: "2026-12-10",
-            privacy: "family",
+            links: [{ url: "https://onedrive.live.com/x", label: "Slide" }],
           }),
         );
-        expect(note.item).toMatchObject({
-          kind: "note",
+        expect(note.post).toMatchObject({
+          status: "published",
           canEdit: true,
-          author: expect.any(String),
+          media: [{ kind: "link", name: "Slide", url: "https://onedrive.live.com/x" }],
         });
-        await ben("POST", `/v1/portfolio/${RC}/items`, {
-          kind: "note",
+        await post(ben, {
+          learnerIds: [RC],
           title: "Chỉ giáo viên",
-          onDate: "2026-12-11",
-          privacy: "school",
+          shareFamilies: false,
         });
+        await post(ben, { learnerIds: [RC], title: "Nháp của thầy", status: "draft" });
+        // a learner's status, a stranger's student, a future day are refused
+        expect(
+          (await post(ben, { learnerIds: [RC], title: "x", status: "submit" })).statusCode,
+        ).toBe(400);
+        expect(
+          (await post(ben, { learnerIds: [RC], title: "x", onDate: "2099-01-01" })).statusCode,
+        ).toBe(400);
+        expect((await post(tara, { learnerIds: [RC], title: "x" })).statusCode).toBe(404);
+        // a group photo for two students of the class, uploaded in chunks
         const bytes = Buffer.alloc(PORTFOLIO_CHUNK + 1000, 7);
         const ph = json<PortfolioCreated & { ok: boolean }>(
-          await ben("POST", `/v1/portfolio/${RC}/items`, {
-            kind: "photo",
+          await post(ben, {
+            learnerIds: [RC, LIN],
+            classId: A2E,
             title: "Mô hình núi lửa",
-            onDate: "2026-12-12",
-            privacy: "all",
+            shareStudents: true,
             files: [{ name: "nui-lua.jpg", mime: "image/jpeg", size: bytes.length }],
           }),
         );
         expect(ph.uploads).toHaveLength(1);
+        expect(ph.post.learners.map((l) => l.id).sort()).toEqual([LIN, RC].sort());
+        expect(
+          (
+            await post(ben, {
+              learnerIds: [RC],
+              title: "x",
+              files: [{ name: "a.exe", mime: "application/x-msdownload", size: 9 }],
+            })
+          ).statusCode,
+        ).toBe(400);
         const up = ph.uploads[0]!.id;
         // only the author sees it while it uploads
-        expect((await pv(mai)).items.map((x) => x.title)).not.toContain("Mô hình núi lửa");
+        expect(titles(await pv(mai))).not.toContain("Mô hình núi lửa");
         expect(
           json<{ reason: string }>(
             await ben("PUT", `/v1/portfolio/files/${up}/chunk?offset=5`, bytes.subarray(0, 10)),
@@ -3927,13 +3959,17 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
             ),
           ).done,
         ).toBe(true);
+        // the family: shared posts only, no draft, no school-only; a group post shows their child
         const fam = await pv(mai);
         expect(fam.viewer).toBe("guardian");
         expect(fam.canAdd).toBe(false);
-        expect(fam.items.map((x) => x.title).sort()).toEqual([
-          "Mô hình núi lửa",
-          "Thuyết trình khoa học",
+        expect(titles(fam)).toEqual(["Mô hình núi lửa", "Thuyết trình khoa học"]);
+        expect(fam.posts.find((x) => x.id === ph.post.id)!.learners).toEqual([
+          { id: RC, name: expect.any(String) },
         ]);
+        // another teacher's draft stays with its author
+        expect(titles(await pv(admin))).not.toContain("Nháp của thầy");
+        expect(titles(await pv(ben))).toContain("Nháp của thầy");
         // the family reads the photo through a short link
         const link = json<{ url: string }>(
           await mai("POST", `/v1/portfolio/files/${up}/link`, {}),
@@ -3945,9 +3981,117 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         expect(
           (await api.inject({ method: "GET", url: link.slice(0, -3) + "AAA" })).statusCode,
         ).toBe(404);
+        // comments and hearts run per student's thread
+        expect(
+          (
+            await mai("POST", `/v1/portfolio/posts/${ph.post.id}/comments`, {
+              learnerId: RC,
+              body: "Con giỏi quá!",
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await mai("POST", `/v1/portfolio/posts/${ph.post.id}/heart`, {
+              learnerId: RC,
+              on: true,
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await tara("POST", `/v1/portfolio/posts/${ph.post.id}/comments`, {
+              learnerId: RC,
+              body: "x",
+            })
+          ).statusCode,
+        ).toBe(404);
+        const rcThread = (await pv(ben)).posts.find((x) => x.id === ph.post.id)!;
+        expect(rcThread.comments.map((x) => [x.body, x.authorRole])).toEqual([
+          ["Con giỏi quá!", "guardian"],
+        ]);
+        expect(rcThread.hearts).toMatchObject({ count: 1, mine: false });
+        expect((await pv(ben, LIN)).posts.find((x) => x.id === ph.post.id)!.comments).toEqual([]);
+        expect((await pv(mai)).posts.find((x) => x.id === ph.post.id)!.hearts).toMatchObject({
+          count: 1,
+          mine: true,
+        });
+        // the student posts; it waits for a teacher, who returns it, then publishes it
+        expect((await post(lin, { learnerIds: [LIN], title: "x" })).statusCode).toBe(400);
+        expect(
+          (await post(lin, { learnerIds: [RC], title: "x", status: "submit" })).statusCode,
+        ).toBe(403);
+        const mineP = json<PortfolioCreated & { ok: boolean }>(
+          await post(lin, {
+            learnerIds: [LIN],
+            title: "Bài luận của em",
+            body: "Em học được…",
+            status: "submit",
+          }),
+        ).post;
+        expect(mineP).toMatchObject({ status: "pending", canEdit: true, canReview: false });
+        const feed = json<PortfolioFeed>(await admin("GET", "/v1/portfolio/feed?status=pending"));
+        expect(feed.pending).toBeGreaterThanOrEqual(1);
+        expect(feed.posts.map((x) => x.id)).toContain(mineP.id);
+        expect(feed.posts.find((x) => x.id === mineP.id)!.canReview).toBe(true);
+        expect(
+          (
+            await lin("POST", `/v1/portfolio/posts/${mineP.id}`, {
+              action: "approve",
+              shareStudents: true,
+              shareFamilies: true,
+            })
+          ).statusCode,
+        ).toBe(403);
+        expect(
+          (
+            await admin("POST", `/v1/portfolio/posts/${mineP.id}`, {
+              action: "return",
+              note: "Thêm ảnh nhé",
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect((await pv(lin, LIN)).posts.find((x) => x.id === mineP.id)).toMatchObject({
+          status: "returned",
+          review: { note: "Thêm ảnh nhé" },
+        });
+        expect(
+          (await lin("POST", `/v1/portfolio/posts/${mineP.id}`, { action: "submit" })).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await admin("POST", `/v1/portfolio/posts/${mineP.id}`, {
+              action: "approve",
+              shareStudents: true,
+              shareFamilies: true,
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect((await pv(admin, LIN)).posts.find((x) => x.id === mineP.id)!.status).toBe(
+          "published",
+        );
+        // the learner sees what is shared with students and their own; stars their own
+        expect(titles(await pv(lin, LIN))).toEqual(["Bài luận của em", "Mô hình núi lửa"]);
+        expect(
+          (
+            await lin("POST", `/v1/portfolio/posts/${ph.post.id}`, {
+              action: "star",
+              learnerId: LIN,
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect((await pv(lin, LIN)).posts.find((x) => x.id === ph.post.id)!.starred).toBe(true);
+        expect((await pv(ben)).posts.find((x) => x.id === ph.post.id)!.starred).toBe(false);
+        // the feed and a class's students for the composer
+        const bf = json<PortfolioFeed>(await ben("GET", `/v1/portfolio/feed?classId=${A2E}`));
+        expect(bf.classes.map((c) => c.id)).toContain(A2E);
+        expect(bf.posts.map((x) => x.title)).toContain("Mô hình núi lửa");
+        const ro = json<PortfolioClassRoster>(await ben("GET", `/v1/portfolio/classes/${A2E}`));
+        expect(ro.students.map((x) => x.id)).toEqual(expect.arrayContaining([RC, LIN]));
+        expect((await mai("GET", "/v1/portfolio/feed")).statusCode).toBe(404);
         // the family cannot edit; a stranger sees nothing
         expect(
-          (await mai("POST", `/v1/portfolio/items/${note.item.id}`, { action: "hide" })).statusCode,
+          (await mai("POST", `/v1/portfolio/posts/${note.post.id}`, { action: "hide" })).statusCode,
         ).toBe(403);
         expect((await tara("GET", `/v1/portfolio/${RC}`)).statusCode).toBe(404);
         // the programme closes the portfolio to parents
@@ -3959,7 +4103,8 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
               programmeId: prog.id,
               studentAccess: "read",
               parentAccess: "none",
-              defaultPrivacy: "school",
+              shareStudents: true,
+              shareFamilies: false,
             })
           ).statusCode,
         ).toBe(200);
@@ -3969,15 +4114,16 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
         else expect(closed.statusCode).toBe(404);
         // hiding trashes the files on the Drive
         expect(
-          (await ben("POST", `/v1/portfolio/items/${ph.item.id}`, { action: "hide" })).statusCode,
+          (await ben("POST", `/v1/portfolio/posts/${ph.post.id}`, { action: "hide" })).statusCode,
         ).toBe(200);
         expect([...driveFiles.values()].every((f) => f.trashed)).toBe(true);
-        expect((await pv(ben)).items.map((x) => x.title)).not.toContain("Mô hình núi lửa");
+        expect(titles(await pv(ben))).not.toContain("Mô hình núi lửa");
         await admin("PUT", "/v1/portfolio/settings", {
           programmeId: prog.id,
           studentAccess: "full",
           parentAccess: "read",
-          defaultPrivacy: "family",
+          shareStudents: false,
+          shareFamilies: true,
         });
       }
       // K12-C1: the class list — programme, subject, teachers, counts; the school side only

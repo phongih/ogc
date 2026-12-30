@@ -56,7 +56,9 @@ import type {
   ProjectRoster,
   ProjectWorksheet,
   CoreWorksheet,
+  PortfolioClassRoster,
   PortfolioCreated,
+  PortfolioFeed,
   PortfolioSettings,
   PortfolioView,
   StudentAssignments,
@@ -2335,14 +2337,51 @@ export const platformApi = {
   // SP-5a: a learner's portfolio
   portfolio: (s: PlatformSession, id: string) =>
     read<PortfolioView>(s, `/v1/portfolio/${encodeURIComponent(id)}`),
-  portfolioAdd: (s: PlatformSession, id: string, body: object) =>
+  portfolioPost: (s: PlatformSession, body: object) =>
     result<({ ok: true } & PortfolioCreated) | { ok: false; reason: string }>(
       s,
       "POST",
-      `/v1/portfolio/${encodeURIComponent(id)}/items`,
+      "/v1/portfolio/posts",
       body,
     ),
-  /** one chunk of a file; 409 tells where the server is */
+  portfolioFeed: (
+    s: PlatformSession,
+    q: { classId?: string; status?: "all" | "pending" | "drafts"; before?: string },
+  ) => {
+    const p = new URLSearchParams();
+    if (q.classId) p.set("classId", q.classId);
+    if (q.status && q.status !== "all") p.set("status", q.status);
+    if (q.before) p.set("before", q.before);
+    const qs = p.toString();
+    return read<PortfolioFeed>(s, `/v1/portfolio/feed${qs ? `?${qs}` : ""}`);
+  },
+  portfolioClass: (s: PlatformSession, classId: string) =>
+    read<PortfolioClassRoster>(s, `/v1/portfolio/classes/${encodeURIComponent(classId)}`),
+  portfolioComment: (
+    s: PlatformSession,
+    postId: string,
+    body: { learnerId: string; body: string },
+  ) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/portfolio/posts/${encodeURIComponent(postId)}/comments`,
+      body,
+    ),
+  portfolioHideComment: (s: PlatformSession, commentId: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/portfolio/comments/${encodeURIComponent(commentId)}/hide`,
+      {},
+    ),
+  portfolioHeart: (s: PlatformSession, postId: string, body: { learnerId: string; on: boolean }) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/portfolio/posts/${encodeURIComponent(postId)}/heart`,
+      body,
+    ),
   portfolioChunk: async (s: PlatformSession, fileId: string, offset: number, bytes: Blob) => {
     const r = await sendRaw(
       s,
@@ -2366,11 +2405,11 @@ export const platformApi = {
     );
     return r.ok ? `${BASE}${r.url}` : null;
   },
-  portfolioAct: (s: PlatformSession, itemId: string, body: object) =>
+  portfolioAct: (s: PlatformSession, postId: string, body: object) =>
     result<{ ok: true } | { ok: false; reason: string }>(
       s,
       "POST",
-      `/v1/portfolio/items/${encodeURIComponent(itemId)}`,
+      `/v1/portfolio/posts/${encodeURIComponent(postId)}`,
       body,
     ),
   portfolioSettings: (s: PlatformSession) => read<PortfolioSettings>(s, "/v1/portfolio/settings"),

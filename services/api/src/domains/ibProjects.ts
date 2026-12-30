@@ -166,6 +166,7 @@ async function worksheet(
   learnerId: string,
   kind: ProjectKind,
   a: Access,
+  principalId: string,
 ): Promise<ProjectWorksheet> {
   const l = await tx
     .selectFrom("learner")
@@ -191,7 +192,7 @@ async function worksheet(
   const entries = p
     ? await tx
         .selectFrom("k12_project_entry as e")
-        .leftJoin("k12_portfolio_item as i", "i.id", "e.portfolio_item_id")
+        .leftJoin("k12_portfolio_post as i", "i.id", "e.portfolio_item_id")
         .selectAll("e")
         .select(["i.title as item_title", "i.hidden_at as item_hidden"])
         .where("e.project_id", "=", p.id)
@@ -209,15 +210,16 @@ async function worksheet(
   const portfolio =
     a.viewer === "guardian"
       ? []
-      : await tx
-          .selectFrom("k12_portfolio_item")
-          .select(["id", "title"])
-          .where("learner_id", "=", learnerId)
-          .where("hidden_at", "is", null)
-          .$if(a.viewer === "learner", (q) => q.where("privacy", "=", "all"))
-          .orderBy("on_date", "desc")
-          .limit(100)
-          .execute();
+      : (
+          await sql<{ id: string; title: string }>`
+            select p.id, p.title from k12_portfolio_post p
+              join k12_portfolio_post_learner pl on pl.post_id = p.id and pl.learner_id = ${learnerId}
+             where p.hidden_at is null
+               and (${a.viewer === "school"} and p.status <> 'draft'
+                    or p.author_pid = ${principalId}
+                    or p.status = 'published' and p.share_students)
+             order by p.on_date desc limit 100`.execute(tx)
+        ).rows;
   return {
     kind,
     learner: { id: l.id, name: l.display_name },
@@ -478,7 +480,7 @@ export function registerIbProjects(app: Api, isK12: (c: Caller) => Promise<boole
       const list: ProjectWorksheet[] = [];
       for (const kind of PROJECT_KINDS) {
         const a = await accessFor(tx, caller, id, kind);
-        if (a) list.push(await worksheet(tx, id, kind, a));
+        if (a) list.push(await worksheet(tx, id, kind, a, caller.ctx.principalId));
       }
       return list;
     });
@@ -623,21 +625,23 @@ export function registerIbProjects(app: Api, isK12: (c: Caller) => Promise<boole
           return ok("review", res, { status: b.status, grades: Object.keys(grades) });
         }
         if (b.action !== "entry") return denied("invalid", 400);
-      // an entry: the student reflects and attaches evidence; the school meets, comments, notes
+        // an entry: the student reflects and attaches evidence; the school meets, comments, notes
         const allowed =
           a.viewer === "learner"
             ? b.kind === "reflection" || b.kind === "evidence"
             : a.canReview && b.kind !== "reflection";
         if (!allowed) return denied("cannot_write");
         if (b.portfolioItemId) {
-          const item = await tx
-            .selectFrom("k12_portfolio_item")
-            .select(["learner_id", "privacy"])
-            .where("id", "=", b.portfolioItemId)
-            .where("hidden_at", "is", null)
-            .executeTakeFirst();
-          if (!item || item.learner_id !== id || (a.viewer === "learner" && item.privacy !== "all"))
-            return denied("unknown_item", 422);
+          const item = (
+            await sql<{ ok: boolean }>`
+              select (${a.viewer === "school"} and p.status <> 'draft'
+                      or p.author_pid = ${caller.ctx.principalId}
+                      or p.status = 'published' and p.share_students) as ok
+                from k12_portfolio_post p
+                join k12_portfolio_post_learner pl on pl.post_id = p.id and pl.learner_id = ${id}
+               where p.id = ${b.portfolioItemId} and p.hidden_at is null`.execute(tx)
+          ).rows[0];
+          if (!item?.ok) return denied("unknown_item", 422);
         }
         const au = await authorOf(tx, caller, id);
         await tx

@@ -6,7 +6,7 @@
  * school side's and are edited here. The school photo is staff-only, as everywhere.
  */
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ADVISOR_LABEL, INTEL_STEPS, type IntelCode, type StudentProfile } from "@ogc/contracts";
 import { Button, Card, EmptyState, ErrorState, Spinner } from "../../ui";
@@ -77,7 +77,9 @@ function StudentPhotoBig({ id, name, show }: { id: string; name: string; show: b
 function StudentProfileView({ id }: { id: string }) {
   const t = useT();
   const s = useSignedIn();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [params] = useSearchParams();
+  // a link may open one tab (the Portfolio feed links a student's chip to their portfolio)
+  const [tab, setTab] = useState<Tab>(params.get("tab") === "portfolio" ? "portfolio" : "overview");
   const q = useQuery({
     queryKey: ["student-profile", id],
     queryFn: () => platformApi.studentProfile(s, id),
