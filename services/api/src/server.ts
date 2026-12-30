@@ -11,6 +11,7 @@ import { registerIbCore } from "./domains/ibCore.js";
 import { registerIbProjects } from "./domains/ibProjects.js";
 import { registerIbManager } from "./domains/ibManager.js";
 import { registerK12Workforce } from "./domains/workforceK12.js";
+import { registerWorkforcePlan } from "./domains/workforcePlan.js";
 import { registerSchoolClasses } from "./domains/schoolClasses.js";
 import type { DriveClient } from "./gdrive.js";
 import { registerPortfolio } from "./domains/portfolio.js";
@@ -1068,6 +1069,9 @@ export function buildApi(deps: ApiDeps): Api {
   );
   registerIbManager(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
   registerK12Workforce(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
+  registerWorkforcePlan(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
   registerSchoolClasses(app, async (c) =>
