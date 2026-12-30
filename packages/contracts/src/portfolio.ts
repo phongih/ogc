@@ -5,6 +5,8 @@
  * students and with their families; a student's own post waits for a teacher before families see
  * it. Comments and hearts run per (post, student). Files live on the school's Shared Drive.
  */
+import type { CriterionScale } from "./school.js";
+
 export type PortfolioStudentAccess = "full" | "read" | "none";
 export type PortfolioParentAccess = "read" | "none";
 export type PortfolioStatus = "draft" | "pending" | "returned" | "published";
@@ -83,6 +85,93 @@ export interface PortfolioComment {
   /** the caller may hide it (its author; the school) */
   canHide: boolean;
 }
+/** PF-2: what a post can be tagged with, from OGC's catalogues */
+export type PortfolioTagTarget =
+  | "criterion"
+  | "atl"
+  | "learner_profile"
+  | "standard"
+  | "core_outcome"
+  | "unit";
+export const PORTFOLIO_TAG_TARGETS: PortfolioTagTarget[] = [
+  "criterion",
+  "atl",
+  "learner_profile",
+  "standard",
+  "core_outcome",
+  "unit",
+];
+/** the targets a student may put on their own post (no level: levels are the teacher's) */
+export const PORTFOLIO_LEARNER_TARGETS: PortfolioTagTarget[] = [
+  "atl",
+  "learner_profile",
+  "core_outcome",
+];
+export interface PortfolioTag {
+  target: PortfolioTagTarget;
+  targetId: string;
+  label: string;
+  /** a criterion's level (a number on its scale) or an ATL level; null for the rest */
+  level: string | null;
+  /** the level as it reads (PYP names, letters, Novice … Expert) */
+  levelLabel: string | null;
+}
+/** the catalogues to tag a post for its students (the post's class, or the student's classes) */
+export interface PortfolioTargets {
+  /** the students the tags apply to */
+  learnerIds: string[];
+  /** the caller sets levels (the school), or only tags (the student) */
+  canLevel: boolean;
+  criteria: { id: string; code: string; name: string; subject: string; scale: CriterionScale }[];
+  atl: { code: string; name: string; category: string }[];
+  profile: string[];
+  /** CAS (DP) / Community Engagement (MYP) learning outcomes, for students in those programmes */
+  outcomes: { code: string; label: string }[];
+  units: { id: string; title: string; course: string }[];
+  standards: { id: string; code: string; description: string; subject: string }[];
+  /** the tags the first student has now */
+  current: PortfolioTag[];
+}
+/** PF-2: a student's evidence by target (a criterion, a skill…), the levels over time */
+export interface PortfolioEvidence {
+  learner: { id: string; name: string };
+  targets: {
+    target: PortfolioTagTarget;
+    targetId: string;
+    label: string;
+    items: {
+      postId: string;
+      title: string;
+      onDate: string;
+      level: string | null;
+      levelLabel: string | null;
+    }[];
+  }[];
+}
+/** PF-2: a class's portfolio evidence in a term, and the posts each report card shows */
+export interface ClassPortfolioEvidence {
+  term: { id: string; label: string; from: string; to: string } | null;
+  terms: { id: string; label: string; from: string; to: string }[];
+  /** the caller writes the class's term grades */
+  canEdit: boolean;
+  learners: {
+    learnerId: string;
+    name: string;
+    /** the posts the report card shows, in order (at most three) */
+    chosen: string[];
+    posts: {
+      id: string;
+      title: string;
+      onDate: string;
+      /** only posts shared with families reach the report card */
+      shareFamilies: boolean;
+      photoId: string | null;
+      tags: PortfolioTag[];
+    }[];
+  }[];
+}
+export const REPORT_EVIDENCE_MAX = 3;
+
 export interface PortfolioPost {
   id: string;
   title: string;
@@ -111,6 +200,11 @@ export interface PortfolioPost {
   hearts: { count: number; mine: boolean; names: string[] };
   /** the caller may comment and heart on this thread */
   canComment: boolean;
+  /** PF-2: the tags of the student in view (the feed: of every student, without levels when
+   * they differ) */
+  tags: PortfolioTag[];
+  /** the caller may tag it (the school; the student on their own post) */
+  canTag: boolean;
   createdAt: string;
   publishedAt: string | null;
 }

@@ -7,7 +7,8 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PortfolioPost, PortfolioSettings } from "@ogc/contracts";
+import type { AtlLevel, PortfolioEvidence, PortfolioPost, PortfolioSettings } from "@ogc/contracts";
+import { atlLevelText, atlSkillText } from "../atlText";
 import { Button, Card, EmptyState, ErrorState, Spinner, StatTile } from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
@@ -40,6 +41,7 @@ export function StudentPortfolioTab({ learnerId }: { learnerId: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [byTarget, setByTarget] = useState(false);
   const q = useQuery({
     queryKey: ["portfolio", learnerId],
     queryFn: () => platformApi.portfolio(s, learnerId),
@@ -87,7 +89,24 @@ export function StudentPortfolioTab({ learnerId }: { learnerId: string }) {
 
       <Card className="!p-3 sm:!p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="mr-auto font-semibold">{t("Timeline")}</h3>
+          <span className="mr-auto flex rounded-full border border-border p-0.5 text-sm">
+            {(
+              [
+                [false, "Timeline"],
+                [true, "By learning goal"],
+              ] as const
+            ).map(([k, l]) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={byTarget === k}
+                onClick={() => setByTarget(k)}
+                className={`rounded-full px-3 py-1 ${byTarget === k ? "bg-brand font-semibold text-white" : "text-muted"}`}
+              >
+                {t(l)}
+              </button>
+            ))}
+          </span>
           {v.viewer === "school" ? (
             <Button variant="ghost" className="!py-1.5" onClick={() => setSettings(!settings)}>
               {t("Access")}
@@ -99,7 +118,10 @@ export function StudentPortfolioTab({ learnerId }: { learnerId: string }) {
             </Button>
           ) : null}
         </div>
-        <div className="-mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        {byTarget ? <EvidenceView learnerId={learnerId} /> : null}
+        <div
+          className={`-mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-1 ${byTarget ? "hidden" : ""}`}
+        >
           {FILTERS.map(([k, l]) => (
             <button
               key={k}
@@ -136,7 +158,7 @@ export function StudentPortfolioTab({ learnerId }: { learnerId: string }) {
             <EmptyState title={t("The portfolio is empty.")} />
           </div>
         ) : null}
-        <div className="mt-3 space-y-5">
+        <div className={`mt-3 space-y-5 ${byTarget ? "hidden" : ""}`}>
           {[...months.entries()].map(([m, posts]) => (
             <section key={m}>
               <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
@@ -159,6 +181,76 @@ export function StudentPortfolioTab({ learnerId }: { learnerId: string }) {
           "Each post says who it is shared with. Files are kept on the school's Google Shared Drive, never in OGC's database; a removed post's files go to the Drive's trash.",
         )}
       </p>
+    </div>
+  );
+}
+
+const GROUP: Record<PortfolioEvidence["targets"][number]["target"], string> = {
+  criterion: "Criteria",
+  atl: "ATL skills",
+  learner_profile: "Learner profile",
+  core_outcome: "CAS / CE outcomes",
+  unit: "Units",
+  standard: "Standards",
+};
+/** PF-2: the posts grouped by what they show, the levels over time */
+function EvidenceView({ learnerId }: { learnerId: string }) {
+  const { t, locale, lang } = useI18n();
+  const s = useSignedIn();
+  const q = useQuery({
+    queryKey: ["portfolio-evidence", learnerId],
+    queryFn: () => platformApi.portfolioEvidence(s, learnerId),
+  });
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (!q.data?.targets.length)
+    return (
+      <p className="mt-3 text-sm text-muted">
+        {t("No post is tagged with a criterion, a skill or an outcome yet.")}
+      </p>
+    );
+  const kinds = [...new Set(q.data.targets.map((x) => x.target))];
+  return (
+    <div className="mt-3 space-y-4">
+      {kinds.map((k) => (
+        <section key={k}>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">
+            {t(GROUP[k])}
+          </h4>
+          <ul className="mt-1 divide-y divide-border rounded-ogc border border-border">
+            {q.data.targets
+              .filter((x) => x.target === k)
+              .map((x) => (
+                <li key={x.targetId} className="flex flex-wrap items-start gap-2 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">
+                      {x.target === "atl" ? atlSkillText(lang, x.targetId) : t(x.label)}
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {t("{n} posts", { n: x.items.length })}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap gap-1">
+                    {x.items.map((i) => (
+                      <span
+                        key={i.postId}
+                        title={`${i.title} · ${new Date(`${i.onDate}T05:00:00Z`).toLocaleDateString(locale)}`}
+                        className={`rounded-full px-2 py-0.5 text-[11px] ${i.levelLabel ? "bg-brand-weak text-brand-ink" : "bg-surface-2 text-muted"}`}
+                      >
+                        {new Date(`${i.onDate}T05:00:00Z`).toLocaleDateString(locale, {
+                          day: "numeric",
+                          month: "numeric",
+                        })}
+                        {i.levelLabel
+                          ? ` · ${x.target === "atl" && i.level ? atlLevelText(lang, i.level as AtlLevel) : i.levelLabel}`
+                          : ""}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

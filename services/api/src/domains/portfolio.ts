@@ -43,6 +43,7 @@ import type { Api, Caller } from "../server.js";
 import { academicScope } from "./academicScope.js";
 import { schoolLearners, whoAmI } from "./contactBook.js";
 import { profileSide } from "./studentProfile.js";
+import { tagsForPost, tagsOf } from "./portfolioTags.js";
 
 const LINK_KEY = randomBytes(32);
 const LINK_MS = 30 * 60_000;
@@ -121,7 +122,7 @@ async function accessOf(tx: TenantTx, learnerId: string): Promise<Access> {
 }
 
 /** who the caller is for this learner's portfolio; null = nothing to see */
-async function viewerOf(
+export async function viewerOf(
   tx: TenantTx,
   c: Caller,
   learnerId: string,
@@ -223,6 +224,7 @@ async function materialize(
       .execute(),
   ]);
   const me = viewer === "school" ? await whoAmI(tx, c) : null;
+  const tags = await tagsOf(tx, ids);
   return rows.flatMap((r): PortfolioPost[] => {
     const mine = r.author_pid === pid;
     const ms = media.filter((m) => m.post_id === r.id);
@@ -285,11 +287,38 @@ async function materialize(
               : [],
         },
         canComment: r.status === "published" && (viewer !== "school" || !!me),
+        tags: tagsForPost(tags, r.id, thread),
+        canTag: viewer === "school" || (viewer === "learner" && mine),
         createdAt: new Date(r.created_at).toISOString(),
         publishedAt: iso(r.published_at),
       },
     ];
   });
+}
+
+/** a post as the caller may see it, for any student on it */
+export async function postFor(tx: TenantTx, c: Caller, postId: string) {
+  const p = await tx
+    .selectFrom("k12_portfolio_post")
+    .selectAll()
+    .where("id", "=", postId)
+    .executeTakeFirst();
+  if (!p || p.hidden_at) return null;
+  const ls = (
+    await tx
+      .selectFrom("k12_portfolio_post_learner")
+      .select("learner_id")
+      .where("post_id", "=", postId)
+      .execute()
+  ).map((x) => x.learner_id);
+  const views = new Map<string, { viewer: Viewer; access: Access }>();
+  for (const l of ls) {
+    const w = await viewerOf(tx, c, l);
+    if (w && seesPost(w.viewer, p, c.ctx.principalId)) views.set(l, w);
+  }
+  if (!views.size) return null;
+  const school = [...views.values()].some((w) => w.viewer === "school");
+  return { p, learners: ls, views, school, mine: p.author_pid === c.ctx.principalId };
 }
 
 /** the caller's own learner record (a learner signed in) */
@@ -812,31 +841,6 @@ export function registerPortfolio(
     },
     { bodyLimit: PORTFOLIO_CHUNK + 1024 },
   );
-
-  /** a post as the caller may see it, for any student on it */
-  const postFor = async (tx: TenantTx, c: Caller, postId: string) => {
-    const p = await tx
-      .selectFrom("k12_portfolio_post")
-      .selectAll()
-      .where("id", "=", postId)
-      .executeTakeFirst();
-    if (!p || p.hidden_at) return null;
-    const ls = (
-      await tx
-        .selectFrom("k12_portfolio_post_learner")
-        .select("learner_id")
-        .where("post_id", "=", postId)
-        .execute()
-    ).map((x) => x.learner_id);
-    const views = new Map<string, { viewer: Viewer; access: Access }>();
-    for (const l of ls) {
-      const w = await viewerOf(tx, c, l);
-      if (w && seesPost(w.viewer, p, c.ctx.principalId)) views.set(l, w);
-    }
-    if (!views.size) return null;
-    const school = [...views.values()].some((w) => w.viewer === "school");
-    return { p, learners: ls, views, school, mine: p.author_pid === c.ctx.principalId };
-  };
 
   // a short link to read one file (img / video / audio / download)
   app.secured("POST", "/v1/portfolio/files/:id/link", async (caller, req, reply) => {

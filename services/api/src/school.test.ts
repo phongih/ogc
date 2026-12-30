@@ -66,6 +66,9 @@ import type {
   PortfolioCreated,
   PortfolioClassRoster,
   PortfolioFeed,
+  PortfolioEvidence,
+  PortfolioTargets,
+  ClassPortfolioEvidence,
   PortfolioSettings,
   PortfolioView,
   SchoolClassList,
@@ -100,7 +103,7 @@ import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { runMbSync } from "./domains/mbSync.js";
 import type { DriveClient } from "./gdrive.js";
-import { PORTFOLIO_CHUNK, PROJECT_GRADES, PROJECT_STEPS } from "@ogc/contracts";
+import { PORTFOLIO_CHUNK, PROJECT_GRADES, PROJECT_STEPS, SCALE_RANGE } from "@ogc/contracts";
 import { A2E, A2M, B1E, BEN, L, LUMEN, NOVA, seedDev, TARA } from "./seed.js";
 import { schoolDays } from "./domains/schoolTimetable.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
@@ -4125,6 +4128,206 @@ describe.skipIf(!hasPg)("K-12 school model — API (ADR-084)", () => {
           shareStudents: false,
           shareFamilies: true,
         });
+      }
+      // PF-2: tags and levels at the post; a student's own tags; evidence by target; the report
+      // card's evidence for a class's term; a post as a CAS / CE experience's evidence
+      {
+        const lin = await as(LINH_P);
+        const LIN = (await su.query("select id from learner where principal_id = $1", [LINH_P]))
+          .rows[0].id as string;
+        const today = new Date(NOW + 7 * 3600_000).toISOString().slice(0, 10);
+        const mk = async (c: Call, b: Record<string, unknown>) =>
+          json<PortfolioCreated & { ok: boolean }>(
+            await c("POST", "/v1/portfolio/posts", {
+              onDate: today,
+              shareStudents: true,
+              shareFamilies: true,
+              status: "publish",
+              ...b,
+            }),
+          ).post;
+        const p1 = await mk(ben, { learnerIds: [RC], classId: A2E, title: "Thuyết trình nhóm" });
+        const tg = json<PortfolioTargets>(await ben("GET", `/v1/portfolio/posts/${p1.id}/targets`));
+        expect(tg).toMatchObject({ canLevel: true, learnerIds: [RC] });
+        expect(tg.atl.map((a) => a.code)).toContain("communication");
+        expect(tg.profile).toContain("Thinkers");
+        const put = (c: Call, id: string, b: object) =>
+          c("PUT", `/v1/portfolio/posts/${id}/tags`, b);
+        const crit = tg.criteria[0];
+        expect(
+          (
+            await put(ben, p1.id, {
+              learnerIds: [RC],
+              tags: [
+                { target: "atl", targetId: "communication", level: "practitioner" },
+                { target: "learner_profile", targetId: "Thinkers" },
+                ...(crit
+                  ? [
+                      {
+                        target: "criterion",
+                        targetId: crit.id,
+                        level: String(SCALE_RANGE[crit.scale].max),
+                      },
+                    ]
+                  : []),
+              ],
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await put(ben, p1.id, {
+              learnerIds: [RC],
+              tags: [{ target: "atl", targetId: "communication", level: "guru" }],
+            })
+          ).statusCode,
+        ).toBe(422);
+        expect(
+          (
+            await put(ben, p1.id, {
+              learnerIds: [RC],
+              tags: [{ target: "learner_profile", targetId: "Nope" }],
+            })
+          ).statusCode,
+        ).toBe(422);
+        expect((await put(tara, p1.id, { learnerIds: [RC], tags: [] })).statusCode).toBe(404);
+        const seen = json<PortfolioView>(await mai("GET", `/v1/portfolio/${RC}`)).posts.find(
+          (x) => x.id === p1.id,
+        )!;
+        expect(seen.tags.find((x) => x.target === "atl")).toMatchObject({
+          level: "practitioner",
+          levelLabel: "Practitioner",
+        });
+        expect(seen.canTag).toBe(false);
+        // a student tags their own post (ATL, profile, outcomes), never with a level
+        const own = json<PortfolioCreated & { ok: boolean }>(
+          await lin("POST", "/v1/portfolio/posts", {
+            learnerIds: [LIN],
+            title: "Em tự đánh giá",
+            onDate: today,
+            shareStudents: true,
+            shareFamilies: true,
+            status: "submit",
+          }),
+        ).post;
+        expect(own.canTag).toBe(true);
+        expect(
+          (
+            await put(lin, own.id, {
+              learnerIds: [LIN],
+              tags: [{ target: "atl", targetId: "reflection", level: "expert" }],
+            })
+          ).statusCode,
+        ).toBe(403);
+        if (crit)
+          expect(
+            (
+              await put(lin, own.id, {
+                learnerIds: [LIN],
+                tags: [{ target: "criterion", targetId: crit.id }],
+              })
+            ).statusCode,
+          ).toBe(403);
+        expect(
+          (
+            await put(admin, own.id, {
+              learnerIds: [LIN],
+              tags: [{ target: "atl", targetId: "critical-thinking", level: "learner" }],
+            })
+          ).statusCode,
+        ).toBe(200);
+        expect(
+          (
+            await put(lin, own.id, {
+              learnerIds: [LIN],
+              tags: [{ target: "learner_profile", targetId: "Reflective" }],
+            })
+          ).statusCode,
+        ).toBe(200);
+        const ownTags = json<PortfolioView>(await lin("GET", `/v1/portfolio/${LIN}`)).posts.find(
+          (x) => x.id === own.id,
+        )!.tags;
+        expect(ownTags.map((x) => [x.targetId, x.level])).toEqual([
+          ["critical-thinking", "learner"],
+          ["Reflective", null],
+        ]);
+        // the family's evidence by target
+        const ev = json<PortfolioEvidence>(await mai("GET", `/v1/portfolio/${RC}/evidence`));
+        expect(ev.targets.find((x) => x.targetId === "communication")!.items).toEqual([
+          expect.objectContaining({ postId: p1.id, levelLabel: "Practitioner" }),
+        ]);
+        expect((await tara("GET", `/v1/portfolio/${RC}/evidence`)).statusCode).toBe(404);
+        // the class's term: the post shows for RC; the teacher picks it for the report card
+        const ce = json<ClassPortfolioEvidence>(
+          await ben("GET", `/v1/portfolio/class-evidence?classId=${A2E}`),
+        );
+        expect(ce.canEdit).toBe(true);
+        if (ce.term && ce.term.from <= today && ce.term.to >= today) {
+          const row = ce.learners.find((l) => l.learnerId === RC)!;
+          expect(row.posts.map((x) => x.id)).toContain(p1.id);
+          const setEv = (c: Call, postIds: string[]) =>
+            c("PUT", "/v1/portfolio/class-evidence", {
+              classId: A2E,
+              termId: ce.term!.id,
+              learnerId: RC,
+              postIds,
+            });
+          expect((await setEv(ben, [p1.id])).statusCode).toBe(200);
+          expect((await setEv(tara, [p1.id])).statusCode).toBe(403);
+          expect((await setEv(ben, [own.id])).statusCode).toBe(422);
+          const again = json<ClassPortfolioEvidence>(
+            await ben("GET", `/v1/portfolio/class-evidence?classId=${A2E}&termId=${ce.term.id}`),
+          );
+          expect(again.learners.find((l) => l.learnerId === RC)!.chosen).toEqual([p1.id]);
+          await su.query("delete from k12_term_evidence");
+        }
+        expect((await mai("GET", `/v1/portfolio/class-evidence?classId=${A2E}`)).statusCode).toBe(
+          404,
+        );
+        // a post becomes a CE experience's evidence, once
+        const rr = json<CoreRoster>(await admin("GET", "/v1/ib-core/ce/roster"));
+        const cl = rr.rows[0]?.learnerId;
+        if (cl) {
+          const exp = json<{ id: string }>(
+            await admin("POST", `/v1/ib-core/ce/learners/${cl}/experiences`, {
+              title: "Dọn rác",
+              plannedHours: 2,
+              outcomes: ["LO1"],
+            }),
+          ).id;
+          const cp = await mk(admin, { learnerIds: [cl], title: "Ảnh buổi dọn rác" });
+          expect(
+            (
+              await admin("POST", `/v1/portfolio/posts/${cp.id}/core`, {
+                learnerId: cl,
+                experienceId: exp,
+              })
+            ).statusCode,
+          ).toBe(200);
+          expect(
+            (
+              await admin("POST", `/v1/portfolio/posts/${cp.id}/core`, {
+                learnerId: cl,
+                experienceId: exp,
+              })
+            ).statusCode,
+          ).toBe(409);
+          const ws = json<CoreWorksheet>(await admin("GET", `/v1/ib-core/ce/learners/${cl}`));
+          expect(ws.experiences.find((x) => x.id === exp)!.entries[0]).toMatchObject({
+            kind: "evidence",
+            portfolioPost: { id: cp.id, title: "Ảnh buổi dọn rác" },
+          });
+          expect(
+            (
+              await mai("POST", `/v1/portfolio/posts/${cp.id}/core`, {
+                learnerId: cl,
+                experienceId: exp,
+              })
+            ).statusCode,
+          ).toBe(404);
+          await su.query("delete from k12_core_experience");
+        }
+        await su.query("delete from k12_portfolio_tag");
       }
       // K12-C1: the class list — programme, subject, teachers, counts; the school side only
       {

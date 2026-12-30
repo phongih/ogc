@@ -14,6 +14,7 @@ import { registerK12Workforce } from "./domains/workforceK12.js";
 import { registerSchoolClasses } from "./domains/schoolClasses.js";
 import type { DriveClient } from "./gdrive.js";
 import { registerPortfolio } from "./domains/portfolio.js";
+import { registerPortfolioTags } from "./domains/portfolioTags.js";
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { sql } from "kysely";
@@ -1058,8 +1059,13 @@ export function buildApi(deps: ApiDeps): Api {
     deps.drive ?? null,
     deps.now ?? Date.now,
   );
+  registerPortfolioTags(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
   registerIbCore(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
-  registerIbProjects(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
+  registerIbProjects(app, async (c) =>
+    (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
+  );
   registerIbManager(app, async (c) => (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"));
   registerK12Workforce(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),

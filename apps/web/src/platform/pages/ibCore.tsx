@@ -704,6 +704,11 @@ function ExperienceCard({ w, x }: { w: CoreWorksheet; x: CoreExperience }) {
                 · {e.author} · {new Date(e.at).toLocaleDateString(locale)}
               </span>
               <p className="whitespace-pre-line text-sm">{e.body}</p>
+              {e.portfolioPost ? (
+                <p className="text-brand-ink">
+                  📌 {t("From the portfolio")}: {e.portfolioPost.title}
+                </p>
+              ) : null}
               {e.url ? (
                 <a
                   href={e.url}

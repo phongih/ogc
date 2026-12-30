@@ -48,6 +48,8 @@ const post: PortfolioPost = {
   starred: false,
   comments: [],
   hearts: { count: 0, mine: false, names: [] },
+  tags: [],
+  canTag: true,
   canComment: true,
   createdAt: "2026-12-10T03:00:00Z",
   publishedAt: "2026-12-10T03:00:00Z",
@@ -126,6 +128,45 @@ describe("StudentPortfolioTab", () => {
       }),
     );
     expect(chunk.mock.calls.map((c) => c[2])).toEqual([0, 4, 8]);
+  });
+
+  it("tags the post with an ATL skill and its level", async () => {
+    vi.spyOn(platformApi, "portfolio").mockResolvedValue(view());
+    vi.spyOn(platformApi, "portfolioTargets").mockResolvedValue({
+      learnerIds: ["l1"],
+      canLevel: true,
+      criteria: [
+        {
+          id: "k1",
+          code: "A",
+          name: "Knowing and understanding",
+          subject: "Sciences",
+          scale: "myp_0_8",
+        },
+      ],
+      atl: [{ code: "communication", name: "Communication", category: "Communication" }],
+      profile: ["Thinkers"],
+      outcomes: [],
+      units: [],
+      standards: [],
+      current: [],
+    });
+    const set = vi.spyOn(platformApi, "portfolioSetTags").mockResolvedValue({ ok: true });
+    show();
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "Gắn thẻ & chấm" }));
+    await u.click(await screen.findByRole("button", { name: "Giao tiếp" }));
+    await u.selectOptions(screen.getByLabelText("Mức cho Giao tiếp"), "practitioner");
+    await u.click(screen.getByRole("checkbox", { name: /Knowing and understanding/ }));
+    await u.selectOptions(screen.getByLabelText("Mức cho A"), "6");
+    await u.click(screen.getByRole("button", { name: "Lưu thẻ" }));
+    expect(set).toHaveBeenCalledWith(expect.anything(), "p1", {
+      learnerIds: ["l1"],
+      tags: [
+        { target: "atl", targetId: "communication", level: "practitioner" },
+        { target: "criterion", targetId: "k1", level: "6" },
+      ],
+    });
   });
 
   it("a student sends their post to the teacher; the family reads without starring", async () => {
