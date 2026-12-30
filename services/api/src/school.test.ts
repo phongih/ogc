@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type {
   QaCompliance,
   QaPeriodReport,
@@ -109,6 +109,8 @@ import { schoolDays } from "./domains/schoolTimetable.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
 
 const SECRET = "school-test-secret-0123456789abcd";
+// one test walks a whole school year (CP-3 … PF-2): longer than vitest's 5 s on a busy runner
+vi.setConfig({ testTimeout: 30_000 });
 const NOW = Date.parse("2026-12-23T05:00:00Z");
 const PLATFORM = "00000000-0000-4000-8000-0000000000ff";
 const SAM = "iios-principal-staff-1";
