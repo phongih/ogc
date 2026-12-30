@@ -4902,4 +4902,30 @@ export const VI: Record<string, string> = {
   "{n} tasks": "{n} task",
   "average level {v}": "mức trung bình {v}",
   "average grade {v}": "điểm trung bình {v}",
+  "notes this school year": "ghi nhận năm học này",
+  "notes in all years": "ghi nhận mọi năm",
+  "in the last 30 days": "trong 30 ngày qua",
+  "with a follow-up": "cần theo dõi tiếp",
+  "{n} records": "{n} hồ sơ",
+  "This year": "Năm nay",
+  "All years": "Mọi năm",
+  "By month": "Theo tháng",
+  "By type": "Theo loại",
+  "+ Add note": "+ Thêm ghi nhận",
+  "No behaviour note this school year.": "Năm học này chưa có ghi nhận nào.",
+  "No behaviour note.": "Chưa có ghi nhận nào.",
+  "No note here.": "Không có ghi nhận nào ở đây.",
+  "From ManageBac (read only) and the Conduct page of OGC. ManageBac's note types are grouped as attendance, learning, conduct, recognition and records (records are neutral: parent e-mails, test results). A follow-up is a meeting, action plan, detention, suspension or counselling.":
+    "Từ ManageBac (chỉ đọc) và trang Rèn luyện của OGC. Các loại ghi nhận của ManageBac được nhóm thành chuyên cần, học tập, nề nếp, ghi nhận và hồ sơ (hồ sơ là ghi chép trung tính: e-mail gửi phụ huynh, kết quả bài kiểm tra). Cần theo dõi tiếp là họp, kế hoạch hành động, phạt ở lại, đình chỉ hoặc tư vấn.",
+  "notes this school year · {n} in the last 30 days":
+    "ghi nhận năm học này · {n} trong 30 ngày qua",
+  "Pages: {done} of {total} read, {n} notes written":
+    "Trang: đã đọc {done} / {total}, ghi {n} ghi nhận",
+  "{n} for students OGC does not have": "{n} của học sinh OGC chưa có",
+  "Behaviour notes": "Ghi nhận hành vi",
+  "Read only: every behaviour note in ManageBac (type, date, details, next step, who it is shared with), for the Behaviour tab of the student profile. OGC never writes to ManageBac. The nightly sync reads the notes changed since the last read.":
+    "Chỉ đọc: mọi ghi nhận hành vi trong ManageBac (loại, ngày, nội dung, bước tiếp theo, chia sẻ với ai), cho tab Rèn luyện của hồ sơ học sinh. OGC không bao giờ ghi vào ManageBac. Đồng bộ đêm đọc các ghi nhận thay đổi từ lần đọc trước.",
+  "Go on reading behaviour notes": "Đọc tiếp ghi nhận hành vi",
+  "Read behaviour notes": "Đọc ghi nhận hành vi",
+  "Not resolved yet": "Chưa xử lý xong",
 };

@@ -1113,6 +1113,21 @@ export interface K12MbClassDayTable {
   read_at: Date;
   marks: Generated<number>;
 }
+/** SP-4a: ManageBac's behaviour notes (read-only mirror) */
+export interface K12MbBehaviourTable {
+  org_id: string;
+  ext_id: string;
+  learner_id: string;
+  type_label: string;
+  incident_at: Date;
+  details: string | null;
+  next_step: string | null;
+  next_step_on: string | null;
+  to_parents: Generated<boolean>;
+  to_student: Generated<boolean>;
+  mb_updated_at: Date | null;
+  fetched_at: Date;
+}
 export interface K12BoundariesTable {
   org_id: string;
   programme_id: string;
@@ -1949,6 +1964,7 @@ export interface DB {
   k12_attendance_rules: K12AttendanceRulesTable;
   k12_mb_class_attendance: K12MbClassAttendanceTable;
   k12_mb_class_day: K12MbClassDayTable;
+  k12_mb_behaviour: K12MbBehaviourTable;
   k12_hoc_ba_release: K12HocBaReleaseTable;
   k12_boundaries: K12BoundariesTable;
   k12_report_period: K12ReportPeriodTable;

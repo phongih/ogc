@@ -34,6 +34,7 @@ import { registerMbPhotos } from "./schoolMbPhotos.js";
 import { registerMbUnits } from "./schoolMbUnits.js";
 import { registerMbAttendance } from "./schoolMbAttendance.js";
 import { registerMbClassAttendance } from "./schoolMbClassAttendance.js";
+import { registerMbBehaviour } from "./schoolMbBehaviour.js";
 import { isSyncRunning } from "./mbSync.js";
 import {
   AP_COURSE,
@@ -1724,6 +1725,7 @@ export function registerSchoolManagebac(
   registerMbAttendance(app, { isK12, canImport, client });
   // SP-2b: class (per-period) attendance, read only
   registerMbClassAttendance(app, { isK12, canImport, client });
+  registerMbBehaviour(app, { isK12, canImport, client });
 
   // K12-MB-3b: students and parents
   registerMbStudents(app, {

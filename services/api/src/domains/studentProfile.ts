@@ -10,8 +10,11 @@
  */
 import { sql } from "kysely";
 import { z } from "zod";
+import { behaviourGroup, isFollowUp } from "@ogc/contracts";
 import type {
   AssignmentState,
+  BehaviourGroup,
+  StudentBehaviour,
   StudentAssignments,
   StudentAttendance,
   StudentProfile,
@@ -86,6 +89,128 @@ export async function profileSide(
     canEdit: sc.all || sc.manager || programmes.some((p) => sc.programmes.has(p)) || homeroom,
   };
 }
+
+// ── SP-4a: the learner's behaviour notes, ManageBac's and OGC's ─────────────────────────────────
+type Note = StudentBehaviour["notes"][number];
+const GROUPS: BehaviourGroup[] = ["attendance", "learning", "conduct", "recognition", "records"];
+const KIND_LABEL: Record<string, string> = {
+  positive: "Positive note",
+  concern: "Concern",
+  profile: "Learner profile",
+};
+/** a DATE column as YYYY-MM-DD, whether the driver gives a string or a local-midnight Date */
+const ymd = (d: unknown): string => {
+  if (typeof d === "string") return d.slice(0, 10);
+  const x = d as Date;
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+};
+/** The start of the learner's school year: the earliest current year they are enrolled in. */
+async function yearStart(tx: TenantTx, id: string, now: number): Promise<string> {
+  const r = (
+    await sql<{ d: string | null }>`
+      select to_char(min(y.starts_on), 'YYYY-MM-DD') as d
+        from k12_enrolment e join k12_year y on y.id = e.year_id and y.is_current
+       where e.learner_id = ${id}`.execute(tx)
+  ).rows[0]?.d;
+  if (r) return r;
+  const d = new Date(now + 7 * 3600_000);
+  const y = d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+  return `${y}-08-01`;
+}
+async function behaviourNotes(
+  tx: TenantTx,
+  id: string,
+  viewer: "school" | "guardian" | "learner",
+  since: string | null,
+): Promise<Note[]> {
+  const mb = await tx
+    .selectFrom("k12_mb_behaviour")
+    .select([
+      "ext_id",
+      "type_label",
+      "incident_at",
+      "details",
+      "next_step",
+      "next_step_on",
+      "to_parents",
+      "to_student",
+    ])
+    .where("learner_id", "=", id)
+    .$if(viewer === "guardian", (q) => q.where("to_parents", "=", true))
+    .$if(viewer === "learner", (q) => q.where("to_student", "=", true))
+    .$if(since !== null, (q) => q.where("incident_at", ">=", new Date(`${since}T00:00:00+07:00`)))
+    .execute();
+  // OGC's own notes (K12-4b): the school sees them all, a parent the shared ones; a learner none
+  const own =
+    viewer === "learner"
+      ? []
+      : await tx
+          .selectFrom("k12_behaviour")
+          .select([
+            "id",
+            "kind",
+            "category",
+            "on_date",
+            "body",
+            "follow_up",
+            "state",
+            "shared",
+            "author_name",
+            "created_at",
+          ])
+          .where("learner_id", "=", id)
+          .where("hidden_at", "is", null)
+          .$if(viewer === "guardian", (q) => q.where("shared", "=", true))
+          .$if(since !== null, (q) => q.where("on_date", ">=", since!))
+          .execute();
+  const notes: Note[] = [
+    ...mb.map((r): Note => ({
+      id: `mb:${r.ext_id}`,
+      source: "managebac",
+      type: r.type_label,
+      group: behaviourGroup(r.type_label),
+      at: new Date(r.incident_at).toISOString(),
+      details: r.details,
+      nextStep: r.next_step,
+      nextStepOn: r.next_step_on ? ymd(r.next_step_on) : null,
+      followUp: isFollowUp(r.next_step),
+      toParents: r.to_parents,
+      toStudent: r.to_student,
+      author: null,
+      state: null,
+    })),
+    ...own.map((r): Note => {
+      const day = ymd(r.on_date);
+      // a concern goes by its category (Punctuality → attendance, Homework → learning…), else
+      // conduct; positive notes and learner-profile notes are recognition
+      const g = behaviourGroup(r.category);
+      const group: BehaviourGroup =
+        r.kind !== "concern"
+          ? "recognition"
+          : g === "recognition" || g === "records"
+            ? "conduct"
+            : g;
+      return {
+        id: `ogc:${r.id}`,
+        source: "ogc",
+        type: r.category || KIND_LABEL[r.kind] || "Note",
+        group,
+        at: `${day}T${new Date(r.created_at).toISOString().slice(11)}`,
+        details: r.body,
+        nextStep: viewer === "school" ? r.follow_up : null,
+        nextStepOn: null,
+        followUp: r.kind === "concern" && r.state === "open",
+        toParents: r.shared,
+        toStudent: false,
+        author: r.author_name,
+        state: r.kind === "concern" ? (r.state as "open" | "resolved") : null,
+      };
+    }),
+  ];
+  return notes.sort((a, b) => b.at.localeCompare(a.at));
+}
+const zero = (): Record<BehaviourGroup, number> =>
+  Object.fromEntries(GROUPS.map((g) => [g, 0])) as Record<BehaviourGroup, number>;
 
 export function registerStudentProfile(app: Api, isK12: (c: Caller) => Promise<boolean>): void {
   app.secured("GET", "/v1/student-profile/:id", async (caller, req, reply) => {
@@ -181,6 +306,13 @@ export function registerStudentProfile(app: Api, isK12: (c: Caller) => Promise<b
              and (${school} or shared)
            group by kind`.execute(tx)
       ).rows;
+      // SP-4a: the year's notes, ManageBac's and OGC's, as the Behaviour tab counts them
+      const yearNotes = await behaviourNotes(
+        tx,
+        id,
+        school ? "school" : caller.ctx.role === "learner" ? "learner" : "guardian",
+        await yearStart(tx, id, caller.now()),
+      );
       const ach =
         (
           await sql<{ n: number }>`
@@ -264,6 +396,10 @@ export function registerStudentProfile(app: Api, isK12: (c: Caller) => Promise<b
           behaviour: {
             positive: beh.filter((b) => b.kind !== "concern").reduce((s, b) => s + b.n, 0),
             concern: beh.find((b) => b.kind === "concern")?.n ?? 0,
+            year: yearNotes.length,
+            last30: yearNotes.filter(
+              (n) => n.at >= new Date(caller.now() - 30 * 86_400_000).toISOString(),
+            ).length,
           },
           achievements: ach,
         },
@@ -285,6 +421,51 @@ export function registerStudentProfile(app: Api, isK12: (c: Caller) => Promise<b
             }
           : null,
         canEdit: who.canEdit,
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  // ── SP-4a: the learner's behaviour ───────────────────────────────────────────────────────────
+  app.secured("GET", "/v1/student-profile/:id/behaviour", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    const range = (req.query as { range?: string }).range === "all" ? "all" : "year";
+    if (!(await isK12(caller)) || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id))
+      return reply.code(404).send({ error: "not_found" });
+    const out = await caller.tenant(async (tx): Promise<StudentBehaviour | null> => {
+      const who = await profileSide(tx, caller, id);
+      if (!who) return null;
+      const viewer =
+        who.side === "school" ? "school" : caller.ctx.role === "learner" ? "learner" : "guardian";
+      const since = range === "year" ? await yearStart(tx, id, caller.now()) : null;
+      const notes = await behaviourNotes(tx, id, viewer, since);
+      const groups = zero();
+      const months = new Map<string, Record<BehaviourGroup, number>>();
+      const types = new Map<string, { label: string; group: BehaviourGroup; n: number }>();
+      const cut30 = new Date(caller.now() - 30 * 86_400_000).toISOString();
+      for (const n of notes) {
+        groups[n.group]++;
+        const m = new Date(Date.parse(n.at) + 7 * 3600_000).toISOString().slice(0, 7);
+        const mm = months.get(m) ?? zero();
+        mm[n.group]++;
+        months.set(m, mm);
+        const t = types.get(n.type) ?? { label: n.type, group: n.group, n: 0 };
+        t.n++;
+        types.set(n.type, t);
+      }
+      return {
+        range,
+        since,
+        groups,
+        total: notes.length,
+        last30: notes.filter((n) => n.at >= cut30).length,
+        followUps: notes.filter((n) => n.followUp).length,
+        months: [...months.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([month, g]) => ({ month, groups: g })),
+        types: [...types.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)),
+        notes,
+        canAdd: who.side === "school",
       };
     });
     return out ?? reply.code(404).send({ error: "not_found" });

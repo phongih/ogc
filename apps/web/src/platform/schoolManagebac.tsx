@@ -12,6 +12,7 @@ import { Link } from "react-router-dom";
 import type {
   AttendanceRead,
   ClassAttendanceRead,
+  BehaviourRead,
   StudentsPlan,
   StudentsRead,
   StudentsStepResult,
@@ -71,6 +72,7 @@ export function ManagebacTab() {
       {v.connected ? <Timetables canImport={v.canImport} /> : null}
       {v.connected && v.canImport ? <UnitsAndTasks /> : null}
       {v.connected && v.canImport ? <HomeroomAttendanceRead /> : null}
+      {v.connected && v.canImport ? <BehaviourReadCard /> : null}
       {v.connected && v.canImport ? <ClassAttendanceReadCard /> : null}
       {v.connected ? <StudentsStep v={v} /> : null}
       {v.connected && v.sync ? <SyncCard v={v} /> : null}
@@ -1677,6 +1679,89 @@ function HomeroomAttendanceRead() {
             : resume !== null
               ? t("Go on reading attendance")
               : t("Read attendance since the start of the year")}
+        </Button>
+        {line ? <span className="text-sm text-muted">{line}</span> : null}
+      </div>
+      {problem ? <p className="mt-2 text-sm text-danger">{t(problem)}</p> : null}
+    </Card>
+  );
+}
+
+// ── SP-4a: behaviour notes, read only ─────────────────────────────────────────────────────────
+function BehaviourReadCard() {
+  const t = useT();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [resume, setResume] = useState<number | null>(null);
+  const [line, setLine] = useState("");
+  const [problem, setProblem] = useState("");
+  const run = async () => {
+    setBusy(true);
+    setProblem("");
+    let page: number | null = resume ?? 1;
+    setResume(null);
+    let tries = 0;
+    const sum = { notes: 0, skipped: 0 };
+    try {
+      while (page !== null) {
+        let r;
+        try {
+          r = await platformApi.mbBehaviourStep(s, page);
+        } catch (e) {
+          if (tries++ < 2) {
+            await new Promise((ok) => setTimeout(ok, 3000));
+            continue;
+          }
+          throw e;
+        }
+        tries = 0;
+        if (!r.ok) {
+          setResume(page);
+          setProblem(r.reason);
+          return;
+        }
+        const x: BehaviourRead = r.behaviour;
+        sum.notes += x.notes;
+        sum.skipped += x.skipped;
+        setLine(
+          t("Pages: {done} of {total} read, {n} notes written", {
+            done: x.next ? x.next - 1 : x.pages,
+            total: x.pages,
+            n: sum.notes,
+          }) +
+            (sum.skipped
+              ? ` · ${t("{n} for students OGC does not have", { n: sum.skipped })}`
+              : ""),
+        );
+        page = x.next;
+      }
+    } catch {
+      setResume(page);
+      setProblem(
+        "OGC did not finish answering. Press again: the reading goes on where it stopped.",
+      );
+    } finally {
+      setBusy(false);
+      void qc.invalidateQueries({ queryKey: ["student-behaviour"] });
+      void qc.invalidateQueries({ queryKey: ["student-profile"] });
+    }
+  };
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">{t("Behaviour notes")}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {t(
+          "Read only: every behaviour note in ManageBac (type, date, details, next step, who it is shared with), for the Behaviour tab of the student profile. OGC never writes to ManageBac. The nightly sync reads the notes changed since the last read.",
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={busy} onClick={() => void run()}>
+          {busy
+            ? t("Reading…")
+            : resume !== null
+              ? t("Go on reading behaviour notes")
+              : t("Read behaviour notes")}
         </Button>
         {line ? <span className="text-sm text-muted">{line}</span> : null}
       </div>
