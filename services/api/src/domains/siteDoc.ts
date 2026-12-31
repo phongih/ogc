@@ -20,6 +20,7 @@ const S = (max: number) =>
     .max(max * 2)
     .transform((s) =>
       s
+        // eslint-disable-next-line no-control-regex -- strip control characters from typed text
         .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
         .trim()
         .slice(0, max),
