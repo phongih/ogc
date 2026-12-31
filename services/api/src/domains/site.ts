@@ -72,6 +72,7 @@ import {
 } from "./siteRender.js";
 import { actorName } from "./workforceK12.js";
 import { oldPath } from "./wpHtml.js";
+import type { DriveClient } from "../gdrive.js";
 
 const allows = (c: Caller, a: "brand:manage" | "site:publish" | "admissions:manage") =>
   c.ctx.role === "staff" && authorize(c.ctx, a, { orgId: c.ctx.orgId }).allow;
@@ -203,10 +204,16 @@ async function usedImages(tx: TenantTx): Promise<Set<string>> {
   const out = new Set<string>();
   const s = await tx.selectFrom("site").select("settings").executeTakeFirst();
   mediaIdsOf(s?.settings, out);
-  for (const r of await tx.selectFrom("site_page").select(["doc", "share_image"]).execute())
-    mediaIdsOf([r.doc, r.share_image], out);
-  for (const r of await tx.selectFrom("site_page_version").select(["doc", "share_image"]).execute())
-    mediaIdsOf([r.doc, r.share_image], out);
+  for (const r of await tx
+    .selectFrom("site_page")
+    .select(["doc", "share_image", "cover"])
+    .execute())
+    mediaIdsOf([r.doc, r.share_image, r.cover], out);
+  for (const r of await tx
+    .selectFrom("site_page_version")
+    .select(["doc", "share_image", "cover"])
+    .execute())
+    mediaIdsOf([r.doc, r.share_image, r.cover], out);
   return out;
 }
 
@@ -216,8 +223,75 @@ const dropCache = (orgId: string) => {
   for (const k of cache.keys()) if (k.startsWith(`${orgId}|`)) cache.delete(k);
 };
 
-export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Unsplash): void {
+/** WS-9b: Shared Drive pictures recently served (bytes, by id), so a busy page does not ask Drive
+ *  every time; at most ~64 MB, the oldest go first */
+const driveCache = new Map<string, { type: string; bytes: Buffer }>();
+let driveCached = 0;
+const remember = (key: string, v: { type: string; bytes: Buffer }) => {
+  if (v.bytes.length > 8 * 1024 * 1024) return;
+  driveCache.set(key, v);
+  driveCached += v.bytes.length;
+  for (const [k, x] of driveCache) {
+    if (driveCached <= 64 * 1024 * 1024) break;
+    driveCache.delete(k);
+    driveCached -= x.bytes.length;
+  }
+};
+
+/** WS-9b: the bytes of a Shared Drive picture (the file must still be on the configured Shared
+ *  Drive and not in its trash), through the cache */
+async function driveBytesOf(
+  drive: DriveClient | null,
+  orgId: string,
+  id: string,
+  f: { content_type: string; file_id: string },
+): Promise<{ content_type: string; bytes: Buffer } | null> {
+  const key = `${orgId}|${id}`;
+  const hit = driveCache.get(key);
+  if (hit) return { content_type: hit.type, bytes: hit.bytes };
+  if (!drive) return null;
+  try {
+    const st = await drive.stat(f.file_id);
+    if (!st || st.trashed) return null;
+    const r = await drive.download(f.file_id);
+    if (!r.ok) return null;
+    const bytes = Buffer.from(await r.arrayBuffer());
+    remember(key, { type: f.content_type, bytes });
+    return { content_type: f.content_type, bytes };
+  } catch {
+    return null;
+  }
+}
+
+export function registerSite(
+  app: Api,
+  db: Db,
+  now: () => number,
+  unsplash?: Unsplash,
+  drive?: DriveClient | null,
+): void {
+  const driveBytes = (orgId: string, id: string, f: { content_type: string; file_id: string }) =>
+    driveBytesOf(drive ?? null, orgId, id, f);
   // ── staff ─────────────────────────────────────────────────────────────────────────────────
+  // WS-9b: a Shared Drive picture of the website, for the editor (drafts included)
+  app.secured("GET", "/v1/site/images/:id", async (caller, req, reply) => {
+    if (!may(caller)) return reply.code(403).send({ error: "access_policy" });
+    const { id } = req.params as { id: string };
+    if (!UUID.test(id)) return reply.code(404).send({ error: "not_found" });
+    const f = await caller.tenant((tx) =>
+      tx
+        .selectFrom("site_drive_image")
+        .select(["content_type", "file_id"])
+        .where("id", "=", id)
+        .executeTakeFirst(),
+    );
+    const img = f ? await driveBytes(caller.ctx.orgId, id, f) : null;
+    if (!img) return reply.code(404).send({ error: "not_found" });
+    return reply
+      .header("content-type", img.content_type)
+      .header("x-content-type-options", "nosniff")
+      .send(img.bytes);
+  });
   app.secured("GET", "/v1/site", async (caller, _req, reply) => {
     if (!may(caller)) return reply.code(403).send({ error: "access_policy" });
     return caller.tenant(async (tx): Promise<SiteView> => {
@@ -340,7 +414,8 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     const ids = [...mediaIdsOf(v)];
     if (!ids.length) return true;
     const n = await tx.selectFrom("media_image").select("id").where("id", "in", ids).execute();
-    return n.length === ids.length;
+    const d = await tx.selectFrom("site_drive_image").select("id").where("id", "in", ids).execute();
+    return n.length + d.length === ids.length;
   };
 
   app.secured("PUT", "/v1/site", async (caller, req, reply) => {
@@ -415,11 +490,15 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     const b = B.data;
     const id = randomUUID();
     return write(caller, "POST /v1/site/pages", b, { page: id }, async (tx, who) => {
+      // WS-9b: news posts have their own, larger limit (a school's archive)
+      const kind = b.kind ?? "page";
       const n = await tx
         .selectFrom("site_page")
         .select((e) => e.fn.countAll().as("n"))
+        .where("kind", kind === "post" ? "=" : "<>", "post")
         .executeTakeFirst();
-      if (Number(n?.n ?? 0) >= SITE_LIMITS.pages) return "too_many";
+      if (Number(n?.n ?? 0) >= (kind === "post" ? SITE_LIMITS.posts : SITE_LIMITS.pages))
+        return "too_many";
       if (
         reserved(b.slug) ||
         (await tx
@@ -1150,8 +1229,9 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
       { template: key, menu, style },
       async (tx, who) => {
         if ((menu || style) && !canPublish(caller)) return "access_policy";
-        const have = await tx.selectFrom("site_page").select("slug").execute();
-        if (have.length + tpl.pages.length > SITE_LIMITS.pages) return "too_many";
+        const have = await tx.selectFrom("site_page").select(["slug", "kind"]).execute();
+        if (have.filter((h) => h.kind !== "post").length + tpl.pages.length > SITE_LIMITS.pages)
+          return "too_many";
         // the template's addresses, made unique (gioi-thieu → gioi-thieu-2…); links follow
         const taken = new Set([...have.map((h) => h.slug), ...SITE_RESERVED]);
         const slugOf = new Map<string, string>();
@@ -1940,14 +2020,24 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     const { slug, id } = req.params as { slug: string; id: string };
     const o = await orgOf(slug);
     if (!o || !UUID.test(id)) return reply.code(404).send("");
-    const img = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
+    const found = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
       if (!(await usedImages(tx)).has(id)) return null;
-      return tx
+      const m = await tx
         .selectFrom("media_image")
         .select(["content_type", "bytes"])
         .where("id", "=", id)
         .executeTakeFirst();
+      if (m) return { content_type: m.content_type as string, bytes: m.bytes };
+      return (
+        (await tx
+          .selectFrom("site_drive_image")
+          .select(["content_type", "file_id"])
+          .where("id", "=", id)
+          .executeTakeFirst()) ?? null
+      );
     });
+    if (!found) return reply.code(404).send("");
+    const img = "bytes" in found ? found : await driveBytes(o.org_id, id, found);
     if (!img) return reply.code(404).send("");
     return reply
       .header("content-type", img.content_type)

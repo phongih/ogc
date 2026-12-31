@@ -1,15 +1,20 @@
 /*
  * WS-9 (owner 31/12): bring a WordPress site's news into the website — through its REST API
  * (/wp-json/wp/v2/, or ?rest_route= when pretty links are off), read only:
- *  - categories → news categories (invisible to visitors until a published post uses one);
- *  - posts → news posts as DRAFTS (WS-5: someone sends them for review, another person publishes);
- *    the HTML becomes WS-8 documents (wpHtml.ts) — never stored; the featured picture becomes the
- *    cover, pictures in the text go to the school's library (sizes up to 1.5 MB);
+ *  - the categories the school chooses → news categories; categories given the same name are
+ *    merged (WS-9b: "News" and "News (ko)" → one), invisible until a published post uses one;
+ *  - their posts → news posts as DRAFTS (WS-5: someone sends them for review, another publishes);
+ *    the HTML becomes WS-8 documents (wpHtml.ts) — never stored; WS-9b: the language comes from
+ *    the address (/vi/ → Vietnamese, /en/ → English, /kr/ /ko/… → left out, else the default);
+ *  - pictures (WS-9b: on the school's Shared Drive, not in the DB — the cover only, or the cover
+ *    and the pictures in the text, or none);
  *  - a 301 table from every old address to the new one: served by the website as soon as the post
  *    is published, and given as files for the old server (Apache / nginx / CSV).
  * Long work is done in steps the page calls one after another (nginx waits ~15 s): each step
  * reads one page of posts, fetches pictures while time is left, and saves what is complete; a
  * step can stop anywhere and the next one carries on (what was saved is never fetched again).
+ * WS-9b: "undo" deletes the imported posts that were never published (pictures stay on Drive and
+ * are used again by a new import).
  * Every request to the other site goes through safeFetch (public https addresses only).
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -26,22 +31,24 @@ import {
 } from "@ogc/contracts";
 import type { Api, Caller } from "../server.js";
 import type { TenantTx } from "../db.js";
+import type { DriveClient } from "../gdrive.js";
 import { checkUrl, FetchRefused, type Fetcher } from "../safeFetch.js";
 import { sniffImage } from "./appearance.js";
 import { cleanDoc } from "./siteDoc.js";
 import { actorName } from "./workforceK12.js";
 import { htmlText, htmlToRich, imagesOfHtml, oldPath, slugify, type WpImage } from "./wpHtml.js";
 
-const MAX_IMAGE = 1_572_864; // the library's limit (media.ts)
-const MAX_IMAGES = 300;
+const MAX_IMAGE = 5 * 1024 * 1024;
 const PER_STEP = 5;
 const BUDGET_MS = 7_000;
+const MAX_CATEGORIES = 30;
 
 const canEdit = (c: Caller) =>
   c.ctx.role === "staff" && authorize(c.ctx, "brand:manage", { orgId: c.ctx.orgId }).allow;
 
 class WpError extends Error {}
 type Mode = "pretty" | "query";
+type ImageMode = "none" | "covers" | "all";
 const apiUrl = (source: string, mode: Mode, path: string, q: Record<string, string | number>) => {
   const qs = new URLSearchParams(
     Object.entries(q).map(([k, v]): [string, string] => [k, String(v)]),
@@ -64,7 +71,26 @@ function sourceOf(raw: string): string | null {
   return `https://${u.host}${path}`.slice(0, 200);
 }
 
-export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher): void {
+/** WS-9b: a post's language from its address (null: another language, left out) */
+export function langOfLink(link: string, fallback: SiteLang): SiteLang | null {
+  let seg = "";
+  try {
+    seg = (new URL(link).pathname.split("/")[1] ?? "").toLowerCase();
+  } catch {
+    return fallback;
+  }
+  if (seg === "vi") return "vi";
+  if (seg === "en") return "en";
+  if (/^(kr|ko|ja|jp|zh|cn|fr|de|es|ru|th)$/.test(seg)) return null;
+  return fallback;
+}
+
+export function registerWpImport(
+  app: Api,
+  now: () => number,
+  fetcher: Fetcher,
+  drive: DriveClient | null,
+): void {
   const json = async (url: string, timeoutMs = 6_000) => {
     let r;
     try {
@@ -81,8 +107,9 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
     return { status: r.status, headers: r.headers, body };
   };
 
+  type WpCat = { id: number; name: string; slug: string; link: string; count: number };
   /** finds the REST API (pretty links, then ?rest_route=) and what there is to import */
-  async function check(source: string): Promise<SiteWpCheck & { mode: Mode }> {
+  async function check(source: string): Promise<SiteWpCheck & { mode: Mode; cats: WpCat[] }> {
     try {
       checkUrl(source);
     } catch (e) {
@@ -99,23 +126,33 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
     if (!ns.includes("wp/v2")) throw new WpError("rest_disabled");
     const posts = await json(apiUrl(source, mode, "wp/v2/posts", { per_page: 1, _fields: "id" }));
     if (posts.status !== 200) throw new WpError("rest_disabled");
-    const cats = await json(
-      apiUrl(source, mode, "wp/v2/categories", { per_page: 100, _fields: "id,name,count" }),
-    );
+    const cats: WpCat[] = [];
+    for (let page = 1; page <= 3; page++) {
+      const r = await json(
+        apiUrl(source, mode, "wp/v2/categories", {
+          per_page: 100,
+          page,
+          _fields: "id,name,slug,link,count",
+        }),
+      );
+      if (r.status !== 200 || !Array.isArray(r.body)) break;
+      const xs = r.body as WpCat[];
+      cats.push(...xs.map((c) => ({ ...c, id: Number(c.id), count: Number(c.count) || 0 })));
+      if (xs.length < 100) break;
+    }
     return {
       ok: true,
       mode,
       source,
-      name: String((root.body as { name?: unknown }).name ?? "").slice(0, 160),
+      cats,
+      drive: !!drive,
+      name: htmlText(String((root.body as { name?: unknown }).name ?? "")).slice(0, 160),
       posts: Number(posts.headers["x-wp-total"]) || 0,
-      categories: Array.isArray(cats.body)
-        ? (cats.body as { name: string; count: number }[])
-            .map((c) => ({
-              name: htmlText(String(c.name)).slice(0, 60),
-              count: Number(c.count) || 0,
-            }))
-            .slice(0, 100)
-        : [],
+      categories: cats.map((c) => ({
+        id: c.id,
+        name: htmlText(String(c.name)).slice(0, 60),
+        count: c.count,
+      })),
     };
   }
   const fail = (reply: { code: (n: number) => { send: (b: unknown) => unknown } }, e: unknown) => {
@@ -143,7 +180,7 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
         left join site_page p on r.target_kind = 'post' and p.id = r.target_id
         left join site_category c on r.target_kind = 'category' and c.id = r.target_id
        order by r.created_at, r.from_path
-       limit 2000`.execute(tx);
+       limit 6000`.execute(tx);
     const t = (x: unknown) => {
       const v = x as Txt | null;
       return (v?.vi || v?.en || "").slice(0, 160);
@@ -158,6 +195,8 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
             total: j.total,
             imported: j.imported,
             images: j.images,
+            skipped: j.skipped,
+            imageMode: j.image_mode as ImageMode,
             warnings: (j.warnings as { what: string; reason: string }[]).slice(-50),
             startedBy: j.started_name,
             startedAt: j.started_at.toISOString(),
@@ -198,6 +237,7 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
         source: r.source,
         posts: r.posts,
         categories: r.categories,
+        drive: r.drive,
       };
       return out;
     } catch (e) {
@@ -205,139 +245,152 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
     }
   });
 
-  // ── start: the job, then the categories (and their redirects) ───────────────────────────
-  const Start = z.object({ url: z.string().min(4).max(300), lang: z.enum(["vi", "en"]) }).strict();
+  // ── start: the job, then the chosen categories (merged by name) and their redirects ──────
+  const Start = z
+    .object({
+      url: z.string().min(4).max(300),
+      lang: z.enum(["vi", "en"]),
+      images: z.enum(["none", "covers", "all"]),
+      categories: z
+        .array(z.object({ id: z.number().int().positive(), target: z.string().max(60) }).strict())
+        .max(300),
+    })
+    .strict();
   app.secured("POST", "/v1/site/wp-import/start", async (caller, req, reply) => {
     if (!canEdit(caller)) return reply.code(403).send({ error: "access_policy" });
     const B = Start.safeParse(req.body);
     const source = B.success ? sourceOf(B.data.url) : null;
     if (!B.success || !source) return reply.code(400).send({ ok: false, reason: "bad_url" });
-    const lang = B.data.lang;
+    const { lang, images } = B.data;
+    if (images !== "none" && !drive) return reply.code(422).send({ ok: false, reason: "no_drive" });
+    const chosen = B.data.categories
+      .map((c) => ({ id: c.id, target: c.target.replace(/\s+/g, " ").trim() }))
+      .filter((c) => c.target);
+    if (!chosen.length) return reply.code(422).send({ ok: false, reason: "no_categories" });
     let info: Awaited<ReturnType<typeof check>>;
-    const cats: { id: number; name: string; slug: string; link: string }[] = [];
+    let total = 0;
     try {
       info = await check(source);
-      for (let page = 1; page <= 3; page++) {
-        const r = await json(
-          apiUrl(source, info.mode, "wp/v2/categories", {
-            per_page: 100,
-            page,
-            _fields: "id,name,slug,link,count",
-          }),
-        );
-        if (r.status !== 200 || !Array.isArray(r.body)) break;
-        const xs = r.body as {
-          id: number;
-          name: string;
-          slug: string;
-          link: string;
-          count: number;
-        }[];
-        cats.push(...xs.filter((c) => Number(c.count) > 0));
-        if (xs.length < 100) break;
-      }
+      const ids = chosen.map((c) => c.id).filter((id) => info.cats.some((x) => x.id === id));
+      if (!ids.length) throw new WpError("no_categories");
+      const r = await json(
+        apiUrl(source, info.mode, "wp/v2/posts", {
+          per_page: 1,
+          categories: ids.join(","),
+          _fields: "id",
+        }),
+      );
+      total = Number(r.headers["x-wp-total"]) || 0;
     } catch (e) {
       return fail(reply, e);
     }
-    await caller.write<unknown>("POST /v1/site/wp-import/start", { source, lang }, async (tx) => {
-      const who = await actorName(tx, caller);
-      const at = new Date(now());
-      const row = {
-        source,
-        api_mode: info.mode,
-        lang,
-        page: 1,
-        total: info.posts,
-        imported: 0,
-        images: 0,
-        warnings: JSON.stringify([]),
-        status: "running",
-        started_name: who,
-        started_at: at,
-        updated_at: at,
-      };
-      await tx
-        .insertInto("site_wp_import")
-        .values({ org_id: caller.ctx.orgId, ...row })
-        .onConflict((oc) => oc.column("org_id").doUpdateSet(row))
-        .execute();
-      // categories (at most 30 in all, like the editor)
-      const have = await tx.selectFrom("site_category").select(["id", "slug"]).execute();
-      const mapped = new Map(
-        (
-          await tx
-            .selectFrom("site_wp_item")
-            .select(["wp_id", "local_id"])
-            .where("kind", "=", "category")
-            .execute()
-        ).map((x) => [Number(x.wp_id), x.local_id]),
-      );
-      const slugs = new Set(have.map((h) => h.slug));
-      let n = have.length;
-      const warnings: { what: string; reason: string }[] = [];
-      for (const c of cats) {
-        let id = mapped.get(c.id);
-        if (!id || !have.some((h) => h.id === id)) {
-          if (n >= 30) {
-            warnings.push({ what: htmlText(c.name), reason: "too_many_categories" });
-            continue;
+    const wanted = chosen.filter((c) => info.cats.some((x) => x.id === c.id));
+    await caller.write<unknown>(
+      "POST /v1/site/wp-import/start",
+      { source, lang, images, categories: wanted },
+      async (tx) => {
+        const who = await actorName(tx, caller);
+        const at = new Date(now());
+        const row = {
+          source,
+          api_mode: info.mode,
+          lang,
+          page: 1,
+          total,
+          imported: 0,
+          images: 0,
+          skipped: 0,
+          image_mode: images,
+          cats: JSON.stringify(wanted.map((c) => c.id)),
+          warnings: JSON.stringify([]),
+          status: "running",
+          started_name: who,
+          started_at: at,
+          updated_at: at,
+        };
+        await tx
+          .insertInto("site_wp_import")
+          .values({ org_id: caller.ctx.orgId, ...row })
+          .onConflict((oc) => oc.column("org_id").doUpdateSet(row))
+          .execute();
+        // the categories: one per name (an existing one with that name is used again)
+        const have = await tx.selectFrom("site_category").select(["id", "slug", "name"]).execute();
+        const byName = new Map<string, string>();
+        for (const h of have) {
+          const n = h.name as Txt;
+          for (const x of [n.vi, n.en]) if (x.trim()) byName.set(x.trim().toLowerCase(), h.id);
+        }
+        const slugs = new Set(have.map((h) => h.slug));
+        let n = have.length;
+        const warnings: { what: string; reason: string }[] = [];
+        for (const c of wanted) {
+          const key = c.target.toLowerCase();
+          let id = byName.get(key);
+          if (!id) {
+            if (n >= MAX_CATEGORIES) {
+              warnings.push({ what: c.target, reason: "too_many_categories" });
+              continue;
+            }
+            let s = slugify(c.target) || `chuyen-muc-${c.id}`;
+            for (let k = 2; slugs.has(s); k++) s = `${s.replace(/-\d+$/, "")}-${k}`;
+            slugs.add(s);
+            id = randomUUID();
+            await tx
+              .insertInto("site_category")
+              .values({
+                org_id: caller.ctx.orgId,
+                id,
+                slug: s,
+                name: JSON.stringify({ vi: c.target, en: c.target }),
+                sort: n++,
+              })
+              .execute();
+            byName.set(key, id);
           }
-          let s = slugify(decodeSafe(c.slug) || htmlText(c.name)) || `chuyen-muc-${c.id}`;
-          for (let k = 2; slugs.has(s); k++) s = `${s.replace(/-\d+$/, "")}-${k}`;
-          slugs.add(s);
-          id = randomUUID();
-          const name = htmlText(c.name).slice(0, 60) || s;
-          await tx
-            .insertInto("site_category")
-            .values({
-              org_id: caller.ctx.orgId,
-              id,
-              slug: s,
-              name: JSON.stringify({
-                vi: lang === "vi" ? name : "",
-                en: lang === "en" ? name : "",
-              }),
-              sort: n++,
-            })
-            .execute();
+          const local = id;
           await tx
             .insertInto("site_wp_item")
-            .values({ org_id: caller.ctx.orgId, kind: "category", wp_id: c.id, local_id: id })
+            .values({ org_id: caller.ctx.orgId, kind: "category", wp_id: c.id, local_id: local })
             .onConflict((oc) =>
-              oc.columns(["org_id", "kind", "wp_id"]).doUpdateSet({ local_id: id! }),
+              oc.columns(["org_id", "kind", "wp_id"]).doUpdateSet({ local_id: local }),
             )
             .execute();
+          const wp = info.cats.find((x) => x.id === c.id)!;
+          const from = oldPath(wp.link);
+          if (from && from !== "/")
+            await tx
+              .insertInto("site_redirect")
+              .values({
+                org_id: caller.ctx.orgId,
+                from_path: from,
+                target_kind: "category",
+                target_id: local,
+                created_at: at,
+              })
+              .onConflict((oc) =>
+                oc
+                  .columns(["org_id", "from_path"])
+                  .doUpdateSet({ target_kind: "category", target_id: local }),
+              )
+              .execute();
         }
-        const from = oldPath(c.link);
-        if (from && from !== "/")
+        if (warnings.length)
           await tx
-            .insertInto("site_redirect")
-            .values({
-              org_id: caller.ctx.orgId,
-              from_path: from,
-              target_kind: "category",
-              target_id: id,
-              created_at: at,
-            })
-            .onConflict((oc) => oc.columns(["org_id", "from_path"]).doNothing())
+            .updateTable("site_wp_import")
+            .set({ warnings: JSON.stringify(warnings) })
             .execute();
-      }
-      if (warnings.length)
-        await tx
-          .updateTable("site_wp_import")
-          .set({ warnings: JSON.stringify(warnings) })
-          .execute();
-      return {
-        status: 200,
-        body: { ok: true, ...(await viewOf(tx)) },
-        audit: {
-          action: "brand:manage",
-          resource: { wpImport: source, lang },
-          outcome: "allowed" as const,
-          after: { posts: info.posts, categories: cats.length },
-        },
-      };
-    });
+        return {
+          status: 200,
+          body: { ok: true, ...(await viewOf(tx)) },
+          audit: {
+            action: "brand:manage",
+            resource: { wpImport: source, lang, images },
+            outcome: "allowed" as const,
+            after: { posts: total, categories: wanted.length },
+          },
+        };
+      },
+    );
   });
 
   // ── a step: one page of posts, as far as time allows ────────────────────────────────────
@@ -352,26 +405,45 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
     categories: number[];
     featured_media: number;
   };
-  /** tries the sizes of a picture, largest first, until one fits the library */
-  async function download(
-    candidates: string[],
-  ): Promise<{ bytes: Buffer; type: string } | { reason: string }> {
+  type Got =
+    { reason: string } | { id: string; fileId: string; type: string; size: number; sha256: string };
+  /** tries the sizes of a picture, largest first, then keeps it on the Shared Drive */
+  async function fetchToDrive(candidates: string[], folder: () => Promise<string>): Promise<Got> {
     let reason = "unreachable";
     for (const u of candidates.slice(0, 4)) {
+      let bytes: Buffer;
+      let type: string | null;
       try {
         const r = await fetcher(u, { maxBytes: MAX_IMAGE, timeoutMs: 5_000 });
         if (r.status !== 200) {
           reason = `http_${r.status}`;
           continue;
         }
-        const type = sniffImage(r.body);
+        bytes = r.body;
+        type = sniffImage(bytes);
         if (!type) {
           reason = "not_an_image";
           continue;
         }
-        return { bytes: r.body, type };
       } catch (e) {
         reason = e instanceof FetchRefused ? e.message : "unreachable";
+        continue;
+      }
+      try {
+        const id = randomUUID();
+        const ext = type === "image/png" ? ".png" : type === "image/webp" ? ".webp" : ".jpg";
+        const session = await drive!.startUpload(await folder(), `${id}${ext}`, type, bytes.length);
+        const put = await drive!.putChunk(session, bytes, 0, bytes.length);
+        if (!put.fileId) return { reason: "drive" };
+        return {
+          id,
+          fileId: put.fileId,
+          type,
+          size: bytes.length,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        };
+      } catch {
+        return { reason: "drive" };
       }
     }
     return { reason };
@@ -385,7 +457,8 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
     );
     if (!job || job.status !== "running") return { ok: true, ...(await caller.tenant(viewOf)) };
     const mode = job.api_mode as Mode;
-    const lang = job.lang as SiteLang;
+    const imageMode = (drive ? job.image_mode : "none") as ImageMode;
+    const cats = (job.cats as number[]) ?? [];
     let posts: WpPost[] = [];
     let lastPage = false;
     try {
@@ -395,6 +468,7 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
           page: job.page,
           orderby: "date",
           order: "asc",
+          ...(cats.length ? { categories: cats.join(",") } : {}),
           _fields: "id,date,slug,link,title,excerpt,content,categories,featured_media",
         }),
       );
@@ -420,20 +494,35 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
         ).map((x) => Number(x.wp_id)),
       ),
       assets: new Map(
-        (await tx.selectFrom("site_wp_asset").select(["src", "media_id"]).execute()).map((a) => [
+        (
+          await tx.selectFrom("site_wp_asset").select(["src", "media_id", "drive_image"]).execute()
+        ).map((a): [string, SiteImage | null] => [
           a.src,
-          a.media_id,
+          a.drive_image
+            ? { kind: "drive", id: a.drive_image }
+            : a.media_id
+              ? { kind: "media", id: a.media_id }
+              : null,
         ]),
       ),
     }));
+    let folderId: string | null = null;
+    const folder = async () =>
+      (folderId ??= await drive!.ensureFolder(["ogc-site", caller.ctx.orgId]));
     // pictures of the posts to bring in, while time is left
-    const got = new Map<string, { bytes: Buffer; type: string } | { reason: string }>();
-    const ready: { post: WpPost; images: WpImage[]; cover: WpImage | null }[] = [];
+    const got = new Map<string, Got>();
+    const ready: { post: WpPost; lang: SiteLang; images: WpImage[]; cover: WpImage | null }[] = [];
+    let skipped = 0;
     let stopped = false;
     for (const p of posts) {
       if (known.posts.has(p.id)) continue;
+      const lang = langOfLink(p.link, job.lang as SiteLang);
+      if (!lang) {
+        skipped++;
+        continue;
+      }
       let cover: WpImage | null = null;
-      if (p.featured_media > 0) {
+      if (imageMode !== "none" && p.featured_media > 0) {
         try {
           const m = await json(
             apiUrl(job.source, mode, `wp/v2/media/${Number(p.featured_media)}`, {
@@ -463,17 +552,17 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
           /* no cover */
         }
       }
-      const images = imagesOfHtml(p.content.rendered, job.source);
+      const images = imageMode === "all" ? imagesOfHtml(p.content.rendered, job.source) : [];
       for (const i of [...(cover ? [cover] : []), ...images]) {
         if (known.assets.has(i.key) || got.has(i.key)) continue;
         if (now() - start > BUDGET_MS) {
           stopped = true;
           break;
         }
-        got.set(i.key, await download(i.candidates));
+        got.set(i.key, await fetchToDrive(i.candidates, folder));
       }
       if (stopped) break;
-      ready.push({ post: p, images, cover });
+      ready.push({ post: p, lang, images, cover });
     }
 
     await caller.write<unknown>("POST /v1/site/wp-import/step", { page: job.page }, async (tx) => {
@@ -484,53 +573,42 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
         ((await tx.selectFrom("site_wp_import").select("warnings").executeTakeFirst())?.warnings ??
           []) as { what: string; reason: string }[]
       ).slice(-200);
-      // the pictures
-      let count = Number(
-        (
-          await tx
-            .selectFrom("media_image")
-            .select((e) => e.fn.countAll<string>().as("n"))
-            .executeTakeFirstOrThrow()
-        ).n,
-      );
+      // the pictures (on Drive; the DB keeps only where they are)
       let images = 0;
       const media = new Map(known.assets);
       for (const [src, r] of got) {
-        let id: string | null = null;
-        let reason: string | null = "reason" in r ? r.reason : null;
-        if (!reason && "bytes" in r) {
-          if (count >= MAX_IMAGES) reason = "library_full";
-          else {
-            id = randomUUID();
-            await tx
-              .insertInto("media_image")
-              .values({
-                org_id: caller.ctx.orgId,
-                id,
-                content_type: r.type as "image/jpeg" | "image/png" | "image/webp",
-                bytes: r.bytes,
-                sha256: createHash("sha256").update(r.bytes).digest("hex"),
-                uploaded_by: caller.ctx.principalId,
-              })
-              .execute();
-            count++;
-            images++;
-          }
+        let image: SiteImage | null = null;
+        if ("reason" in r) warnings.push({ what: src.slice(0, 200), reason: r.reason });
+        else {
+          await tx
+            .insertInto("site_drive_image")
+            .values({
+              org_id: caller.ctx.orgId,
+              id: r.id,
+              file_id: r.fileId,
+              content_type: r.type as "image/jpeg" | "image/png" | "image/webp",
+              size: r.size,
+              sha256: r.sha256,
+              created_at: at,
+            })
+            .execute();
+          image = { kind: "drive", id: r.id };
+          images++;
         }
-        if (reason) warnings.push({ what: src.slice(0, 200), reason });
         await tx
           .insertInto("site_wp_asset")
-          .values({ org_id: caller.ctx.orgId, src: src.slice(0, 1000), media_id: id, reason })
+          .values({
+            org_id: caller.ctx.orgId,
+            src: src.slice(0, 1000),
+            media_id: null,
+            drive_image: image?.id ?? null,
+            reason: "reason" in r ? r.reason.slice(0, 40) : null,
+          })
           .onConflict((oc) => oc.columns(["org_id", "src"]).doNothing())
           .execute();
-        media.set(src, id);
+        media.set(src, image);
       }
-      const asImage = (key: string): SiteImage | null => {
-        const id = media.get(key);
-        return id ? { kind: "media", id } : null;
-      };
-      // the posts whose pictures are all settled
-      const cats = new Map(
+      const catMap = new Map(
         (
           await tx
             .selectFrom("site_wp_item")
@@ -543,7 +621,7 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
         (await tx.selectFrom("site_page").select("slug").execute()).map((x) => x.slug),
       );
       let imported = 0;
-      for (const { post: p, images: imgs, cover } of ready) {
+      for (const { post: p, lang, images: imgs, cover } of ready) {
         const done = await tx
           .selectFrom("site_wp_item")
           .select("local_id")
@@ -552,7 +630,7 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
           .executeTakeFirst();
         if (done) continue;
         const title = htmlText(p.title.rendered).slice(0, 160) || `WordPress #${p.id}`;
-        const map = new Map(imgs.map((i) => [i.key, asImage(i.key)]));
+        const map = new Map(imgs.map((i) => [i.key, media.get(i.key) ?? null]));
         let docs = htmlToRich(p.content.rendered, job.source, map).slice(0, 50);
         const blocks = (ds: typeof docs) =>
           ds.map((d, i) => ({
@@ -591,7 +669,8 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
           .slice(0, 400);
         const txt = (s: string) =>
           JSON.stringify({ vi: lang === "vi" ? s : "", en: lang === "en" ? s : "" });
-        const coverImg = cover ? asImage(cover.key) : null;
+        const coverImg = cover ? (media.get(cover.key) ?? null) : null;
+        const cat = (p.categories ?? []).map((c) => catMap.get(c)).find(Boolean) ?? null;
         await tx
           .insertInto("site_page")
           .values({
@@ -602,7 +681,7 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
             title: txt(title),
             description: txt(excerpt.slice(0, 300)),
             share_image: null,
-            category_id: cats.get(p.categories?.[0] ?? -1) ?? null,
+            category_id: cat,
             post_date: /^\d{4}-\d{2}-\d{2}/.test(p.date) ? p.date.slice(0, 10) : null,
             cover: coverImg ? JSON.stringify(coverImg) : null,
             excerpt: txt(excerpt),
@@ -640,12 +719,19 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
       }
       const pageDone =
         !stopped &&
-        posts.every((p) => known.posts.has(p.id) || ready.some((r) => r.post.id === p.id));
+        posts.every(
+          (p) =>
+            known.posts.has(p.id) ||
+            !langOfLink(p.link, job.lang as SiteLang) ||
+            ready.some((r) => r.post.id === p.id),
+        );
       await tx
         .updateTable("site_wp_import")
         .set((e) => ({
           imported: e("imported", "+", imported),
           images: e("images", "+", images),
+          // posts of another language are counted once, when their page is done
+          skipped: e("skipped", "+", pageDone ? skipped : 0),
           warnings: JSON.stringify(warnings.slice(-200)),
           page: pageDone ? job.page + 1 : job.page,
           status: pageDone && (lastPage || posts.length < PER_STEP) ? "done" : "running",
@@ -659,7 +745,58 @@ export function registerWpImport(app: Api, now: () => number, fetcher: Fetcher):
           action: "brand:manage",
           resource: { wpImport: job.source, page: job.page },
           outcome: "allowed" as const,
-          after: { imported, images },
+          after: { imported, images, skipped },
+        },
+      };
+    });
+  });
+
+  // ── WS-9b: undo — the imported posts never published go; the job is forgotten ──────────────
+  app.secured("POST", "/v1/site/wp-import/undo", async (caller, _req, reply) => {
+    if (!canEdit(caller)) return reply.code(403).send({ error: "access_policy" });
+    await caller.write<unknown>("POST /v1/site/wp-import/undo", {}, async (tx) => {
+      await sql`select pg_advisory_xact_lock(hashtext(${`wp:${caller.ctx.orgId}`}))`.execute(tx);
+      // a post published at least once has versions: it stays (with its redirect)
+      const gone = await sql<{ id: string }>`
+        delete from site_page p
+         using site_wp_item i
+         where i.kind = 'post' and i.local_id = p.id
+           and not exists (select 1 from site_page_version v where v.page_id = p.id)
+        returning p.id`.execute(tx);
+      const ids = gone.rows.map((r) => r.id);
+      if (ids.length) {
+        await tx.deleteFrom("site_wp_item").where("local_id", "in", ids).execute();
+        await tx
+          .deleteFrom("site_redirect")
+          .where("target_kind", "=", "post")
+          .where("target_id", "in", ids)
+          .execute();
+      }
+      // categories made by the import that no post uses any more
+      const cats = await sql<{ id: string }>`
+        delete from site_category c
+         using site_wp_item i
+         where i.kind = 'category' and i.local_id = c.id
+           and not exists (select 1 from site_page p where p.category_id = c.id)
+        returning c.id`.execute(tx);
+      const cids = cats.rows.map((r) => r.id);
+      if (cids.length) {
+        await tx.deleteFrom("site_wp_item").where("local_id", "in", cids).execute();
+        await tx
+          .deleteFrom("site_redirect")
+          .where("target_kind", "=", "category")
+          .where("target_id", "in", cids)
+          .execute();
+      }
+      await tx.deleteFrom("site_wp_import").execute();
+      return {
+        status: 200,
+        body: { ok: true, posts: ids.length, categories: cids.length, ...(await viewOf(tx)) },
+        audit: {
+          action: "brand:manage",
+          resource: { wpImport: "undo" },
+          outcome: "allowed" as const,
+          after: { posts: ids.length, categories: cids.length },
         },
       };
     });

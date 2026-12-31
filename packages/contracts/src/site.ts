@@ -26,6 +26,8 @@ export const inLang = (t: Txt | null | undefined, lang: SiteLang): string =>
 
 export type SiteImage =
   | { kind: "media"; id: string }
+  /** WS-9b: a picture kept on the school's Shared Drive (imported from WordPress), not in the DB */
+  | { kind: "drive"; id: string }
   | {
       kind: "unsplash";
       url: string;
@@ -39,6 +41,8 @@ export const SITE_LIMITS = {
   long: 4000,
   items: 24,
   pages: 200,
+  /** WS-9b: news posts (an imported archive) */
+  posts: 5000,
   slug: 60,
   menu: 12,
   menuChildren: 12,
@@ -894,7 +898,18 @@ export interface SiteWpCheck {
   name: string;
   source: string;
   posts: number;
-  categories: { name: string; count: number }[];
+  categories: { id: number; name: string; count: number }[];
+  /** WS-9b: pictures can be kept on the school's Shared Drive */
+  drive: boolean;
+}
+/** WS-9b: what to import: the categories (each to a news category of this website, by name —
+ *  categories given the same name are merged), the pictures, the language of unmarked posts */
+export interface SiteWpStart {
+  url: string;
+  /** the language of posts whose address has no /vi/ or /en/ (/kr/, /ko/: left out) */
+  lang: SiteLang;
+  images: "none" | "covers" | "all";
+  categories: { id: number; target: string }[];
 }
 export interface SiteWpRedirect {
   /** the path in the old site */
@@ -912,6 +927,9 @@ export interface SiteWpView {
     total: number;
     imported: number;
     images: number;
+    /** WS-9b: posts left out (another language) */
+    skipped: number;
+    imageMode: "none" | "covers" | "all";
     warnings: { what: string; reason: string }[];
     startedBy: string;
     startedAt: string;

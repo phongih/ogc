@@ -5940,4 +5940,36 @@ export const VI: Record<string, string> = {
   "Kept as plain text": "Giữ dạng chữ thường",
   "Left out": "Bị bỏ qua",
   "More than 30 categories": "Quá 30 chuyên mục",
+  // WS-9b
+  "Larger than 5 MB in every size": "Lớn hơn 5 MB ở mọi kích cỡ",
+  "Could not be saved to the Shared Drive": "Không lưu được vào Shared Drive",
+  "The Shared Drive is not set up on this server.": "Máy chủ này chưa cấu hình Shared Drive.",
+  "Choose at least one category.": "Hãy chọn ít nhất một chuyên mục.",
+  "/vi/ → Vietnamese, /en/ → English; /kr/ and other languages are left out.":
+    "/vi/ → tiếng Việt, /en/ → tiếng Anh; /kr/ và các ngôn ngữ khác được bỏ qua.",
+  "Categories to import": "Chuyên mục cần nhập",
+  "Cover pictures only (Shared Drive)": "Chỉ ảnh bìa (Shared Drive)",
+  "Covers and pictures in the text (Shared Drive)": "Ảnh bìa và ảnh trong bài (Shared Drive)",
+  "Delete every imported post that was never published, and the categories left empty? Published posts stay.":
+    "Xoá mọi bài đã nhập mà chưa từng công bố, cùng các chuyên mục bị trống? Bài đã công bố được giữ lại.",
+  "Delete the drafts": "Xoá bài nháp",
+  "Delete the imported drafts": "Xoá các bài nháp đã nhập",
+  "Give the same OGC category to the same topic in each language: they become one category.":
+    "Đặt cùng một chuyên mục OGC cho cùng chủ đề ở mỗi ngôn ngữ: chúng sẽ gộp thành một chuyên mục.",
+  "Import the posts of {n} categories as drafts": "Nhập bài của {n} chuyên mục ở trạng thái nháp",
+  "No pictures": "Không nhập ảnh",
+  "Pictures of the posts": "Ảnh của bài",
+  "OGC category": "Chuyên mục OGC",
+  "OGC category for {name}": "Chuyên mục OGC cho {name}",
+  "OGC reads the site's public WordPress REST API (/wp-json): the posts of the categories you choose. Posts come in as drafts; their text becomes the website's own text blocks (no HTML is kept), the pictures go to the school's Shared Drive (not the database). Nothing changes on the old site.":
+    "OGC đọc REST API công khai của WordPress (/wp-json): bài của các chuyên mục bạn chọn. Bài vào ở trạng thái nháp; nội dung thành khối văn bản của website (không giữ HTML), ảnh lưu ra Shared Drive của trường (không vào cơ sở dữ liệu). Website cũ không bị thay đổi gì.",
+  "Posts without /vi/ or /en/ in the address are in":
+    "Bài không có /vi/ hay /en/ trong địa chỉ được viết bằng",
+  "The Shared Drive is not set up on this server: pictures are left out.":
+    "Máy chủ này chưa cấu hình Shared Drive: ảnh sẽ được bỏ qua.",
+  "WordPress category": "Chuyên mục WordPress",
+  "{a} draft posts and {b} empty categories were deleted.":
+    "Đã xoá {a} bài nháp và {b} chuyên mục trống.",
+  "{n} in other languages left out": "{n} bài ngôn ngữ khác đã bỏ qua",
+  "→ {n} OGC categories · about {p} posts": "→ {n} chuyên mục OGC · khoảng {p} bài",
 };

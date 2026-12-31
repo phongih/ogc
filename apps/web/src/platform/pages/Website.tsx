@@ -233,6 +233,8 @@ function Pages({
   const slugOk = SITE_SLUG.test(slug) && !SITE_RESERVED.includes(slug);
   const [cat, setCat] = useState<string>("all");
   const [waiting, setWaiting] = useState(false);
+  // WS-9b: an imported site can bring a thousand posts — show them 60 at a time
+  const [more, setMore] = useState(60);
   const inReview = v.pages.filter((p) => p.kind === kind && p.review?.state === "review").length;
   const list = v.pages
     .filter(
@@ -377,7 +379,7 @@ function Pages({
         </Card>
       ) : null}
       <ul className={`grid gap-2 ${kind === "event" ? "" : "md:grid-cols-2"}`}>
-        {list.map((p) => (
+        {list.slice(0, more).map((p) => (
           <li key={p.id}>
             <Card>
               <div className="flex flex-wrap items-start gap-2">
@@ -493,6 +495,13 @@ function Pages({
           </li>
         ))}
       </ul>
+      {list.length > more ? (
+        <div className="text-center">
+          <Button variant="ghost" onClick={() => setMore((n) => n + 60)}>
+            {t("Show more ({n} left)", { n: list.length - more })}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

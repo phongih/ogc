@@ -1355,6 +1355,9 @@ export interface SiteWpImportTable {
   imported: Generated<number>;
   images: Generated<number>;
   warnings: Generated<unknown>;
+  skipped: Generated<number>;
+  image_mode: Generated<string>;
+  cats: Generated<unknown>;
   status: string;
   started_name: string;
   started_at: Date;
@@ -1371,6 +1374,17 @@ export interface SiteWpAssetTable {
   src: string;
   media_id: string | null;
   reason: string | null;
+  /** WS-9b */
+  drive_image: Generated<string | null>;
+}
+export interface SiteDriveImageTable {
+  org_id: string;
+  id: string;
+  file_id: string;
+  content_type: "image/jpeg" | "image/png" | "image/webp";
+  size: number;
+  sha256: string;
+  created_at: Date;
 }
 export interface SiteRedirectTable {
   org_id: string;
@@ -2439,6 +2453,7 @@ export interface DB {
   site_wp_import: SiteWpImportTable;
   site_wp_item: SiteWpItemTable;
   site_wp_asset: SiteWpAssetTable;
+  site_drive_image: SiteDriveImageTable;
   site_redirect: SiteRedirectTable;
   site_category: SiteCategoryTable;
   site_registration: SiteRegistrationTable;

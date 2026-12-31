@@ -1006,8 +1006,8 @@ export function buildApi(deps: ApiDeps): Api {
   registerEngine(app);
   registerGrowth(app, deps.db, deps.now ?? Date.now);
   registerShowcase(app, deps.db, deps.now ?? Date.now);
-  registerSite(app, deps.db, deps.now ?? Date.now, deps.unsplash);
-  registerWpImport(app, deps.now ?? Date.now, deps.wpFetch ?? httpsFetcher());
+  registerSite(app, deps.db, deps.now ?? Date.now, deps.unsplash, deps.drive ?? null);
+  registerWpImport(app, deps.now ?? Date.now, deps.wpFetch ?? httpsFetcher(), deps.drive ?? null);
   registerBrand(app, deps.db, deps.now ?? Date.now, deps.credentials ?? [fakeCredly], (tx) =>
     shownCount(tx, (deps.now ?? Date.now)()),
   );

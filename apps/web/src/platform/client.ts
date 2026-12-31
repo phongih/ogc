@@ -58,6 +58,7 @@ import type {
   SiteRegistrations,
   SiteWpCheck,
   SiteWpView,
+  SiteWpStart,
   SiteRegistrationStatus,
   SiteSettings,
   SiteView,
@@ -2426,13 +2427,19 @@ export const platformApi = {
     result<SiteWpCheck | { ok: false; reason: string }>(s, "POST", "/v1/site/wp-import/check", {
       url,
     }),
-  siteWpStart: (s: PlatformSession, url: string, lang: "vi" | "en") =>
+  siteWpStart: (s: PlatformSession, body: SiteWpStart) =>
     result<({ ok: true } & SiteWpView) | { ok: false; reason: string }>(
       s,
       "POST",
       "/v1/site/wp-import/start",
-      { url, lang },
+      body,
     ),
+  siteWpUndo: (s: PlatformSession) =>
+    result<
+      ({ ok: true; posts: number; categories: number } & SiteWpView) | { ok: false; reason: string }
+    >(s, "POST", "/v1/site/wp-import/undo", {}),
+  siteImageUrl: (s: PlatformSession, id: string) =>
+    blobUrl(s, `/v1/site/images/${encodeURIComponent(id)}`),
   siteWpStep: (s: PlatformSession) =>
     result<({ ok: true } & SiteWpView) | { ok: false; reason: string }>(
       s,

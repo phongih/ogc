@@ -206,12 +206,18 @@ function useCovers(): CoverApi {
 export function SiteImg({ image, className = "" }: { image: SiteImage; className?: string }) {
   const s = useSignedIn();
   const q = useQuery({
-    queryKey: ["media-image", image.kind === "media" ? image.id : null],
-    queryFn: () => platformApi.mediaImageUrl(s, (image as { id: string }).id),
-    enabled: image.kind === "media",
+    queryKey: [
+      image.kind === "drive" ? "site-image" : "media-image",
+      "id" in image ? image.id : null,
+    ],
+    queryFn: () =>
+      image.kind === "drive"
+        ? platformApi.siteImageUrl(s, image.id)
+        : platformApi.mediaImageUrl(s, (image as { id: string }).id),
+    enabled: image.kind !== "unsplash",
     staleTime: Infinity,
   });
-  const src = image.kind === "media" ? q.data : image.url;
+  const src = image.kind === "unsplash" ? image.url : q.data;
   return src ? (
     <img src={src} alt="" className={className} />
   ) : (

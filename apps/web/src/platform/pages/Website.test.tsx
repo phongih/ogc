@@ -249,7 +249,7 @@ describe("Website · Templates and style (WS-7)", () => {
   });
 });
 
-describe("Website · Import from WordPress (WS-9)", () => {
+describe("Website · Import from WordPress (WS-9, WS-9b)", () => {
   const job = (status: "running" | "done", imported: number) => ({
     source: "https://wp.example",
     lang: "vi" as const,
@@ -257,6 +257,8 @@ describe("Website · Import from WordPress (WS-9)", () => {
     total: 7,
     imported,
     images: 2,
+    skipped: 1,
+    imageMode: "covers" as const,
     warnings: [{ what: "https://wp.example/up/missing.png", reason: "http_404" }],
     startedBy: "Sam",
     startedAt: "2026-12-31T07:00:00Z",
@@ -268,8 +270,14 @@ describe("Website · Import from WordPress (WS-9)", () => {
       ok: true,
       name: "SNA cũ",
       source: "https://wp.example",
-      posts: 7,
-      categories: [{ name: "Tin tức", count: 7 }],
+      posts: 9,
+      drive: true,
+      categories: [
+        { id: 3, name: "Tin tức (vi)", count: 4 },
+        { id: 4, name: "News", count: 3 },
+        { id: 5, name: "소식", count: 2 },
+        { id: 9, name: "Uncategorized", count: 1 },
+      ],
     });
     const start = vi
       .spyOn(platformApi, "siteWpStart")
@@ -306,15 +314,61 @@ describe("Website · Import from WordPress (WS-9)", () => {
       "wp.example",
     );
     await u.click(screen.getByRole("button", { name: "Kiểm tra" }));
-    expect(await screen.findByText(/SNA cũ · 7 bài · 1 chuyên mục/)).toBeTruthy();
-    await u.click(screen.getByRole("button", { name: "Nhập 7 bài ở trạng thái nháp" }));
-    expect(start).toHaveBeenCalledWith(expect.anything(), "https://wp.example", "vi");
+    expect(await screen.findByText(/SNA cũ · 9 bài · 4 chuyên mục/)).toBeTruthy();
+    // Korean and "Uncategorized" are left out by default; the language mark is taken off the name
+    expect((screen.getByRole("checkbox", { name: "소식" }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(
+      (screen.getByRole("checkbox", { name: "Uncategorized" }) as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(
+      (
+        screen.getByRole("combobox", {
+          name: "Chuyên mục OGC cho Tin tức (vi)",
+        }) as HTMLInputElement
+      ).value,
+    ).toBe("Tin tức");
+    // "News" goes to the same OGC category
+    const news = screen.getByRole("combobox", { name: "Chuyên mục OGC cho News" });
+    await u.clear(news);
+    await u.type(news, "Tin tức");
+    expect(screen.getByText("→ 1 chuyên mục OGC · khoảng 7 bài")).toBeTruthy();
+    expect((screen.getByRole("combobox", { name: "Ảnh của bài" }) as HTMLSelectElement).value).toBe(
+      "covers",
+    );
+    await u.click(
+      screen.getByRole("button", { name: "Nhập bài của 2 chuyên mục ở trạng thái nháp" }),
+    );
+    expect(start).toHaveBeenCalledWith(expect.anything(), {
+      url: "https://wp.example",
+      lang: "vi",
+      images: "covers",
+      categories: [
+        { id: 3, target: "Tin tức" },
+        { id: 4, target: "Tin tức" },
+      ],
+    });
     expect(await screen.findByText("Đã nhập xong")).toBeTruthy();
     expect(step).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(/7\/7 bài · 2 ảnh/)).toBeTruthy();
+    expect(screen.getByText(/7\/7 bài · 2 ảnh · 1 bài ngôn ngữ khác đã bỏ qua/)).toBeTruthy();
     expect(screen.getByText("1 mục cần xem lại")).toBeTruthy();
     expect(screen.getByText("1/2 địa chỉ đã sẵn sàng")).toBeTruthy();
     expect(screen.getByText("đang chờ: bài còn là nháp")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Apache (.htaccess)" })).toBeTruthy();
+    // undo, after asking
+    const undo = vi.spyOn(platformApi, "siteWpUndo").mockResolvedValue({
+      ok: true,
+      posts: 6,
+      categories: 0,
+      job: null,
+      redirects: [],
+      slug: "nova",
+    });
+    await u.click(screen.getByRole("button", { name: "Xoá các bài nháp đã nhập" }));
+    expect(undo).not.toHaveBeenCalled();
+    await u.click(screen.getByRole("button", { name: "Xoá bài nháp" }));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Đã xoá 6 bài nháp và 0 chuyên mục trống.")).toBeTruthy();
   });
 });
