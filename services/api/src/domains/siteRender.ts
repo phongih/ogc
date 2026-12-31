@@ -6,6 +6,9 @@
  */
 import {
   inLang,
+  SITE_NEWS_PATH,
+  SITE_NEWS_PER_PAGE,
+  type SiteCategory,
   parseMarkup,
   youtubeIdOf,
   type Inline,
@@ -38,9 +41,21 @@ export interface RenderCtx {
   pages: Map<string, Txt>;
   homeSlug: string | null;
   courses: ShowcaseCard[];
+  /** WS-2: published posts (newest first) and the categories */
+  posts: PostCard[];
+  categories: SiteCategory[];
   nonce: string;
   /** a staff preview of a draft: banner, noindex */
   preview?: string;
+}
+export interface PostCard {
+  slug: string;
+  title: Txt;
+  excerpt: Txt;
+  cover: SiteImage | null;
+  categoryId: string | null;
+  date: string;
+  pinned: boolean;
 }
 export interface RenderPage {
   slug: string;
@@ -48,12 +63,32 @@ export interface RenderPage {
   description: Txt;
   shareImage: SiteImage | null;
   doc: SiteDoc;
+  /** WS-2: a news post */
+  post?: { categoryId: string | null; date: string | null; cover: SiteImage | null };
 }
 
 const T = (c: RenderCtx, t: Txt | null | undefined) => esc(inLang(t, c.lang));
 const base = (c: RenderCtx, lang = c.lang) => `/s/${c.slug}${lang === "en" ? "/en" : ""}`;
+export const newsUrl = (c: RenderCtx, lang = c.lang, cat?: string | null) =>
+  `${base(c, lang)}/${SITE_NEWS_PATH[lang]}${cat ? `?c=${encodeURIComponent(cat)}` : ""}`;
 export const pageUrl = (c: RenderCtx, slug: string, lang = c.lang) =>
-  slug === c.homeSlug ? base(c, lang) : `${base(c, lang)}/${slug}`;
+  c.posts.some((x) => x.slug === slug)
+    ? `${base(c, lang)}/${SITE_NEWS_PATH[lang]}/${slug}`
+    : slug === c.homeSlug
+      ? base(c, lang)
+      : `${base(c, lang)}/${slug}`;
+const dateText = (c: RenderCtx, d: string) => {
+  const [y, m, day] = d.split("-");
+  return c.lang === "en"
+    ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : `${day}/${m}/${y}`;
+};
+const catOf = (c: RenderCtx, id: string | null) => c.categories.find((x) => x.id === id) ?? null;
 /** a link of a block; a page link to a page that is not published gives null */
 function href(c: RenderCtx, h: string): string | null {
   const x = h.trim();
@@ -61,6 +96,11 @@ function href(c: RenderCtx, h: string): string | null {
   if (x.startsWith("page:")) {
     const s = x.slice(5);
     return c.pages.has(s) ? pageUrl(c, s) : null;
+  }
+  if (x.startsWith("news:")) {
+    const cat = x.slice(5);
+    if (cat && !c.categories.some((k) => k.slug === cat)) return null;
+    return newsUrl(c, c.lang, cat || null);
   }
   return x;
 }
@@ -211,6 +251,15 @@ function block(c: RenderCtx, b: SiteBlock): string {
     }
     case "map":
       return `${h2(c, b.title)}<div class="map">${has(c, b.address) ? `<p>📍 ${T(c, b.address)}</p>` : ""}<a class="btn ghost" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${c.lang === "en" ? "Open in Google Maps" : "Xem trên Google Maps"}</a></div>`;
+    case "news": {
+      const xs = c.posts.filter((x) => !b.category || x.categoryId === b.category).slice(0, b.max);
+      if (!xs.length) return "";
+      const cat = b.category ? catOf(c, b.category) : null;
+      const more = b.more
+        ? `<p class="more"><a href="${esc(newsUrl(c, c.lang, cat?.slug))}">${c.lang === "en" ? "All news" : "Xem tất cả tin"} →</a></p>`
+        : "";
+      return `${h2(c, b.title)}${b.style === "list" ? postList(c, xs) : postCards(c, xs)}${more}`;
+    }
     case "courses": {
       const xs = c.courses.slice(0, b.max);
       return xs.length
@@ -227,6 +276,27 @@ function block(c: RenderCtx, b: SiteBlock): string {
         : "";
     }
   }
+}
+
+function postMeta(c: RenderCtx, x: { categoryId: string | null; date: string | null }): string {
+  const cat = catOf(c, x.categoryId);
+  return [
+    x.date ? `<time datetime="${esc(x.date)}">${esc(dateText(c, x.date))}</time>` : "",
+    cat ? esc(inLang(cat.name, c.lang)) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+function postCards(c: RenderCtx, xs: PostCard[]): string {
+  return `<div class="grid g3">${xs
+    .map(
+      (x) =>
+        `<a class="card" href="${esc(pageUrl(c, x.slug))}">${x.cover ? `<div class="card-img">${img(c, x.cover, inLang(x.title, c.lang))}</div>` : ""}<div class="card-body"><small>${postMeta(c, x)}</small><h3>${T(c, x.title)}</h3>${has(c, x.excerpt) ? `<p>${T(c, x.excerpt)}</p>` : ""}</div></a>`,
+    )
+    .join("")}</div>`;
+}
+function postList(c: RenderCtx, xs: PostCard[]): string {
+  return `<ul class="posts">${xs.map((x) => `<li><a href="${esc(pageUrl(c, x.slug))}">${T(c, x.title)}</a><small>${postMeta(c, x)}</small></li>`).join("")}</ul>`;
 }
 
 const CSS = `
@@ -281,6 +351,12 @@ a.card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(20,30,60,.10
 .contact{list-style:none;padding:0;margin:0;display:grid;gap:10px}.contact li{display:flex;gap:10px}.contact span{width:22px}
 footer.site{background:var(--d);color:#dfe5f2;padding:40px 0 24px;font-size:15px}footer.site a{color:#fff}footer.site .cols{display:grid;grid-template-columns:2fr 1fr 1fr;gap:28px}footer.site h4{color:#fff;margin:0 0 10px}
 footer.site ul{list-style:none;margin:0;padding:0}footer.site .soc{display:flex;gap:12px;flex-wrap:wrap}footer.site small{display:block;margin-top:24px;opacity:.7}
+.more{margin:18px 0 0}.more a{font-weight:600;text-decoration:none}
+.posts{list-style:none;margin:0;padding:0}.posts li{display:flex;flex-direction:column;padding:12px 0;border-bottom:1px solid #e8ebf2}.posts a{font-weight:600;font-size:18px;text-decoration:none;color:inherit}.posts small{color:#6b7385}
+.article{max-width:820px;margin:0 auto}.article h1{font-size:38px;margin:6px 0 10px}.crumb{font-size:14px;color:#6b7385}.crumb a{text-decoration:none}.article .cover{margin:18px 0 0}.article .cover img{width:100%;border-radius:16px}
+.article-body .wrap{max-width:860px}.article-body section:first-child{padding-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}.chips a,.chips b{padding:6px 14px;border-radius:999px;border:1px solid #d9deea;text-decoration:none;font-size:14px;color:#1d2433}.chips b{background:var(--p);border-color:var(--p);color:#fff}
+.pager{display:flex;gap:10px;justify-content:center;margin-top:28px}
 .preview{background:#f2a600;color:#1d2433;text-align:center;font-size:14px;padding:6px}
 @media(max-width:860px){.burger{display:block}nav.menu{display:none;position:absolute;top:64px;left:0;right:0;background:#fff;border-bottom:1px solid #e8ebf2;padding:8px 12px}nav.menu.open{display:block}nav.menu ul{flex-direction:column}nav.menu li ul{display:flex;position:static;box-shadow:none;border:0;padding:0 0 0 12px}
 .split,.g2,.g3,.g4,footer.site .cols{grid-template-columns:1fr}.split.right .split-img{order:0}.hero h1{font-size:32px}.hero{padding:56px 0}.hero.has-img{padding:80px 0}.cta{flex-direction:column;align-items:flex-start}.h2,.sec-title{font-size:25px}section{padding:32px 0}.m-hide{display:none}}
@@ -321,28 +397,13 @@ function footer(c: RenderCtx): string {
       ["TikTok", s.social.tiktok],
     ] as const
   ).filter(([, u]) => u);
-  return `<footer class="site"><div class="wrap"><div class="cols"><div><h4>${esc(name)}</h4>${has(c, s.tagline) ? `<p>${T(c, s.tagline)}</p>` : ""}${has(c, s.footer) ? `<div class="prose">${markup(c, s.footer)}</div>` : ""}</div><div><h4>${c.lang === "en" ? "Contact" : "Liên hệ"}</h4><ul>${has(c, ct.address) ? `<li>${T(c, ct.address)}</li>` : ""}${ct.phone ? `<li><a href="tel:${esc(ct.phone.replace(/[^0-9+]/g, ""))}">${esc(ct.phone)}</a></li>` : ""}${ct.email ? `<li><a href="mailto:${esc(ct.email)}">${esc(ct.email)}</a></li>` : ""}${ct.zalo ? `<li>Zalo: ${esc(ct.zalo)}</li>` : ""}</ul></div><div>${soc.length ? `<h4>${c.lang === "en" ? "Follow us" : "Theo dõi"}</h4><div class="soc">${soc.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>`).join("")}</div>` : ""}</div></div><small>© ${new Date().getFullYear()} ${esc(name)} · ${c.lang === "en" ? "Made with OGC" : "Làm bằng OGC"}</small></div></footer>`;
+  return `<footer class="site"><div class="wrap"><div class="cols"><div><h4>${esc(name)}</h4>${has(c, s.tagline) ? `<p>${T(c, s.tagline)}</p>` : ""}${has(c, s.footer) ? `<div class="prose">${markup(c, s.footer)}</div>` : ""}</div><div>${has(c, ct.address) || ct.phone || ct.email || ct.zalo ? `<h4>${c.lang === "en" ? "Contact" : "Liên hệ"}</h4>` : ""}<ul>${has(c, ct.address) ? `<li>${T(c, ct.address)}</li>` : ""}${ct.phone ? `<li><a href="tel:${esc(ct.phone.replace(/[^0-9+]/g, ""))}">${esc(ct.phone)}</a></li>` : ""}${ct.email ? `<li><a href="mailto:${esc(ct.email)}">${esc(ct.email)}</a></li>` : ""}${ct.zalo ? `<li>Zalo: ${esc(ct.zalo)}</li>` : ""}</ul></div><div>${soc.length ? `<h4>${c.lang === "en" ? "Follow us" : "Theo dõi"}</h4><div class="soc">${soc.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>`).join("")}</div>` : ""}</div></div><small>© ${new Date().getFullYear()} ${esc(name)} · ${c.lang === "en" ? "Made with OGC" : "Làm bằng OGC"}</small></div></footer>`;
 }
 
 /** the whole page */
-export function renderSite(c: RenderCtx, p: RenderPage): string {
-  const s = c.settings;
-  const name = inLang(s.name, c.lang) || c.brand.name;
-  const primary = s.primary ?? c.brand.primary ?? "#2f6fed";
-  const dark = s.dark ?? "#0c1b35";
-  const isHome = p.slug === c.homeSlug;
-  const title = isHome ? name : `${inLang(p.title, c.lang)} · ${name}`;
-  const desc = inLang(p.description, c.lang) || inLang(s.seo.description, c.lang);
-  const share = p.shareImage ?? s.seo.image;
-  const shareUrl = share
-    ? share.kind === "media"
-      ? `${c.origin}${imgSrc(c, share)}`
-      : share.url
-    : null;
-  const url = (lang: SiteLang) => `${c.origin}${pageUrl(c, p.slug, lang)}`;
-  const other: SiteLang = c.lang === "en" ? "vi" : "en";
+function sectionsOf(c: RenderCtx, doc: SiteDoc): string[] {
   const sections: string[] = [];
-  for (const b of p.doc.blocks) {
+  for (const b of doc.blocks) {
     const html = block(c, b);
     if (!html) continue;
     const hide = b.hide === "mobile" ? " m-hide" : b.hide === "desktop" ? " d-hide" : "";
@@ -355,22 +416,118 @@ export function renderSite(c: RenderCtx, p: RenderPage): string {
         `<section id="${esc(b.id)}" class="bg-${b.bg ?? "white"}${hide}"><div class="wrap">${html}</div></section>`,
       );
   }
+  return sections;
+}
+
+interface Shell {
+  /** the page's own title ("" on the home page) */
+  title: string;
+  desc: string;
+  share: SiteImage | null;
+  /** the address of this page in a language */
+  path: (lang: SiteLang) => string;
+  main: string;
+  type?: "website" | "article";
+}
+function shell(c: RenderCtx, p: Shell): string {
+  const s = c.settings;
+  const name = inLang(s.name, c.lang) || c.brand.name;
+  const primary = s.primary ?? c.brand.primary ?? "#2f6fed";
+  const dark = s.dark ?? "#0c1b35";
+  const title = p.title ? `${p.title} · ${name}` : name;
+  const desc = p.desc || inLang(s.seo.description, c.lang);
+  const share = p.share ?? s.seo.image;
+  const shareUrl = share
+    ? share.kind === "media"
+      ? `${c.origin}${imgSrc(c, share)}`
+      : share.url
+    : null;
+  const url = (lang: SiteLang) => `${c.origin}${p.path(lang)}`;
+  const other: SiteLang = c.lang === "en" ? "vi" : "en";
   const logo = c.brand.hasLogo
     ? `<img src="/v1/public/showcase/${esc(c.slug)}/logo" alt="${esc(name)}">`
     : "";
   const lang = s.english
-    ? `<div class="lang">${c.lang === "vi" ? "<b>VI</b>" : `<a href="${esc(pageUrl(c, p.slug, "vi"))}" hreflang="vi">VI</a>`}${c.lang === "en" ? "<b>EN</b>" : `<a href="${esc(pageUrl(c, p.slug, "en"))}" hreflang="en">EN</a>`}</div>`
+    ? `<div class="lang">${c.lang === "vi" ? "<b>VI</b>" : `<a href="${esc(p.path("vi"))}" hreflang="vi">VI</a>`}${c.lang === "en" ? "<b>EN</b>" : `<a href="${esc(p.path("en"))}" hreflang="en">EN</a>`}</div>`
     : "";
   const cta = s.menuCta ? btn(c, s.menuCta, "btn m-hide") : "";
   return `<!doctype html><html lang="${c.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>${desc ? `<meta name="description" content="${esc(desc)}">` : ""}
 ${c.preview ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url(c.lang))}">${s.english ? `<link rel="alternate" hreflang="${other}" href="${esc(url(other))}"><link rel="alternate" hreflang="${c.lang}" href="${esc(url(c.lang))}">` : ""}`}
-<meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}">${desc ? `<meta property="og:description" content="${esc(desc)}">` : ""}<meta property="og:url" content="${esc(url(c.lang))}">${shareUrl ? `<meta property="og:image" content="${esc(shareUrl)}">` : ""}<meta property="og:locale" content="${c.lang === "en" ? "en_US" : "vi_VN"}">
+<meta property="og:type" content="${p.type ?? "website"}"><meta property="og:title" content="${esc(title)}">${desc ? `<meta property="og:description" content="${esc(desc)}">` : ""}<meta property="og:url" content="${esc(url(c.lang))}">${shareUrl ? `<meta property="og:image" content="${esc(shareUrl)}">` : ""}<meta property="og:locale" content="${c.lang === "en" ? "en_US" : "vi_VN"}">
 <style nonce="${c.nonce}">:root{--p:${primary};--d:${dark}}${CSS}</style></head><body>
 ${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}<div class="top"><div class="wrap"><a class="logo" href="${esc(base(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
-<main>${sections.join("\n")}</main>${footer(c)}
+<main>${p.main}</main>${footer(c)}
 <script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")})})();</script>
 </body></html>`;
+}
+
+/** a page of the site, or a news post */
+export function renderSite(c: RenderCtx, p: RenderPage): string {
+  const sections = sectionsOf(c, p.doc);
+  let main = sections.join("\n");
+  if (p.post) {
+    const cat = catOf(c, p.post.categoryId);
+    const head = `<section class="bg-white"><div class="wrap"><article class="article"><p class="crumb"><a href="${esc(newsUrl(c))}">${c.lang === "en" ? "News" : "Tin tức"}</a>${cat ? ` › <a href="${esc(newsUrl(c, c.lang, cat.slug))}">${T(c, cat.name)}</a>` : ""}</p><h1>${T(c, p.title)}</h1><p class="crumb">${postMeta(c, { categoryId: null, date: p.post.date })}</p>${p.post.cover ? `<figure class="cover">${img(c, p.post.cover, inLang(p.title, c.lang))}${credit(c, p.post.cover)}</figure>` : ""}</article></div></section>`;
+    const related = c.posts
+      .filter(
+        (x) => x.slug !== p.slug && (!p.post!.categoryId || x.categoryId === p.post!.categoryId),
+      )
+      .slice(0, 3);
+    const more = related.length
+      ? `<section class="bg-light"><div class="wrap"><h2 class="sec-title">${c.lang === "en" ? "More news" : "Tin khác"}</h2>${postCards(c, related)}<p class="more"><a href="${esc(newsUrl(c))}">${c.lang === "en" ? "All news" : "Xem tất cả tin"} →</a></p></div></section>`
+      : "";
+    main = `${head}<div class="article-body">${main}</div>${more}`;
+  }
+  return shell(c, {
+    title: p.slug === c.homeSlug && !p.post ? "" : inLang(p.title, c.lang),
+    desc:
+      inLang(p.description, c.lang) ||
+      (p.post ? inLang(c.posts.find((x) => x.slug === p.slug)?.excerpt, c.lang) : ""),
+    share: p.shareImage ?? p.post?.cover ?? null,
+    path: (lang) => pageUrl(c, p.slug, lang),
+    main,
+    type: p.post ? "article" : "website",
+  });
+}
+
+/** WS-2: the news list — all posts or one category, pinned first, newest first, 12 a page */
+export function renderNewsList(
+  c: RenderCtx,
+  catSlug: string | null,
+  page: number,
+): { html: string; found: boolean } {
+  const cat = catSlug ? (c.categories.find((x) => x.slug === catSlug) ?? null) : null;
+  if (catSlug && !cat) return { html: "", found: false };
+  const all = c.posts.filter((x) => !cat || x.categoryId === cat.id);
+  const pages = Math.max(1, Math.ceil(all.length / SITE_NEWS_PER_PAGE));
+  if (page > pages) return { html: "", found: false };
+  const xs = all.slice((page - 1) * SITE_NEWS_PER_PAGE, page * SITE_NEWS_PER_PAGE);
+  const used = new Set(c.posts.map((x) => x.categoryId));
+  const cats = c.categories.filter((k) => used.has(k.id));
+  const q = (n: number) =>
+    `${newsUrl(c, c.lang, cat?.slug)}${n > 1 ? `${cat ? "&" : "?"}p=${n}` : ""}`;
+  const heading = c.lang === "en" ? "News" : "Tin tức";
+  const main = `<section class="bg-white"><div class="wrap"><h1 class="h2">${cat ? `${T(c, cat.name)}` : heading}</h1>${
+    cats.length
+      ? `<nav class="chips">${cat ? `<a href="${esc(newsUrl(c))}">${c.lang === "en" ? "All" : "Tất cả"}</a>` : `<b>${c.lang === "en" ? "All" : "Tất cả"}</b>`}${cats.map((k) => (k.id === cat?.id ? `<b>${T(c, k.name)}</b>` : `<a href="${esc(newsUrl(c, c.lang, k.slug))}">${T(c, k.name)}</a>`)).join("")}</nav>`
+      : ""
+  }${xs.length ? postCards(c, xs) : `<p>${c.lang === "en" ? "No news yet." : "Chưa có tin."}</p>`}${
+    pages > 1
+      ? `<nav class="pager">${page > 1 ? `<a class="btn ghost" href="${esc(q(page - 1))}">← ${c.lang === "en" ? "Newer" : "Mới hơn"}</a>` : ""}${page < pages ? `<a class="btn ghost" href="${esc(q(page + 1))}">${c.lang === "en" ? "Older" : "Cũ hơn"} →</a>` : ""}</nav>`
+      : ""
+  }</div></section>`;
+  return {
+    found: true,
+    html: shell(c, {
+      title: cat ? `${inLang(cat.name, c.lang)} · ${heading}` : heading,
+      desc: "",
+      share: null,
+      path: (lang) =>
+        `${newsUrl(c, lang, cat?.slug)}${page > 1 ? `${cat ? "&" : "?"}p=${page}` : ""}`,
+      main,
+    }),
+  };
 }
 
 export function notOpen(lang: SiteLang, name: string): string {

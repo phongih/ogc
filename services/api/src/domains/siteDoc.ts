@@ -244,6 +244,17 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
       max: z.number().int().min(1).max(12),
     })
     .strict(),
+  news: z
+    .object({
+      ...base,
+      kind: z.literal("news"),
+      title: Txt(),
+      category: z.string().uuid().nullable(),
+      max: z.number().int().min(1).max(12),
+      style: z.enum(["cards", "list"]),
+      more: z.boolean(),
+    })
+    .strict(),
 };
 
 export function cleanDoc(input: unknown): { doc: SiteDoc } | { error: string } {

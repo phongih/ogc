@@ -169,6 +169,11 @@ describe.skipIf(!hasPg)("api — the school website", () => {
         title: { vi: "Trang chủ", en: "Home" },
         description: { vi: "Trường Nova", en: "" },
         shareImage: null,
+        categoryId: null,
+        postDate: null,
+        cover: null,
+        excerpt: { vi: "", en: "" },
+        pinned: false,
         doc: d,
         rev,
         ...extra,
@@ -314,5 +319,152 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     expect((await pub("/s/nova-learning/gioi-thieu")).statusCode).toBe(404);
     expect((await sam("DELETE", `/v1/site/pages/${home.id}`)).statusCode).toBe(422);
     expect((await sam("DELETE", `/v1/site/pages/${about.id}`)).statusCode).toBe(200);
+  });
+
+  it("WS-2 news: categories, posts with a date, the news list, a post page, the news block, RSS", async () => {
+    const sam = await as(SAM);
+    expect(
+      (
+        await sam("PUT", "/v1/site/categories", {
+          categories: [
+            { id: null, slug: "su-kien", name: { vi: "Sự kiện", en: "Events" } },
+            { id: null, slug: "thong-bao", name: { vi: "Thông báo", en: "Notices" } },
+          ],
+        })
+      ).statusCode,
+    ).toBe(200);
+    const v = (await sam("GET", "/v1/site")).json() as SiteView;
+    const ev = v.categories.find((c) => c.slug === "su-kien")!;
+    expect(v.categories.map((c) => c.slug)).toEqual(["su-kien", "thong-bao"]);
+    // the news addresses are the site's own
+    expect(
+      (
+        await sam("POST", "/v1/site/pages", {
+          slug: "tin-tuc",
+          title: { vi: "x", en: "" },
+          kind: "post",
+        })
+      ).statusCode,
+    ).toBe(422);
+    const post = (
+      await sam("POST", "/v1/site/pages", {
+        slug: "le-khai-giang",
+        title: { vi: "Lễ khai giảng", en: "Opening day" },
+        kind: "post",
+      })
+    ).json() as { id: string };
+    const p0 = (await sam("GET", `/v1/site/pages/${post.id}`)).json() as SitePage;
+    expect(p0).toMatchObject({ kind: "post", postDate: null, categoryId: null });
+    const body = {
+      slug: "le-khai-giang",
+      title: { vi: "Lễ khai giảng", en: "Opening day" },
+      description: { vi: "", en: "" },
+      shareImage: null,
+      categoryId: ev.id,
+      postDate: null,
+      cover: null,
+      excerpt: { vi: "Năm học mới bắt đầu", en: "A new school year" },
+      pinned: false,
+      doc: {
+        v: 1,
+        blocks: [
+          { id: "t", kind: "text", text: { vi: "Chào năm học mới", en: "" }, align: "left" },
+        ],
+      },
+      rev: p0.rev,
+    };
+    expect(
+      (
+        await sam("PUT", `/v1/site/pages/${post.id}`, {
+          ...body,
+          categoryId: "00000000-0000-4000-8000-000000000000",
+        })
+      ).statusCode,
+    ).toBe(422);
+    expect((await sam("PUT", `/v1/site/pages/${post.id}`, body)).statusCode).toBe(200);
+    expect((await sam("POST", `/v1/site/pages/${post.id}/publish`, {})).statusCode).toBe(200);
+    // the date shown is the day of the first publishing (Việt Nam)
+    expect(((await sam("GET", `/v1/site/pages/${post.id}`)).json() as SitePage).postDate).toBe(
+      "2026-12-31",
+    );
+    // a second, older post in another category
+    const old = (
+      await sam("POST", "/v1/site/pages", {
+        slug: "thong-bao-nghi-tet",
+        title: { vi: "Nghỉ Tết", en: "" },
+        kind: "post",
+      })
+    ).json() as { id: string };
+    const o0 = (await sam("GET", `/v1/site/pages/${old.id}`)).json() as SitePage;
+    await sam("PUT", `/v1/site/pages/${old.id}`, {
+      ...body,
+      slug: "thong-bao-nghi-tet",
+      title: { vi: "Nghỉ Tết", en: "" },
+      categoryId: v.categories[1]!.id,
+      postDate: "2026-12-20",
+      excerpt: { vi: "", en: "" },
+      rev: o0.rev,
+    });
+    await sam("POST", `/v1/site/pages/${old.id}/publish`, {});
+    // the site is live from the first test; the news list, newest first
+    const list = await pub("/s/nova-learning/tin-tuc");
+    expect(list.statusCode).toBe(200);
+    expect(list.body.indexOf("Lễ khai giảng")).toBeLessThan(list.body.indexOf("Nghỉ Tết"));
+    expect(list.body).toContain('href="/s/nova-learning/tin-tuc/le-khai-giang"');
+    expect(list.body).toContain("31/12/2026");
+    const cat = (await pub("/s/nova-learning/tin-tuc?c=thong-bao")).body;
+    expect(cat).toContain("Nghỉ Tết");
+    expect(cat).not.toContain("Lễ khai giảng");
+    expect((await pub("/s/nova-learning/tin-tuc?c=khong-co")).statusCode).toBe(404);
+    // the post page; the English one at /en/news/…; a post is not a page
+    const page = (await pub("/s/nova-learning/tin-tuc/le-khai-giang")).body;
+    expect(page).toContain('<meta property="og:type" content="article">');
+    expect(page).toContain(">Sự kiện</a>");
+    expect(page).toContain("Chào năm học mới");
+    expect((await pub("/s/nova-learning/en/news/le-khai-giang")).body).toContain("Opening day");
+    expect((await pub("/s/nova-learning/le-khai-giang")).statusCode).toBe(404);
+    // the news block on the home page; RSS; sitemap
+    const home = v.pages.find((x) => x.home)!;
+    const h = (await sam("GET", `/v1/site/pages/${home.id}`)).json() as SitePage;
+    await sam("PUT", `/v1/site/pages/${home.id}`, {
+      ...body,
+      slug: h.slug,
+      title: h.title,
+      categoryId: null,
+      excerpt: { vi: "", en: "" },
+      rev: h.rev,
+      doc: {
+        v: 1,
+        blocks: [
+          {
+            id: "n",
+            kind: "news",
+            title: { vi: "Tin mới", en: "" },
+            category: ev.id,
+            max: 3,
+            style: "cards",
+            more: true,
+          },
+        ],
+      },
+    });
+    await sam("POST", `/v1/site/pages/${home.id}/publish`, {});
+    const hb = (await pub("/s/nova-learning")).body;
+    expect(hb).toContain("Lễ khai giảng");
+    expect(hb).not.toContain("Nghỉ Tết");
+    expect(hb).toContain('href="/s/nova-learning/tin-tuc?c=su-kien"');
+    expect((await pub("/s/nova-learning/rss.xml")).body).toContain(
+      "<link>https://app.ogc.eduos.vn/s/nova-learning/tin-tuc/le-khai-giang</link>",
+    );
+    expect((await pub("/s/nova-learning/sitemap.xml")).body).toContain(
+      "/s/nova-learning/en/news/le-khai-giang",
+    );
+    // removing a category leaves its posts without one
+    await sam("PUT", "/v1/site/categories", {
+      categories: [{ id: ev.id, slug: "su-kien", name: ev.name }],
+    });
+    expect(
+      ((await sam("GET", `/v1/site/pages/${old.id}`)).json() as SitePage).categoryId,
+    ).toBeNull();
   });
 });

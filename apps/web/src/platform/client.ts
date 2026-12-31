@@ -2401,7 +2401,17 @@ export const platformApi = {
     result<{ ok: true } | { ok: false; reason: string }>(s, "PUT", "/v1/site", settings),
   sitePage: (s: PlatformSession, id: string) =>
     read<SitePage>(s, `/v1/site/pages/${encodeURIComponent(id)}`),
-  sitePageCreate: (s: PlatformSession, body: { slug: string; title: Txt; copyOf?: string }) =>
+  siteCategories: (
+    s: PlatformSession,
+    categories: { id: string | null; slug: string; name: Txt }[],
+  ) =>
+    result<{ ok: true } | { ok: false; reason: string }>(s, "PUT", "/v1/site/categories", {
+      categories,
+    }),
+  sitePageCreate: (
+    s: PlatformSession,
+    body: { slug: string; title: Txt; copyOf?: string; kind?: "page" | "post" },
+  ) =>
     result<{ ok: true; id: string } | { ok: false; reason: string }>(
       s,
       "POST",

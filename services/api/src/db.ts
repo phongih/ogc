@@ -1286,7 +1286,23 @@ export interface SiteTable {
   updated_name: string;
   updated_at: Date;
 }
-export interface SitePageTable {
+export interface SiteCategoryTable {
+  org_id: string;
+  id: string;
+  slug: string;
+  name: unknown;
+  sort: Generated<number>;
+}
+/** WS-2: a post's fields (pages leave them empty) */
+interface PostCols {
+  category_id: string | null;
+  post_date: string | Date | null;
+  cover: unknown;
+  excerpt: Generated<unknown>;
+  pinned: Generated<boolean>;
+}
+export interface SitePageTable extends PostCols {
+  kind: Generated<string>;
   org_id: string;
   id: string;
   slug: string;
@@ -1302,7 +1318,7 @@ export interface SitePageTable {
   updated_name: string;
   updated_at: Date;
 }
-export interface SitePageVersionTable {
+export interface SitePageVersionTable extends PostCols {
   org_id: string;
   page_id: string;
   version: number;
@@ -2346,6 +2362,7 @@ export interface DB {
   site: SiteTable;
   site_page: SitePageTable;
   site_page_version: SitePageVersionTable;
+  site_category: SiteCategoryTable;
   k12_wf_position: K12WfPositionTable;
   k12_wf_candidate: K12WfCandidateTable;
   k12_wf_candidate_event: K12WfCandidateEventTable;

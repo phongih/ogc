@@ -8,6 +8,7 @@ import { createContext, useContext, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   siteHrefOk,
+  type SiteCategory,
   type SiteImage,
   type SiteLang,
   type SitePageSummary,
@@ -29,6 +30,8 @@ import type { CoverApi } from "../../features/studio/courseStudioApi";
 export const INPUT = "w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm";
 export const LangCtx = createContext<SiteLang>("vi");
 export const PagesCtx = createContext<SitePageSummary[]>([]);
+/** WS-2: the news categories, for links and the news block */
+export const CategoriesCtx = createContext<SiteCategory[]>([]);
 
 export function TxtField({
   label,
@@ -130,7 +133,8 @@ export function LinkField({
   const { t } = useI18n();
   const lang = useContext(LangCtx);
   const pages = useContext(PagesCtx);
-  const isPage = value.startsWith("page:");
+  const cats = useContext(CategoriesCtx);
+  const isPage = value.startsWith("page:") || value.startsWith("news:");
   const [mode, setMode] = useState<"page" | "url">(isPage || !value ? "page" : "url");
   const bad = value.trim() && !siteHrefOk(value);
   return (
@@ -155,8 +159,15 @@ export function LinkField({
           onChange={(e) => onChange(e.target.value)}
         >
           <option value="">{t("— choose a page —")}</option>
+          <option value="news:">{t("News (all)")}</option>
+          {cats.map((c) => (
+            <option key={c.id} value={`news:${c.slug}`}>
+              {t("News")}: {lang === "en" ? c.name.en || c.name.vi : c.name.vi || c.name.en}
+            </option>
+          ))}
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.slug}`}>
+              {p.kind === "post" ? "✎ " : ""}
               {(lang === "en" ? p.title.en || p.title.vi : p.title.vi || p.title.en) || p.slug}
               {p.status === "draft" ? ` (${t("not published")})` : ""}
             </option>
