@@ -5699,4 +5699,28 @@ export const VI: Record<string, string> = {
   "— choose a page —": "— chọn trang —",
   "Published v{n}": "Đã công bố v{n}",
   "Changed since v{n}": "Đã sửa sau v{n}",
+  // WS-2
+  "News post": "Bài viết",
+  "News category": "Chuyên mục",
+  "Add a category": "Thêm chuyên mục",
+  Categories: "Chuyên mục",
+  Cover: "Ảnh bìa",
+  "Date shown": "Ngày hiển thị",
+  "Empty: the day it is first published": "Để trống: ngày công bố lần đầu",
+  "Latest news": "Tin mới",
+  "Link to all news": "Link xem tất cả tin",
+  "New post": "Bài viết mới",
+  News: "Tin tức",
+  "News (all)": "Tin tức (tất cả)",
+  "No category": "Không chuyên mục",
+  "Pinned at the top of the news": "Ghim lên đầu tin tức",
+  "Published posts, pinned first, then the newest.":
+    "Các bài đã công bố, bài ghim trước, rồi bài mới nhất.",
+  "Removing a category leaves its posts without one.":
+    "Xoá chuyên mục thì các bài của nó thành không chuyên mục.",
+  "Summary (in lists)": "Tóm tắt (hiện trong danh sách)",
+  "The newest posts (all, or one category), kept up to date by OGC":
+    "Các bài mới nhất (tất cả hoặc một chuyên mục), OGC tự cập nhật",
+  "no date yet": "chưa có ngày",
+  "{n} drafts": "{n} bản nháp",
 };

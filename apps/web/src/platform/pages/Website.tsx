@@ -4,10 +4,11 @@
  * SEO, English, live). Staff with brand:manage (the marketing roles).
  */
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   SITE_LIMITS,
+  SITE_RESERVED,
   SITE_SLUG,
   txt,
   type SiteLang,
@@ -44,12 +45,15 @@ export function WebsitePage() {
   const { t } = useI18n();
   const s = useSignedIn();
   const q = useQuery({ queryKey: ["site"], queryFn: () => platformApi.site(s) });
-  const [tab, setTab] = useState<"pages" | "menu" | "settings">("pages");
+  const [sp, setSp] = useSearchParams();
+  const tab =
+    (["pages", "news", "menu", "settings"] as const).find((k) => k === sp.get("tab")) ?? "pages";
+  const setTab = (k: string) => setSp(k === "pages" ? {} : { tab: k }, { replace: true });
   const v = q.data;
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError || !v) return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
   const live = v.settings.live && v.slug;
-  const published = v.pages.filter((p) => p.status !== "draft").length;
+  const published = v.pages.filter((p) => p.kind === "page" && p.status !== "draft").length;
   return (
     <section className="space-y-4">
       <PageHeader
@@ -80,7 +84,7 @@ export function WebsitePage() {
         />
         <StatTile
           label={t("Pages")}
-          value={v.pages.length}
+          value={v.pages.filter((p) => p.kind === "page").length}
           hint={t("{n} published", { n: published })}
           icon="book"
           tone="blue"
@@ -91,13 +95,22 @@ export function WebsitePage() {
           icon="clock"
           tone="purple"
         />
-        <StatTile label={t("Menu items")} value={v.settings.menu.length} icon="chart" tone="pink" />
+        <StatTile
+          label={t("News")}
+          value={v.pages.filter((p) => p.kind === "post" && p.status !== "draft").length}
+          hint={t("{n} drafts", {
+            n: v.pages.filter((p) => p.kind === "post" && p.status === "draft").length,
+          })}
+          icon="chart"
+          tone="pink"
+        />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div className={SCROLL_ROW} role="tablist">
           {(
             [
               ["pages", "Pages"],
+              ["news", "News"],
               ["menu", "Menu and footer"],
               ["settings", "Settings"],
             ] as const
@@ -125,12 +138,18 @@ export function WebsitePage() {
           </a>
         ) : null}
       </div>
-      {tab === "pages" ? <Pages v={v} /> : <SettingsForm key={tab} v={v} part={tab} />}
+      {tab === "pages" ? (
+        <Pages v={v} />
+      ) : tab === "news" ? (
+        <News v={v} />
+      ) : (
+        <SettingsForm key={tab} v={v} part={tab} />
+      )}
     </section>
   );
 }
 
-function Pages({ v }: { v: SiteView }) {
+function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
   const { t } = useI18n();
   const s = useSignedIn();
   const qc = useQueryClient();
@@ -144,6 +163,7 @@ function Pages({ v }: { v: SiteView }) {
     const r = await platformApi.sitePageCreate(s, {
       slug,
       title: txt(title.trim()),
+      kind,
       ...(adding?.copyOf ? { copyOf: adding.copyOf } : {}),
     });
     if (!r.ok)
@@ -170,11 +190,28 @@ function Pages({ v }: { v: SiteView }) {
       );
     else await qc.invalidateQueries({ queryKey: ["site"] });
   };
-  const slugOk = SITE_SLUG.test(slug) && slug !== "en";
+  const slugOk = SITE_SLUG.test(slug) && !SITE_RESERVED.includes(slug);
+  const [cat, setCat] = useState<string>("all");
+  const list = v.pages
+    .filter(
+      (p) =>
+        p.kind === kind && (cat === "all" || (cat === "" ? !p.categoryId : p.categoryId === cat)),
+    )
+    .sort((a, b) =>
+      kind === "post"
+        ? Number(b.pinned) - Number(a.pinned) ||
+          (b.postDate ?? "9999").localeCompare(a.postDate ?? "9999") ||
+          b.updatedAt.localeCompare(a.updatedAt)
+        : 0,
+    );
+  const catName = (id: string | null) => {
+    const c = v.categories.find((x) => x.id === id);
+    return c ? c.name.vi || c.name.en : null;
+  };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold">{t("Pages")}</h2>
+        <h2 className="font-semibold">{kind === "post" ? t("Posts") : t("Pages")}</h2>
         <span className="flex-1" />
         {!adding ? (
           <Button
@@ -185,10 +222,33 @@ function Pages({ v }: { v: SiteView }) {
               setTouched(false);
             }}
           >
-            + {t("New page")}
+            + {kind === "post" ? t("New post") : t("New page")}
           </Button>
         ) : null}
       </div>
+      {kind === "post" && v.categories.length ? (
+        <div className={SCROLL_ROW}>
+          {[
+            ["all", t("All")],
+            ...v.categories.map((c) => [c.id, c.name.vi || c.name.en]),
+            ["", t("No category")],
+          ].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={cat === k}
+              onClick={() => setCat(k!)}
+              className={`shrink-0 rounded-full border px-3 py-1 text-xs ${
+                cat === k
+                  ? "border-brand bg-brand-weak font-semibold"
+                  : "border-border bg-surface text-muted"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {adding ? (
         <Card>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -208,7 +268,9 @@ function Pages({ v }: { v: SiteView }) {
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">{t("Address")}</span>
               <div className="flex items-center gap-1 text-sm">
-                <span className="text-muted">/s/{v.slug ?? "…"}/</span>
+                <span className="text-muted">
+                  /s/{v.slug ?? "…"}/{kind === "post" ? "tin-tuc/" : ""}
+                </span>
                 <input
                   className={`${INPUT} ${slug && !slugOk ? "border-danger" : ""}`}
                   value={slug}
@@ -231,7 +293,7 @@ function Pages({ v }: { v: SiteView }) {
           </div>
         </Card>
       ) : null}
-      {!v.pages.length && !adding ? (
+      {!list.length && !adding && kind === "page" ? (
         <Card>
           <p className="font-semibold">{t("Start with the home page")}</p>
           <p className="mt-1 text-sm text-muted">
@@ -242,7 +304,7 @@ function Pages({ v }: { v: SiteView }) {
         </Card>
       ) : null}
       <ul className="grid gap-2 md:grid-cols-2">
-        {v.pages.map((p) => (
+        {list.map((p) => (
           <li key={p.id}>
             <Card>
               <div className="flex flex-wrap items-start gap-2">
@@ -252,7 +314,16 @@ function Pages({ v }: { v: SiteView }) {
                     {p.title.vi || p.title.en || p.slug}
                   </Link>
                   <p className="truncate text-xs text-muted">
-                    /{p.home ? "" : p.slug} · {p.updatedBy} · {p.updatedAt.slice(0, 10)}
+                    {kind === "post"
+                      ? [
+                          p.pinned ? "📌" : "",
+                          p.postDate ?? t("no date yet"),
+                          catName(p.categoryId),
+                          p.updatedBy,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : `/${p.home ? "" : p.slug} · ${p.updatedBy} · ${p.updatedAt.slice(0, 10)}`}
                   </p>
                 </div>
                 <span
@@ -280,7 +351,7 @@ function Pages({ v }: { v: SiteView }) {
                 <Link to={`/website/pages/${p.id}`} className="underline">
                   {t("Edit")}
                 </Link>
-                {!p.home ? (
+                {!p.home && kind === "page" ? (
                   <button type="button" className="underline" onClick={() => setHome(p.id)}>
                     {t("Make it the home page")}
                   </button>
@@ -650,6 +721,114 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
           </div>
         </div>
       </PagesCtx.Provider>
+    </LangCtx.Provider>
+  );
+}
+
+function News({ v }: { v: SiteView }) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0">
+        <Pages v={v} kind="post" />
+      </div>
+      <Categories v={v} />
+    </div>
+  );
+}
+
+function Categories({ v }: { v: SiteView }) {
+  const { t } = useI18n();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const fresh = () => v.categories.map((c) => ({ ...c, id: c.id as string | null }));
+  const [rows, setRows] = useState(fresh);
+  const [lang, setLang] = useState<SiteLang>("vi");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!dirty) setRows(v.categories.map((c) => ({ ...c, id: c.id as string | null })));
+  }, [v.categories, dirty]);
+  const ok =
+    rows.every((r) => SITE_SLUG.test(r.slug) && (r.name.vi.trim() || r.name.en.trim())) &&
+    new Set(rows.map((r) => r.slug)).size === rows.length;
+  return (
+    <LangCtx.Provider value={lang}>
+      <Card>
+        <div className="flex items-center gap-2">
+          <h3 className="flex-1 font-semibold">{t("Categories")}</h3>
+          <div className="flex rounded-full border border-border bg-surface p-0.5 text-[11px]">
+            {(["vi", "en"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={lang === l}
+                onClick={() => setLang(l)}
+                className={`rounded-full px-2 py-0.5 font-semibold uppercase ${lang === l ? "bg-brand text-white" : "text-muted"}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-2">
+          <ItemList
+            items={rows}
+            max={30}
+            make={() => ({ id: null, slug: "", name: txt() })}
+            onChange={(xs) => {
+              setDirty(true);
+              setMsg(null);
+              setRows(xs);
+            }}
+            addLabel="Add a category"
+            render={(r, setR) => (
+              <>
+                <TxtField
+                  label="Name"
+                  value={r.name}
+                  max={60}
+                  onChange={(name) =>
+                    setR({
+                      ...r,
+                      name,
+                      ...(!r.id && lang === "vi" ? { slug: slugify(name.vi) } : {}),
+                    })
+                  }
+                />
+                <PlainField
+                  label="Address"
+                  value={r.slug}
+                  max={60}
+                  onChange={(slug) => setR({ ...r, slug: slug.toLowerCase() })}
+                />
+              </>
+            )}
+          />
+        </div>
+        <p className="mt-2 text-[11px] text-muted">
+          {t("Removing a category leaves its posts without one.")}
+        </p>
+        <div className="mt-2 flex items-center gap-2">
+          <Button
+            disabled={!dirty || !ok}
+            onClick={async () => {
+              const r = await platformApi.siteCategories(s, rows);
+              if (!r.ok)
+                return setMsg({ ok: false, text: t("Could not save: {r}", { r: r.reason }) });
+              setDirty(false);
+              setMsg({ ok: true, text: t("Saved") });
+              await qc.invalidateQueries({ queryKey: ["site"] });
+            }}
+          >
+            {t("Save")}
+          </Button>
+          {msg ? (
+            <span className={`text-xs ${msg.ok ? "text-success-ink" : "text-danger"}`}>
+              {msg.text}
+            </span>
+          ) : null}
+        </div>
+      </Card>
     </LangCtx.Provider>
   );
 }

@@ -27,6 +27,7 @@ import { useSignedIn } from "../App";
 import { platformApi } from "../client";
 import {
   INPUT,
+  CategoriesCtx,
   ImageField,
   ItemList,
   LangCtx,
@@ -44,6 +45,11 @@ const GROUPS: [SiteBlockGroup, string][] = [
 ];
 const newId = () => `b${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 const inputOf = (p: SitePage): SitePageInput => ({
+  categoryId: p.categoryId,
+  postDate: p.postDate,
+  cover: p.cover,
+  excerpt: p.excerpt,
+  pinned: p.pinned,
   slug: p.slug,
   title: p.title,
   description: p.description,
@@ -80,6 +86,7 @@ export function WebsiteEditor() {
     if (q.data && !dirty) setD(inputOf(q.data));
   }, [q.data, dirty]);
   const pages = useMemo(() => site.data?.pages ?? [], [site.data]);
+  const cats = useMemo(() => site.data?.categories ?? [], [site.data]);
   if (q.isLoading || !d) return <Spinner label="Loading" />;
   if (q.isError || !q.data)
     return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
@@ -137,308 +144,380 @@ export function WebsiteEditor() {
   const errors = d.doc.blocks.filter((b) => siteBlockIssue(b)?.level === "error").length;
   const status = dirty ? "unsaved" : p.status;
   const slugOk = SITE_SLUG.test(d.slug) && d.slug !== "en";
+  const post = p.kind === "post";
   const publicUrl =
     site.data?.slug && p.version !== null
-      ? `/s/${site.data.slug}${lang === "en" ? "/en" : ""}${site.data.settings.homeId === id ? "" : `/${p.slug}`}`
+      ? `/s/${site.data.slug}${lang === "en" ? "/en" : ""}${
+          post
+            ? `/${lang === "en" ? "news" : "tin-tuc"}/${p.slug}`
+            : site.data.settings.homeId === id
+              ? ""
+              : `/${p.slug}`
+        }`
       : null;
 
   return (
     <LangCtx.Provider value={lang}>
       <PagesCtx.Provider value={pages}>
-        <section className="space-y-4 pb-24">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link to="/website" className="text-sm underline">
-              ← {t("Website")}
-            </Link>
-            <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
-              {d.title[lang] || d.title.vi || d.slug}
-            </h1>
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
-                status === "published"
-                  ? "bg-success-weak text-success-ink"
-                  : status === "draft"
-                    ? "bg-surface-2 text-muted"
-                    : "bg-amber-weak text-amber-ink"
-              }`}
-            >
-              {t(
-                status === "unsaved"
-                  ? "Unsaved changes"
-                  : status === "published"
-                    ? "Published v{n}"
-                    : status === "changed"
-                      ? "Changed since v{n}"
-                      : "Draft",
-                { n: p.version ?? 0 },
-              )}
-            </span>
-            <div
-              className="flex rounded-full border border-border bg-surface p-0.5 text-xs"
-              role="group"
-              aria-label={t("Writing in")}
-            >
-              {(["vi", "en"] as const).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  aria-pressed={lang === l}
-                  onClick={() => setLang(l)}
-                  className={`rounded-full px-3 py-1 font-semibold uppercase ${lang === l ? "bg-brand text-white" : "text-muted"}`}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-            {publicUrl && site.data?.settings.live ? (
-              <a className="text-xs underline" href={publicUrl} target="_blank" rel="noreferrer">
-                {t("Open the live page")}
-              </a>
-            ) : null}
-          </div>
-
-          <div
-            className={
-              preview && !narrow
-                ? "grid gap-4 xl:grid-cols-2"
-                : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"
-            }
-          >
-            <div className="min-w-0 space-y-3">
-              {d.doc.blocks.length === 0 ? (
-                <Card>
-                  <p className="text-sm text-muted">
-                    {t("An empty page. Add a Hero to start, then text, photos, numbers…")}
-                  </p>
-                </Card>
+        <CategoriesCtx.Provider value={cats}>
+          <section className="space-y-4 pb-24">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to={post ? "/website?tab=news" : "/website"} className="text-sm underline">
+                ← {post ? t("News") : t("Website")}
+              </Link>
+              <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
+                {d.title[lang] || d.title.vi || d.slug}
+              </h1>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs ${
+                  status === "published"
+                    ? "bg-success-weak text-success-ink"
+                    : status === "draft"
+                      ? "bg-surface-2 text-muted"
+                      : "bg-amber-weak text-amber-ink"
+                }`}
+              >
+                {t(
+                  status === "unsaved"
+                    ? "Unsaved changes"
+                    : status === "published"
+                      ? "Published v{n}"
+                      : status === "changed"
+                        ? "Changed since v{n}"
+                        : "Draft",
+                  { n: p.version ?? 0 },
+                )}
+              </span>
+              <div
+                className="flex rounded-full border border-border bg-surface p-0.5 text-xs"
+                role="group"
+                aria-label={t("Writing in")}
+              >
+                {(["vi", "en"] as const).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={lang === l}
+                    onClick={() => setLang(l)}
+                    className={`rounded-full px-3 py-1 font-semibold uppercase ${lang === l ? "bg-brand text-white" : "text-muted"}`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {publicUrl && site.data?.settings.live ? (
+                <a className="text-xs underline" href={publicUrl} target="_blank" rel="noreferrer">
+                  {t("Open the live page")}
+                </a>
               ) : null}
-              {d.doc.blocks.map((b, i) => (
-                <div key={b.id}>
-                  <BlockCard
-                    b={b}
-                    i={i}
-                    n={d.doc.blocks.length}
-                    open={open === b.id}
-                    onToggle={() => setOpen(open === b.id ? null : b.id)}
-                    onChange={(x) => setBlock(i, x)}
-                    onMove={(dir) =>
-                      setBlocks((bs) => {
-                        const j = i + dir;
-                        if (j < 0 || j >= bs.length) return bs;
-                        const xs = [...bs];
-                        [xs[i], xs[j]] = [xs[j]!, xs[i]!];
-                        return xs;
-                      })
-                    }
-                    onDuplicate={() =>
-                      setBlocks((bs) => [
-                        ...bs.slice(0, i + 1),
-                        { ...structuredClone(b), id: newId() },
-                        ...bs.slice(i + 1),
-                      ])
-                    }
-                    onDelete={() => setBlocks((bs) => bs.filter((_, k) => k !== i))}
-                  />
+            </div>
+
+            <div
+              className={
+                preview && !narrow
+                  ? "grid gap-4 xl:grid-cols-2"
+                  : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"
+              }
+            >
+              <div className="min-w-0 space-y-3">
+                {d.doc.blocks.length === 0 ? (
+                  <Card>
+                    <p className="text-sm text-muted">
+                      {t("An empty page. Add a Hero to start, then text, photos, numbers…")}
+                    </p>
+                  </Card>
+                ) : null}
+                {d.doc.blocks.map((b, i) => (
+                  <div key={b.id}>
+                    <BlockCard
+                      b={b}
+                      i={i}
+                      n={d.doc.blocks.length}
+                      open={open === b.id}
+                      onToggle={() => setOpen(open === b.id ? null : b.id)}
+                      onChange={(x) => setBlock(i, x)}
+                      onMove={(dir) =>
+                        setBlocks((bs) => {
+                          const j = i + dir;
+                          if (j < 0 || j >= bs.length) return bs;
+                          const xs = [...bs];
+                          [xs[i], xs[j]] = [xs[j]!, xs[i]!];
+                          return xs;
+                        })
+                      }
+                      onDuplicate={() =>
+                        setBlocks((bs) => [
+                          ...bs.slice(0, i + 1),
+                          { ...structuredClone(b), id: newId() },
+                          ...bs.slice(i + 1),
+                        ])
+                      }
+                      onDelete={() => setBlocks((bs) => bs.filter((_, k) => k !== i))}
+                    />
+                    <InsertHere
+                      open={adding === i + 1}
+                      onOpen={() => setAdding(adding === i + 1 ? null : i + 1)}
+                      full={d.doc.blocks.length >= SITE_LIMITS.blocks}
+                      onPick={(k) => {
+                        const nb = SITE_BLOCKS[k].make(newId()) as SiteBlock;
+                        setBlocks((bs) => [...bs.slice(0, i + 1), nb, ...bs.slice(i + 1)]);
+                        setAdding(null);
+                        setOpen(nb.id);
+                      }}
+                    />
+                  </div>
+                ))}
+                {d.doc.blocks.length === 0 ? (
                   <InsertHere
-                    open={adding === i + 1}
-                    onOpen={() => setAdding(adding === i + 1 ? null : i + 1)}
-                    full={d.doc.blocks.length >= SITE_LIMITS.blocks}
+                    open={adding === 0}
+                    onOpen={() => setAdding(adding === 0 ? null : 0)}
+                    full={false}
                     onPick={(k) => {
                       const nb = SITE_BLOCKS[k].make(newId()) as SiteBlock;
-                      setBlocks((bs) => [...bs.slice(0, i + 1), nb, ...bs.slice(i + 1)]);
+                      setBlocks(() => [nb]);
                       setAdding(null);
                       setOpen(nb.id);
                     }}
                   />
-                </div>
-              ))}
-              {d.doc.blocks.length === 0 ? (
-                <InsertHere
-                  open={adding === 0}
-                  onOpen={() => setAdding(adding === 0 ? null : 0)}
-                  full={false}
-                  onPick={(k) => {
-                    const nb = SITE_BLOCKS[k].make(newId()) as SiteBlock;
-                    setBlocks(() => [nb]);
-                    setAdding(null);
-                    setOpen(nb.id);
-                  }}
-                />
-              ) : null}
-            </div>
-            <div className="min-w-0 space-y-3">
-              {preview && !narrow ? (
-                <Card className="lg:sticky lg:top-4">
-                  <div className="mb-2 flex items-center gap-2">
-                    <p className="flex-1 text-sm font-semibold">{t("Preview of the draft")}</p>
-                    <button
-                      type="button"
-                      className="text-xs underline"
-                      onClick={() => step("preview")}
-                    >
-                      {t("Refresh")}
-                    </button>
-                    <a
-                      className="text-xs underline"
-                      href={preview}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t("New tab")}
-                    </a>
-                    <button
-                      type="button"
-                      className="text-xs underline"
-                      onClick={() => setPreview(null)}
-                    >
-                      {t("Close")}
-                    </button>
-                  </div>
-                  <iframe
-                    title={t("Preview of the draft")}
-                    src={preview}
-                    sandbox="allow-scripts allow-popups"
-                    className="h-[75vh] w-full rounded-ogc border border-border bg-white"
-                  />
-                </Card>
-              ) : (
-                <Card>
-                  <h3 className="text-sm font-semibold">{t("Page")}</h3>
-                  <div className="mt-2 space-y-2">
-                    <TxtField
-                      label="Headline"
-                      value={d.title}
-                      onChange={(v) => edit((x) => ({ ...x, title: v }))}
+                ) : null}
+              </div>
+              <div className="min-w-0 space-y-3">
+                {preview && !narrow ? (
+                  <Card className="lg:sticky lg:top-4">
+                    <div className="mb-2 flex items-center gap-2">
+                      <p className="flex-1 text-sm font-semibold">{t("Preview of the draft")}</p>
+                      <button
+                        type="button"
+                        className="text-xs underline"
+                        onClick={() => step("preview")}
+                      >
+                        {t("Refresh")}
+                      </button>
+                      <a
+                        className="text-xs underline"
+                        href={preview}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t("New tab")}
+                      </a>
+                      <button
+                        type="button"
+                        className="text-xs underline"
+                        onClick={() => setPreview(null)}
+                      >
+                        {t("Close")}
+                      </button>
+                    </div>
+                    <iframe
+                      title={t("Preview of the draft")}
+                      src={preview}
+                      sandbox="allow-scripts allow-popups"
+                      className="h-[75vh] w-full rounded-ogc border border-border bg-white"
                     />
-                    <label className="flex flex-col gap-1">
-                      <span className="text-xs text-muted">{t("Address")}</span>
-                      <div className="flex items-center gap-1 text-sm">
-                        <span className="text-muted">/{site.data?.slug ?? "…"}/</span>
-                        <input
-                          className={`${INPUT} ${slugOk ? "" : "border-danger"}`}
-                          value={d.slug}
-                          maxLength={SITE_LIMITS.slug}
-                          onChange={(e) =>
-                            edit((x) => ({ ...x, slug: e.target.value.toLowerCase() }))
-                          }
-                        />
-                      </div>
-                      {!slugOk ? (
-                        <span className="text-[11px] text-danger">
-                          {t("Letters a–z, digits and dashes")}
-                        </span>
-                      ) : null}
-                    </label>
-                    <TxtField
-                      label="Description for Google and sharing"
-                      value={d.description}
-                      long
-                      rows={3}
-                      max={300}
-                      onChange={(v) => edit((x) => ({ ...x, description: v }))}
-                    />
-                    <ImageField
-                      label="Image when shared (Zalo, Facebook)"
-                      value={d.shareImage}
-                      onChange={(v) => edit((x) => ({ ...x, shareImage: v }))}
-                    />
-                  </div>
-                </Card>
-              )}
-              {!preview ? (
-                <Card>
-                  <h3 className="text-sm font-semibold">{t("Versions")}</h3>
-                  {p.versions.length ? (
-                    <ul className="mt-2 space-y-1 text-xs">
-                      {p.versions.map((v) => (
-                        <li key={v.version} className="flex items-center gap-2">
-                          <span className="font-semibold">v{v.version}</span>
-                          <span className="flex-1 text-muted">
-                            {v.by} · {v.at.slice(0, 10)}
+                  </Card>
+                ) : (
+                  <Card>
+                    <h3 className="text-sm font-semibold">{post ? t("News post") : t("Page")}</h3>
+                    <div className="mt-2 space-y-2">
+                      <TxtField
+                        label="Headline"
+                        value={d.title}
+                        onChange={(v) => edit((x) => ({ ...x, title: v }))}
+                      />
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs text-muted">{t("Address")}</span>
+                        <div className="flex items-center gap-1 text-sm">
+                          <span className="text-muted">
+                            /{site.data?.slug ?? "…"}/{post ? "tin-tuc/" : ""}
                           </span>
-                          <button
-                            type="button"
-                            className="underline"
-                            onClick={async () => {
-                              if (dirty && !window.confirm(t("Discard unsaved changes?"))) return;
-                              const r = await platformApi.sitePageStep(s, id, "restore", {
-                                version: v.version,
-                              });
-                              if (r.ok) {
-                                setDirty(false);
-                                await refresh();
-                                setMsg({
-                                  ok: true,
-                                  text: t("Version {n} is back in the draft. Publish to show it.", {
-                                    n: v.version,
-                                  }),
-                                });
+                          <input
+                            className={`${INPUT} ${slugOk ? "" : "border-danger"}`}
+                            value={d.slug}
+                            maxLength={SITE_LIMITS.slug}
+                            onChange={(e) =>
+                              edit((x) => ({ ...x, slug: e.target.value.toLowerCase() }))
+                            }
+                          />
+                        </div>
+                        {!slugOk ? (
+                          <span className="text-[11px] text-danger">
+                            {t("Letters a–z, digits and dashes")}
+                          </span>
+                        ) : null}
+                      </label>
+                      {post ? (
+                        <>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-xs text-muted">{t("News category")}</span>
+                            <select
+                              className={INPUT}
+                              value={d.categoryId ?? ""}
+                              onChange={(e) =>
+                                edit((x) => ({ ...x, categoryId: e.target.value || null }))
                               }
-                            }}
-                          >
-                            {t("Restore")}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-1 text-xs text-muted">{t("Not published yet.")}</p>
-                  )}
-                  {p.version !== null ? (
-                    <button
-                      type="button"
-                      className="mt-2 text-xs text-danger underline"
-                      onClick={() => step("unpublish")}
-                    >
-                      {t("Hide from visitors")}
-                    </button>
-                  ) : null}
-                </Card>
-              ) : null}
+                            >
+                              <option value="">{t("No category")}</option>
+                              {cats.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {lang === "en" ? c.name.en || c.name.vi : c.name.vi || c.name.en}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-xs text-muted">{t("Date shown")}</span>
+                            <input
+                              className={INPUT}
+                              type="date"
+                              value={d.postDate ?? ""}
+                              onChange={(e) =>
+                                edit((x) => ({ ...x, postDate: e.target.value || null }))
+                              }
+                            />
+                            {!d.postDate ? (
+                              <span className="text-[11px] text-muted">
+                                {t("Empty: the day it is first published")}
+                              </span>
+                            ) : null}
+                          </label>
+                          <ImageField
+                            label="Cover"
+                            value={d.cover}
+                            onChange={(v) => edit((x) => ({ ...x, cover: v }))}
+                          />
+                          <TxtField
+                            label="Summary (in lists)"
+                            value={d.excerpt}
+                            long
+                            rows={3}
+                            max={400}
+                            onChange={(v) => edit((x) => ({ ...x, excerpt: v }))}
+                          />
+                          <label className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={d.pinned}
+                              onChange={(e) => edit((x) => ({ ...x, pinned: e.target.checked }))}
+                            />
+                            {t("Pinned at the top of the news")}
+                          </label>
+                        </>
+                      ) : null}
+                      <TxtField
+                        label="Description for Google and sharing"
+                        value={d.description}
+                        long
+                        rows={3}
+                        max={300}
+                        onChange={(v) => edit((x) => ({ ...x, description: v }))}
+                      />
+                      <ImageField
+                        label="Image when shared (Zalo, Facebook)"
+                        value={d.shareImage}
+                        onChange={(v) => edit((x) => ({ ...x, shareImage: v }))}
+                      />
+                    </div>
+                  </Card>
+                )}
+                {!preview ? (
+                  <Card>
+                    <h3 className="text-sm font-semibold">{t("Versions")}</h3>
+                    {p.versions.length ? (
+                      <ul className="mt-2 space-y-1 text-xs">
+                        {p.versions.map((v) => (
+                          <li key={v.version} className="flex items-center gap-2">
+                            <span className="font-semibold">v{v.version}</span>
+                            <span className="flex-1 text-muted">
+                              {v.by} · {v.at.slice(0, 10)}
+                            </span>
+                            <button
+                              type="button"
+                              className="underline"
+                              onClick={async () => {
+                                if (dirty && !window.confirm(t("Discard unsaved changes?"))) return;
+                                const r = await platformApi.sitePageStep(s, id, "restore", {
+                                  version: v.version,
+                                });
+                                if (r.ok) {
+                                  setDirty(false);
+                                  await refresh();
+                                  setMsg({
+                                    ok: true,
+                                    text: t(
+                                      "Version {n} is back in the draft. Publish to show it.",
+                                      {
+                                        n: v.version,
+                                      },
+                                    ),
+                                  });
+                                }
+                              }}
+                            >
+                              {t("Restore")}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted">{t("Not published yet.")}</p>
+                    )}
+                    {p.version !== null ? (
+                      <button
+                        type="button"
+                        className="mt-2 text-xs text-danger underline"
+                        onClick={() => step("unpublish")}
+                      >
+                        {t("Hide from visitors")}
+                      </button>
+                    ) : null}
+                  </Card>
+                ) : null}
+              </div>
             </div>
-          </div>
 
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 py-2 backdrop-blur">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
-              <span
-                className={`min-w-0 flex-1 truncate text-sm ${msg ? (msg.ok ? "text-success-ink" : "text-danger") : "text-muted"}`}
-              >
-                {msg?.text ??
-                  (errors
-                    ? t("{n} blocks need fixing before publishing", { n: errors })
-                    : dirty
-                      ? t("Unsaved changes")
-                      : t("All saved"))}
-              </span>
-              {msg && !msg.ok && msg.text === t(REASON.conflict!) ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setDirty(false);
-                    void q.refetch();
-                  }}
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 py-2 backdrop-blur">
+              <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
+                <span
+                  className={`min-w-0 flex-1 truncate text-sm ${msg ? (msg.ok ? "text-success-ink" : "text-danger") : "text-muted"}`}
                 >
-                  {t("Reload")}
+                  {msg?.text ??
+                    (errors
+                      ? t("{n} blocks need fixing before publishing", { n: errors })
+                      : dirty
+                        ? t("Unsaved changes")
+                        : t("All saved"))}
+                </span>
+                {msg && !msg.ok && msg.text === t(REASON.conflict!) ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setDirty(false);
+                      void q.refetch();
+                    }}
+                  >
+                    {t("Reload")}
+                  </Button>
+                ) : null}
+                <Button variant="ghost" disabled={busy || !slugOk} onClick={() => step("preview")}>
+                  {t("Preview")}
                 </Button>
-              ) : null}
-              <Button variant="ghost" disabled={busy || !slugOk} onClick={() => step("preview")}>
-                {t("Preview")}
-              </Button>
-              <Button variant="ghost" disabled={busy || !dirty || !slugOk} onClick={save}>
-                {t("Save")}
-              </Button>
-              <Button
-                disabled={busy || !!errors || !slugOk || (!dirty && p.status === "published")}
-                onClick={() => step("publish")}
-              >
-                {t("Publish")}
-              </Button>
-              <button type="button" className="sr-only" onClick={() => nav("/website")}>
-                {t("Website")}
-              </button>
+                <Button variant="ghost" disabled={busy || !dirty || !slugOk} onClick={save}>
+                  {t("Save")}
+                </Button>
+                <Button
+                  disabled={busy || !!errors || !slugOk || (!dirty && p.status === "published")}
+                  onClick={() => step("publish")}
+                >
+                  {t("Publish")}
+                </Button>
+                <button type="button" className="sr-only" onClick={() => nav("/website")}>
+                  {t("Website")}
+                </button>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </CategoriesCtx.Provider>
       </PagesCtx.Provider>
     </LangCtx.Provider>
   );
@@ -1174,6 +1253,8 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
           />
         </div>
       );
+    case "news":
+      return <NewsFields b={b} set={set} />;
     case "courses":
       return (
         <div className="space-y-2">
@@ -1198,4 +1279,67 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
         </div>
       );
   }
+}
+
+function NewsFields({
+  b,
+  set,
+}: {
+  b: Extract<SiteBlock, { kind: "news" }>;
+  set: (k: string, v: unknown) => void;
+}) {
+  const { t } = useI18n();
+  const cats = useContext(CategoriesCtx);
+  const lang = useContext(LangCtx);
+  return (
+    <div className="space-y-2">
+      <TxtField label="Section title" value={b.title} onChange={(v) => set("title", v)} />
+      <div className="flex flex-wrap gap-4 text-xs">
+        <label className="flex items-center gap-2">
+          {t("News category")}
+          <select
+            className="rounded border border-border bg-surface px-1 py-0.5"
+            value={b.category ?? ""}
+            onChange={(e) => set("category", e.target.value || null)}
+          >
+            <option value="">{t("All")}</option>
+            {cats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {lang === "en" ? c.name.en || c.name.vi : c.name.vi || c.name.en}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          {t("At most")}
+          <input
+            className="w-16 rounded border border-border bg-surface px-1 py-0.5"
+            type="number"
+            min={1}
+            max={12}
+            value={b.max}
+            onChange={(e) => set("max", Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+          />
+        </label>
+        <label className="flex items-center gap-2">
+          {t("Style")}
+          <select
+            className="rounded border border-border bg-surface px-1 py-0.5"
+            value={b.style}
+            onChange={(e) => set("style", e.target.value)}
+          >
+            <option value="cards">{t("Cards")}</option>
+            <option value="list">{t("List")}</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={b.more} onChange={(e) => set("more", e.target.checked)} />
+          {t("Link to all news")}
+        </label>
+      </div>
+      <p className="text-[11px] text-muted">
+        {t("Published posts, pinned first, then the newest.")}
+      </p>
+    </div>
+  );
 }

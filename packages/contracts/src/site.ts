@@ -110,6 +110,15 @@ export type SiteBlock = Base &
     | { kind: "map"; title: Txt; address: Txt; url: string }
     /** the school's public courses (the showcase catalog), live */
     | { kind: "courses"; title: Txt; max: number }
+    /** WS-2: the latest news posts (all, or one category), live */
+    | {
+        kind: "news";
+        title: Txt;
+        category: string | null;
+        max: number;
+        style: "cards" | "list";
+        more: boolean;
+      }
   );
 export type SiteBlockKind = SiteBlock["kind"];
 export type SiteBlockOf<K extends SiteBlockKind> = Extract<SiteBlock, { kind: K }>;
@@ -330,6 +339,22 @@ export const SITE_BLOCKS: { [K in SiteBlockKind]: SiteBlockSpec<K> } = {
     group: "live",
     make: (id) => ({ id, kind: "courses", title: txt(), max: 6 }),
   },
+  news: {
+    kind: "news",
+    label: "Latest news",
+    hint: "The newest posts (all, or one category), kept up to date by OGC",
+    icon: "✎",
+    group: "live",
+    make: (id) => ({
+      id,
+      kind: "news",
+      title: txt("Tin tức", "News"),
+      category: null,
+      max: 3,
+      style: "cards",
+      more: true,
+    }),
+  },
 };
 export const SITE_BLOCK_KINDS = Object.keys(SITE_BLOCKS) as SiteBlockKind[];
 
@@ -345,6 +370,8 @@ export function siteHrefOk(href: string): boolean {
   const h = href.trim();
   if (!h) return false;
   if (/^page:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(h)) return true;
+  // WS-2: the news list, or one category of it
+  if (/^news:(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(h)) return true;
   if (/^#[A-Za-z0-9_-]{1,40}$/.test(h)) return true;
   if (/^mailto:[^\s@<>"]+@[^\s@<>"]+$/.test(h)) return true;
   if (/^tel:\+?[0-9 ().-]{6,20}$/.test(h)) return true;
@@ -479,10 +506,27 @@ export interface SiteSettings {
   live: boolean;
 }
 export type SitePageStatus = "draft" | "published" | "changed";
-export interface SitePageSummary {
+/** WS-2: a page of the site, or a news post */
+export type SitePageKind = "page" | "post";
+export interface SiteCategory {
   id: string;
   slug: string;
+  name: Txt;
+}
+/** the news list's address: /s/<school>/tin-tuc (Vietnamese), /s/<school>/en/news (English) */
+export const SITE_NEWS_PATH: Record<SiteLang, string> = { vi: "tin-tuc", en: "news" };
+/** page addresses the site keeps for itself */
+export const SITE_RESERVED = ["en", "tin-tuc", "news", "sitemap-xml", "rss"];
+export const SITE_NEWS_PER_PAGE = 12;
+export interface SitePageSummary {
+  id: string;
+  kind: SitePageKind;
+  slug: string;
   title: Txt;
+  /** posts: the category, the date shown, pinned at the top */
+  categoryId: string | null;
+  postDate: string | null;
+  pinned: boolean;
   status: SitePageStatus;
   version: number | null;
   updatedBy: string;
@@ -494,12 +538,23 @@ export interface SiteView {
   slug: string | null;
   settings: SiteSettings;
   pages: SitePageSummary[];
+  /** WS-2: news categories */
+  categories: SiteCategory[];
   /** the brand's colours and logo (defaults) */
   brand: { primary: string | null; accent: string | null; hasLogo: boolean; name: string };
   canEdit: boolean;
 }
-export interface SitePage {
+export interface SitePostFields {
+  categoryId: string | null;
+  /** the date shown (YYYY-MM-DD); empty: the day of the first publishing */
+  postDate: string | null;
+  cover: SiteImage | null;
+  excerpt: Txt;
+  pinned: boolean;
+}
+export interface SitePage extends SitePostFields {
   id: string;
+  kind: SitePageKind;
   slug: string;
   title: Txt;
   description: Txt;
@@ -512,7 +567,7 @@ export interface SitePage {
   updatedAt: string;
   versions: { version: number; by: string; at: string }[];
 }
-export interface SitePageInput {
+export interface SitePageInput extends SitePostFields {
   slug: string;
   title: Txt;
   description: Txt;
@@ -574,6 +629,7 @@ export function siteBlockIssue(b: SiteBlock): { level: "error" | "empty"; text: 
       return mapsUrlOk(b.url) ? null : error("Needs a Google Maps link");
     case "divider":
     case "courses":
+    case "news":
       return null;
   }
 }

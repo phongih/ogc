@@ -17,6 +17,12 @@ afterEach(() => {
 
 const page: SitePage = {
   id: "p1",
+  kind: "page",
+  categoryId: null,
+  postDate: null,
+  cover: null,
+  excerpt: { vi: "", en: "" },
+  pinned: false,
   slug: "trang-chu",
   title: { vi: "Trang chủ", en: "Home" },
   description: { vi: "", en: "" },
