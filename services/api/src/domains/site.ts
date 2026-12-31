@@ -1,6 +1,9 @@
 /*
  * WS-1 (owner 31/12, design doc OGC_Website_CMS_thiet_ke.md): the school's website.
- *  - staff with brand:manage edit and publish (the marketing roles hold it); every write is audited;
+ *  - WS-5 (owner 31/12, like Course Studio): staff with brand:manage write drafts and send them
+ *    for review; staff with site:publish publish what ANOTHER person sent, or ask for changes with
+ *    a note, and change what visitors see at once (menu, settings, categories, hiding a page).
+ *    A draft in review is locked. Every write is audited;
  *  - a page has a draft (with a revision: a save over someone else's newer save is refused) and
  *    fixed published versions; publishing refuses blocks with errors (a video with no YouTube
  *    link, a button with no link…); restoring copies a version back into the draft;
@@ -24,6 +27,8 @@ import {
   type SiteRegistrations,
   type SiteRegistrationStatus,
   type SitePageKind,
+  type SiteReview,
+  type SiteReviewAction,
   type ShowcaseCard,
   type SiteDoc,
   type SiteImage,
@@ -62,8 +67,19 @@ import {
 } from "./siteRender.js";
 import { actorName } from "./workforceK12.js";
 
-const may = (c: Caller) =>
-  c.ctx.role === "staff" && authorize(c.ctx, "brand:manage", { orgId: c.ctx.orgId }).allow;
+const allows = (c: Caller, a: "brand:manage" | "site:publish" | "admissions:manage") =>
+  c.ctx.role === "staff" && authorize(c.ctx, a, { orgId: c.ctx.orgId }).allow;
+const canEdit = (c: Caller) => allows(c, "brand:manage");
+const canPublish = (c: Caller) => allows(c, "site:publish");
+const may = (c: Caller) => canEdit(c) || canPublish(c);
+/** WS-3: event registrations are admissions data too */
+const mayRegs = (c: Caller) => canEdit(c) || allows(c, "admissions:manage");
+type Need = "edit" | "publish" | "regs";
+const NEED: Record<Need, { ok: (c: Caller) => boolean; action: string }> = {
+  edit: { ok: canEdit, action: "brand:manage" },
+  publish: { ok: canPublish, action: "site:publish" },
+  regs: { ok: mayRegs, action: "brand:manage" },
+};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 type PageRow = {
@@ -85,7 +101,42 @@ type PageRow = {
   changed: boolean;
   updated_name: string;
   updated_at: Date;
+  review_state: string | null;
+  review_by: string | null;
+  review_name: string | null;
+  review_at: Date | null;
+  review_note: string | null;
 };
+const reviewOf = (r: {
+  review_state: string | null;
+  review_name: string | null;
+  review_at: Date | null;
+  review_note: string | null;
+}): SiteReview | null =>
+  r.review_state
+    ? {
+        state: r.review_state as SiteReview["state"],
+        by: r.review_name ?? "",
+        at: (r.review_at ?? new Date(0)).toISOString(),
+        note: r.review_note,
+      }
+    : null;
+/** WS-5: append a step to a page's review history */
+async function logReview(
+  tx: TenantTx,
+  orgId: string,
+  pageId: string,
+  action: SiteReviewAction,
+  by: { id: string; name: string },
+  at: Date,
+  version: number | null,
+  note: string | null,
+): Promise<void> {
+  await sql`insert into site_page_review (org_id, page_id, seq, action, by_id, by_name, at, version, note)
+    select ${orgId}, ${pageId}, coalesce(max(seq), 0) + 1, ${action}, ${by.id}, ${by.name}, ${at},
+           ${version}, ${note}
+      from site_page_review where page_id = ${pageId}`.execute(tx);
+}
 const ymd = (d: unknown): string | null => {
   if (d === null || d === undefined) return null;
   if (typeof d === "string") return d.slice(0, 10);
@@ -171,6 +222,10 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           "post_date",
           "pinned",
           "event",
+          "review_state",
+          "review_name",
+          "review_at",
+          "review_note",
         ])
         .orderBy("created_at")
         .execute();
@@ -205,6 +260,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         updatedBy: r.updated_name,
         updatedAt: r.updated_at.toISOString(),
         home: settings.homeId === r.id,
+        review: reviewOf(r),
       }));
       return {
         slug: o.slug,
@@ -214,7 +270,8 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         catalog: await tx.selectFrom("course").select(["code", "name"]).orderBy("code").execute(),
         centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
         brand: { primary: b.primaryColor, accent: b.accentColor, hasLogo: b.hasLogo, name: o.name },
-        canEdit: true,
+        canEdit: canEdit(caller),
+        canPublish: canPublish(caller),
       };
     });
   });
@@ -226,14 +283,16 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     body: unknown,
     resource: Record<string, unknown>,
     run: (tx: TenantTx, who: string) => Promise<string | Record<string, unknown>>,
+    need: Need | ((tx: TenantTx) => Promise<Need>) = "edit",
   ) =>
     caller.write<unknown>(route, body, async (tx) => {
-      if (!may(caller))
+      const n = NEED[typeof need === "string" ? need : await need(tx)];
+      if (!n.ok(caller))
         return {
           status: 403,
           body: { ok: false, reason: "access_policy" },
           audit: {
-            action: "brand:manage",
+            action: n.action,
             resource,
             outcome: "denied" as const,
             reason: "access_policy",
@@ -243,14 +302,21 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
       dropCache(caller.ctx.orgId);
       if (typeof out === "string")
         return {
-          status: out === "not_found" ? 404 : out === "conflict" ? 409 : 422,
+          status:
+            out === "not_found"
+              ? 404
+              : out === "conflict" || out === "in_review"
+                ? 409
+                : out === "own_submission"
+                  ? 403
+                  : 422,
           body: { ok: false, reason: out },
-          audit: { action: "brand:manage", resource, outcome: "denied" as const, reason: out },
+          audit: { action: n.action, resource, outcome: "denied" as const, reason: out },
         };
       return {
         status: 200,
         body: { ok: true, ...out },
-        audit: { action: "brand:manage", resource, outcome: "allowed" as const },
+        audit: { action: n.action, resource, outcome: "allowed" as const },
       };
     });
 
@@ -265,31 +331,38 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     const B = SettingsBody.safeParse(req.body);
     if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
     const s = B.data as SiteSettings;
-    return write(caller, "PUT /v1/site", s, { site: "settings" }, async (tx, who) => {
-      if (!(await mediaOk(tx, s))) return "unknown_image";
-      if (
-        s.homeId &&
-        !(await tx
-          .selectFrom("site_page")
-          .select("id")
-          .where("id", "=", s.homeId)
-          .executeTakeFirst())
-      )
-        return "unknown_page";
-      if (s.live && !(await orgName(tx)).slug) return "no_public_address";
-      const v = {
-        settings: JSON.stringify(s),
-        updated_by: caller.ctx.principalId,
-        updated_name: who,
-        updated_at: new Date(caller.now()),
-      };
-      await tx
-        .insertInto("site")
-        .values({ org_id: caller.ctx.orgId, ...v })
-        .onConflict((oc) => oc.column("org_id").doUpdateSet(v))
-        .execute();
-      return {};
-    });
+    return write(
+      caller,
+      "PUT /v1/site",
+      s,
+      { site: "settings" },
+      async (tx, who) => {
+        if (!(await mediaOk(tx, s))) return "unknown_image";
+        if (
+          s.homeId &&
+          !(await tx
+            .selectFrom("site_page")
+            .select("id")
+            .where("id", "=", s.homeId)
+            .executeTakeFirst())
+        )
+          return "unknown_page";
+        if (s.live && !(await orgName(tx)).slug) return "no_public_address";
+        const v = {
+          settings: JSON.stringify(s),
+          updated_by: caller.ctx.principalId,
+          updated_name: who,
+          updated_at: new Date(caller.now()),
+        };
+        await tx
+          .insertInto("site")
+          .values({ org_id: caller.ctx.orgId, ...v })
+          .onConflict((oc) => oc.column("org_id").doUpdateSet(v))
+          .execute();
+        return {};
+      },
+      "publish",
+    );
   });
 
   // an Unsplash photo chosen for the site (the guideline's "download" event is sent)
@@ -404,7 +477,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     });
   });
 
-  const pageOf = async (tx: TenantTx, id: string): Promise<SitePage | null> => {
+  const pageOf = async (tx: TenantTx, id: string, caller?: Caller): Promise<SitePage | null> => {
     const r: PageRow | undefined = await tx
       .selectFrom("site_page")
       .selectAll()
@@ -442,6 +515,31 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         by: v.published_name,
         at: v.published_at.toISOString(),
       })),
+      review: reviewOf(r),
+      reviews: (
+        await tx
+          .selectFrom("site_page_review")
+          .select(["action", "by_name", "at", "version", "note"])
+          .where("page_id", "=", id)
+          .orderBy("seq", "desc")
+          .limit(30)
+          .execute()
+      ).map((x) => ({
+        action: x.action as SiteReviewAction,
+        by: x.by_name,
+        at: x.at.toISOString(),
+        version: x.version,
+        note: x.note,
+      })),
+      publishBlock: !caller
+        ? null
+        : !canPublish(caller)
+          ? "no_permission"
+          : r.review_state !== "review"
+            ? "not_in_review"
+            : r.review_by === caller.ctx.principalId
+              ? "own_submission"
+              : null,
     };
   };
 
@@ -449,7 +547,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     const id = String((req.params as { id: string }).id);
     if (!may(caller)) return reply.code(403).send({ error: "access_policy" });
     if (!UUID.test(id)) return reply.code(404).send({ error: "not_found" });
-    const p = await caller.tenant((tx) => pageOf(tx, id));
+    const p = await caller.tenant((tx) => pageOf(tx, id, caller));
     return p ?? reply.code(404).send({ error: "not_found" });
   });
 
@@ -483,11 +581,12 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     return write(caller, "PUT /v1/site/pages/:id", { id, ...b }, { page: id }, async (tx, who) => {
       const cur = await tx
         .selectFrom("site_page")
-        .select(["rev", "slug"])
+        .select(["rev", "slug", "review_state"])
         .where("id", "=", id)
         .forUpdate()
         .executeTakeFirst();
       if (!cur) return "not_found";
+      if (cur.review_state === "review") return "in_review";
       if (cur.rev !== b.rev) return "conflict";
       if (
         b.slug !== cur.slug &&
@@ -548,85 +647,211 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     });
   });
 
-  app.secured("POST", "/v1/site/pages/:id/publish", async (caller, req, reply) => {
+  /** a draft's content problems that stop sending it or publishing it */
+  const contentIssue = (p: { doc: unknown; title: unknown }) => {
+    const doc = p.doc as SiteDoc;
+    if (doc.blocks.some((b) => siteBlockIssue(b)?.level === "error")) return "blocks_with_errors";
+    if (!(p.title as Txt).vi.trim() && !(p.title as Txt).en.trim()) return "no_title";
+    return null;
+  };
+  const lockPage = (tx: TenantTx, id: string) =>
+    tx.selectFrom("site_page").selectAll().where("id", "=", id).forUpdate().executeTakeFirst();
+  const clearReview = {
+    review_state: null,
+    review_by: null,
+    review_name: null,
+    review_at: null,
+    review_note: null,
+  };
+  const step = (
+    path: string,
+    need: Need,
+    run: (
+      tx: TenantTx,
+      who: { id: string; name: string },
+      p: NonNullable<Awaited<ReturnType<typeof lockPage>>>,
+      body: { rev?: number; note: string | null; at: Date },
+    ) => Promise<string | Record<string, unknown>>,
+  ) =>
+    app.secured("POST", `/v1/site/pages/:id/${path}`, async (caller, req, reply) => {
+      const id = String((req.params as { id: string }).id);
+      if (!UUID.test(id)) return reply.code(404).send({ ok: false, reason: "not_found" });
+      const raw = (req.body ?? {}) as { rev?: unknown; note?: unknown };
+      const rev = raw.rev === undefined ? undefined : Number(raw.rev);
+      const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 600) || null : null;
+      if (rev !== undefined && !Number.isInteger(rev))
+        return reply.code(400).send({ ok: false, reason: "invalid" });
+      return write(
+        caller,
+        `POST /v1/site/pages/:id/${path}`,
+        { id, rev, note },
+        { page: id, step: path },
+        async (tx, name) => {
+          const p = await lockPage(tx, id);
+          if (!p) return "not_found";
+          if (rev !== undefined && rev !== p.rev) return "conflict";
+          return run(tx, { id: caller.ctx.principalId, name }, p, {
+            rev,
+            note,
+            at: new Date(caller.now()),
+          });
+        },
+        need,
+      );
+    });
+
+  // WS-5: an editor sends the draft for review; it is locked until published, sent back or withdrawn
+  step("submit", "edit", async (tx, who, p, b) => {
+    if (p.review_state === "review") return "in_review";
+    if (p.version !== null && !p.changed) return "nothing_to_publish";
+    const issue = contentIssue(p);
+    if (issue) return issue;
+    const at = b.at;
+    await tx
+      .updateTable("site_page")
+      .set({
+        review_state: "review",
+        review_by: who.id,
+        review_name: who.name,
+        review_at: at,
+        review_note: b.note,
+      })
+      .where("id", "=", p.id)
+      .execute();
+    await logReview(tx, p.org_id, p.id, "submitted", who, at, null, b.note);
+    return {};
+  });
+  // back to editing (the person who sent it, another editor, or a publisher)
+  app.secured("POST", "/v1/site/pages/:id/withdraw", async (caller, req, reply) => {
     const id = String((req.params as { id: string }).id);
     if (!UUID.test(id)) return reply.code(404).send({ ok: false, reason: "not_found" });
-    const rev = Number((req.body as { rev?: unknown } | undefined)?.rev);
     return write(
       caller,
-      "POST /v1/site/pages/:id/publish",
-      { id, rev },
-      { page: id },
-      async (tx, who) => {
-        const p = await tx
-          .selectFrom("site_page")
-          .selectAll()
-          .where("id", "=", id)
-          .forUpdate()
-          .executeTakeFirst();
+      "POST /v1/site/pages/:id/withdraw",
+      { id },
+      { page: id, step: "withdraw" },
+      async (tx, name) => {
+        const p = await lockPage(tx, id);
         if (!p) return "not_found";
-        if (Number.isFinite(rev) && rev !== p.rev) return "conflict";
-        const doc = p.doc as SiteDoc;
-        if (doc.blocks.some((b) => siteBlockIssue(b)?.level === "error"))
-          return "blocks_with_errors";
-        if (!(p.title as Txt).vi.trim() && !(p.title as Txt).en.trim()) return "no_title";
-        const last = await tx
-          .selectFrom("site_page_version")
-          .select((e) => e.fn.max("version").as("v"))
-          .where("page_id", "=", id)
-          .executeTakeFirst();
-        const version = Number(last?.v ?? 0) + 1;
-        // a post with no date takes the day it is first published (Việt Nam)
-        const postDate = p.kind === "post" ? (ymd(p.post_date) ?? centerToday(caller.now())) : null;
-        if (p.kind === "post" && !p.post_date)
-          await tx
-            .updateTable("site_page")
-            .set({ post_date: postDate })
-            .where("id", "=", id)
-            .execute();
-        await tx
-          .insertInto("site_page_version")
-          .values({
-            org_id: caller.ctx.orgId,
-            page_id: id,
-            version,
-            slug: p.slug,
-            title: JSON.stringify(p.title),
-            description: JSON.stringify(p.description),
-            share_image: p.share_image ? JSON.stringify(p.share_image) : null,
-            category_id: p.category_id,
-            post_date: postDate,
-            cover: p.cover ? JSON.stringify(p.cover) : null,
-            excerpt: JSON.stringify(p.excerpt),
-            pinned: p.pinned,
-            event: p.event ? JSON.stringify(p.event) : null,
-            doc: JSON.stringify(p.doc),
-            published_by: caller.ctx.principalId,
-            published_name: who,
-            published_at: new Date(caller.now()),
-          })
-          .execute();
-        await tx
-          .updateTable("site_page")
-          .set({ version, changed: false })
-          .where("id", "=", id)
-          .execute();
-        return { version };
+        if (p.review_state !== "review") return "not_in_review";
+        await tx.updateTable("site_page").set(clearReview).where("id", "=", id).execute();
+        await logReview(
+          tx,
+          p.org_id,
+          id,
+          "withdrawn",
+          { id: caller.ctx.principalId, name },
+          new Date(caller.now()),
+          null,
+          null,
+        );
+        return {};
       },
+      async () => (canEdit(caller) ? "edit" : "publish"),
     );
+  });
+  // a publisher (never the person who sent it) publishes the draft as a fixed version
+  step("approve", "publish", async (tx, who, p, b) => {
+    if (p.review_state !== "review") return "not_in_review";
+    if (p.review_by === who.id) return "own_submission";
+    const issue = contentIssue(p);
+    if (issue) return issue;
+    const last = await tx
+      .selectFrom("site_page_version")
+      .select((e) => e.fn.max("version").as("v"))
+      .where("page_id", "=", p.id)
+      .executeTakeFirst();
+    const version = Number(last?.v ?? 0) + 1;
+    const at = b.at;
+    // a post with no date takes the day it is first published (Việt Nam)
+    const postDate = p.kind === "post" ? (ymd(p.post_date) ?? centerToday(at.getTime())) : null;
+    await tx
+      .insertInto("site_page_version")
+      .values({
+        org_id: p.org_id,
+        page_id: p.id,
+        version,
+        slug: p.slug,
+        title: JSON.stringify(p.title),
+        description: JSON.stringify(p.description),
+        share_image: p.share_image ? JSON.stringify(p.share_image) : null,
+        category_id: p.category_id,
+        post_date: postDate,
+        cover: p.cover ? JSON.stringify(p.cover) : null,
+        excerpt: JSON.stringify(p.excerpt),
+        pinned: p.pinned,
+        event: p.event ? JSON.stringify(p.event) : null,
+        doc: JSON.stringify(p.doc),
+        published_by: who.id,
+        published_name: who.name,
+        published_at: at,
+      })
+      .execute();
+    await tx
+      .updateTable("site_page")
+      .set({
+        version,
+        changed: false,
+        ...(p.kind === "post" && !p.post_date ? { post_date: postDate } : {}),
+        ...clearReview,
+      })
+      .where("id", "=", p.id)
+      .execute();
+    await logReview(tx, p.org_id, p.id, "approved", who, at, version, b.note);
+    return { version };
+  });
+  // …or sends it back with a note (required)
+  step("request-changes", "publish", async (tx, who, p, b) => {
+    if (p.review_state !== "review") return "not_in_review";
+    if (p.review_by === who.id) return "own_submission";
+    if (!b.note) return "note_required";
+    const at = b.at;
+    await tx
+      .updateTable("site_page")
+      .set({
+        review_state: "changes",
+        review_by: who.id,
+        review_name: who.name,
+        review_at: at,
+        review_note: b.note,
+      })
+      .where("id", "=", p.id)
+      .execute();
+    await logReview(tx, p.org_id, p.id, "changes", who, at, null, b.note);
+    return {};
   });
 
   app.secured("POST", "/v1/site/pages/:id/unpublish", async (caller, req, reply) => {
     const id = String((req.params as { id: string }).id);
     if (!UUID.test(id)) return reply.code(404).send({ ok: false, reason: "not_found" });
-    return write(caller, "POST /v1/site/pages/:id/unpublish", { id }, { page: id }, async (tx) => {
-      const n = await tx
-        .updateTable("site_page")
-        .set({ version: null, changed: true })
-        .where("id", "=", id)
-        .executeTakeFirst();
-      return Number(n.numUpdatedRows) ? {} : "not_found";
-    });
+    return write(
+      caller,
+      "POST /v1/site/pages/:id/unpublish",
+      { id },
+      { page: id },
+      async (tx, name) => {
+        const p = await lockPage(tx, id);
+        if (!p) return "not_found";
+        if (p.version === null) return {};
+        await tx
+          .updateTable("site_page")
+          .set({ version: null, changed: true })
+          .where("id", "=", id)
+          .execute();
+        await logReview(
+          tx,
+          p.org_id,
+          id,
+          "unpublished",
+          { id: caller.ctx.principalId, name },
+          new Date(caller.now()),
+          p.version,
+          null,
+        );
+        return {};
+      },
+      "publish",
+    );
   });
 
   app.secured("POST", "/v1/site/pages/:id/restore", async (caller, req, reply) => {
@@ -647,6 +872,8 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           .where("version", "=", version)
           .executeTakeFirst();
         if (!v) return "not_found";
+        const cur = await lockPage(tx, id);
+        if (cur?.review_state === "review") return "in_review";
         const taken = await tx
           .selectFrom("site_page")
           .select("id")
@@ -683,12 +910,24 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
   app.secured("DELETE", "/v1/site/pages/:id", async (caller, req, reply) => {
     const id = String((req.params as { id: string }).id);
     if (!UUID.test(id)) return reply.code(404).send({ ok: false, reason: "not_found" });
-    return write(caller, "DELETE /v1/site/pages/:id", { id }, { page: id }, async (tx) => {
-      const s = await tx.selectFrom("site").select("settings").executeTakeFirst();
-      if ((s?.settings as SiteSettings | undefined)?.homeId === id) return "home_page";
-      const n = await tx.deleteFrom("site_page").where("id", "=", id).executeTakeFirst();
-      return Number(n.numDeletedRows) ? {} : "not_found";
-    });
+    return write(
+      caller,
+      "DELETE /v1/site/pages/:id",
+      { id },
+      { page: id },
+      async (tx) => {
+        const s = await tx.selectFrom("site").select("settings").executeTakeFirst();
+        if ((s?.settings as SiteSettings | undefined)?.homeId === id) return "home_page";
+        const n = await tx.deleteFrom("site_page").where("id", "=", id).executeTakeFirst();
+        return Number(n.numDeletedRows) ? {} : "not_found";
+      },
+      // a page visitors see goes away at once: a publisher's call
+      async (tx) =>
+        (await tx.selectFrom("site_page").select("version").where("id", "=", id).executeTakeFirst())
+          ?.version != null
+          ? "publish"
+          : "edit",
+    );
   });
 
   // ── rendering ───────────────────────────────────────────────────────────────────────────
@@ -817,47 +1056,54 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     const list = B.data.categories;
     if (new Set(list.map((c) => c.slug)).size !== list.length)
       return reply.code(422).send({ ok: false, reason: "duplicate" });
-    return write(caller, "PUT /v1/site/categories", B.data, { site: "categories" }, async (tx) => {
-      const have = await tx.selectFrom("site_category").select("id").execute();
-      const keep = new Set(list.map((c) => c.id).filter(Boolean));
-      const gone = have.map((h) => h.id).filter((h) => !keep.has(h));
-      if (list.some((c) => c.id && !have.some((h) => h.id === c.id))) return "not_found";
-      if (gone.length) {
-        await tx
-          .updateTable("site_page")
-          .set({ category_id: null })
-          .where("category_id", "in", gone)
-          .execute();
-        await tx.deleteFrom("site_category").where("id", "in", gone).execute();
-      }
-      // slugs move in two steps so that swapping two is possible
-      for (const c of list.filter((c) => c.id))
-        await tx
-          .updateTable("site_category")
-          .set({ slug: `tmp-${c.id}` })
-          .where("id", "=", c.id!)
-          .execute();
-      for (const [i, c] of list.entries()) {
-        if (c.id)
+    return write(
+      caller,
+      "PUT /v1/site/categories",
+      B.data,
+      { site: "categories" },
+      async (tx) => {
+        const have = await tx.selectFrom("site_category").select("id").execute();
+        const keep = new Set(list.map((c) => c.id).filter(Boolean));
+        const gone = have.map((h) => h.id).filter((h) => !keep.has(h));
+        if (list.some((c) => c.id && !have.some((h) => h.id === c.id))) return "not_found";
+        if (gone.length) {
+          await tx
+            .updateTable("site_page")
+            .set({ category_id: null })
+            .where("category_id", "in", gone)
+            .execute();
+          await tx.deleteFrom("site_category").where("id", "in", gone).execute();
+        }
+        // slugs move in two steps so that swapping two is possible
+        for (const c of list.filter((c) => c.id))
           await tx
             .updateTable("site_category")
-            .set({ slug: c.slug, name: JSON.stringify(c.name), sort: i })
-            .where("id", "=", c.id)
+            .set({ slug: `tmp-${c.id}` })
+            .where("id", "=", c.id!)
             .execute();
-        else
-          await tx
-            .insertInto("site_category")
-            .values({
-              org_id: caller.ctx.orgId,
-              id: randomUUID(),
-              slug: c.slug,
-              name: JSON.stringify(c.name),
-              sort: i,
-            })
-            .execute();
-      }
-      return {};
-    });
+        for (const [i, c] of list.entries()) {
+          if (c.id)
+            await tx
+              .updateTable("site_category")
+              .set({ slug: c.slug, name: JSON.stringify(c.name), sort: i })
+              .where("id", "=", c.id)
+              .execute();
+          else
+            await tx
+              .insertInto("site_category")
+              .values({
+                org_id: caller.ctx.orgId,
+                id: randomUUID(),
+                slug: c.slug,
+                name: JSON.stringify(c.name),
+                sort: i,
+              })
+              .execute();
+        }
+        return {};
+      },
+      "publish",
+    );
   });
 
   // staff: a link (10 minutes) to the draft of a page as visitors would see it — a real page,
@@ -1301,7 +1547,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
   // ── WS-3: registrations (staff) ───────────────────────────────────────────────────────────
   app.secured("GET", "/v1/site/events/:id/registrations", async (caller, req, reply) => {
     const id = String((req.params as { id: string }).id);
-    if (!may(caller)) return reply.code(403).send({ error: "access_policy" });
+    if (!mayRegs(caller)) return reply.code(403).send({ error: "access_policy" });
     if (!UUID.test(id)) return reply.code(404).send({ error: "not_found" });
     const out = await caller.tenant(async (tx): Promise<SiteRegistrations | null> => {
       const p = await tx
@@ -1361,6 +1607,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           .executeTakeFirst();
         return Number(n.numUpdatedRows) ? {} : "not_found";
       },
+      "regs",
     );
   });
 
@@ -1376,6 +1623,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         const n = await tx.deleteFrom("site_registration").where("id", "=", id).executeTakeFirst();
         return Number(n.numDeletedRows) ? {} : "not_found";
       },
+      "regs",
     );
   });
 

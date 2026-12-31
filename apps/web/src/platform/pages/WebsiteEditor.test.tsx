@@ -35,6 +35,9 @@ const page: SitePage = {
   updatedBy: "Sam",
   updatedAt: "2026-12-31T01:00:00Z",
   versions: [],
+  review: null,
+  reviews: [],
+  publishBlock: "no_permission",
 };
 const site = {
   slug: "nova-learning",
@@ -53,6 +56,7 @@ const site = {
   ],
   brand: { primary: null, accent: null, hasLogo: false, name: "Nova" },
   canEdit: true,
+  canPublish: false,
 } as unknown as SiteView;
 
 describe("WebsiteEditor", () => {
@@ -92,8 +96,8 @@ describe("WebsiteEditor", () => {
         },
       }),
     );
-    await u.click(screen.getByRole("button", { name: "Công bố" }));
-    expect(step).toHaveBeenCalledWith(expect.anything(), "p1", "publish", {});
+    await u.click(screen.getByRole("button", { name: "Gửi duyệt" }));
+    expect(step).toHaveBeenCalledWith(expect.anything(), "p1", "submit", { rev: 3 });
   });
 
   it("an event page: set the places, add a form block with a catalog course, save", async () => {
@@ -158,5 +162,52 @@ describe("WebsiteEditor", () => {
         },
       }),
     );
+  });
+
+  it("a publisher reads a draft in review, asks for changes or publishes it", async () => {
+    vi.spyOn(platformApi, "sitePage").mockResolvedValue({
+      ...page,
+      review: { state: "review", by: "Thảo", at: "2026-12-31T03:00:00Z", note: "Xem giúp" },
+      reviews: [
+        {
+          action: "submitted",
+          by: "Thảo",
+          at: "2026-12-31T03:00:00Z",
+          version: null,
+          note: "Xem giúp",
+        },
+      ],
+      publishBlock: null,
+    });
+    vi.spyOn(platformApi, "site").mockResolvedValue({ ...site, canPublish: true } as SiteView);
+    const step = vi.spyOn(platformApi, "sitePageStep").mockResolvedValue({ ok: true, version: 1 });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website/pages/p1"]}>
+            <Routes>
+              <Route path="/website/pages/:id" element={<WebsiteEditor />} />
+            </Routes>
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const u = userEvent.setup();
+    expect(await screen.findByText(/Đang chờ duyệt: Thảo gửi/)).toBeTruthy();
+    // locked: no saving, no sending again
+    expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Thêm khối/ }).matches(":disabled")).toBe(true);
+    await u.click(screen.getByRole("button", { name: "Yêu cầu sửa" }));
+    expect(
+      (screen.getByRole("button", { name: "Gửi lại cho người soạn" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await u.type(screen.getByRole("textbox", { name: /Cần sửa gì/ }), "Thêm bản tiếng Anh");
+    await u.click(screen.getByRole("button", { name: "Gửi lại cho người soạn" }));
+    expect(step).toHaveBeenCalledWith(expect.anything(), "p1", "request-changes", {
+      note: "Thêm bản tiếng Anh",
+    });
+    await u.click(screen.getByRole("button", { name: "Duyệt & công bố" }));
+    expect(step).toHaveBeenCalledWith(expect.anything(), "p1", "approve", { rev: 3 });
   });
 });

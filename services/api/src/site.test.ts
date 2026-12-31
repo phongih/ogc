@@ -20,6 +20,7 @@ const SECRET = "site-test-secret-0123456789abcdef";
 const NOW = Date.parse("2026-12-31T05:00:00Z");
 const SAM = "iios-principal-staff-1";
 const TARA = "iios-principal-teacher-1";
+const OLIVIA = "iios-principal-admin-1";
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
@@ -96,6 +97,12 @@ describe.skipIf(!hasPg)("api — the school website", () => {
         },
         ...(body !== undefined ? { payload: body as object } : {}),
       });
+  };
+  /** WS-5: Sam sends the draft for review, Olivia (another person) publishes it */
+  const publish = async (id: string) => {
+    const sub = await (await as(SAM))("POST", `/v1/site/pages/${id}/submit`, {});
+    if (sub.statusCode !== 200) return sub;
+    return (await as(OLIVIA))("POST", `/v1/site/pages/${id}/approve`, {});
   };
   const pub = (url: string) =>
     api.inject({ method: "GET", url, headers: { host: "app.ogc.eduos.vn" } });
@@ -235,15 +242,15 @@ describe.skipIf(!hasPg)("api — the school website", () => {
       },
       ok.rev,
     );
-    expect((await sam("POST", `/v1/site/pages/${home.id}/publish`, {})).json()).toMatchObject({
+    expect((await publish(home.id)).json()).toMatchObject({
       reason: "blocks_with_errors",
     });
     await put(doc, ok.rev + 1);
-    expect((await sam("POST", `/v1/site/pages/${home.id}/publish`, {})).json()).toMatchObject({
+    expect((await publish(home.id)).json()).toMatchObject({
       ok: true,
       version: 1,
     });
-    expect((await sam("POST", `/v1/site/pages/${about.id}/publish`, {})).statusCode).toBe(200);
+    expect((await publish(about.id)).statusCode).toBe(200);
     // live, with English
     const s = (await sam("GET", "/v1/site")).json() as SiteView;
     const settings: SiteSettings = {
@@ -304,7 +311,7 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     expect((await pub("/s/nova-learning")).body).toContain(
       "Welcome to Nova".replace("Welcome to Nova", "Chào mừng"),
     );
-    expect((await sam("POST", `/v1/site/pages/${home.id}/publish`, {})).json()).toMatchObject({
+    expect((await publish(home.id)).json()).toMatchObject({
       version: 2,
     });
     expect(
@@ -389,7 +396,7 @@ describe.skipIf(!hasPg)("api — the school website", () => {
       ).statusCode,
     ).toBe(422);
     expect((await sam("PUT", `/v1/site/pages/${post.id}`, body)).statusCode).toBe(200);
-    expect((await sam("POST", `/v1/site/pages/${post.id}/publish`, {})).statusCode).toBe(200);
+    expect((await publish(post.id)).statusCode).toBe(200);
     // the date shown is the day of the first publishing (Việt Nam)
     expect(((await sam("GET", `/v1/site/pages/${post.id}`)).json() as SitePage).postDate).toBe(
       "2026-12-31",
@@ -412,7 +419,7 @@ describe.skipIf(!hasPg)("api — the school website", () => {
       excerpt: { vi: "", en: "" },
       rev: o0.rev,
     });
-    await sam("POST", `/v1/site/pages/${old.id}/publish`, {});
+    await publish(old.id);
     // the site is live from the first test; the news list, newest first
     const list = await pub("/s/nova-learning/tin-tuc");
     expect(list.statusCode).toBe(200);
@@ -455,7 +462,7 @@ describe.skipIf(!hasPg)("api — the school website", () => {
         ],
       },
     });
-    await sam("POST", `/v1/site/pages/${home.id}/publish`, {});
+    await publish(home.id);
     const hb = (await pub("/s/nova-learning")).body;
     expect(hb).toContain("Lễ khai giảng");
     expect(hb).not.toContain("Nghỉ Tết");
@@ -532,7 +539,7 @@ describe.skipIf(!hasPg)("api — the school website", () => {
         })
       ).statusCode,
     ).toBe(200);
-    await sam("POST", `/v1/site/pages/${home.id}/publish`, {});
+    await publish(home.id);
     const html = (await pub("/s/nova-learning")).body;
     expect(html).toContain('data-url="/v1/public/site/nova-learning/forms"');
     const form = (body: object, ip = "203.0.113.9") =>
@@ -603,7 +610,7 @@ describe.skipIf(!hasPg)("api — the school website", () => {
       400,
     );
     expect((await put({})).statusCode).toBe(200);
-    await sam("POST", `/v1/site/pages/${ev.id}/publish`, {});
+    await publish(ev.id);
     expect((await pub("/s/nova-learning/su-kien")).body).toContain(
       'href="/s/nova-learning/su-kien/open-day"',
     );
@@ -662,11 +669,159 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     // closed: no more registrations
     const e1 = (await sam("GET", `/v1/site/pages/${ev.id}`)).json() as SitePage;
     await put({ rev: e1.rev, event: { ...event, open: false } });
-    await sam("POST", `/v1/site/pages/${ev.id}/publish`, {});
+    await publish(ev.id);
     expect((await reg({ ...r1, learnerName: "Bé Dung" }, "198.51.100.4")).json()).toMatchObject({
       ok: false,
       message: "Đã đóng đăng ký.",
     });
     expect((await pub("/s/nova-learning/su-kien/open-day")).body).toContain("Đã đóng đăng ký");
+  });
+
+  it("WS-5: writers send for review; another person with site:publish publishes or asks for changes", async () => {
+    const olivia = await as(OLIVIA);
+    const roles = (r: string[]) =>
+      olivia("PUT", `/v1/access/staff/${SAM}/roles`, { roles: r }).then((x) => x.json());
+    try {
+      expect(await roles(["marketing_content"])).toMatchObject({ ok: true });
+      const sam = await as(SAM);
+      const v = (await sam("GET", "/v1/site")).json() as SiteView;
+      expect(v).toMatchObject({ canEdit: true, canPublish: false });
+      // what visitors see at once is a publisher's call
+      expect((await sam("PUT", "/v1/site", v.settings)).statusCode).toBe(403);
+      expect((await sam("PUT", "/v1/site/categories", { categories: [] })).statusCode).toBe(403);
+      const id = (
+        (
+          await sam("POST", "/v1/site/pages", {
+            slug: "tuyen-sinh-2027",
+            title: { vi: "Tuyển sinh 2027", en: "" },
+          })
+        ).json() as { id: string }
+      ).id;
+      const page = () => sam("GET", `/v1/site/pages/${id}`).then((r) => r.json() as SitePage);
+      const p0 = await page();
+      expect(p0).toMatchObject({ review: null, reviews: [], publishBlock: "no_permission" });
+      const body = {
+        slug: p0.slug,
+        title: p0.title,
+        description: p0.description,
+        shareImage: null,
+        doc: {
+          v: 1,
+          blocks: [
+            { id: "h", kind: "heading", text: { vi: "Mở đơn", en: "" }, level: 2, align: "left" },
+          ],
+        },
+        rev: p0.rev,
+        categoryId: null,
+        postDate: null,
+        cover: null,
+        excerpt: { vi: "", en: "" },
+        pinned: false,
+      };
+      const saved = (await sam("PUT", `/v1/site/pages/${id}`, body)).json() as { rev: number };
+      expect(
+        (await sam("POST", `/v1/site/pages/${id}/submit`, { rev: saved.rev, note: "Xem giúp" }))
+          .statusCode,
+      ).toBe(200);
+      // locked while in review
+      expect(
+        (await sam("PUT", `/v1/site/pages/${id}`, { ...body, rev: saved.rev })).json(),
+      ).toMatchObject({ reason: "in_review" });
+      expect((await sam("POST", `/v1/site/pages/${id}/approve`, {})).statusCode).toBe(403);
+      expect(
+        ((await sam("GET", "/v1/site")).json() as SiteView).pages.find((x) => x.id === id)?.review,
+      ).toMatchObject({
+        state: "review",
+        note: "Xem giúp",
+      });
+      // the publisher sends it back with a note (required)
+      const o = (await olivia("GET", `/v1/site/pages/${id}`)).json() as SitePage;
+      expect(o.publishBlock).toBeNull();
+      expect(
+        (await olivia("POST", `/v1/site/pages/${id}/request-changes`, {})).json(),
+      ).toMatchObject({ reason: "note_required" });
+      expect(
+        (
+          await olivia("POST", `/v1/site/pages/${id}/request-changes`, {
+            note: "Thêm bản tiếng Anh",
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect((await page()).review).toMatchObject({ state: "changes", note: "Thêm bản tiếng Anh" });
+      const r2 = (
+        await sam("PUT", `/v1/site/pages/${id}`, {
+          ...body,
+          title: { vi: "Tuyển sinh 2027", en: "Admissions 2027" },
+          rev: saved.rev,
+        })
+      ).json() as { rev: number };
+      expect((await sam("POST", `/v1/site/pages/${id}/submit`, { rev: r2.rev })).statusCode).toBe(
+        200,
+      );
+      expect(
+        (await olivia("POST", `/v1/site/pages/${id}/approve`, { rev: r2.rev })).json(),
+      ).toMatchObject({ ok: true, version: 1 });
+      const p1 = await page();
+      expect(p1).toMatchObject({ status: "published", review: null });
+      expect(p1.reviews.map((x) => x.action)).toEqual([
+        "approved",
+        "submitted",
+        "changes",
+        "submitted",
+      ]);
+      // nothing new to send
+      expect((await sam("POST", `/v1/site/pages/${id}/submit`, {})).json()).toMatchObject({
+        reason: "nothing_to_publish",
+      });
+      // a live page is hidden or deleted by a publisher only
+      expect((await sam("POST", `/v1/site/pages/${id}/unpublish`, {})).statusCode).toBe(403);
+      expect((await sam("DELETE", `/v1/site/pages/${id}`)).statusCode).toBe(403);
+      // nobody publishes what they sent themselves
+      await olivia("PUT", `/v1/site/pages/${id}`, { ...body, rev: r2.rev });
+      expect((await olivia("POST", `/v1/site/pages/${id}/submit`, {})).statusCode).toBe(200);
+      expect(((await olivia("GET", `/v1/site/pages/${id}`)).json() as SitePage).publishBlock).toBe(
+        "own_submission",
+      );
+      expect((await olivia("POST", `/v1/site/pages/${id}/approve`, {})).json()).toMatchObject({
+        reason: "own_submission",
+      });
+      // withdrawn, it is a draft again
+      expect((await sam("POST", `/v1/site/pages/${id}/withdraw`, {})).statusCode).toBe(200);
+      expect((await page()).review).toBeNull();
+      expect((await olivia("POST", `/v1/site/pages/${id}/unpublish`, {})).statusCode).toBe(200);
+      expect((await page()).reviews[0]).toMatchObject({ action: "unpublished", version: 1 });
+      // the history is fixed
+      const su = new pg.Client({ connectionString: t.ownerUrl });
+      await su.connect();
+      try {
+        await su.query("begin");
+        await su.query("select set_config('app.org_id', $1, true)", [NOVA]);
+        await expect(
+          su.query("update site_page_review set note = 'x' where page_id = $1", [id]),
+        ).rejects.toThrow(/fixed/);
+      } finally {
+        await su.query("rollback").catch(() => {});
+        await su.end();
+      }
+      // an admissions counsellor sees an event's registrations, not the website
+      const ev = (
+        (
+          await olivia("POST", "/v1/site/pages", {
+            slug: "ngay-hoi-ws5",
+            title: { vi: "Ngày hội", en: "" },
+            kind: "event",
+          })
+        ).json() as { id: string }
+      ).id;
+      expect(await roles(["admissions_counselor"])).toMatchObject({ ok: true });
+      const ad = await as(SAM);
+      expect((await ad("GET", "/v1/site")).statusCode).toBe(403);
+      expect((await ad("GET", `/v1/site/events/${ev}/registrations`)).statusCode).toBe(200);
+      // the marketing manager publishes
+      expect(await roles(["marketing_manager"])).toMatchObject({ ok: true });
+      expect(((await (await as(SAM))("GET", "/v1/site")).json() as SiteView).canPublish).toBe(true);
+    } finally {
+      await roles(["school_admin"]);
+    }
   });
 });

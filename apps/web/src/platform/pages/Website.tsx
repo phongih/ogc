@@ -155,6 +155,7 @@ export function WebsitePage() {
           </a>
         ) : null}
       </div>
+      <ReviewQueue v={v} />
       {tab === "pages" ? (
         <Pages v={v} />
       ) : tab === "news" ? (
@@ -221,10 +222,14 @@ function Pages({
   };
   const slugOk = SITE_SLUG.test(slug) && !SITE_RESERVED.includes(slug);
   const [cat, setCat] = useState<string>("all");
+  const [waiting, setWaiting] = useState(false);
+  const inReview = v.pages.filter((p) => p.kind === kind && p.review?.state === "review").length;
   const list = v.pages
     .filter(
       (p) =>
-        p.kind === kind && (cat === "all" || (cat === "" ? !p.categoryId : p.categoryId === cat)),
+        p.kind === kind &&
+        (cat === "all" || (cat === "" ? !p.categoryId : p.categoryId === cat)) &&
+        (!waiting || p.review?.state === "review"),
     )
     .sort((a, b) =>
       kind === "event"
@@ -246,6 +251,20 @@ function Pages({
           {kind === "post" ? t("Posts") : kind === "event" ? t("Events") : t("Pages")}
         </h2>
         <span className="flex-1" />
+        {inReview || waiting ? (
+          <button
+            type="button"
+            aria-pressed={waiting}
+            onClick={() => setWaiting(!waiting)}
+            className={`rounded-full border px-3 py-1 text-xs ${
+              waiting
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface text-muted"
+            }`}
+          >
+            {t("Waiting for review ({n})", { n: inReview })}
+          </button>
+        ) : null}
         {!adding ? (
           <Button
             onClick={() => {
@@ -402,7 +421,24 @@ function Pages({
                     },
                   )}
                 </span>
+                {p.review ? (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] ${
+                      p.review.state === "review"
+                        ? "bg-brand-weak text-brand"
+                        : "bg-danger-weak text-danger"
+                    }`}
+                    title={p.review.note ?? undefined}
+                  >
+                    {t(p.review.state === "review" ? "Waiting for review" : "Changes asked")}
+                  </span>
+                ) : null}
               </div>
+              {p.review?.state === "changes" && p.review.note ? (
+                <p className="mt-1 line-clamp-2 text-xs text-danger">
+                  {p.review.by}: {p.review.note}
+                </p>
+              ) : null}
               <div className="mt-2 flex flex-wrap gap-3 text-xs">
                 <Link to={`/website/pages/${p.id}`} className="underline">
                   {t("Edit")}
@@ -416,7 +452,7 @@ function Pages({
                     {t("Registrations")}
                   </button>
                 ) : null}
-                {!p.home && kind === "page" ? (
+                {!p.home && kind === "page" && v.canPublish ? (
                   <button type="button" className="underline" onClick={() => setHome(p.id)}>
                     {t("Make it the home page")}
                   </button>
@@ -433,7 +469,7 @@ function Pages({
                 >
                   {t("Copy")}
                 </button>
-                {!p.home ? (
+                {!p.home && (p.version === null || v.canPublish) ? (
                   <button
                     type="button"
                     className="text-danger underline"
@@ -502,271 +538,284 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
               ))}
             </div>
           </div>
-          {part === "menu" ? (
-            <>
-              <Card>
-                <h3 className="font-semibold">{t("Menu")}</h3>
-                <p className="text-xs text-muted">
-                  {t(
-                    "Items at the top of every page; an item may open a short list. Links to pages that are not published are left out.",
-                  )}
-                </p>
-                <div className="mt-2">
-                  <ItemList
-                    items={d.menu}
-                    max={SITE_LIMITS.menu}
-                    make={() => ({ label: txt(), href: "", children: [] })}
-                    onChange={(menu) => edit((x) => ({ ...x, menu }))}
-                    addLabel="Add a menu item"
-                    render={(m, setM) => (
-                      <>
-                        <TxtField
-                          label="Label"
-                          value={m.label}
-                          max={60}
-                          onChange={(label) => setM({ ...m, label })}
-                        />
-                        <LinkField value={m.href} onChange={(href) => setM({ ...m, href })} />
-                        <div className="sm:col-span-2">
-                          <p className="text-xs text-muted">{t("Under it")}</p>
-                          <ItemList
-                            items={m.children}
-                            max={SITE_LIMITS.menuChildren}
-                            make={() => ({ label: txt(), href: "" })}
-                            onChange={(children) => setM({ ...m, children })}
-                            addLabel="Add an item under it"
-                            render={(k, setK) => (
-                              <>
-                                <TxtField
-                                  label="Label"
-                                  value={k.label}
-                                  max={60}
-                                  onChange={(label) => setK({ ...k, label })}
-                                />
-                                <LinkField
-                                  value={k.href}
-                                  onChange={(href) => setK({ ...k, href })}
-                                />
-                              </>
-                            )}
-                          />
-                        </div>
-                      </>
+          <fieldset disabled={!v.canPublish} className="min-w-0 space-y-3">
+            {part === "menu" ? (
+              <>
+                <Card>
+                  <h3 className="font-semibold">{t("Menu")}</h3>
+                  <p className="text-xs text-muted">
+                    {t(
+                      "Items at the top of every page; an item may open a short list. Links to pages that are not published are left out.",
                     )}
-                  />
-                </div>
-              </Card>
-              <Card>
-                <h3 className="font-semibold">{t("Button at the top right")}</h3>
-                {d.menuCta ? (
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    <TxtField
-                      label="Button label"
-                      value={d.menuCta.label}
-                      onChange={(label) =>
-                        edit((x) => ({ ...x, menuCta: { ...x.menuCta!, label } }))
-                      }
+                  </p>
+                  <div className="mt-2">
+                    <ItemList
+                      items={d.menu}
+                      max={SITE_LIMITS.menu}
+                      make={() => ({ label: txt(), href: "", children: [] })}
+                      onChange={(menu) => edit((x) => ({ ...x, menu }))}
+                      addLabel="Add a menu item"
+                      render={(m, setM) => (
+                        <>
+                          <TxtField
+                            label="Label"
+                            value={m.label}
+                            max={60}
+                            onChange={(label) => setM({ ...m, label })}
+                          />
+                          <LinkField value={m.href} onChange={(href) => setM({ ...m, href })} />
+                          <div className="sm:col-span-2">
+                            <p className="text-xs text-muted">{t("Under it")}</p>
+                            <ItemList
+                              items={m.children}
+                              max={SITE_LIMITS.menuChildren}
+                              make={() => ({ label: txt(), href: "" })}
+                              onChange={(children) => setM({ ...m, children })}
+                              addLabel="Add an item under it"
+                              render={(k, setK) => (
+                                <>
+                                  <TxtField
+                                    label="Label"
+                                    value={k.label}
+                                    max={60}
+                                    onChange={(label) => setK({ ...k, label })}
+                                  />
+                                  <LinkField
+                                    value={k.href}
+                                    onChange={(href) => setK({ ...k, href })}
+                                  />
+                                </>
+                              )}
+                            />
+                          </div>
+                        </>
+                      )}
                     />
-                    <LinkField
-                      value={d.menuCta.href}
-                      onChange={(href) => edit((x) => ({ ...x, menuCta: { ...x.menuCta!, href } }))}
-                    />
+                  </div>
+                </Card>
+                <Card>
+                  <h3 className="font-semibold">{t("Button at the top right")}</h3>
+                  {d.menuCta ? (
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <TxtField
+                        label="Button label"
+                        value={d.menuCta.label}
+                        onChange={(label) =>
+                          edit((x) => ({ ...x, menuCta: { ...x.menuCta!, label } }))
+                        }
+                      />
+                      <LinkField
+                        value={d.menuCta.href}
+                        onChange={(href) =>
+                          edit((x) => ({ ...x, menuCta: { ...x.menuCta!, href } }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="text-left text-xs text-danger underline"
+                        onClick={() => edit((x) => ({ ...x, menuCta: null }))}
+                      >
+                        {t("Remove the button")}
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       type="button"
-                      className="text-left text-xs text-danger underline"
-                      onClick={() => edit((x) => ({ ...x, menuCta: null }))}
-                    >
-                      {t("Remove the button")}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="mt-2 text-xs underline"
-                    onClick={() =>
-                      edit((x) => ({
-                        ...x,
-                        menuCta: { label: txt("Đăng ký tư vấn", "Enquire"), href: "" },
-                      }))
-                    }
-                  >
-                    + {t("Add a button (e.g. Enquire)")}
-                  </button>
-                )}
-              </Card>
-              <Card>
-                <h3 className="font-semibold">{t("Footer")}</h3>
-                <div className="mt-2">
-                  <TxtField
-                    label="Text in the footer"
-                    value={d.footer}
-                    long
-                    rows={3}
-                    max={600}
-                    onChange={(footer) => edit((x) => ({ ...x, footer }))}
-                  />
-                </div>
-                <p className="mt-1 text-[11px] text-muted">
-                  {t("The footer also shows the contact and social links from Settings.")}
-                </p>
-              </Card>
-            </>
-          ) : (
-            <>
-              <Card>
-                <h3 className="font-semibold">{t("The website")}</h3>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <TxtField
-                    label="Name"
-                    value={d.name}
-                    onChange={(name) => edit((x) => ({ ...x, name }))}
-                  />
-                  <TxtField
-                    label="Tagline"
-                    value={d.tagline}
-                    max={300}
-                    onChange={(tagline) => edit((x) => ({ ...x, tagline }))}
-                  />
-                  {(
-                    [
-                      ["primary", "Main colour", v.brand.primary ?? "#2f6fed"],
-                      ["dark", "Dark colour (top of hero, footer)", "#0c1b35"],
-                    ] as const
-                  ).map(([k, label, def]) => (
-                    <label key={k} className="flex flex-col gap-1">
-                      <span className="text-xs text-muted">{t(label)}</span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={hex(d[k]) ?? def}
-                          onChange={(e) => edit((x) => ({ ...x, [k]: e.target.value }))}
-                          className="h-9 w-12 rounded border border-border"
-                        />
-                        <span className="text-xs text-muted">
-                          {d[k] ?? t("from the Brand page")}
-                        </span>
-                        {d[k] ? (
-                          <button
-                            type="button"
-                            className="text-xs underline"
-                            onClick={() => edit((x) => ({ ...x, [k]: null }))}
-                          >
-                            {t("Reset")}
-                          </button>
-                        ) : null}
-                      </div>
-                    </label>
-                  ))}
-                </div>
-                <p className="mt-2 text-[11px] text-muted">
-                  {t("The logo comes from the Brand page.")}
-                </p>
-              </Card>
-              <Card>
-                <h3 className="font-semibold">{t("Contact and social")}</h3>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <TxtField
-                    label="Address"
-                    value={d.contact.address}
-                    max={300}
-                    onChange={(address) =>
-                      edit((x) => ({ ...x, contact: { ...x.contact, address } }))
-                    }
-                  />
-                  <PlainField
-                    label="Phone"
-                    value={d.contact.phone}
-                    max={40}
-                    onChange={(phone) => edit((x) => ({ ...x, contact: { ...x.contact, phone } }))}
-                  />
-                  <PlainField
-                    label="E-mail"
-                    value={d.contact.email}
-                    max={120}
-                    type="email"
-                    onChange={(email) => edit((x) => ({ ...x, contact: { ...x.contact, email } }))}
-                  />
-                  <PlainField
-                    label="Zalo"
-                    value={d.contact.zalo}
-                    max={40}
-                    onChange={(zalo) => edit((x) => ({ ...x, contact: { ...x.contact, zalo } }))}
-                  />
-                  {(["facebook", "youtube", "zalo", "instagram", "tiktok"] as const).map((k) => (
-                    <PlainField
-                      key={k}
-                      label={
-                        {
-                          facebook: "Facebook",
-                          youtube: "YouTube",
-                          zalo: "Zalo OA",
-                          instagram: "Instagram",
-                          tiktok: "TikTok",
-                        }[k]
+                      className="mt-2 text-xs underline"
+                      onClick={() =>
+                        edit((x) => ({
+                          ...x,
+                          menuCta: { label: txt("Đăng ký tư vấn", "Enquire"), href: "" },
+                        }))
                       }
-                      value={d.social[k]}
+                    >
+                      + {t("Add a button (e.g. Enquire)")}
+                    </button>
+                  )}
+                </Card>
+                <Card>
+                  <h3 className="font-semibold">{t("Footer")}</h3>
+                  <div className="mt-2">
+                    <TxtField
+                      label="Text in the footer"
+                      value={d.footer}
+                      long
+                      rows={3}
+                      max={600}
+                      onChange={(footer) => edit((x) => ({ ...x, footer }))}
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted">
+                    {t("The footer also shows the contact and social links from Settings.")}
+                  </p>
+                </Card>
+              </>
+            ) : (
+              <>
+                <Card>
+                  <h3 className="font-semibold">{t("The website")}</h3>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    <TxtField
+                      label="Name"
+                      value={d.name}
+                      onChange={(name) => edit((x) => ({ ...x, name }))}
+                    />
+                    <TxtField
+                      label="Tagline"
+                      value={d.tagline}
                       max={300}
-                      placeholder="https://…"
-                      onChange={(u) => edit((x) => ({ ...x, social: { ...x.social, [k]: u } }))}
+                      onChange={(tagline) => edit((x) => ({ ...x, tagline }))}
                     />
-                  ))}
-                </div>
-              </Card>
-              <Card>
-                <h3 className="font-semibold">{t("Google and sharing")}</h3>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <TxtField
-                    label="Description (when a page has none)"
-                    value={d.seo.description}
-                    long
-                    rows={3}
-                    max={300}
-                    onChange={(description) =>
-                      edit((x) => ({ ...x, seo: { ...x.seo, description } }))
-                    }
-                  />
-                  <ImageField
-                    label="Image when shared (Zalo, Facebook)"
-                    value={d.seo.image}
-                    onChange={(image) => edit((x) => ({ ...x, seo: { ...x.seo, image } }))}
-                  />
-                </div>
-              </Card>
-              <Card>
-                <h3 className="font-semibold">{t("Languages and visitors")}</h3>
-                <div className="mt-2 space-y-2 text-sm">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={d.english}
-                      onChange={(e) => edit((x) => ({ ...x, english: e.target.checked }))}
+                    {(
+                      [
+                        ["primary", "Main colour", v.brand.primary ?? "#2f6fed"],
+                        ["dark", "Dark colour (top of hero, footer)", "#0c1b35"],
+                      ] as const
+                    ).map(([k, label, def]) => (
+                      <label key={k} className="flex flex-col gap-1">
+                        <span className="text-xs text-muted">{t(label)}</span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={hex(d[k]) ?? def}
+                            onChange={(e) => edit((x) => ({ ...x, [k]: e.target.value }))}
+                            className="h-9 w-12 rounded border border-border"
+                          />
+                          <span className="text-xs text-muted">
+                            {d[k] ?? t("from the Brand page")}
+                          </span>
+                          {d[k] ? (
+                            <button
+                              type="button"
+                              className="text-xs underline"
+                              onClick={() => edit((x) => ({ ...x, [k]: null }))}
+                            >
+                              {t("Reset")}
+                            </button>
+                          ) : null}
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted">
+                    {t("The logo comes from the Brand page.")}
+                  </p>
+                </Card>
+                <Card>
+                  <h3 className="font-semibold">{t("Contact and social")}</h3>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    <TxtField
+                      label="Address"
+                      value={d.contact.address}
+                      max={300}
+                      onChange={(address) =>
+                        edit((x) => ({ ...x, contact: { ...x.contact, address } }))
+                      }
                     />
-                    {t("English pages (/en/…); an empty English text shows the Vietnamese one")}
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={d.live}
-                      disabled={!v.slug}
-                      onChange={(e) => edit((x) => ({ ...x, live: e.target.checked }))}
+                    <PlainField
+                      label="Phone"
+                      value={d.contact.phone}
+                      max={40}
+                      onChange={(phone) =>
+                        edit((x) => ({ ...x, contact: { ...x.contact, phone } }))
+                      }
                     />
-                    {t("Live: visitors see the published pages")}
-                  </label>
-                  {v.slug ? (
-                    <p className="text-xs text-muted">
-                      {t("Address")}: app.ogc.eduos.vn/s/{v.slug}
-                    </p>
-                  ) : null}
-                </div>
-              </Card>
-            </>
-          )}
+                    <PlainField
+                      label="E-mail"
+                      value={d.contact.email}
+                      max={120}
+                      type="email"
+                      onChange={(email) =>
+                        edit((x) => ({ ...x, contact: { ...x.contact, email } }))
+                      }
+                    />
+                    <PlainField
+                      label="Zalo"
+                      value={d.contact.zalo}
+                      max={40}
+                      onChange={(zalo) => edit((x) => ({ ...x, contact: { ...x.contact, zalo } }))}
+                    />
+                    {(["facebook", "youtube", "zalo", "instagram", "tiktok"] as const).map((k) => (
+                      <PlainField
+                        key={k}
+                        label={
+                          {
+                            facebook: "Facebook",
+                            youtube: "YouTube",
+                            zalo: "Zalo OA",
+                            instagram: "Instagram",
+                            tiktok: "TikTok",
+                          }[k]
+                        }
+                        value={d.social[k]}
+                        max={300}
+                        placeholder="https://…"
+                        onChange={(u) => edit((x) => ({ ...x, social: { ...x.social, [k]: u } }))}
+                      />
+                    ))}
+                  </div>
+                </Card>
+                <Card>
+                  <h3 className="font-semibold">{t("Google and sharing")}</h3>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    <TxtField
+                      label="Description (when a page has none)"
+                      value={d.seo.description}
+                      long
+                      rows={3}
+                      max={300}
+                      onChange={(description) =>
+                        edit((x) => ({ ...x, seo: { ...x.seo, description } }))
+                      }
+                    />
+                    <ImageField
+                      label="Image when shared (Zalo, Facebook)"
+                      value={d.seo.image}
+                      onChange={(image) => edit((x) => ({ ...x, seo: { ...x.seo, image } }))}
+                    />
+                  </div>
+                </Card>
+                <Card>
+                  <h3 className="font-semibold">{t("Languages and visitors")}</h3>
+                  <div className="mt-2 space-y-2 text-sm">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={d.english}
+                        onChange={(e) => edit((x) => ({ ...x, english: e.target.checked }))}
+                      />
+                      {t("English pages (/en/…); an empty English text shows the Vietnamese one")}
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={d.live}
+                        disabled={!v.slug}
+                        onChange={(e) => edit((x) => ({ ...x, live: e.target.checked }))}
+                      />
+                      {t("Live: visitors see the published pages")}
+                    </label>
+                    {v.slug ? (
+                      <p className="text-xs text-muted">
+                        {t("Address")}: app.ogc.eduos.vn/s/{v.slug}
+                      </p>
+                    ) : null}
+                  </div>
+                </Card>
+              </>
+            )}
+          </fieldset>
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 py-2 backdrop-blur">
             <div className="mx-auto flex max-w-6xl items-center gap-2">
               <span
                 className={`flex-1 text-sm ${msg ? (msg.ok ? "text-success-ink" : "text-danger") : "text-muted"}`}
               >
-                {msg?.text ?? (dirty ? t("Unsaved changes") : t("All saved"))}
+                {msg?.text ??
+                  (!v.canPublish
+                    ? t("Only a person who may publish the website changes this.")
+                    : dirty
+                      ? t("Unsaved changes")
+                      : t("All saved"))}
               </span>
               {dirty ? (
                 <Button
@@ -779,9 +828,11 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
                   {t("Discard")}
                 </Button>
               ) : null}
-              <Button disabled={!dirty} onClick={save}>
-                {t("Save")}
-              </Button>
+              {v.canPublish ? (
+                <Button disabled={!dirty} onClick={save}>
+                  {t("Save")}
+                </Button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -871,9 +922,11 @@ function Categories({ v }: { v: SiteView }) {
           />
         </div>
         <p className="mt-2 text-[11px] text-muted">
-          {t("Removing a category leaves its posts without one.")}
+          {v.canPublish
+            ? t("Removing a category leaves its posts without one.")
+            : t("Only a person who may publish the website changes this.")}
         </p>
-        <div className="mt-2 flex items-center gap-2">
+        <div className={`mt-2 flex items-center gap-2 ${v.canPublish ? "" : "hidden"}`}>
           <Button
             disabled={!dirty || !ok}
             onClick={async () => {
@@ -1068,6 +1121,30 @@ function Registrations({ id }: { id: string }) {
           "Only staff who manage the website see these details. They are erased 12 months after the event.",
         )}
       </p>
+    </Card>
+  );
+}
+
+/** WS-5: what a publisher has to look at (pages, news, events sent by someone else) */
+function ReviewQueue({ v }: { v: SiteView }) {
+  const { t } = useI18n();
+  if (!v.canPublish) return null;
+  const xs = v.pages.filter((p) => p.review?.state === "review");
+  if (!xs.length) return null;
+  return (
+    <Card>
+      <p className="text-sm font-semibold">{t("{n} waiting for review", { n: xs.length })}</p>
+      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {xs.map((p) => (
+          <li key={p.id}>
+            <Link to={`/website/pages/${p.id}`} className="underline">
+              {p.kind === "post" ? "📰 " : p.kind === "event" ? "📅 " : ""}
+              {p.title.vi || p.title.en || p.slug}
+            </Link>
+            <span className="text-xs text-muted"> · {p.review!.by}</span>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

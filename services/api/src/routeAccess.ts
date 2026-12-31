@@ -92,7 +92,8 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
     p: /^\/v1\/site\/(events\/[^/]+\/registrations|registrations\/[^/]+)$/,
     need: ["brand:manage", "admissions:manage"],
   },
-  { p: /^\/v1\/site(\/|$)/, need: ["brand:manage"] },
+  // WS-5: writers (brand:manage) and publishers (site:publish); the handlers tell them apart
+  { p: /^\/v1\/site(\/|$)/, need: ["brand:manage", "site:publish"] },
   { p: /^\/v1\/catalog(\/|$)/, need: ["brand:manage"] },
   { p: /^\/v1\/workforce(\/|$)/, need: ["workforce:manage"] },
   { p: /^\/v1\/engine(\/|$)/, need: ["engine:manage"] },

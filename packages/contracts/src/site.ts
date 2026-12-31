@@ -578,6 +578,24 @@ export interface SitePageSummary {
   updatedBy: string;
   updatedAt: string;
   home: boolean;
+  /** WS-5: waiting for a publisher, or sent back with a note */
+  review: SiteReview | null;
+}
+/** WS-5 (owner 31/12, like Course Studio): editors send a draft for review; a publisher (another
+ *  person) publishes it or asks for changes with a note. While in review the draft is locked. */
+export interface SiteReview {
+  state: "review" | "changes";
+  by: string;
+  at: string;
+  note: string | null;
+}
+export type SiteReviewAction = "submitted" | "withdrawn" | "approved" | "changes" | "unpublished";
+export interface SiteReviewEvent {
+  action: SiteReviewAction;
+  by: string;
+  at: string;
+  version: number | null;
+  note: string | null;
 }
 export interface SiteView {
   /** the school's public address; null: set it on the Brand page first */
@@ -591,7 +609,11 @@ export interface SiteView {
   centers: { id: string; name: string }[];
   /** the brand's colours and logo (defaults) */
   brand: { primary: string | null; accent: string | null; hasLogo: boolean; name: string };
+  /** WS-5: write drafts, send them for review (brand:manage) */
   canEdit: boolean;
+  /** WS-5: publish, ask for changes, hide pages, change the menu, settings and categories
+   *  (site:publish) — what visitors see at once */
+  canPublish: boolean;
 }
 /** WS-3: an event (open day, admissions talk…) with registration */
 export interface SiteEventFields {
@@ -654,6 +676,11 @@ export interface SitePage extends SitePostFields {
   updatedBy: string;
   updatedAt: string;
   versions: { version: number; by: string; at: string }[];
+  /** WS-5 */
+  review: SiteReview | null;
+  reviews: SiteReviewEvent[];
+  /** why the viewer may not publish this draft now (null: they may) */
+  publishBlock: string | null;
 }
 export interface SitePageInput extends SitePostFields {
   slug: string;
