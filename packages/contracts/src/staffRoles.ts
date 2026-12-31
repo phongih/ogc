@@ -62,7 +62,13 @@ export const STAFF_ROLES: StaffRole[] = [
     key: "marketing_manager",
     label: "Marketing Manager",
     department: "Marketing",
-    actions: ["growth:manage", "brand:manage", "site:publish", "partners:manage", "admissions:manage"],
+    actions: [
+      "growth:manage",
+      "brand:manage",
+      "site:publish",
+      "partners:manage",
+      "admissions:manage",
+    ],
   },
   {
     key: "marketing_content",

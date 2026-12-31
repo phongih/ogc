@@ -334,7 +334,6 @@ export interface MyAccessPort {
   myAccess(viewer: IiosGrantedContext): Promise<MyAccess>;
 }
 
-
 /*
  * AR-1 (owner 27/12): role policies — OGC computes a staff member's rules from their department
  * roles and asks IIOS to attach them (IIOS decides who may, and stores them). "Basic" is the policy
@@ -343,4 +342,8 @@ export interface MyAccessPort {
 export const BASIC_POLICY = { name: "Basic (no staff access)", rules: [] as PolicyRule[] } as const;
 export type RolePolicyResult =
   | { ok: true; policyRef: string | null; version: number | null }
-  | { ok: false; reason: "not_admin" | "not_found" | "self" | "not_applicable" | "invalid"; detail?: string };
+  | {
+      ok: false;
+      reason: "not_admin" | "not_found" | "self" | "not_applicable" | "invalid";
+      detail?: string;
+    };
