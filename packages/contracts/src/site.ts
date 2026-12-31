@@ -12,6 +12,7 @@
  *  - links: a page of the site ("page:<slug>"), an anchor ("#…"), https://, mailto:, tel:.
  */
 
+import { richHas, type SiteRichTxt } from "./siteRich.js";
 export type SiteLang = "vi" | "en";
 export const SITE_LANGS: readonly SiteLang[] = ["vi", "en"];
 export interface Txt {
@@ -64,7 +65,9 @@ export interface SiteLink {
 export type SiteBlock = Base &
   (
     | { kind: "heading"; text: Txt; level: 2 | 3; align: "left" | "center" }
-    | { kind: "text"; text: Txt; align: "left" | "center" }
+    /** WS-8: `rich` holds the Tiptap documents (one per language); `text` stays the plain text
+     *  (or, before WS-8, the light markup that is shown) */
+    | { kind: "text"; text: Txt; align: "left" | "center"; rich?: SiteRichTxt }
     | { kind: "callout"; tone: "info" | "tip" | "warning"; title: Txt; text: Txt }
     | { kind: "divider" }
     | { kind: "image"; image: SiteImage | null; alt: Txt; caption: Txt; wide: boolean }
@@ -825,8 +828,11 @@ export function siteBlockIssue(b: SiteBlock): { level: "error" | "empty"; text: 
   const error = (text: string) => ({ level: "error" as const, text });
   switch (b.kind) {
     case "heading":
-    case "text":
       return has(b.text) ? null : empty("Empty: it will not show");
+    case "text":
+      return has(b.text) || richHas(b.rich?.vi) || richHas(b.rich?.en)
+        ? null
+        : empty("Empty: it will not show");
     case "callout":
       return has(b.title) || has(b.text) ? null : empty("Empty: it will not show");
     case "image":

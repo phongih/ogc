@@ -5869,4 +5869,26 @@ export const VI: Record<string, string> = {
     "Đã tạo {n} trang nháp. Thay chữ trong [ngoặc vuông], thêm ảnh rồi Gửi duyệt.",
   "Website style": "Phong cách website",
   "Templates and style": "Mẫu & phong cách",
+  Apply: "Áp dụng",
+  Bold: "In đậm",
+  "Bulleted list": "Danh sách chấm",
+  "Copy the Vietnamese to translate": "Chép bản tiếng Việt để dịch",
+  "Describe the picture (for Google and screen readers)":
+    "Mô tả ảnh (cho Google và trình đọc màn hình)",
+  Italic: "In nghiêng",
+  "No English yet: visitors reading English see the Vietnamese text.":
+    "Chưa có bản tiếng Anh: khách xem tiếng Anh sẽ thấy bản tiếng Việt.",
+  "Numbered list": "Danh sách số",
+  Picture: "Chèn ảnh",
+  Redo: "Làm lại",
+  "Remove link": "Bỏ link",
+  Subheading: "Tiêu đề nhỏ",
+  "Text formatting": "Định dạng văn bản",
+  Underline: "Gạch chân",
+  Undo: "Hoàn tác",
+  "Write here… Use the toolbar for headings, lists, quotes, links and pictures.":
+    "Viết ở đây… Dùng thanh công cụ để thêm tiêu đề, danh sách, trích dẫn, link và ảnh.",
+  "Write the English here…": "Viết bản tiếng Anh ở đây…",
+  Quotation: "Trích dẫn",
+  "Left side": "Trái",
 };

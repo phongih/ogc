@@ -270,7 +270,13 @@ export function ImageField({
   );
 }
 
-function ImagePicker({ onPick, onClose }: { onPick: (i: SiteImage) => void; onClose: () => void }) {
+export function ImagePicker({
+  onPick,
+  onClose,
+}: {
+  onPick: (i: SiteImage) => void;
+  onClose: () => void;
+}) {
   const { t } = useI18n();
   const s = useSignedIn();
   const qc = useQueryClient();

@@ -461,7 +461,16 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
               : null,
           description: JSON.stringify(from?.description ?? { vi: "", en: "" }),
           share_image: from?.share_image ? JSON.stringify(from.share_image) : null,
-          doc: JSON.stringify(from?.doc ?? { v: 1, blocks: [] }),
+          // WS-8: a new post or event starts with its text (the Tiptap editor)
+          doc: JSON.stringify(
+            from?.doc ?? {
+              v: 1,
+              blocks:
+                (b.kind ?? "page") === "page"
+                  ? []
+                  : [{ id: "body", kind: "text", text: { vi: "", en: "" }, align: "left" }],
+            },
+          ),
           version: null,
           created_at: at,
           updated_by: caller.ctx.principalId,
