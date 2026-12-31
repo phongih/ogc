@@ -81,7 +81,7 @@ async function settingsOf(tx: TenantTx): Promise<Map<string, Row>> {
 }
 
 /** The public cards of the organization in scope (published + shown), unranked. */
-async function cardsOf(tx: TenantTx, now: number) {
+export async function cardsOf(tx: TenantTx, now: number) {
   const [settings, courses, centers, classes, tuition] = await Promise.all([
     settingsOf(tx),
     loadCourses(tx),

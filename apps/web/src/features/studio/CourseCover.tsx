@@ -19,7 +19,13 @@ const unsplashHome = (profileUrl: string) => {
 };
 
 /** "Photo by <name> on Unsplash", both linked. */
-export function UnsplashCredit({ author, className = "" }: { author: { name: string; profileUrl: string }; className?: string }) {
+export function UnsplashCredit({
+  author,
+  className = "",
+}: {
+  author: { name: string; profileUrl: string };
+  className?: string;
+}) {
   const t = useT();
   const [before, after] = t("Photo by {name} on Unsplash").split("{name}");
   const home = unsplashHome(author.profileUrl);
@@ -70,10 +76,17 @@ export function CoverArt({
   return (
     <div
       className={`relative overflow-hidden bg-surface-2 ${className}`}
-      style={cover.kind === "unsplash" && cover.color ? { backgroundColor: cover.color } : undefined}
+      style={
+        cover.kind === "unsplash" && cover.color ? { backgroundColor: cover.color } : undefined
+      }
     >
       {src ? (
-        <img src={src} alt={cover.kind === "unsplash" ? (cover.alt ?? "") : ""} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+        <img
+          src={src}
+          alt={cover.kind === "unsplash" ? (cover.alt ?? "") : ""}
+          loading="lazy"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
       ) : null}
       {credit === "text" && cover.kind === "unsplash" ? (
         <span className="absolute bottom-1.5 left-2 max-w-[80%] truncate rounded-full bg-black/45 px-2 py-0.5 text-[10px] text-white/90">
@@ -91,13 +104,34 @@ export function CoverArt({
   );
 }
 
-function LibraryThumb({ covers, id, onPick, onDelete }: { covers: CoverApi; id: string; onPick: () => void; onDelete?: () => void }) {
+export function LibraryThumb({
+  covers,
+  id,
+  onPick,
+  onDelete,
+}: {
+  covers: CoverApi;
+  id: string;
+  onPick: () => void;
+  onDelete?: () => void;
+}) {
   const t = useT();
   const img = useImage(covers, id);
   return (
     <div className="group relative aspect-[16/10] overflow-hidden rounded-xl bg-surface-2">
-      <button type="button" onClick={onPick} className="absolute inset-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label={t("Use this image")}>
-        {img.data ? <img src={img.data} alt="" className="h-full w-full object-cover transition group-hover:scale-105" /> : null}
+      <button
+        type="button"
+        onClick={onPick}
+        className="absolute inset-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        aria-label={t("Use this image")}
+      >
+        {img.data ? (
+          <img
+            src={img.data}
+            alt=""
+            className="h-full w-full object-cover transition group-hover:scale-105"
+          />
+        ) : null}
       </button>
       {onDelete ? (
         <button
@@ -124,7 +158,13 @@ export function CoverPicker({ courseRef, onClose }: { courseRef: string; onClose
   const [chosen, setTab] = useState<Tab | null>(null);
   const lib = useQuery({ queryKey: ["media-library"], queryFn: () => covers.library() });
   // an empty library opens on Unsplash (or Upload)
-  const tab: Tab = chosen ?? (lib.data && lib.data.images.length === 0 ? (lib.data.unsplash ? "unsplash" : "upload") : "library");
+  const tab: Tab =
+    chosen ??
+    (lib.data && lib.data.images.length === 0
+      ? lib.data.unsplash
+        ? "unsplash"
+        : "upload"
+      : "library");
   const set = useMutation({
     mutationFn: (c: Parameters<CoverApi["setCover"]>[1]) => covers.setCover(courseRef, c),
     onSuccess: async (r) => {
@@ -160,7 +200,10 @@ export function CoverPicker({ courseRef, onClose }: { courseRef: string; onClose
   ];
   const failed = set.data && !set.data.ok ? set.data : null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-6" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-6"
+      onClick={onClose}
+    >
       <div
         ref={panel}
         tabIndex={-1}
@@ -193,7 +236,11 @@ export function CoverPicker({ courseRef, onClose }: { courseRef: string; onClose
         </div>
         <div className="min-h-[18rem] flex-1 overflow-y-auto px-5 py-4">
           {tab === "upload" ? (
-            <UploadPane busy={upload.isPending || set.isPending} error={upload.isError} onFile={(f) => upload.mutate(f)} />
+            <UploadPane
+              busy={upload.isPending || set.isPending}
+              error={upload.isError}
+              onFile={(f) => upload.mutate(f)}
+            />
           ) : tab === "library" ? (
             lib.data && lib.data.images.length ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -204,18 +251,31 @@ export function CoverPicker({ courseRef, onClose }: { courseRef: string; onClose
                     id={i.id}
                     onPick={() => set.mutate({ kind: "image", imageId: i.id })}
                     {...(i.canDelete
-                      ? { onDelete: () => window.confirm(t("Delete this image from the school's library? Courses using it lose their cover.")) && remove.mutate(i.id) }
+                      ? {
+                          onDelete: () =>
+                            window.confirm(
+                              t(
+                                "Delete this image from the school's library? Courses using it lose their cover.",
+                              ),
+                            ) && remove.mutate(i.id),
+                        }
                       : {})}
                   />
                 ))}
               </div>
             ) : (
               <p className="rounded-2xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted">
-                {t("The school's library is empty. Upload an image — it is kept here for every course.")}
+                {t(
+                  "The school's library is empty. Upload an image — it is kept here for every course.",
+                )}
               </p>
             )
           ) : (
-            <UnsplashPane covers={covers} busy={set.isPending} onPick={(id) => set.mutate({ kind: "unsplash", photoId: id })} />
+            <UnsplashPane
+              covers={covers}
+              busy={set.isPending}
+              onPick={(id) => set.mutate({ kind: "unsplash", photoId: id })}
+            />
           )}
           {failed ? (
             <p role="alert" className="mt-3 text-sm text-danger">
@@ -228,7 +288,15 @@ export function CoverPicker({ courseRef, onClose }: { courseRef: string; onClose
   );
 }
 
-function UploadPane({ busy, error, onFile }: { busy: boolean; error: boolean; onFile: (f: File) => void }) {
+export function UploadPane({
+  busy,
+  error,
+  onFile,
+}: {
+  busy: boolean;
+  error: boolean;
+  onFile: (f: File) => void;
+}) {
   const t = useT();
   const [over, setOver] = useState(false);
   return (
@@ -246,11 +314,28 @@ function UploadPane({ busy, error, onFile }: { busy: boolean; error: boolean; on
       }}
       className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-12 text-center text-sm transition ${over ? "border-brand bg-brand-weak" : "border-border"}`}
     >
-      <svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="text-brand" aria-hidden="true">
+      <svg
+        width={36}
+        height={36}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="text-brand"
+        aria-hidden="true"
+      >
         <path d="M4.5 16.5v3h15v-3M12 15V4.5M7.5 9 12 4.5 16.5 9" />
       </svg>
-      <span className="font-semibold">{busy ? t("Uploading…") : t("Drop an image here or choose one")}</span>
-      <span className="text-xs text-muted">{t("JPEG, PNG or WebP. Large photos are shrunk first. It is added to the school's library.")}</span>
+      <span className="font-semibold">
+        {busy ? t("Uploading…") : t("Drop an image here or choose one")}
+      </span>
+      <span className="text-xs text-muted">
+        {t(
+          "JPEG, PNG or WebP. Large photos are shrunk first. It is added to the school's library.",
+        )}
+      </span>
       <input
         type="file"
         accept="image/jpeg,image/png,image/webp"
@@ -263,12 +348,24 @@ function UploadPane({ busy, error, onFile }: { busy: boolean; error: boolean; on
           e.target.value = "";
         }}
       />
-      {error ? <span role="alert" className="text-danger">{t("That image could not be added.")}</span> : null}
+      {error ? (
+        <span role="alert" className="text-danger">
+          {t("That image could not be added.")}
+        </span>
+      ) : null}
     </label>
   );
 }
 
-function UnsplashPane({ covers, busy, onPick }: { covers: CoverApi; busy: boolean; onPick: (id: string) => void }) {
+export function UnsplashPane({
+  covers,
+  busy,
+  onPick,
+}: {
+  covers: CoverApi;
+  busy: boolean;
+  onPick: (id: string) => void;
+}) {
   const t = useT();
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
@@ -310,24 +407,38 @@ function UnsplashPane({ covers, busy, onPick }: { covers: CoverApi; busy: boolea
         </Button>
       </form>
       {results.isError ? (
-        <p role="alert" className="text-sm text-danger">{t("Unsplash is not answering right now. Try again in a while.")}</p>
+        <p role="alert" className="text-sm text-danger">
+          {t("Unsplash is not answering right now. Try again in a while.")}
+        </p>
       ) : null}
-      {results.isFetching && !results.data ? <p className="text-sm text-muted">{t("Searching…")}</p> : null}
+      {results.isFetching && !results.data ? (
+        <p className="text-sm text-muted">{t("Searching…")}</p>
+      ) : null}
       {results.data ? (
         results.data.all.length ? (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {results.data.all.map((h) => (
-                <figure key={h.id} className="overflow-hidden rounded-xl border border-border bg-surface">
+                <figure
+                  key={h.id}
+                  className="overflow-hidden rounded-xl border border-border bg-surface"
+                >
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => onPick(h.id)}
-                    aria-label={h.alt ? t("Use this photo: {alt}", { alt: h.alt }) : t("Use this photo")}
+                    aria-label={
+                      h.alt ? t("Use this photo: {alt}", { alt: h.alt }) : t("Use this photo")
+                    }
                     className="group block aspect-[16/10] w-full overflow-hidden"
                     style={h.color ? { backgroundColor: h.color } : undefined}
                   >
-                    <img src={h.thumb} alt={h.alt ?? ""} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+                    <img
+                      src={h.thumb}
+                      alt={h.alt ?? ""}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition group-hover:scale-105"
+                    />
                   </button>
                   <figcaption className="truncate px-2.5 py-1.5 text-[11px] text-muted">
                     <UnsplashCredit author={h.author} />
@@ -337,17 +448,27 @@ function UnsplashPane({ covers, busy, onPick }: { covers: CoverApi; busy: boolea
             </div>
             {pages < results.data.total ? (
               <div className="text-center">
-                <Button variant="ghost" disabled={results.isFetching} onClick={() => setPages((p) => p + 1)}>
+                <Button
+                  variant="ghost"
+                  disabled={results.isFetching}
+                  onClick={() => setPages((p) => p + 1)}
+                >
                   {t("More photos")}
                 </Button>
               </div>
             ) : null}
           </>
         ) : (
-          <p className="text-sm text-muted">{t("No photos found. Try another word (in English).")}</p>
+          <p className="text-sm text-muted">
+            {t("No photos found. Try another word (in English).")}
+          </p>
         )
       ) : null}
-      <p className="text-xs text-muted">{t("Photos from Unsplash are free to use; the photographer's name is always shown with the cover.")}</p>
+      <p className="text-xs text-muted">
+        {t(
+          "Photos from Unsplash are free to use; the photographer's name is always shown with the cover.",
+        )}
+      </p>
     </div>
   );
 }

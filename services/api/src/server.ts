@@ -13,6 +13,7 @@ import { registerIbManager } from "./domains/ibManager.js";
 import { registerK12Workforce } from "./domains/workforceK12.js";
 import { registerWorkforcePlan } from "./domains/workforcePlan.js";
 import { registerWorkforceHiring } from "./domains/workforceHiring.js";
+import { registerSite } from "./domains/site.js";
 import { registerSchoolClasses } from "./domains/schoolClasses.js";
 import type { DriveClient } from "./gdrive.js";
 import { registerPortfolio } from "./domains/portfolio.js";
@@ -1001,6 +1002,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerEngine(app);
   registerGrowth(app, deps.db, deps.now ?? Date.now);
   registerShowcase(app, deps.db, deps.now ?? Date.now);
+  registerSite(app, deps.db, deps.now ?? Date.now, deps.unsplash);
   registerBrand(app, deps.db, deps.now ?? Date.now, deps.credentials ?? [fakeCredly], (tx) =>
     shownCount(tx, (deps.now ?? Date.now)()),
   );

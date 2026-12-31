@@ -1,0 +1,579 @@
+/*
+ * OGC Website (owner 31/12, design doc OGC_Website_CMS_thiet_ke.md): a school's public website
+ * made of pages of typed blocks — the Course Studio pattern (registry, fail-closed, plain text with
+ * light markup, never HTML), with blocks learnt from EduOS's CMS and event landing pages (code
+ * only). WS-1: the site, pages, menu, footer, versions; the server renders published pages as
+ * HTML at /s/<school>/… (Vietnamese) and /s/<school>/en/… (English).
+ *
+ *  - every text is bilingual { vi, en }; an empty English text shows the Vietnamese one;
+ *  - text is plain text; a paragraph may use **bold**, *italic*, [a link](https://…) and lines
+ *    starting with "- " (a list) — OGC renders and escapes it, nobody types HTML;
+ *  - images: the school's image library or an Unsplash photo (hotlinked, credited);
+ *  - links: a page of the site ("page:<slug>"), an anchor ("#…"), https://, mailto:, tel:.
+ */
+
+export type SiteLang = "vi" | "en";
+export const SITE_LANGS: readonly SiteLang[] = ["vi", "en"];
+export interface Txt {
+  vi: string;
+  en: string;
+}
+export const txt = (vi = "", en = ""): Txt => ({ vi, en });
+/** the text in a language; empty English falls back to Vietnamese */
+export const inLang = (t: Txt | null | undefined, lang: SiteLang): string =>
+  (lang === "en" ? t?.en?.trim() || t?.vi : t?.vi?.trim() || t?.en) ?? "";
+
+export type SiteImage =
+  | { kind: "media"; id: string }
+  | {
+      kind: "unsplash";
+      url: string;
+      photoUrl: string;
+      author: { name: string; profileUrl: string };
+    };
+
+export const SITE_LIMITS = {
+  blocks: 60,
+  short: 160,
+  long: 4000,
+  items: 24,
+  pages: 200,
+  slug: 60,
+  menu: 12,
+  menuChildren: 12,
+  versionsShown: 20,
+} as const;
+
+export type SiteBg = "white" | "light" | "dark" | "brand";
+export const SITE_BGS: readonly SiteBg[] = ["white", "light", "dark", "brand"];
+
+interface Base {
+  id: string;
+  bg?: SiteBg;
+  /** hide on phones or on wide screens */
+  hide?: "mobile" | "desktop";
+}
+export interface SiteLink {
+  label: Txt;
+  href: string;
+}
+export type SiteBlock = Base &
+  (
+    | { kind: "heading"; text: Txt; level: 2 | 3; align: "left" | "center" }
+    | { kind: "text"; text: Txt; align: "left" | "center" }
+    | { kind: "callout"; tone: "info" | "tip" | "warning"; title: Txt; text: Txt }
+    | { kind: "divider" }
+    | { kind: "image"; image: SiteImage | null; alt: Txt; caption: Txt; wide: boolean }
+    | { kind: "video"; url: string; caption: Txt }
+    | {
+        kind: "hero";
+        title: Txt;
+        subtitle: Txt;
+        image: SiteImage | null;
+        buttons: SiteLink[];
+        align: "left" | "center";
+      }
+    | {
+        kind: "image_text";
+        image: SiteImage | null;
+        side: "left" | "right";
+        title: Txt;
+        text: Txt;
+        button: SiteLink | null;
+      }
+    | { kind: "columns"; title: Txt; items: { title: Txt; text: Txt }[] }
+    | {
+        kind: "cards";
+        title: Txt;
+        items: { image: SiteImage | null; title: Txt; text: Txt; href: string }[];
+      }
+    | { kind: "stats"; title: Txt; items: { value: string; label: Txt }[] }
+    | { kind: "gallery"; title: Txt; items: { image: SiteImage | null; caption: Txt }[] }
+    | { kind: "testimonial"; title: Txt; items: { quote: Txt; name: string; role: Txt }[] }
+    | {
+        kind: "logos";
+        title: Txt;
+        items: { image: SiteImage | null; name: string; href: string }[];
+      }
+    | { kind: "faq"; title: Txt; items: { q: Txt; a: Txt }[] }
+    | { kind: "cta_band"; title: Txt; text: Txt; button: SiteLink | null }
+    | { kind: "button"; button: SiteLink; style: "primary" | "secondary"; align: "left" | "center" }
+    | {
+        kind: "contact";
+        title: Txt;
+        address: Txt;
+        phone: string;
+        email: string;
+        zalo: string;
+        hours: Txt;
+      }
+    | { kind: "map"; title: Txt; address: Txt; url: string }
+    /** the school's public courses (the showcase catalog), live */
+    | { kind: "courses"; title: Txt; max: number }
+  );
+export type SiteBlockKind = SiteBlock["kind"];
+export type SiteBlockOf<K extends SiteBlockKind> = Extract<SiteBlock, { kind: K }>;
+
+export type SiteBlockGroup = "basic" | "layout" | "showcase" | "live";
+export interface SiteBlockSpec<K extends SiteBlockKind> {
+  kind: K;
+  label: string;
+  hint: string;
+  icon: string;
+  group: SiteBlockGroup;
+  make: (id: string) => SiteBlockOf<K>;
+}
+const link = (vi = "", href = ""): SiteLink => ({ label: txt(vi), href });
+
+export const SITE_BLOCKS: { [K in SiteBlockKind]: SiteBlockSpec<K> } = {
+  heading: {
+    kind: "heading",
+    label: "Heading",
+    hint: "A section title",
+    icon: "H",
+    group: "basic",
+    make: (id) => ({ id, kind: "heading", text: txt(), level: 2, align: "left" }),
+  },
+  text: {
+    kind: "text",
+    label: "Text",
+    hint: "Paragraphs: **bold**, *italic*, [link](https://…), lines starting with “- ”",
+    icon: "¶",
+    group: "basic",
+    make: (id) => ({ id, kind: "text", text: txt(), align: "left" }),
+  },
+  callout: {
+    kind: "callout",
+    label: "Callout",
+    hint: "A highlighted note",
+    icon: "!",
+    group: "basic",
+    make: (id) => ({ id, kind: "callout", tone: "info", title: txt(), text: txt() }),
+  },
+  divider: {
+    kind: "divider",
+    label: "Divider",
+    hint: "A line between sections",
+    icon: "—",
+    group: "basic",
+    make: (id) => ({ id, kind: "divider" }),
+  },
+  image: {
+    kind: "image",
+    label: "Image",
+    hint: "One photo with a caption",
+    icon: "▣",
+    group: "basic",
+    make: (id) => ({ id, kind: "image", image: null, alt: txt(), caption: txt(), wide: false }),
+  },
+  video: {
+    kind: "video",
+    label: "Video",
+    hint: "A YouTube video",
+    icon: "▶",
+    group: "basic",
+    make: (id) => ({ id, kind: "video", url: "", caption: txt() }),
+  },
+  hero: {
+    kind: "hero",
+    label: "Hero",
+    hint: "A large banner: photo, title, buttons",
+    icon: "★",
+    group: "layout",
+    make: (id) => ({
+      id,
+      kind: "hero",
+      title: txt(),
+      subtitle: txt(),
+      image: null,
+      buttons: [link()],
+      align: "center",
+    }),
+  },
+  image_text: {
+    kind: "image_text",
+    label: "Image + text",
+    hint: "A photo beside a title and text",
+    icon: "◨",
+    group: "layout",
+    make: (id) => ({
+      id,
+      kind: "image_text",
+      image: null,
+      side: "left",
+      title: txt(),
+      text: txt(),
+      button: null,
+    }),
+  },
+  columns: {
+    kind: "columns",
+    label: "Columns",
+    hint: "Two to four columns of text",
+    icon: "▥",
+    group: "layout",
+    make: (id) => ({
+      id,
+      kind: "columns",
+      title: txt(),
+      items: [
+        { title: txt(), text: txt() },
+        { title: txt(), text: txt() },
+        { title: txt(), text: txt() },
+      ],
+    }),
+  },
+  cards: {
+    kind: "cards",
+    label: "Cards",
+    hint: "Cards with a photo, title, text and link",
+    icon: "▦",
+    group: "layout",
+    make: (id) => ({
+      id,
+      kind: "cards",
+      title: txt(),
+      items: [{ image: null, title: txt(), text: txt(), href: "" }],
+    }),
+  },
+  cta_band: {
+    kind: "cta_band",
+    label: "Call to action",
+    hint: "A coloured band with a button",
+    icon: "➜",
+    group: "layout",
+    make: (id) => ({ id, kind: "cta_band", title: txt(), text: txt(), button: link() }),
+  },
+  button: {
+    kind: "button",
+    label: "Button",
+    hint: "One button",
+    icon: "◉",
+    group: "layout",
+    make: (id) => ({ id, kind: "button", button: link(), style: "primary", align: "center" }),
+  },
+  stats: {
+    kind: "stats",
+    label: "Numbers",
+    hint: "Key numbers: 25 years, 1,200 students…",
+    icon: "#",
+    group: "showcase",
+    make: (id) => ({ id, kind: "stats", title: txt(), items: [{ value: "", label: txt() }] }),
+  },
+  gallery: {
+    kind: "gallery",
+    label: "Gallery",
+    hint: "A grid of photos",
+    icon: "▤",
+    group: "showcase",
+    make: (id) => ({ id, kind: "gallery", title: txt(), items: [] }),
+  },
+  testimonial: {
+    kind: "testimonial",
+    label: "Testimonials",
+    hint: "Quotes from parents, students, alumni",
+    icon: "❝",
+    group: "showcase",
+    make: (id) => ({
+      id,
+      kind: "testimonial",
+      title: txt(),
+      items: [{ quote: txt(), name: "", role: txt() }],
+    }),
+  },
+  logos: {
+    kind: "logos",
+    label: "Logos",
+    hint: "Partners and accreditations",
+    icon: "◎",
+    group: "showcase",
+    make: (id) => ({ id, kind: "logos", title: txt(), items: [] }),
+  },
+  faq: {
+    kind: "faq",
+    label: "FAQ",
+    hint: "Questions and answers",
+    icon: "?",
+    group: "showcase",
+    make: (id) => ({ id, kind: "faq", title: txt(), items: [{ q: txt(), a: txt() }] }),
+  },
+  contact: {
+    kind: "contact",
+    label: "Contact",
+    hint: "Address, phone, e-mail, Zalo, hours",
+    icon: "☎",
+    group: "showcase",
+    make: (id) => ({
+      id,
+      kind: "contact",
+      title: txt(),
+      address: txt(),
+      phone: "",
+      email: "",
+      zalo: "",
+      hours: txt(),
+    }),
+  },
+  map: {
+    kind: "map",
+    label: "Map",
+    hint: "Address with a Google Maps link",
+    icon: "⌖",
+    group: "showcase",
+    make: (id) => ({ id, kind: "map", title: txt(), address: txt(), url: "" }),
+  },
+  courses: {
+    kind: "courses",
+    label: "Courses",
+    hint: "The school's public courses, kept up to date by OGC",
+    icon: "▧",
+    group: "live",
+    make: (id) => ({ id, kind: "courses", title: txt(), max: 6 }),
+  },
+};
+export const SITE_BLOCK_KINDS = Object.keys(SITE_BLOCKS) as SiteBlockKind[];
+
+export interface SiteDoc {
+  v: 1;
+  blocks: SiteBlock[];
+}
+
+// ── links and video ────────────────────────────────────────────────────────────────────────
+export const SITE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** a link a block may carry; anything else is refused */
+export function siteHrefOk(href: string): boolean {
+  const h = href.trim();
+  if (!h) return false;
+  if (/^page:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(h)) return true;
+  if (/^#[A-Za-z0-9_-]{1,40}$/.test(h)) return true;
+  if (/^mailto:[^\s@<>"]+@[^\s@<>"]+$/.test(h)) return true;
+  if (/^tel:\+?[0-9 ().-]{6,20}$/.test(h)) return true;
+  try {
+    const u = new URL(h);
+    return u.protocol === "https:" && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+/** a YouTube link → the video id (youtube.com / youtu.be, https only) */
+export function youtubeIdOf(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const h = u.hostname.replace(/^(www|m)\./, "");
+  let id: string | null = null;
+  if (h === "youtu.be") id = u.pathname.slice(1);
+  else if (h === "youtube.com" || h === "youtube-nocookie.com")
+    id =
+      u.searchParams.get("v") ??
+      (u.pathname.match(/^\/(?:embed|shorts|live)\/([^/?#]+)/) ?? [])[1] ??
+      null;
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+}
+/** a Google Maps link (https, google.com/maps, maps.google.com, maps.app.goo.gl, goo.gl/maps) */
+export function mapsUrlOk(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    if (u.protocol !== "https:") return false;
+    const h = u.hostname.replace(/^www\./, "");
+    return (
+      ((h === "google.com" || /^google\.[a-z.]+$/.test(h)) && u.pathname.startsWith("/maps")) ||
+      h === "maps.google.com" ||
+      h === "maps.app.goo.gl" ||
+      (h === "goo.gl" && u.pathname.startsWith("/maps"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+// ── light markup (shared by the server renderer and the editor preview) ──────────────────────
+export type Inline =
+  | { t: "text"; s: string }
+  | { t: "b"; s: string }
+  | { t: "i"; s: string }
+  | { t: "a"; s: string; href: string };
+export type Para = { t: "p"; inl: Inline[] } | { t: "ul"; items: Inline[][] };
+
+/** **bold**, *italic*, [text](href) — href must pass siteHrefOk, else it stays text */
+export function parseInline(s: string): Inline[] {
+  const out: Inline[] = [];
+  const text = (x: string) => {
+    const last = out[out.length - 1];
+    if (last?.t === "text") last.s += x;
+    else out.push({ t: "text", s: x });
+  };
+  const re = /\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]{1,200})\]\(([^)\s]{1,500})\)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    if (m.index > last) text(s.slice(last, m.index));
+    if (m[1] !== undefined) out.push({ t: "b", s: m[1] });
+    else if (m[2] !== undefined) out.push({ t: "i", s: m[2] });
+    else if (siteHrefOk(m[4]!)) out.push({ t: "a", s: m[3]!, href: m[4]! });
+    else text(m[0]);
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) text(s.slice(last));
+  return out;
+}
+/** paragraphs split by a blank line; consecutive "- " lines make a list */
+export function parseMarkup(text: string): Para[] {
+  const out: Para[] = [];
+  for (const chunk of text.replace(/\r\n?/g, "\n").split(/\n{2,}/)) {
+    const lines = chunk.split("\n").filter((l) => l.trim());
+    if (!lines.length) continue;
+    let para: string[] = [];
+    let list: string[] = [];
+    const flushP = () => {
+      if (para.length) out.push({ t: "p", inl: parseInline(para.join("\n")) });
+      para = [];
+    };
+    const flushL = () => {
+      if (list.length) out.push({ t: "ul", items: list.map(parseInline) });
+      list = [];
+    };
+    for (const l of lines) {
+      const li = l.match(/^\s*[-•]\s+(.*)$/);
+      if (li) {
+        flushP();
+        list.push(li[1]!);
+      } else {
+        flushL();
+        para.push(l);
+      }
+    }
+    flushP();
+    flushL();
+  }
+  return out;
+}
+
+// ── the site ───────────────────────────────────────────────────────────────────────────────
+export interface SiteMenuItem {
+  label: Txt;
+  href: string;
+  children: { label: Txt; href: string }[];
+}
+export interface SiteSettings {
+  name: Txt;
+  tagline: Txt;
+  /** colours; null: the brand's */
+  primary: string | null;
+  dark: string | null;
+  contact: { address: Txt; phone: string; email: string; zalo: string };
+  social: { facebook: string; youtube: string; zalo: string; instagram: string; tiktok: string };
+  seo: { description: Txt; image: SiteImage | null };
+  /** the page shown at /s/<school> */
+  homeId: string | null;
+  menu: SiteMenuItem[];
+  menuCta: SiteLink | null;
+  footer: Txt;
+  /** English pages on */
+  english: boolean;
+  /** visitors see the site (off: only staff preview) */
+  live: boolean;
+}
+export type SitePageStatus = "draft" | "published" | "changed";
+export interface SitePageSummary {
+  id: string;
+  slug: string;
+  title: Txt;
+  status: SitePageStatus;
+  version: number | null;
+  updatedBy: string;
+  updatedAt: string;
+  home: boolean;
+}
+export interface SiteView {
+  /** the school's public address; null: set it on the Brand page first */
+  slug: string | null;
+  settings: SiteSettings;
+  pages: SitePageSummary[];
+  /** the brand's colours and logo (defaults) */
+  brand: { primary: string | null; accent: string | null; hasLogo: boolean; name: string };
+  canEdit: boolean;
+}
+export interface SitePage {
+  id: string;
+  slug: string;
+  title: Txt;
+  description: Txt;
+  shareImage: SiteImage | null;
+  doc: SiteDoc;
+  rev: number;
+  status: SitePageStatus;
+  version: number | null;
+  updatedBy: string;
+  updatedAt: string;
+  versions: { version: number; by: string; at: string }[];
+}
+export interface SitePageInput {
+  slug: string;
+  title: Txt;
+  description: Txt;
+  shareImage: SiteImage | null;
+  doc: SiteDoc;
+  rev: number;
+}
+
+/** what a block lacks: shown in the editor; on publishing, "error" blocks stop it */
+export function siteBlockIssue(b: SiteBlock): { level: "error" | "empty"; text: string } | null {
+  const has = (t: Txt) => !!(t.vi.trim() || t.en.trim());
+  const empty = (text: string) => ({ level: "empty" as const, text });
+  const error = (text: string) => ({ level: "error" as const, text });
+  switch (b.kind) {
+    case "heading":
+    case "text":
+      return has(b.text) ? null : empty("Empty: it will not show");
+    case "callout":
+      return has(b.title) || has(b.text) ? null : empty("Empty: it will not show");
+    case "image":
+      return b.image ? null : empty("No image: it will not show");
+    case "video":
+      return youtubeIdOf(b.url) ? null : error("Needs a YouTube link");
+    case "hero":
+      return has(b.title) ? null : error("Needs a title");
+    case "image_text":
+      return has(b.title) || has(b.text) ? null : empty("Empty: it will not show");
+    case "columns":
+      return b.items.some((x) => has(x.title) || has(x.text))
+        ? null
+        : empty("Empty: it will not show");
+    case "cards":
+      return b.items.some((x) => has(x.title) || x.image) ? null : empty("Empty: it will not show");
+    case "stats":
+      return b.items.some((x) => x.value.trim()) ? null : empty("Add at least one number");
+    case "gallery":
+      return b.items.some((x) => x.image) ? null : empty("Add at least one photo");
+    case "testimonial":
+      return b.items.some((x) => has(x.quote)) ? null : empty("Add at least one quote");
+    case "logos":
+      return b.items.some((x) => x.image) ? null : empty("Add at least one logo");
+    case "faq":
+      return b.items.some((x) => has(x.q) && has(x.a))
+        ? null
+        : empty("Add a question with an answer");
+    case "cta_band":
+      return has(b.title) && b.button && siteHrefOk(b.button.href)
+        ? null
+        : error("Needs a title and a button with a link");
+    case "button":
+      return has(b.button.label) && siteHrefOk(b.button.href)
+        ? null
+        : error("Needs a label and a link");
+    case "contact":
+      return has(b.address) || b.phone || b.email || b.zalo
+        ? null
+        : empty("Empty: it will not show");
+    case "map":
+      return mapsUrlOk(b.url) ? null : error("Needs a Google Maps link");
+    case "divider":
+    case "courses":
+      return null;
+  }
+}

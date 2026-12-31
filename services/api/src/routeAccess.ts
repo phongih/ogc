@@ -87,6 +87,7 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/growth(\/|$)/, need: ["growth:manage"] },
   { p: /^\/v1\/partners(\/|$)/, need: ["partners:manage"] },
   { p: /^\/v1\/brand(\/|$)/, need: ["brand:manage"] },
+  { p: /^\/v1\/site(\/|$)/, need: ["brand:manage"] },
   { p: /^\/v1\/catalog(\/|$)/, need: ["brand:manage"] },
   { p: /^\/v1\/workforce(\/|$)/, need: ["workforce:manage"] },
   { p: /^\/v1\/engine(\/|$)/, need: ["engine:manage"] },
