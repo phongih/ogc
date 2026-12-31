@@ -5723,4 +5723,52 @@ export const VI: Record<string, string> = {
     "Các bài mới nhất (tất cả hoặc một chuyên mục), OGC tự cập nhật",
   "no date yet": "chưa có ngày",
   "{n} drafts": "{n} bản nháp",
+  Venue: "Địa điểm",
+  "Enquiry form": "Form đăng ký tư vấn",
+  "Parents leave a name and phone; it lands in the admissions pipeline":
+    "Phụ huynh để lại tên và số điện thoại; thông tin vào thẳng Pipeline tuyển sinh",
+  "Open days, talks… with a link to register, kept up to date by OGC":
+    "Ngày hội, hội thảo… kèm nút đăng ký, OGC tự cập nhật",
+  "Add an interest": "Thêm nhu cầu",
+  "Also add to the admissions pipeline as": "Đồng thời đưa vào Pipeline tuyển sinh theo khoá",
+  "An event is a landing page with a date, a place and a registration form: an open day, a placement test, a workshop. Parents register on the page; you see the list here.":
+    "Sự kiện là một trang có ngày giờ, địa điểm và form đăng ký: ngày hội, kiểm tra xếp lớp, workshop… Phụ huynh đăng ký ngay trên trang; danh sách hiện ở đây.",
+  "Ask the student's grade": "Hỏi lớp của học sinh",
+  Came: "Đã đến",
+  "Catalog course": "Khoá trong danh mục",
+  "Coming events": "Sự kiện sắp tới",
+  "Erase this registration?": "Xoá đăng ký này?",
+  "Export (Excel CSV)": "Xuất file (CSV cho Excel)",
+  "Interests (each goes to a catalog course of the pipeline)":
+    "Nhu cầu (mỗi lựa chọn ứng với một khoá trong danh mục của Pipeline)",
+  "It ends before it starts.": "Giờ kết thúc đang trước giờ bắt đầu.",
+  "New event": "Sự kiện mới",
+  "No event yet": "Chưa có sự kiện",
+  "No registration yet.": "Chưa có đăng ký.",
+  "Not added to the pipeline": "Không đưa vào Pipeline",
+  "Only staff who manage the website see these details. They are erased 12 months after the event.":
+    "Chỉ nhân viên quản lý website xem được các thông tin này. Chúng tự xoá 12 tháng sau sự kiện.",
+  "Parents leave the student's name, a phone (with consent) and a message; it arrives in Admissions › Pipeline as a website lead. The phone is deleted after 12 months unless the student enrols.":
+    "Phụ huynh để lại tên học sinh, số điện thoại (có đồng ý) và lời nhắn; thông tin vào Tuyển sinh › Pipeline với nguồn Website. Số điện thoại tự xoá sau 12 tháng nếu học sinh không nhập học.",
+  "People coming with them": "Số người đi cùng",
+  "Places (empty: no limit)": "Số chỗ (để trống: không giới hạn)",
+  "Published events that have not ended, soonest first.":
+    "Các sự kiện đã công bố và chưa kết thúc, gần nhất trước.",
+  Registered: "Đã đăng ký",
+  "Registered at": "Thời điểm đăng ký",
+  "Registration closes (empty: at the start)": "Hạn đăng ký (để trống: lúc bắt đầu)",
+  "Registration open": "Mở đăng ký",
+  Registrations: "Danh sách đăng ký",
+  "Shown as": "Hiện là",
+  "Starts (Việt Nam time)": "Bắt đầu (giờ Việt Nam)",
+  "Text above the form": "Lời dẫn trên form",
+  "Thank-you message": "Lời cảm ơn sau khi gửi",
+  "The catalog has no course yet: add one on the Brand page (Catalog) first.":
+    "Danh mục chưa có khoá nào: hãy thêm khoá ở trang Thương hiệu (Danh mục) trước.",
+  "Waiting list": "Danh sách chờ",
+  "erased on {d}": "tự xoá ngày {d}",
+  "{n} changed": "{n} trang có thay đổi",
+  "{n} places taken": "Đã giữ {n} chỗ",
+  "{n} registered": "{n} đăng ký",
+  "{n} waiting": "{n} chờ",
 };

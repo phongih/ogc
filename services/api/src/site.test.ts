@@ -2,12 +2,19 @@
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseMarkup, type SitePage, type SiteSettings, type SiteView } from "@ogc/contracts";
+import {
+  parseMarkup,
+  type SitePage,
+  type SiteRegistrations,
+  type SiteSettings,
+  type SiteView,
+} from "@ogc/contracts";
 import { buildIiosMock } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { NOVA, seedDev } from "./seed.js";
 import { freshDb, hasPg, type TestDb } from "./test/pg.js";
+import pg from "pg";
 
 const SECRET = "site-test-secret-0123456789abcdef";
 const NOW = Date.parse("2026-12-31T05:00:00Z");
@@ -466,5 +473,200 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     expect(
       ((await sam("GET", `/v1/site/pages/${old.id}`)).json() as SitePage).categoryId,
     ).toBeNull();
+  });
+
+  it("WS-3: the enquiry form lands in the pipeline; events take registrations, then a waiting list", async () => {
+    const sam = await as(SAM);
+    const ownerQuery = async (q: string, params: unknown[] = []) => {
+      const c = new pg.Client({ connectionString: t.ownerUrl });
+      await c.connect();
+      try {
+        await c.query("begin");
+        await c.query("select set_config('app.org_id', $1, true)", [NOVA]);
+        const r = await c.query(q, params);
+        await c.query("commit");
+        return r;
+      } finally {
+        await c.end();
+      }
+    };
+    const v = (await sam("GET", "/v1/site")).json() as SiteView;
+    expect(v.catalog.length).toBeGreaterThan(0);
+    const course = v.catalog[0]!.code;
+    const center = v.centers[0]!.id;
+    const home = v.pages.find((x) => x.home)!;
+    const h = (await sam("GET", `/v1/site/pages/${home.id}`)).json() as SitePage;
+    const base = {
+      slug: h.slug,
+      title: h.title,
+      description: h.description,
+      shareImage: null,
+      categoryId: null,
+      postDate: null,
+      cover: null,
+      excerpt: { vi: "", en: "" },
+      pinned: false,
+      event: null,
+    };
+    expect(
+      (
+        await sam("PUT", `/v1/site/pages/${home.id}`, {
+          ...base,
+          rev: h.rev,
+          doc: {
+            v: 1,
+            blocks: [
+              {
+                id: "f1",
+                kind: "form",
+                title: { vi: "Đăng ký tư vấn", en: "" },
+                text: { vi: "", en: "" },
+                interests: [{ label: { vi: "Tiếng Anh thiếu nhi", en: "" }, course }],
+                askGrade: true,
+                button: { vi: "Gửi", en: "" },
+                thanks: { vi: "Cảm ơn", en: "" },
+              },
+              { id: "e1", kind: "events", title: { vi: "Sự kiện sắp tới", en: "" }, max: 3 },
+            ],
+          },
+        })
+      ).statusCode,
+    ).toBe(200);
+    await sam("POST", `/v1/site/pages/${home.id}/publish`, {});
+    const html = (await pub("/s/nova-learning")).body;
+    expect(html).toContain('data-url="/v1/public/site/nova-learning/forms"');
+    const form = (body: object, ip = "203.0.113.9") =>
+      api.inject({
+        method: "POST",
+        url: "/v1/public/site/nova-learning/forms",
+        remoteAddress: ip,
+        payload: body,
+      });
+    const good = {
+      block: "f1",
+      learnerName: "Bé An",
+      grade: "Lớp 3",
+      interest: "0",
+      center,
+      contactName: "Chị Lan",
+      contactPhone: "0912 345 678",
+      note: "Gọi buổi tối",
+      consent: true,
+      lang: "vi",
+    };
+    expect((await form({ ...good, consent: false })).statusCode).toBe(422);
+    expect((await form({ ...good, contactPhone: "123" })).json()).toMatchObject({ ok: false });
+    expect((await form({ ...good, website: "spam" })).json()).toEqual({ ok: true });
+    expect((await form(good)).json()).toEqual({ ok: true });
+    const leads = await ownerQuery(
+      "select source, course_code, contact_phone, note, origin from lead where learner_name = 'Bé An'",
+    );
+    expect(leads.rows).toHaveLength(1);
+    expect(leads.rows[0]).toMatchObject({ source: "website", course_code: course });
+    expect(leads.rows[0].note).toContain("Lớp 3");
+    expect(leads.rows[0].origin).toContain("Website · ");
+    // an event with 2 places, registrations also go to the pipeline
+    const ev = (
+      await sam("POST", "/v1/site/pages", {
+        slug: "open-day",
+        title: { vi: "Ngày hội mở cửa", en: "Open day" },
+        kind: "event",
+      })
+    ).json() as {
+      id: string;
+    };
+    const e0 = (await sam("GET", `/v1/site/pages/${ev.id}`)).json() as SitePage;
+    expect(e0.kind).toBe("event");
+    expect(e0.event).toBeTruthy();
+    const event = {
+      startsAt: "2027-01-09T02:00:00Z",
+      endsAt: "2027-01-09T04:00:00Z",
+      venue: { vi: "Hội trường A", en: "" },
+      capacity: 2,
+      open: true,
+      closesAt: null,
+      leadCourse: course,
+      askGrade: true,
+    };
+    const put = (x: object) =>
+      sam("PUT", `/v1/site/pages/${ev.id}`, {
+        ...base,
+        slug: "open-day",
+        title: { vi: "Ngày hội mở cửa", en: "Open day" },
+        doc: { v: 1, blocks: [] },
+        rev: e0.rev,
+        event,
+        ...x,
+      });
+    expect((await put({ event: null })).statusCode).toBe(422);
+    expect((await put({ event: { ...event, endsAt: "2027-01-08T00:00:00Z" } })).statusCode).toBe(
+      400,
+    );
+    expect((await put({})).statusCode).toBe(200);
+    await sam("POST", `/v1/site/pages/${ev.id}/publish`, {});
+    expect((await pub("/s/nova-learning/su-kien")).body).toContain(
+      'href="/s/nova-learning/su-kien/open-day"',
+    );
+    expect((await pub("/s/nova-learning")).body).toContain("Ngày hội mở cửa");
+    const evHtml = (await pub("/s/nova-learning/su-kien/open-day")).body;
+    expect(evHtml).toContain("Còn 2 chỗ");
+    expect(evHtml).toContain("Hội trường A");
+    expect(evHtml).toContain("/v1/public/site/nova-learning/events/open-day/register");
+    const reg = (body: object, ip: string) =>
+      api.inject({
+        method: "POST",
+        url: "/v1/public/site/nova-learning/events/open-day/register",
+        remoteAddress: ip,
+        payload: body,
+      });
+    const r1 = {
+      parentName: "Anh Minh",
+      contactPhone: "0987 654 321",
+      learnerName: "Bé Bình",
+      grade: "Lớp 1",
+      guests: "1",
+      center,
+      consent: true,
+      lang: "vi",
+    };
+    expect((await reg(r1, "198.51.100.1")).json()).toEqual({ ok: true });
+    expect((await reg(r1, "198.51.100.2")).json()).toMatchObject({
+      ok: false,
+      message: "Học sinh này đã được đăng ký.",
+    });
+    expect(
+      (await reg({ ...r1, learnerName: "Bé Chi", guests: "0" }, "198.51.100.3")).json(),
+    ).toEqual({ ok: true });
+    const list = (
+      await sam("GET", `/v1/site/events/${ev.id}/registrations`)
+    ).json() as SiteRegistrations;
+    expect(list.registrations.map((r) => [r.learnerName, r.status])).toEqual([
+      ["Bé Bình", "registered"],
+      ["Bé Chi", "waitlist"],
+    ]);
+    expect(list.registrations[0]!.leadId).toMatch(/^ADM-/);
+    expect(
+      (await ownerQuery("select source from lead where id = $1", [list.registrations[0]!.leadId]))
+        .rows[0].source,
+    ).toBe("event");
+    expect((await pub("/s/nova-learning/su-kien/open-day")).body).toContain("Đã đủ chỗ");
+    // staff move people; a cancelled place frees up
+    expect(
+      (
+        await sam("PUT", `/v1/site/registrations/${list.registrations[0]!.id}`, {
+          status: "cancelled",
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect((await pub("/s/nova-learning/su-kien/open-day")).body).toContain("Còn 2 chỗ");
+    // closed: no more registrations
+    const e1 = (await sam("GET", `/v1/site/pages/${ev.id}`)).json() as SitePage;
+    await put({ rev: e1.rev, event: { ...event, open: false } });
+    await sam("POST", `/v1/site/pages/${ev.id}/publish`, {});
+    expect((await reg({ ...r1, learnerName: "Bé Dung" }, "198.51.100.4")).json()).toMatchObject({
+      ok: false,
+      message: "Đã đóng đăng ký.",
+    });
+    expect((await pub("/s/nova-learning/su-kien/open-day")).body).toContain("Đã đóng đăng ký");
   });
 });

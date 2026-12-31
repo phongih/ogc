@@ -144,6 +144,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0102_workforce_hiring.sql",
           "0103_site.sql",
           "0104_site_news.sql",
+          "0105_site_events.sql",
         ],
       });
     });

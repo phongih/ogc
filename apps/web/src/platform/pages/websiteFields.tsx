@@ -134,7 +134,7 @@ export function LinkField({
   const lang = useContext(LangCtx);
   const pages = useContext(PagesCtx);
   const cats = useContext(CategoriesCtx);
-  const isPage = value.startsWith("page:") || value.startsWith("news:");
+  const isPage = value.startsWith("page:") || value.startsWith("news:") || value === "events:";
   const [mode, setMode] = useState<"page" | "url">(isPage || !value ? "page" : "url");
   const bad = value.trim() && !siteHrefOk(value);
   return (
@@ -160,6 +160,7 @@ export function LinkField({
         >
           <option value="">{t("— choose a page —")}</option>
           <option value="news:">{t("News (all)")}</option>
+          <option value="events:">{t("Events")}</option>
           {cats.map((c) => (
             <option key={c.id} value={`news:${c.slug}`}>
               {t("News")}: {lang === "en" ? c.name.en || c.name.vi : c.name.vi || c.name.en}
@@ -167,7 +168,7 @@ export function LinkField({
           ))}
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.slug}`}>
-              {p.kind === "post" ? "✎ " : ""}
+              {p.kind === "post" ? "✎ " : p.kind === "event" ? "📅 " : ""}
               {(lang === "en" ? p.title.en || p.title.vi : p.title.vi || p.title.en) || p.slug}
               {p.status === "draft" ? ` (${t("not published")})` : ""}
             </option>

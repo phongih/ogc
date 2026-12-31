@@ -17,6 +17,7 @@ import {
   txt,
   type SiteBlock,
   type SiteBlockGroup,
+  type SiteEventFields,
   type SiteLang,
   type SitePage,
   type SitePageInput,
@@ -50,6 +51,7 @@ const inputOf = (p: SitePage): SitePageInput => ({
   cover: p.cover,
   excerpt: p.excerpt,
   pinned: p.pinned,
+  event: p.event,
   slug: p.slug,
   title: p.title,
   description: p.description,
@@ -145,14 +147,17 @@ export function WebsiteEditor() {
   const status = dirty ? "unsaved" : p.status;
   const slugOk = SITE_SLUG.test(d.slug) && d.slug !== "en";
   const post = p.kind === "post";
+  const isEvent = p.kind === "event";
   const publicUrl =
     site.data?.slug && p.version !== null
       ? `/s/${site.data.slug}${lang === "en" ? "/en" : ""}${
           post
             ? `/${lang === "en" ? "news" : "tin-tuc"}/${p.slug}`
-            : site.data.settings.homeId === id
-              ? ""
-              : `/${p.slug}`
+            : isEvent
+              ? `/${lang === "en" ? "events" : "su-kien"}/${p.slug}`
+              : site.data.settings.homeId === id
+                ? ""
+                : `/${p.slug}`
         }`
       : null;
 
@@ -162,8 +167,11 @@ export function WebsiteEditor() {
         <CategoriesCtx.Provider value={cats}>
           <section className="space-y-4 pb-24">
             <div className="flex flex-wrap items-center gap-2">
-              <Link to={post ? "/website?tab=news" : "/website"} className="text-sm underline">
-                ← {post ? t("News") : t("Website")}
+              <Link
+                to={post ? "/website?tab=news" : isEvent ? "/website?tab=events" : "/website"}
+                className="text-sm underline"
+              >
+                ← {post ? t("News") : isEvent ? t("Events") : t("Website")}
               </Link>
               <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
                 {d.title[lang] || d.title.vi || d.slug}
@@ -318,7 +326,9 @@ export function WebsiteEditor() {
                   </Card>
                 ) : (
                   <Card>
-                    <h3 className="text-sm font-semibold">{post ? t("News post") : t("Page")}</h3>
+                    <h3 className="text-sm font-semibold">
+                      {post ? t("News post") : isEvent ? t("Event") : t("Page")}
+                    </h3>
                     <div className="mt-2 space-y-2">
                       <TxtField
                         label="Headline"
@@ -329,7 +339,8 @@ export function WebsiteEditor() {
                         <span className="text-xs text-muted">{t("Address")}</span>
                         <div className="flex items-center gap-1 text-sm">
                           <span className="text-muted">
-                            /{site.data?.slug ?? "…"}/{post ? "tin-tuc/" : ""}
+                            /{site.data?.slug ?? "…"}/
+                            {post ? "tin-tuc/" : isEvent ? "su-kien/" : ""}
                           </span>
                           <input
                             className={`${INPUT} ${slugOk ? "" : "border-danger"}`}
@@ -346,6 +357,30 @@ export function WebsiteEditor() {
                           </span>
                         ) : null}
                       </label>
+                      {isEvent && d.event ? (
+                        <EventCard
+                          e={d.event}
+                          catalog={site.data?.catalog ?? []}
+                          onChange={(e) => edit((x) => ({ ...x, event: e }))}
+                        />
+                      ) : null}
+                      {isEvent ? (
+                        <>
+                          <ImageField
+                            label="Cover"
+                            value={d.cover}
+                            onChange={(v) => edit((x) => ({ ...x, cover: v }))}
+                          />
+                          <TxtField
+                            label="Summary (in lists)"
+                            value={d.excerpt}
+                            long
+                            rows={2}
+                            max={400}
+                            onChange={(v) => edit((x) => ({ ...x, excerpt: v }))}
+                          />
+                        </>
+                      ) : null}
                       {post ? (
                         <>
                           <label className="flex flex-col gap-1">
@@ -1255,6 +1290,28 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
       );
     case "news":
       return <NewsFields b={b} set={set} />;
+    case "form":
+      return <FormFields b={b} set={set} />;
+    case "events":
+      return (
+        <div className="space-y-2">
+          <TxtField label="Section title" value={b.title} onChange={(v) => set("title", v)} />
+          <label className="flex items-center gap-2 text-xs">
+            {t("At most")}
+            <input
+              className="w-16 rounded border border-border bg-surface px-1 py-0.5"
+              type="number"
+              min={1}
+              max={12}
+              value={b.max}
+              onChange={(e) => set("max", Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+            />
+          </label>
+          <p className="text-[11px] text-muted">
+            {t("Published events that have not ended, soonest first.")}
+          </p>
+        </div>
+      );
     case "courses":
       return (
         <div className="space-y-2">
@@ -1339,6 +1396,207 @@ function NewsFields({
       </div>
       <p className="text-[11px] text-muted">
         {t("Published posts, pinned first, then the newest.")}
+      </p>
+    </div>
+  );
+}
+
+/** a datetime-local value (Việt Nam time) ↔ ISO */
+const toLocal = (iso: string | null) =>
+  iso ? new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 16) : "";
+const fromLocal = (v: string) => (v ? new Date(`${v}:00+07:00`).toISOString() : null);
+
+function EventCard({
+  e,
+  catalog,
+  onChange,
+}: {
+  e: SiteEventFields;
+  catalog: { code: string; name: string }[];
+  onChange: (e: SiteEventFields) => void;
+}) {
+  const { t } = useI18n();
+  const bad = Date.parse(e.endsAt) < Date.parse(e.startsAt);
+  return (
+    <div className="space-y-2 rounded-ogc border border-border p-2">
+      <div className="grid gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t("Starts (Việt Nam time)")}</span>
+          <input
+            className={INPUT}
+            type="datetime-local"
+            value={toLocal(e.startsAt)}
+            onChange={(x) => onChange({ ...e, startsAt: fromLocal(x.target.value) ?? e.startsAt })}
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t("Ends")}</span>
+          <input
+            className={`${INPUT} ${bad ? "border-danger" : ""}`}
+            type="datetime-local"
+            value={toLocal(e.endsAt)}
+            onChange={(x) => onChange({ ...e, endsAt: fromLocal(x.target.value) ?? e.endsAt })}
+          />
+        </label>
+      </div>
+      <TxtField
+        label="Venue"
+        value={e.venue}
+        max={300}
+        onChange={(venue) => onChange({ ...e, venue })}
+      />
+      <div className="grid gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t("Places (empty: no limit)")}</span>
+          <input
+            className={INPUT}
+            type="number"
+            min={1}
+            value={e.capacity ?? ""}
+            onChange={(x) =>
+              onChange({
+                ...e,
+                capacity: x.target.value ? Math.max(1, Math.round(Number(x.target.value))) : null,
+              })
+            }
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">
+            {t("Registration closes (empty: at the start)")}
+          </span>
+          <input
+            className={INPUT}
+            type="datetime-local"
+            value={toLocal(e.closesAt)}
+            onChange={(x) => onChange({ ...e, closesAt: fromLocal(x.target.value) })}
+          />
+        </label>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={e.open}
+          onChange={(x) => onChange({ ...e, open: x.target.checked })}
+        />
+        {t("Registration open")}
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={e.askGrade}
+          onChange={(x) => onChange({ ...e, askGrade: x.target.checked })}
+        />
+        {t("Ask the student's grade")}
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-muted">{t("Also add to the admissions pipeline as")}</span>
+        <select
+          className={INPUT}
+          value={e.leadCourse ?? ""}
+          onChange={(x) => onChange({ ...e, leadCourse: x.target.value || null })}
+        >
+          <option value="">{t("Not added to the pipeline")}</option>
+          {catalog.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.code} · {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {bad ? <p className="text-[11px] text-danger">{t("It ends before it starts.")}</p> : null}
+    </div>
+  );
+}
+
+function FormFields({
+  b,
+  set,
+}: {
+  b: Extract<SiteBlock, { kind: "form" }>;
+  set: (k: string, v: unknown) => void;
+}) {
+  const { t } = useI18n();
+  const s = useSignedIn();
+  const site = useQuery({ queryKey: ["site"], queryFn: () => platformApi.site(s) });
+  const catalog = site.data?.catalog ?? [];
+  return (
+    <div className="space-y-2">
+      <TxtField label="Section title" value={b.title} onChange={(v) => set("title", v)} />
+      <TxtField
+        label="Text above the form"
+        value={b.text}
+        long
+        rows={2}
+        max={600}
+        onChange={(v) => set("text", v)}
+      />
+      <p className="text-xs font-semibold">
+        {t("Interests (each goes to a catalog course of the pipeline)")}
+      </p>
+      <ItemList
+        items={b.interests}
+        max={12}
+        make={() => ({ label: txt(), course: catalog[0]?.code ?? "" })}
+        onChange={(v) => set("interests", v)}
+        addLabel="Add an interest"
+        render={(x, setX) => (
+          <>
+            <TxtField
+              label="Shown as"
+              value={x.label}
+              max={80}
+              onChange={(v) => setX({ ...x, label: v })}
+            />
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted">{t("Catalog course")}</span>
+              <select
+                className={INPUT}
+                value={x.course}
+                onChange={(e) => setX({ ...x, course: e.target.value })}
+              >
+                <option value="">{t("— choose —")}</option>
+                {catalog.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} · {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+      />
+      {!catalog.length ? (
+        <p className="text-[11px] text-danger">
+          {t("The catalog has no course yet: add one on the Brand page (Catalog) first.")}
+        </p>
+      ) : null}
+      <label className="flex items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          checked={b.askGrade}
+          onChange={(e) => set("askGrade", e.target.checked)}
+        />
+        {t("Ask the student's grade")}
+      </label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <TxtField
+          label="Button label"
+          value={b.button}
+          max={40}
+          onChange={(v) => set("button", v)}
+        />
+        <TxtField
+          label="Thank-you message"
+          value={b.thanks}
+          max={300}
+          onChange={(v) => set("thanks", v)}
+        />
+      </div>
+      <p className="text-[11px] text-muted">
+        {t(
+          "Parents leave the student's name, a phone (with consent) and a message; it arrives in Admissions › Pipeline as a website lead. The phone is deleted after 12 months unless the student enrols.",
+        )}
       </p>
     </div>
   );

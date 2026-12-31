@@ -89,23 +89,24 @@ interface Book {
 }
 
 async function loadBook(tx: TenantTx): Promise<Book> {
-  const [leads, history, acts, settings, centers, courses, classes, staff, passes, shows] = await Promise.all([
-    tx.selectFrom("lead").selectAll().execute(),
-    tx.selectFrom("lead_history").selectAll().orderBy("lead_id").orderBy("seq").execute(),
-    tx.selectFrom("lead_activity").selectAll().orderBy("lead_id").orderBy("seq").execute(),
-    tx.selectFrom("admissions_settings").selectAll().executeTakeFirst(),
-    tx.selectFrom("center").select(["id", "name"]).execute(),
-    tx.selectFrom("course").select(["id", "code"]).execute(),
-    tx.selectFrom("class").select(["center_id", "course_id"]).execute(),
-    tx.selectFrom("staff_member").select(["principal_id", "display_name"]).execute(),
-    tx.selectFrom("study_pass").select("lead_id").execute(),
-    tx
-      .selectFrom("course_showcase")
-      .select("catalog_code")
-      .where("is_public", "=", true)
-      .where("offer", "=", "free")
-      .execute(),
-  ]);
+  const [leads, history, acts, settings, centers, courses, classes, staff, passes, shows] =
+    await Promise.all([
+      tx.selectFrom("lead").selectAll().execute(),
+      tx.selectFrom("lead_history").selectAll().orderBy("lead_id").orderBy("seq").execute(),
+      tx.selectFrom("lead_activity").selectAll().orderBy("lead_id").orderBy("seq").execute(),
+      tx.selectFrom("admissions_settings").selectAll().executeTakeFirst(),
+      tx.selectFrom("center").select(["id", "name"]).execute(),
+      tx.selectFrom("course").select(["id", "code"]).execute(),
+      tx.selectFrom("class").select(["center_id", "course_id"]).execute(),
+      tx.selectFrom("staff_member").select(["principal_id", "display_name"]).execute(),
+      tx.selectFrom("study_pass").select("lead_id").execute(),
+      tx
+        .selectFrom("course_showcase")
+        .select("catalog_code")
+        .where("is_public", "=", true)
+        .where("offer", "=", "free")
+        .execute(),
+    ]);
   const codeOf = new Map(courses.map((c) => [c.id, c.code]));
   return {
     leads: leads.map((l) => ({
@@ -552,6 +553,9 @@ export async function createWebsiteLead(
     needs: LearningNeed[];
     origin: string;
     contact?: LeadContact | null;
+    /** WS-3: an event registration enters as "event" */
+    source?: "website" | "event";
+    note?: string;
   },
   at: Date,
 ): Promise<string> {
@@ -568,12 +572,12 @@ export async function createWebsiteLead(
       learner_name: input.learnerName,
       course_code: input.courseCode,
       center_id: input.centerId,
-      source: "website",
+      source: input.source ?? "website",
       referrer_name: null,
       campaign_id: null,
       channel: null,
       needs: input.needs,
-      note: "",
+      note: (input.note ?? "").slice(0, 280),
       stage: "new",
       assigned_to: null,
       invoice_no: null,
@@ -584,7 +588,18 @@ export async function createWebsiteLead(
       ...contactColumns(input.contact, at),
     })
     .execute();
-  await addHistory(tx, orgId, id, "new", at, "Public showcase");
+  await addHistory(
+    tx,
+    orgId,
+    id,
+    "new",
+    at,
+    input.source === "event"
+      ? "Website event"
+      : input.origin.startsWith("Website")
+        ? "Website form"
+        : "Public showcase",
+  );
   return id;
 }
 

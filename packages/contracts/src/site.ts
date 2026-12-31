@@ -110,6 +110,19 @@ export type SiteBlock = Base &
     | { kind: "map"; title: Txt; address: Txt; url: string }
     /** the school's public courses (the showcase catalog), live */
     | { kind: "courses"; title: Txt; max: number }
+    /** WS-3: an enquiry form; each interest is a catalog course of the pipeline */
+    | {
+        kind: "form";
+        title: Txt;
+        text: Txt;
+        interests: { label: Txt; course: string }[];
+        /** ask the learner's grade / level */
+        askGrade: boolean;
+        button: Txt;
+        thanks: Txt;
+      }
+    /** WS-3: the coming events, live */
+    | { kind: "events"; title: Txt; max: number }
     /** WS-2: the latest news posts (all, or one category), live */
     | {
         kind: "news";
@@ -339,6 +352,34 @@ export const SITE_BLOCKS: { [K in SiteBlockKind]: SiteBlockSpec<K> } = {
     group: "live",
     make: (id) => ({ id, kind: "courses", title: txt(), max: 6 }),
   },
+  form: {
+    kind: "form",
+    label: "Enquiry form",
+    hint: "Parents leave a name and phone; it lands in the admissions pipeline",
+    icon: "✉",
+    group: "live",
+    make: (id) => ({
+      id,
+      kind: "form",
+      title: txt("Đăng ký tư vấn", "Enquire"),
+      text: txt(),
+      interests: [],
+      askGrade: true,
+      button: txt("Gửi", "Send"),
+      thanks: txt(
+        "Cảm ơn anh/chị! Nhà trường sẽ liên hệ trong 1–2 ngày làm việc.",
+        "Thank you! The school will contact you within 1–2 working days.",
+      ),
+    }),
+  },
+  events: {
+    kind: "events",
+    label: "Coming events",
+    hint: "Open days, talks… with a link to register, kept up to date by OGC",
+    icon: "📅",
+    group: "live",
+    make: (id) => ({ id, kind: "events", title: txt("Sự kiện sắp tới", "Coming events"), max: 3 }),
+  },
   news: {
     kind: "news",
     label: "Latest news",
@@ -372,6 +413,8 @@ export function siteHrefOk(href: string): boolean {
   if (/^page:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(h)) return true;
   // WS-2: the news list, or one category of it
   if (/^news:(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(h)) return true;
+  // WS-3: the events list
+  if (h === "events:") return true;
   if (/^#[A-Za-z0-9_-]{1,40}$/.test(h)) return true;
   if (/^mailto:[^\s@<>"]+@[^\s@<>"]+$/.test(h)) return true;
   if (/^tel:\+?[0-9 ().-]{6,20}$/.test(h)) return true;
@@ -507,7 +550,7 @@ export interface SiteSettings {
 }
 export type SitePageStatus = "draft" | "published" | "changed";
 /** WS-2: a page of the site, or a news post */
-export type SitePageKind = "page" | "post";
+export type SitePageKind = "page" | "post" | "event";
 export interface SiteCategory {
   id: string;
   slug: string;
@@ -516,7 +559,8 @@ export interface SiteCategory {
 /** the news list's address: /s/<school>/tin-tuc (Vietnamese), /s/<school>/en/news (English) */
 export const SITE_NEWS_PATH: Record<SiteLang, string> = { vi: "tin-tuc", en: "news" };
 /** page addresses the site keeps for itself */
-export const SITE_RESERVED = ["en", "tin-tuc", "news", "sitemap-xml", "rss"];
+export const SITE_EVENTS_PATH: Record<SiteLang, string> = { vi: "su-kien", en: "events" };
+export const SITE_RESERVED = ["en", "tin-tuc", "news", "su-kien", "events", "sitemap-xml", "rss"];
 export const SITE_NEWS_PER_PAGE = 12;
 export interface SitePageSummary {
   id: string;
@@ -527,6 +571,8 @@ export interface SitePageSummary {
   categoryId: string | null;
   postDate: string | null;
   pinned: boolean;
+  /** WS-3: events: when, and the registrations (people, the waiting list) */
+  event: { startsAt: string; capacity: number | null; registered: number; waitlist: number } | null;
   status: SitePageStatus;
   version: number | null;
   updatedBy: string;
@@ -540,9 +586,49 @@ export interface SiteView {
   pages: SitePageSummary[];
   /** WS-2: news categories */
   categories: SiteCategory[];
+  /** WS-3: what an enquiry or a registration may land on in the pipeline */
+  catalog: { code: string; name: string }[];
+  centers: { id: string; name: string }[];
   /** the brand's colours and logo (defaults) */
   brand: { primary: string | null; accent: string | null; hasLogo: boolean; name: string };
   canEdit: boolean;
+}
+/** WS-3: an event (open day, admissions talk…) with registration */
+export interface SiteEventFields {
+  /** ISO times */
+  startsAt: string;
+  endsAt: string;
+  venue: Txt;
+  /** places; null: no limit. When full, registrations go on a waiting list */
+  capacity: number | null;
+  open: boolean;
+  /** registration closes then (ISO); null: when the event starts */
+  closesAt: string | null;
+  /** also add each registration to the admissions pipeline, for this catalog course */
+  leadCourse: string | null;
+  askGrade: boolean;
+}
+export const SITE_EVENT_CONSENT = "event-v1";
+export const SITE_FORM_CONSENT = "enquiry-v1";
+export type SiteRegistrationStatus = "registered" | "waitlist" | "attended" | "cancelled";
+export interface SiteRegistration {
+  id: string;
+  parentName: string;
+  phone: string;
+  email: string | null;
+  learnerName: string;
+  grade: string | null;
+  guests: number;
+  note: string | null;
+  status: SiteRegistrationStatus;
+  leadId: string | null;
+  createdAt: string;
+}
+export interface SiteRegistrations {
+  event: { id: string; title: Txt; startsAt: string; capacity: number | null };
+  registrations: SiteRegistration[];
+  /** registrations are erased then (12 months after the event) */
+  eraseOn: string;
 }
 export interface SitePostFields {
   categoryId: string | null;
@@ -551,6 +637,8 @@ export interface SitePostFields {
   cover: SiteImage | null;
   excerpt: Txt;
   pinned: boolean;
+  /** WS-3: events only */
+  event: SiteEventFields | null;
 }
 export interface SitePage extends SitePostFields {
   id: string;
@@ -627,9 +715,14 @@ export function siteBlockIssue(b: SiteBlock): { level: "error" | "empty"; text: 
         : empty("Empty: it will not show");
     case "map":
       return mapsUrlOk(b.url) ? null : error("Needs a Google Maps link");
+    case "form":
+      return b.interests.some((x) => (x.label.vi.trim() || x.label.en.trim()) && x.course)
+        ? null
+        : error("Add at least one interest with its course");
     case "divider":
     case "courses":
     case "news":
+    case "events":
       return null;
   }
 }
