@@ -55,6 +55,8 @@ import type {
   SiteImage,
   SitePage,
   SitePageInput,
+  SiteRegistrations,
+  SiteRegistrationStatus,
   SiteSettings,
   SiteView,
   Txt,
@@ -2401,6 +2403,22 @@ export const platformApi = {
     result<{ ok: true } | { ok: false; reason: string }>(s, "PUT", "/v1/site", settings),
   sitePage: (s: PlatformSession, id: string) =>
     read<SitePage>(s, `/v1/site/pages/${encodeURIComponent(id)}`),
+  siteRegistrations: (s: PlatformSession, eventId: string) =>
+    read<SiteRegistrations>(s, `/v1/site/events/${encodeURIComponent(eventId)}/registrations`),
+  siteRegistrationSet: (s: PlatformSession, id: string, status: SiteRegistrationStatus) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/site/registrations/${encodeURIComponent(id)}`,
+      { status },
+    ),
+  siteRegistrationDelete: (s: PlatformSession, id: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "DELETE",
+      `/v1/site/registrations/${encodeURIComponent(id)}`,
+      undefined,
+    ),
   siteCategories: (
     s: PlatformSession,
     categories: { id: string | null; slug: string; name: Txt }[],
@@ -2410,7 +2428,7 @@ export const platformApi = {
     }),
   sitePageCreate: (
     s: PlatformSession,
-    body: { slug: string; title: Txt; copyOf?: string; kind?: "page" | "post" },
+    body: { slug: string; title: Txt; copyOf?: string; kind?: "page" | "post" | "event" },
   ) =>
     result<{ ok: true; id: string } | { ok: false; reason: string }>(
       s,

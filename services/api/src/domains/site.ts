@@ -15,9 +15,14 @@ import {
   authorize,
   siteBlockIssue,
   SITE_LIMITS,
+  inLang,
+  SITE_EVENT_CONSENT,
   SITE_RESERVED,
   SITE_SLUG,
   type SiteCategory,
+  type SiteEventFields,
+  type SiteRegistrations,
+  type SiteRegistrationStatus,
   type SitePageKind,
   type ShowcaseCard,
   type SiteDoc,
@@ -35,9 +40,12 @@ import type { Unsplash } from "../unsplash.js";
 import { UnsplashError } from "../unsplash.js";
 import { centerToday, publicBrandBlock } from "./brand.js";
 import { cardsOf } from "./showcase.js";
+import { contactOf, createWebsiteLead, purgeContacts } from "./admissions.js";
+import { LIMITS, rateLimiter } from "./growth.js";
 import {
   cleanDoc,
   DEFAULT_SETTINGS,
+  EventBody,
   Image,
   mediaIdsOf,
   SettingsBody,
@@ -45,8 +53,10 @@ import {
 } from "./siteDoc.js";
 import {
   notOpen,
+  renderEventsList,
   renderNewsList,
   renderSite,
+  type EventCard,
   type PostCard,
   type RenderCtx,
 } from "./siteRender.js";
@@ -58,6 +68,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 type PageRow = {
   id: string;
+  event: unknown;
   kind: string;
   category_id: string | null;
   post_date: string | Date | null;
@@ -91,6 +102,17 @@ export async function categoriesOf(tx: TenantTx): Promise<SiteCategory[]> {
       .orderBy("slug")
       .execute()
   ).map((c) => ({ id: c.id, slug: c.slug, name: c.name as Txt }));
+}
+/** places taken at an event (registered or attended; the waiting list does not count) */
+async function takenOf(tx: TenantTx, pageId: string): Promise<number> {
+  const r = await sql<{ n: number }>`
+    select coalesce(sum(1 + guests), 0)::int as n from site_registration
+     where page_id = ${pageId} and status in ('registered', 'attended')`.execute(tx);
+  return r.rows[0]?.n ?? 0;
+}
+/** registrations past their date (12 months after the event) */
+async function purgeRegistrations(tx: TenantTx, at: Date): Promise<void> {
+  await tx.deleteFrom("site_registration").where("purge_at", "<", at).execute();
 }
 const statusOf = (r: { version: number | null; changed: boolean }) =>
   r.version === null ? "draft" : r.changed ? "changed" : "published";
@@ -148,9 +170,19 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           "category_id",
           "post_date",
           "pinned",
+          "event",
         ])
         .orderBy("created_at")
         .execute();
+      const regs = await sql<{ page_id: string; status: string; n: number }>`
+        select page_id, status, count(*)::int as n from site_registration
+         where status in ('registered', 'attended', 'waitlist') group by page_id, status`.execute(
+        tx,
+      );
+      const regOf = (id: string, st: string[]) =>
+        regs.rows
+          .filter((r) => r.page_id === id && st.includes(r.status))
+          .reduce((a, r) => a + r.n, 0);
       const b = await publicBrandBlock(tx, centerToday(now()));
       const pages: SitePageSummary[] = rows.map((r) => ({
         id: r.id,
@@ -160,6 +192,14 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         categoryId: r.category_id,
         postDate: ymd(r.post_date),
         pinned: r.pinned,
+        event: r.event
+          ? {
+              startsAt: (r.event as SiteEventFields).startsAt,
+              capacity: (r.event as SiteEventFields).capacity,
+              registered: regOf(r.id, ["registered", "attended"]),
+              waitlist: regOf(r.id, ["waitlist"]),
+            }
+          : null,
         status: statusOf(r),
         version: r.version,
         updatedBy: r.updated_name,
@@ -171,6 +211,8 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         settings,
         pages,
         categories: await categoriesOf(tx),
+        catalog: await tx.selectFrom("course").select(["code", "name"]).orderBy("code").execute(),
+        centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
         brand: { primary: b.primaryColor, accent: b.accentColor, hasLogo: b.hasLogo, name: o.name },
         canEdit: true,
       };
@@ -274,7 +316,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     .object({
       slug: z.string().regex(SITE_SLUG).max(SITE_LIMITS.slug),
       title: TxtZ(),
-      kind: z.enum(["page", "post"]).optional(),
+      kind: z.enum(["page", "post", "event"]).optional(),
       copyOf: z.string().regex(UUID).optional(),
     })
     .strict();
@@ -314,6 +356,21 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           category_id: from?.category_id ?? null,
           cover: from?.cover ? JSON.stringify(from.cover) : null,
           excerpt: JSON.stringify(from?.excerpt ?? { vi: "", en: "" }),
+          event:
+            (from?.kind ?? b.kind) === "event"
+              ? JSON.stringify(
+                  from?.event ?? {
+                    startsAt: new Date(caller.now() + 14 * 86_400_000).toISOString(),
+                    endsAt: new Date(caller.now() + 14 * 86_400_000 + 2 * 3_600_000).toISOString(),
+                    venue: { vi: "", en: "" },
+                    capacity: null,
+                    open: true,
+                    closesAt: null,
+                    leadCourse: null,
+                    askGrade: true,
+                  },
+                )
+              : null,
           description: JSON.stringify(from?.description ?? { vi: "", en: "" }),
           share_image: from?.share_image ? JSON.stringify(from.share_image) : null,
           doc: JSON.stringify(from?.doc ?? { v: 1, blocks: [] }),
@@ -373,6 +430,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
       cover: (r.cover as SiteImage | null) ?? null,
       excerpt: r.excerpt as Txt,
       pinned: r.pinned,
+      event: (r.event as SiteEventFields | null) ?? null,
       doc: r.doc as SiteDoc,
       rev: r.rev,
       status: statusOf(r),
@@ -411,6 +469,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
       cover: Image.nullable(),
       excerpt: TxtZ(400),
       pinned: z.boolean(),
+      event: EventBody.nullable().optional(),
     })
     .strict();
   app.secured("PUT", "/v1/site/pages/:id", async (caller, req, reply) => {
@@ -450,6 +509,19 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           .executeTakeFirst())
       )
         return "unknown_category";
+      const kind = (
+        await tx.selectFrom("site_page").select("kind").where("id", "=", id).executeTakeFirst()
+      )?.kind;
+      if ((kind === "event") !== !!b.event) return "invalid";
+      if (
+        b.event?.leadCourse &&
+        !(await tx
+          .selectFrom("course")
+          .select("code")
+          .where("code", "=", b.event.leadCourse)
+          .executeTakeFirst())
+      )
+        return "unknown_course";
       await tx
         .updateTable("site_page")
         .set({
@@ -462,6 +534,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           cover: b.cover ? JSON.stringify(b.cover) : null,
           excerpt: JSON.stringify(b.excerpt),
           pinned: b.pinned,
+          event: b.event ? JSON.stringify(b.event) : null,
           doc: JSON.stringify(b.doc),
           rev: b.rev + 1,
           changed: true,
@@ -526,6 +599,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
             cover: p.cover ? JSON.stringify(p.cover) : null,
             excerpt: JSON.stringify(p.excerpt),
             pinned: p.pinned,
+            event: p.event ? JSON.stringify(p.event) : null,
             doc: JSON.stringify(p.doc),
             published_by: caller.ctx.principalId,
             published_name: who,
@@ -591,6 +665,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
             cover: v.cover ? JSON.stringify(v.cover) : null,
             excerpt: JSON.stringify(v.excerpt),
             pinned: v.pinned,
+            event: v.event ? JSON.stringify(v.event) : null,
             doc: JSON.stringify(v.doc),
             rev: e("rev", "+", 1),
             changed: true,
@@ -682,8 +757,31 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
       date: ymd(r.post_date) ?? "",
       pinned: r.pinned,
     }));
+    const events: EventCard[] = (
+      await tx
+        .selectFrom("site_page as p")
+        .innerJoin("site_page_version as v", (j) =>
+          j.onRef("v.page_id", "=", "p.id").onRef("v.version", "=", "p.version"),
+        )
+        .select(["p.slug", "v.title", "v.excerpt", "v.cover", "v.event"])
+        .where("p.kind", "=", "event")
+        .limit(500)
+        .execute()
+    )
+      .filter((r) => r.event)
+      .map((r) => ({
+        slug: r.slug,
+        title: r.title as Txt,
+        excerpt: r.excerpt as Txt,
+        cover: (r.cover as SiteImage | null) ?? null,
+        event: r.event as SiteEventFields,
+      }))
+      .sort((x, y) => x.event.startsAt.localeCompare(y.event.startsAt));
     return {
       posts,
+      events,
+      centers: await tx.selectFrom("center").select(["id", "name"]).orderBy("name").execute(),
+      now: now(),
       categories: await categoriesOf(tx),
       slug,
       lang,
@@ -794,6 +892,8 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
   type What =
     | { kind: "page"; slug: string | null }
     | { kind: "post"; slug: string }
+    | { kind: "event"; slug: string }
+    | { kind: "events" }
     | { kind: "news"; category: string | null; page: number };
   async function serve(
     req: { id: string; headers: Record<string, unknown> },
@@ -826,6 +926,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
       const none = { status: 404, html: notOpen(lang, c.settings.name.vi || o.name) };
       if (!c.settings.live || (lang === "en" && !c.settings.english)) return none;
       const ctx = { ...c, nonce: "__NONCE__" };
+      if (what.kind === "events") return { status: 200, html: renderEventsList(ctx) };
       if (what.kind === "news") {
         const r = renderNewsList(ctx, what.category, what.page);
         return r.found ? { status: 200, html: r.html } : none;
@@ -847,6 +948,8 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
           "v.category_id",
           "v.post_date",
           "v.cover",
+          "v.event",
+          "p.id",
         ])
         .where("p.slug", "=", target)
         .where("p.kind", "=", what.kind)
@@ -865,6 +968,15 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
                 post: {
                   categoryId: p.category_id,
                   date: ymd(p.post_date),
+                  cover: (p.cover as SiteImage | null) ?? null,
+                },
+              }
+            : {}),
+          ...(p.kind === "event" && p.event
+            ? {
+                event: {
+                  fields: p.event as SiteEventFields,
+                  taken: await takenOf(tx, p.id),
                   cover: (p.cover as SiteImage | null) ?? null,
                 },
               }
@@ -924,6 +1036,349 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     if (!PAGE.test(post)) return reply.code(404).send("");
     return serve(req, reply as never, slug, "en", { kind: "post", slug: post });
   });
+  // WS-3: events
+  app.get("/s/:slug/su-kien", P, (req, reply) =>
+    serve(req, reply as never, (req.params as { slug: string }).slug, "vi", { kind: "events" }),
+  );
+  app.get("/s/:slug/en/events", P, (req, reply) =>
+    serve(req, reply as never, (req.params as { slug: string }).slug, "en", { kind: "events" }),
+  );
+  app.get("/s/:slug/su-kien/:ev", P, (req, reply) => {
+    const { slug, ev } = req.params as { slug: string; ev: string };
+    if (!PAGE.test(ev)) return reply.code(404).send("");
+    return serve(req, reply as never, slug, "vi", { kind: "event", slug: ev });
+  });
+  app.get("/s/:slug/en/events/:ev", P, (req, reply) => {
+    const { slug, ev } = req.params as { slug: string; ev: string };
+    if (!PAGE.test(ev)) return reply.code(404).send("");
+    return serve(req, reply as never, slug, "en", { kind: "event", slug: ev });
+  });
+
+  // ── WS-3: the enquiry form and event registrations (visitors) ────────────────────────────
+  const allow = rateLimiter(now);
+  const NAME_BAD = /\d{3,}|@|https?:/i;
+  type Pub = { ok: true } | { ok: false; message: string };
+  const say = (lang: SiteLang, vi: string, en: string): Pub => ({
+    ok: false,
+    message: lang === "en" ? en : vi,
+  });
+  const nameOk = (x: unknown) =>
+    typeof x === "string" && x.trim().length >= 2 && x.trim().length <= 60 && !NAME_BAD.test(x);
+  const str = (x: unknown, max: number) =>
+    typeof x === "string"
+      ? x
+          // eslint-disable-next-line no-control-regex -- strip control characters from typed text
+          .replace(/[\u0000-\u001f]/g, " ")
+          .trim()
+          .slice(0, max)
+      : "";
+  /** the center a lead goes to: the only one, or the one chosen */
+  const centerFor = async (tx: TenantTx, chosen: unknown) => {
+    const cs = await tx.selectFrom("center").select("id").execute();
+    if (cs.length === 1) return cs[0]!.id;
+    return typeof chosen === "string" && cs.some((x) => x.id === chosen) ? chosen : null;
+  };
+  const limited = (req: { ip: string }, orgId: string) =>
+    !allow(`site-form|${req.ip}`, LIMITS.leadsPerAddress) ||
+    !allow(`site-form-org|${orgId}`, LIMITS.leadsPerOrg);
+
+  app.post("/v1/public/site/:slug/forms", P, async (req, reply) => {
+    const o = await orgOf((req.params as { slug: string }).slug);
+    const d = (req.body ?? {}) as Record<string, unknown>;
+    const lang: SiteLang = d.lang === "en" ? "en" : "vi";
+    if (!o) return reply.code(404).send({ ok: false, message: "not found" });
+    if (limited(req, o.org_id))
+      return reply
+        .code(429)
+        .send(
+          say(
+            lang,
+            "Gửi quá nhiều lần. Thử lại sau ít phút.",
+            "Too many tries. Try again in a few minutes.",
+          ),
+        );
+    if (typeof d.website === "string" && d.website.trim()) return { ok: true }; // a bot
+    const out = await withTenant(db, scope(o.org_id, req.id), async (tx): Promise<Pub> => {
+      const settings = await settingsOf(tx, o.name);
+      if (!settings.live) return say(lang, "Trang chưa mở.", "This site is not open.");
+      const docs = await tx
+        .selectFrom("site_page as p")
+        .innerJoin("site_page_version as v", (j) =>
+          j.onRef("v.page_id", "=", "p.id").onRef("v.version", "=", "p.version"),
+        )
+        .select(["p.slug", "v.doc"])
+        .execute();
+      let form: Extract<SiteDoc["blocks"][number], { kind: "form" }> | null = null;
+      let page = "";
+      for (const r of docs)
+        for (const b of (r.doc as SiteDoc).blocks)
+          if (b.kind === "form" && b.id === d.block) {
+            form = b;
+            page = r.slug;
+          }
+      if (!form) return say(lang, "Biểu mẫu không còn.", "This form is gone.");
+      if (!nameOk(d.learnerName))
+        return say(
+          lang,
+          "Họ tên học sinh: 2–60 chữ, không số điện thoại hay link.",
+          "The student's name: 2–60 letters, no phone numbers or links.",
+        );
+      const contact = contactOf({
+        contactPhone: d.contactPhone,
+        contactName: d.contactName,
+        consent: d.consent === true,
+      });
+      if (!contact)
+        return say(
+          lang,
+          "Cần số điện thoại để nhà trường liên hệ.",
+          "A phone number is needed so the school can call back.",
+        );
+      if ("error" in contact)
+        return say(
+          lang,
+          d.consent !== true
+            ? "Cần đánh dấu đồng ý."
+            : "Số điện thoại di động Việt Nam, ví dụ 0912 345 678.",
+          d.consent !== true
+            ? "Please tick the consent."
+            : "A Vietnamese mobile number, e.g. 0912 345 678.",
+        );
+      const interest = form.interests[Number(d.interest)];
+      if (!interest?.course)
+        return say(lang, "Chọn mục quan tâm.", "Choose what you are interested in.");
+      const center = await centerFor(tx, d.center);
+      if (!center) return say(lang, "Chọn cơ sở.", "Choose a campus.");
+      const grade = str(d.grade, 40);
+      const note = [grade ? `${lang === "en" ? "Grade" : "Lớp"}: ${grade}` : "", str(d.note, 240)]
+        .filter(Boolean)
+        .join(" · ");
+      await sql`select pg_advisory_xact_lock(hashtext('admissions:' || ${o.org_id}))`.execute(tx);
+      await purgeContacts(tx, new Date(now()));
+      await createWebsiteLead(
+        tx,
+        o.org_id,
+        {
+          learnerName: str(d.learnerName, 60).replace(/\s+/g, " "),
+          courseCode: interest.course,
+          centerId: center,
+          needs: [],
+          origin: `Website · ${page} · ${inLang(interest.label, "vi")}`,
+          contact,
+          note,
+        },
+        new Date(now()),
+      );
+      return { ok: true };
+    }).catch((e: unknown) => {
+      req.log.warn({ err: (e as Error).message }, "site form failed");
+      return say(lang, "Chưa gửi được. Thử lại sau.", "Could not send. Try again later.");
+    });
+    return reply.code(out.ok ? 200 : 422).send(out);
+  });
+
+  app.post("/v1/public/site/:slug/events/:ev/register", P, async (req, reply) => {
+    const { slug, ev } = req.params as { slug: string; ev: string };
+    const o = await orgOf(slug);
+    const d = (req.body ?? {}) as Record<string, unknown>;
+    const lang: SiteLang = d.lang === "en" ? "en" : "vi";
+    if (!o || !PAGE.test(ev)) return reply.code(404).send({ ok: false, message: "not found" });
+    if (limited(req, o.org_id))
+      return reply
+        .code(429)
+        .send(
+          say(
+            lang,
+            "Gửi quá nhiều lần. Thử lại sau ít phút.",
+            "Too many tries. Try again in a few minutes.",
+          ),
+        );
+    if (typeof d.website === "string" && d.website.trim()) return { ok: true };
+    const out = await withTenant(db, scope(o.org_id, req.id), async (tx): Promise<Pub> => {
+      const settings = await settingsOf(tx, o.name);
+      const p = await tx
+        .selectFrom("site_page as p")
+        .innerJoin("site_page_version as v", (j) =>
+          j.onRef("v.page_id", "=", "p.id").onRef("v.version", "=", "p.version"),
+        )
+        .select(["p.id", "p.slug", "v.event"])
+        .where("p.slug", "=", ev)
+        .where("p.kind", "=", "event")
+        .executeTakeFirst();
+      if (!settings.live || !p?.event)
+        return say(lang, "Sự kiện không còn.", "This event is gone.");
+      const e = p.event as SiteEventFields;
+      if (!e.open || now() >= Date.parse(e.closesAt ?? e.startsAt))
+        return say(lang, "Đã đóng đăng ký.", "Registration is closed.");
+      if (!nameOk(d.parentName))
+        return say(lang, "Họ tên phụ huynh: 2–60 chữ.", "The parent's name: 2–60 letters.");
+      if (!nameOk(d.learnerName))
+        return say(lang, "Họ tên học sinh: 2–60 chữ.", "The student's name: 2–60 letters.");
+      const contact = contactOf({
+        contactPhone: d.contactPhone,
+        contactName: d.parentName,
+        consent: d.consent === true,
+      });
+      if (!contact || "error" in contact)
+        return say(
+          lang,
+          d.consent !== true
+            ? "Cần đánh dấu đồng ý."
+            : "Số điện thoại di động Việt Nam, ví dụ 0912 345 678.",
+          d.consent !== true
+            ? "Please tick the consent."
+            : "A Vietnamese mobile number, e.g. 0912 345 678.",
+        );
+      const email = str(d.email, 120);
+      if (email && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(email))
+        return say(lang, "E-mail chưa đúng.", "The e-mail does not look right.");
+      const guests = Math.min(5, Math.max(0, Math.round(Number(d.guests) || 0)));
+      const learner = str(d.learnerName, 60).replace(/\s+/g, " ");
+      await sql`select pg_advisory_xact_lock(hashtext('site-event:' || ${p.id}))`.execute(tx);
+      await purgeRegistrations(tx, new Date(now()));
+      const dup =
+        await sql`select 1 from site_registration where page_id = ${p.id} and phone = ${contact.phone}
+                              and lower(learner_name) = lower(${learner}) and status <> 'cancelled'`.execute(
+          tx,
+        );
+      if (dup.rows.length)
+        return say(lang, "Học sinh này đã được đăng ký.", "This student is already registered.");
+      const full = e.capacity !== null && (await takenOf(tx, p.id)) + 1 + guests > e.capacity;
+      let leadId: string | null = null;
+      if (e.leadCourse) {
+        const center = await centerFor(tx, d.center);
+        if (!center) return say(lang, "Chọn cơ sở.", "Choose a campus.");
+        await sql`select pg_advisory_xact_lock(hashtext('admissions:' || ${o.org_id}))`.execute(tx);
+        leadId = await createWebsiteLead(
+          tx,
+          o.org_id,
+          {
+            learnerName: learner,
+            courseCode: e.leadCourse,
+            centerId: center,
+            needs: [],
+            origin: `Website event · ${p.slug}`,
+            contact,
+            source: "event",
+            note: str(d.grade, 40) ? `${lang === "en" ? "Grade" : "Lớp"}: ${str(d.grade, 40)}` : "",
+          },
+          new Date(now()),
+        );
+      }
+      const at = new Date(now());
+      await sql`delete from site_registration where page_id = ${p.id} and phone = ${contact.phone}
+                  and lower(learner_name) = lower(${learner}) and status = 'cancelled'`.execute(tx);
+      await tx
+        .insertInto("site_registration")
+        .values({
+          org_id: o.org_id,
+          id: randomUUID(),
+          page_id: p.id,
+          parent_name: str(d.parentName, 60).replace(/\s+/g, " "),
+          phone: contact.phone,
+          email: email || null,
+          learner_name: learner,
+          grade: str(d.grade, 40) || null,
+          guests,
+          note: str(d.note, 240) || null,
+          consent: SITE_EVENT_CONSENT,
+          consent_at: at,
+          status: full ? "waitlist" : "registered",
+          lead_id: leadId,
+          created_at: at,
+          purge_at: new Date(Date.parse(e.endsAt) + 365 * 86_400_000),
+        })
+        .execute();
+      dropCache(o.org_id);
+      return { ok: true };
+    }).catch((e: unknown) => {
+      req.log.warn({ err: (e as Error).message }, "site registration failed");
+      return say(lang, "Chưa gửi được. Thử lại sau.", "Could not send. Try again later.");
+    });
+    return reply.code(out.ok ? 200 : 422).send(out);
+  });
+
+  // ── WS-3: registrations (staff) ───────────────────────────────────────────────────────────
+  app.secured("GET", "/v1/site/events/:id/registrations", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    if (!may(caller)) return reply.code(403).send({ error: "access_policy" });
+    if (!UUID.test(id)) return reply.code(404).send({ error: "not_found" });
+    const out = await caller.tenant(async (tx): Promise<SiteRegistrations | null> => {
+      const p = await tx
+        .selectFrom("site_page")
+        .select(["id", "title", "event"])
+        .where("id", "=", id)
+        .executeTakeFirst();
+      if (!p?.event) return null;
+      const e = p.event as SiteEventFields;
+      const rows = await tx
+        .selectFrom("site_registration")
+        .selectAll()
+        .where("page_id", "=", id)
+        .orderBy("created_at")
+        .execute();
+      return {
+        event: { id, title: p.title as Txt, startsAt: e.startsAt, capacity: e.capacity },
+        registrations: rows
+          .filter((r) => r.purge_at.getTime() > caller.now())
+          .map((r) => ({
+            id: r.id,
+            parentName: r.parent_name,
+            phone: r.phone,
+            email: r.email,
+            learnerName: r.learner_name,
+            grade: r.grade,
+            guests: r.guests,
+            note: r.note,
+            status: r.status as SiteRegistrationStatus,
+            leadId: r.lead_id,
+            createdAt: r.created_at.toISOString(),
+          })),
+        eraseOn: new Date(Date.parse(e.endsAt) + 365 * 86_400_000).toISOString().slice(0, 10),
+      };
+    });
+    return out ?? reply.code(404).send({ error: "not_found" });
+  });
+
+  app.secured("PUT", "/v1/site/registrations/:id", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    const B = z
+      .object({ status: z.enum(["registered", "waitlist", "attended", "cancelled"]) })
+      .strict()
+      .safeParse(req.body);
+    if (!UUID.test(id) || !B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
+    return write(
+      caller,
+      "PUT /v1/site/registrations/:id",
+      { id, ...B.data },
+      { registration: id, status: B.data.status },
+      async (tx) => {
+        await purgeRegistrations(tx, new Date(caller.now()));
+        const n = await tx
+          .updateTable("site_registration")
+          .set({ status: B.data.status })
+          .where("id", "=", id)
+          .executeTakeFirst();
+        return Number(n.numUpdatedRows) ? {} : "not_found";
+      },
+    );
+  });
+
+  app.secured("DELETE", "/v1/site/registrations/:id", async (caller, req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    if (!UUID.test(id)) return reply.code(404).send({ ok: false, reason: "not_found" });
+    return write(
+      caller,
+      "DELETE /v1/site/registrations/:id",
+      { id },
+      { registration: id },
+      async (tx) => {
+        const n = await tx.deleteFrom("site_registration").where("id", "=", id).executeTakeFirst();
+        return Number(n.numDeletedRows) ? {} : "not_found";
+      },
+    );
+  });
+
   // RSS of the news (Vietnamese)
   app.get("/s/:slug/rss.xml", P, async (req, reply) => {
     const o = await orgOf((req.params as { slug: string }).slug);
@@ -994,6 +1449,15 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
                 post: {
                   categoryId: p.category_id,
                   date: ymd(p.post_date) ?? centerToday(now()),
+                  cover: (p.cover as SiteImage | null) ?? null,
+                },
+              }
+            : {}),
+          ...(p.kind === "event" && p.event
+            ? {
+                event: {
+                  fields: p.event as SiteEventFields,
+                  taken: await takenOf(tx, p.id),
                   cover: (p.cover as SiteImage | null) ?? null,
                 },
               }

@@ -6,7 +6,9 @@
  */
 import {
   inLang,
+  SITE_EVENTS_PATH,
   SITE_NEWS_PATH,
+  type SiteEventFields,
   SITE_NEWS_PER_PAGE,
   type SiteCategory,
   parseMarkup,
@@ -43,6 +45,11 @@ export interface RenderCtx {
   courses: ShowcaseCard[];
   /** WS-2: published posts (newest first) and the categories */
   posts: PostCard[];
+  /** WS-3: published events (soonest first), the centers (a form asks which when there are two
+   *  or more), the time of the request */
+  events: EventCard[];
+  centers: { id: string; name: string }[];
+  now: number;
   categories: SiteCategory[];
   nonce: string;
   /** a staff preview of a draft: banner, noindex */
@@ -57,6 +64,13 @@ export interface PostCard {
   date: string;
   pinned: boolean;
 }
+export interface EventCard {
+  slug: string;
+  title: Txt;
+  excerpt: Txt;
+  cover: SiteImage | null;
+  event: SiteEventFields;
+}
 export interface RenderPage {
   slug: string;
   title: Txt;
@@ -65,18 +79,24 @@ export interface RenderPage {
   doc: SiteDoc;
   /** WS-2: a news post */
   post?: { categoryId: string | null; date: string | null; cover: SiteImage | null };
+  /** WS-3: an event, with how many places are taken */
+  event?: { fields: SiteEventFields; taken: number; cover: SiteImage | null };
 }
 
 const T = (c: RenderCtx, t: Txt | null | undefined) => esc(inLang(t, c.lang));
 const base = (c: RenderCtx, lang = c.lang) => `/s/${c.slug}${lang === "en" ? "/en" : ""}`;
 export const newsUrl = (c: RenderCtx, lang = c.lang, cat?: string | null) =>
   `${base(c, lang)}/${SITE_NEWS_PATH[lang]}${cat ? `?c=${encodeURIComponent(cat)}` : ""}`;
+export const eventsUrl = (c: RenderCtx, lang = c.lang) =>
+  `${base(c, lang)}/${SITE_EVENTS_PATH[lang]}`;
 export const pageUrl = (c: RenderCtx, slug: string, lang = c.lang) =>
-  c.posts.some((x) => x.slug === slug)
-    ? `${base(c, lang)}/${SITE_NEWS_PATH[lang]}/${slug}`
-    : slug === c.homeSlug
-      ? base(c, lang)
-      : `${base(c, lang)}/${slug}`;
+  c.events.some((x) => x.slug === slug)
+    ? `${eventsUrl(c, lang)}/${slug}`
+    : c.posts.some((x) => x.slug === slug)
+      ? `${base(c, lang)}/${SITE_NEWS_PATH[lang]}/${slug}`
+      : slug === c.homeSlug
+        ? base(c, lang)
+        : `${base(c, lang)}/${slug}`;
 const dateText = (c: RenderCtx, d: string) => {
   const [y, m, day] = d.split("-");
   return c.lang === "en"
@@ -97,6 +117,7 @@ function href(c: RenderCtx, h: string): string | null {
     const s = x.slice(5);
     return c.pages.has(s) ? pageUrl(c, s) : null;
   }
+  if (x === "events:") return eventsUrl(c);
   if (x.startsWith("news:")) {
     const cat = x.slice(5);
     if (cat && !c.categories.some((k) => k.slug === cat)) return null;
@@ -251,6 +272,14 @@ function block(c: RenderCtx, b: SiteBlock): string {
     }
     case "map":
       return `${h2(c, b.title)}<div class="map">${has(c, b.address) ? `<p>📍 ${T(c, b.address)}</p>` : ""}<a class="btn ghost" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${c.lang === "en" ? "Open in Google Maps" : "Xem trên Google Maps"}</a></div>`;
+    case "form":
+      return formBlock(c, b);
+    case "events": {
+      const xs = c.events.filter((x) => Date.parse(x.event.endsAt) > c.now).slice(0, b.max);
+      return xs.length
+        ? `${h2(c, b.title)}${eventCards(c, xs)}<p class="more"><a href="${esc(eventsUrl(c))}">${c.lang === "en" ? "All events" : "Tất cả sự kiện"} →</a></p>`
+        : "";
+    }
     case "news": {
       const xs = c.posts.filter((x) => !b.category || x.categoryId === b.category).slice(0, b.max);
       if (!xs.length) return "";
@@ -276,6 +305,81 @@ function block(c: RenderCtx, b: SiteBlock): string {
         : "";
     }
   }
+}
+
+// ── WS-3: forms and events ──────────────────────────────────────────────────────────────────
+const VN = "Asia/Ho_Chi_Minh";
+function when(c: RenderCtx, e: SiteEventFields): string {
+  const loc = c.lang === "en" ? "en-GB" : "vi-VN";
+  const s = new Date(e.startsAt);
+  const t = new Date(e.endsAt);
+  const day = (d: Date) =>
+    d.toLocaleDateString(loc, {
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: VN,
+    });
+  const hm = (d: Date) =>
+    d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: VN });
+  return day(s) === day(t)
+    ? `${day(s)} · ${hm(s)}–${hm(t)}`
+    : `${day(s)} ${hm(s)} – ${day(t)} ${hm(t)}`;
+}
+function eventCards(c: RenderCtx, xs: EventCard[]): string {
+  return `<div class="grid g3">${xs
+    .map(
+      (x) =>
+        `<a class="card" href="${esc(pageUrl(c, x.slug))}">${x.cover ? `<div class="card-img">${img(c, x.cover, inLang(x.title, c.lang))}</div>` : ""}<div class="card-body"><small>${esc(when(c, x.event))}</small><h3>${T(c, x.title)}</h3>${has(c, x.excerpt) ? `<p>${T(c, x.excerpt)}</p>` : ""}${has(c, x.event.venue) ? `<p>📍 ${T(c, x.event.venue)}</p>` : ""}</div></a>`,
+    )
+    .join("")}</div>`;
+}
+const L = (c: RenderCtx, vi: string, en: string) => (c.lang === "en" ? en : vi);
+const field = (label: string, input: string) =>
+  `<label class="f"><span>${label}</span>${input}</label>`;
+function consent(c: RenderCtx, kind: "enquiry" | "event"): string {
+  const school = esc(inLang(c.settings.name, c.lang) || c.brand.name);
+  const text =
+    kind === "enquiry"
+      ? L(
+          c,
+          `Tôi đồng ý để ${school} lưu tên và số điện thoại này để liên hệ tư vấn. Chỉ bộ phận tuyển sinh xem; thông tin được xoá sau 12 tháng nếu học sinh không nhập học.`,
+          `I agree that ${school} keeps this name and phone number to contact me. Only its admissions staff see them; they are deleted after 12 months unless the learner enrols.`,
+        )
+      : L(
+          c,
+          `Tôi đồng ý để ${school} lưu thông tin đăng ký này để tổ chức sự kiện và liên hệ tư vấn. Thông tin được xoá 12 tháng sau sự kiện.`,
+          `I agree that ${school} keeps this registration to run the event and contact me. It is deleted 12 months after the event.`,
+        );
+  return `<label class="consent"><input type="checkbox" name="consent" required> <span>${text}</span></label>`;
+}
+const centerField = (c: RenderCtx) =>
+  c.centers.length > 1
+    ? field(
+        L(c, "Cơ sở", "Campus"),
+        `<select name="center" required><option value="">${L(c, "— chọn —", "— choose —")}</option>${c.centers.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select>`,
+      )
+    : "";
+const trap = `<div class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>`;
+function formBlock(c: RenderCtx, b: Extract<SiteBlock, { kind: "form" }>): string {
+  const xs = b.interests.filter((x) => has(c, x.label) && x.course);
+  if (!xs.length) return "";
+  const interest =
+    xs.length > 1
+      ? field(
+          L(c, "Quan tâm", "Interested in"),
+          `<select name="interest" required>${xs.map((x, i) => `<option value="${i}">${T(c, x.label)}</option>`).join("")}</select>`,
+        )
+      : `<input type="hidden" name="interest" value="0">`;
+  return `${h2(c, b.title)}${has(c, b.text) ? `<div class="prose">${markup(c, b.text)}</div>` : ""}<form class="ogc-form" data-url="/v1/public/site/${esc(c.slug)}/forms" data-thanks="${T(c, b.thanks)}"><input type="hidden" name="block" value="${esc(b.id)}"><div class="fgrid">${field(L(c, "Họ tên học sinh", "Student's name"), `<input name="learnerName" required minlength="2" maxlength="60" autocomplete="off">`)}${b.askGrade ? field(L(c, "Lớp / trình độ", "Grade / level"), `<input name="grade" maxlength="40">`) : ""}${interest}${centerField(c)}${field(L(c, "Họ tên phụ huynh", "Parent's name"), `<input name="contactName" maxlength="60" autocomplete="name">`)}${field(L(c, "Số điện thoại / Zalo", "Phone / Zalo"), `<input name="contactPhone" required inputmode="tel" autocomplete="tel" maxlength="20">`)}</div>${field(L(c, "Lời nhắn", "Message"), `<textarea name="note" rows="3" maxlength="240"></textarea>`)}${trap}${consent(c, "enquiry")}<button class="btn" type="submit">${T(c, b.button) || L(c, "Gửi", "Send")}</button><p class="fmsg" role="status"></p></form>`;
+}
+function registerForm(c: RenderCtx, slug: string, e: SiteEventFields, taken: number): string {
+  const closes = Date.parse(e.closesAt ?? e.startsAt);
+  if (!e.open || c.now >= closes)
+    return `<div class="callout warning"><strong>${L(c, "Đã đóng đăng ký", "Registration is closed")}</strong></div>`;
+  const full = e.capacity !== null && taken >= e.capacity;
+  return `${full ? `<div class="callout warning">${L(c, "Đã đủ chỗ: đăng ký bây giờ sẽ vào danh sách chờ, nhà trường báo khi có chỗ.", "Fully booked: registering now puts you on the waiting list; the school tells you when a place frees up.")}</div>` : ""}<form class="ogc-form" data-url="/v1/public/site/${esc(c.slug)}/events/${esc(slug)}/register" data-thanks="${L(c, full ? "Đã ghi vào danh sách chờ. Cảm ơn anh/chị!" : "Đăng ký thành công. Hẹn gặp anh/chị tại sự kiện!", full ? "You are on the waiting list. Thank you!" : "You are registered. See you at the event!")}"><div class="fgrid">${field(L(c, "Họ tên phụ huynh", "Parent's name"), `<input name="parentName" required minlength="2" maxlength="60" autocomplete="name">`)}${field(L(c, "Số điện thoại / Zalo", "Phone / Zalo"), `<input name="contactPhone" required inputmode="tel" autocomplete="tel" maxlength="20">`)}${field(L(c, "E-mail (không bắt buộc)", "E-mail (optional)"), `<input name="email" type="email" maxlength="120" autocomplete="email">`)}${field(L(c, "Họ tên học sinh", "Student's name"), `<input name="learnerName" required minlength="2" maxlength="60" autocomplete="off">`)}${e.askGrade ? field(L(c, "Lớp / trình độ", "Grade / level"), `<input name="grade" maxlength="40">`) : ""}${field(L(c, "Số người đi cùng", "People coming with you"), `<select name="guests">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}">${n}</option>`).join("")}</select>`)}${e.leadCourse ? centerField(c) : ""}</div>${field(L(c, "Ghi chú", "Note"), `<textarea name="note" rows="2" maxlength="240"></textarea>`)}${trap}${consent(c, "event")}<button class="btn" type="submit">${L(c, "Đăng ký", "Register")}</button><p class="fmsg" role="status"></p></form>`;
 }
 
 function postMeta(c: RenderCtx, x: { categoryId: string | null; date: string | null }): string {
@@ -354,6 +458,12 @@ footer.site ul{list-style:none;margin:0;padding:0}footer.site .soc{display:flex;
 .more{margin:18px 0 0}.more a{font-weight:600;text-decoration:none}
 .posts{list-style:none;margin:0;padding:0}.posts li{display:flex;flex-direction:column;padding:12px 0;border-bottom:1px solid #e8ebf2}.posts a{font-weight:600;font-size:18px;text-decoration:none;color:inherit}.posts small{color:#6b7385}
 .article{max-width:820px;margin:0 auto}.article h1{font-size:38px;margin:6px 0 10px}.crumb{font-size:14px;color:#6b7385}.crumb a{text-decoration:none}.article .cover{margin:18px 0 0}.article .cover img{width:100%;border-radius:16px}
+.ogc-form{max-width:760px;margin-top:12px}.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.f{display:flex;flex-direction:column;gap:4px;font-size:14px;margin-bottom:12px}.f span{font-weight:600}
+.f input,.f select,.f textarea{font:inherit;padding:10px 12px;border:1px solid #cfd6e4;border-radius:10px;background:#fff;color:#1d2433}
+.consent{display:flex;gap:8px;align-items:flex-start;font-size:13px;background:#f5f7fb;padding:10px 12px;border-radius:10px;margin:4px 0 14px;color:#1d2433}.trap{position:absolute;left:-9999px;height:0;overflow:hidden}
+.fmsg{margin:10px 0 0;font-weight:600}.fmsg.err{color:#c62828}.fmsg.ok{color:#2e7d32}
+.ev-meta{display:flex;flex-direction:column;gap:6px;font-size:17px;margin:10px 0 16px}
+@media(max-width:860px){.fgrid{grid-template-columns:1fr}}
 .article-body .wrap{max-width:860px}.article-body section:first-child{padding-top:4px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}.chips a,.chips b{padding:6px 14px;border-radius:999px;border:1px solid #d9deea;text-decoration:none;font-size:14px;color:#1d2433}.chips b{background:var(--p);border-color:var(--p);color:#fff}
 .pager{display:flex;gap:10px;justify-content:center;margin-top:28px}
@@ -458,7 +568,7 @@ ${c.preview ? '<meta name="robots" content="noindex">' : `<link rel="canonical" 
 <style nonce="${c.nonce}">:root{--p:${primary};--d:${dark}}${CSS}</style></head><body>
 ${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}<div class="top"><div class="wrap"><a class="logo" href="${esc(base(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
 <main>${p.main}</main>${footer(c)}
-<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")})})();</script>
+<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
 </body></html>`;
 }
 
@@ -479,15 +589,22 @@ export function renderSite(c: RenderCtx, p: RenderPage): string {
       : "";
     main = `${head}<div class="article-body">${main}</div>${more}`;
   }
+  if (p.event) {
+    const e = p.event.fields;
+    const left = e.capacity === null ? null : Math.max(0, e.capacity - p.event.taken);
+    const head = `<section class="bg-white"><div class="wrap"><article class="article"><p class="crumb"><a href="${esc(eventsUrl(c))}">${L(c, "Sự kiện", "Events")}</a></p><h1>${T(c, p.title)}</h1><div class="ev-meta"><span>🗓 ${esc(when(c, e))}</span>${has(c, e.venue) ? `<span>📍 ${T(c, e.venue)}</span>` : ""}${left !== null ? `<span>👥 ${left ? L(c, `Còn ${left} chỗ`, `${left} places left`) : L(c, "Đã đủ chỗ (nhận danh sách chờ)", "Fully booked (waiting list open)")}</span>` : ""}</div><a class="btn" href="#register">${L(c, "Đăng ký", "Register")}</a>${p.event.cover ? `<figure class="cover">${img(c, p.event.cover, inLang(p.title, c.lang))}${credit(c, p.event.cover)}</figure>` : ""}</article></div></section>`;
+    const reg = `<section id="register" class="bg-light"><div class="wrap"><div class="article"><h2 class="sec-title">${L(c, "Đăng ký tham dự", "Register")}</h2>${registerForm(c, p.slug, e, p.event.taken)}</div></div></section>`;
+    main = `${head}<div class="article-body">${main}</div>${reg}`;
+  }
   return shell(c, {
     title: p.slug === c.homeSlug && !p.post ? "" : inLang(p.title, c.lang),
     desc:
       inLang(p.description, c.lang) ||
       (p.post ? inLang(c.posts.find((x) => x.slug === p.slug)?.excerpt, c.lang) : ""),
-    share: p.shareImage ?? p.post?.cover ?? null,
+    share: p.shareImage ?? p.post?.cover ?? p.event?.cover ?? null,
     path: (lang) => pageUrl(c, p.slug, lang),
     main,
-    type: p.post ? "article" : "website",
+    type: p.post || p.event ? "article" : "website",
   });
 }
 
@@ -528,6 +645,24 @@ export function renderNewsList(
       main,
     }),
   };
+}
+
+/** WS-3: the events list — coming events, then the last past ones */
+export function renderEventsList(c: RenderCtx): string {
+  const coming = c.events.filter((x) => Date.parse(x.event.endsAt) > c.now);
+  const past = c.events
+    .filter((x) => Date.parse(x.event.endsAt) <= c.now)
+    .sort((x, y) => y.event.startsAt.localeCompare(x.event.startsAt))
+    .slice(0, 9);
+  const heading = L(c, "Sự kiện", "Events");
+  const main = `<section class="bg-white"><div class="wrap"><h1 class="h2">${heading}</h1>${coming.length ? eventCards(c, coming) : `<p>${L(c, "Chưa có sự kiện sắp tới.", "No coming events yet.")}</p>`}</div></section>${past.length ? `<section class="bg-light"><div class="wrap"><h2 class="sec-title">${L(c, "Đã diễn ra", "Past events")}</h2>${eventCards(c, past)}</div></section>` : ""}`;
+  return shell(c, {
+    title: heading,
+    desc: "",
+    share: null,
+    path: (lang) => eventsUrl(c, lang),
+    main,
+  });
 }
 
 export function notOpen(lang: SiteLang, name: string): string {

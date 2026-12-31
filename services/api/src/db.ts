@@ -1300,6 +1300,26 @@ interface PostCols {
   cover: unknown;
   excerpt: Generated<unknown>;
   pinned: Generated<boolean>;
+  event: unknown;
+}
+/** WS-3: a registration for an event of the website */
+export interface SiteRegistrationTable {
+  org_id: string;
+  id: string;
+  page_id: string;
+  parent_name: string;
+  phone: string;
+  email: string | null;
+  learner_name: string;
+  grade: string | null;
+  guests: Generated<number>;
+  note: string | null;
+  consent: string;
+  consent_at: Date;
+  status: string;
+  lead_id: string | null;
+  created_at: Date;
+  purge_at: Date;
 }
 export interface SitePageTable extends PostCols {
   kind: Generated<string>;
@@ -2363,6 +2383,7 @@ export interface DB {
   site_page: SitePageTable;
   site_page_version: SitePageVersionTable;
   site_category: SiteCategoryTable;
+  site_registration: SiteRegistrationTable;
   k12_wf_position: K12WfPositionTable;
   k12_wf_candidate: K12WfCandidateTable;
   k12_wf_candidate_event: K12WfCandidateEventTable;

@@ -23,6 +23,7 @@ const page: SitePage = {
   cover: null,
   excerpt: { vi: "", en: "" },
   pinned: false,
+  event: null,
   slug: "trang-chu",
   title: { vi: "Trang chủ", en: "Home" },
   description: { vi: "", en: "" },
@@ -93,5 +94,69 @@ describe("WebsiteEditor", () => {
     );
     await u.click(screen.getByRole("button", { name: "Công bố" }));
     expect(step).toHaveBeenCalledWith(expect.anything(), "p1", "publish", {});
+  });
+
+  it("an event page: set the places, add a form block with a catalog course, save", async () => {
+    vi.spyOn(platformApi, "sitePage").mockResolvedValue({
+      ...page,
+      kind: "event",
+      slug: "ngay-hoi",
+      event: {
+        startsAt: "2099-01-10T02:00:00.000Z",
+        endsAt: "2099-01-10T04:00:00.000Z",
+        venue: { vi: "", en: "" },
+        capacity: null,
+        open: true,
+        closesAt: null,
+        leadCourse: null,
+        askGrade: true,
+      },
+    });
+    vi.spyOn(platformApi, "site").mockResolvedValue({
+      ...site,
+      catalog: [{ code: "IELTS", name: "IELTS 6.5" }],
+      centers: [],
+    } as unknown as SiteView);
+    const save = vi.spyOn(platformApi, "sitePageSave").mockResolvedValue({ ok: true, rev: 4 });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website/pages/p1"]}>
+            <Routes>
+              <Route path="/website/pages/:id" element={<WebsiteEditor />} />
+            </Routes>
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const u = userEvent.setup();
+    expect(
+      ((await screen.findByLabelText("Bắt đầu (giờ Việt Nam)")) as HTMLInputElement).value,
+    ).toBe("2099-01-10T09:00");
+    await u.type(screen.getByLabelText("Số chỗ (để trống: không giới hạn)"), "30");
+    await u.selectOptions(
+      screen.getByLabelText("Đồng thời đưa vào Pipeline tuyển sinh theo khoá"),
+      "IELTS",
+    );
+    await u.click(screen.getByRole("button", { name: /Thêm khối/ }));
+    await u.click(screen.getByRole("button", { name: /Form đăng ký tư vấn/ }));
+    await u.click(screen.getByRole("button", { name: /Thêm nhu cầu/ }));
+    await u.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(save).toHaveBeenCalledWith(
+      expect.anything(),
+      "p1",
+      expect.objectContaining({
+        event: expect.objectContaining({ capacity: 30, leadCourse: "IELTS" }),
+        doc: {
+          v: 1,
+          blocks: [
+            expect.objectContaining({
+              kind: "form",
+              interests: [{ label: { vi: "", en: "" }, course: "IELTS" }],
+            }),
+          ],
+        },
+      }),
+    );
   });
 });

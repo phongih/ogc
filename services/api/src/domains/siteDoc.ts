@@ -244,6 +244,26 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
       max: z.number().int().min(1).max(12),
     })
     .strict(),
+  form: z
+    .object({
+      ...base,
+      kind: z.literal("form"),
+      title: Txt(),
+      text: Txt(600),
+      interests: list(z.object({ label: Txt(80), course: z.string().max(40) }).strict(), 12),
+      askGrade: z.boolean(),
+      button: Txt(40),
+      thanks: Txt(300),
+    })
+    .strict(),
+  events: z
+    .object({
+      ...base,
+      kind: z.literal("events"),
+      title: Txt(),
+      max: z.number().int().min(1).max(12),
+    })
+    .strict(),
   news: z
     .object({
       ...base,
@@ -349,3 +369,18 @@ export const DEFAULT_SETTINGS = (name: string): SiteSettings => ({
   live: false,
 });
 export type { SiteImage };
+
+/** WS-3: an event's settings */
+export const EventBody = z
+  .object({
+    startsAt: z.string().datetime({ offset: true }),
+    endsAt: z.string().datetime({ offset: true }),
+    venue: Txt(300),
+    capacity: z.number().int().min(1).max(5000).nullable(),
+    open: z.boolean(),
+    closesAt: z.string().datetime({ offset: true }).nullable(),
+    leadCourse: z.string().max(40).nullable(),
+    askGrade: z.boolean(),
+  })
+  .strict()
+  .refine((e) => Date.parse(e.endsAt) >= Date.parse(e.startsAt), "ends before it starts");

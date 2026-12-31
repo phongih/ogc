@@ -12,6 +12,7 @@ import {
   SITE_SLUG,
   txt,
   type SiteLang,
+  type SiteRegistrationStatus,
   type SiteSettings,
   type SiteView,
 } from "@ogc/contracts";
@@ -47,13 +48,20 @@ export function WebsitePage() {
   const q = useQuery({ queryKey: ["site"], queryFn: () => platformApi.site(s) });
   const [sp, setSp] = useSearchParams();
   const tab =
-    (["pages", "news", "menu", "settings"] as const).find((k) => k === sp.get("tab")) ?? "pages";
+    (["pages", "news", "events", "menu", "settings"] as const).find((k) => k === sp.get("tab")) ??
+    "pages";
   const setTab = (k: string) => setSp(k === "pages" ? {} : { tab: k }, { replace: true });
   const v = q.data;
   if (q.isLoading) return <Spinner label="Loading" />;
   if (q.isError || !v) return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
   const live = v.settings.live && v.slug;
   const published = v.pages.filter((p) => p.kind === "page" && p.status !== "draft").length;
+  const changed = v.pages.filter((p) => p.status === "changed").length;
+  const now = new Date().toISOString();
+  const coming = v.pages.filter(
+    (p) =>
+      p.kind === "event" && p.status !== "draft" && (p.event?.startsAt ?? "") >= now.slice(0, 10),
+  );
   return (
     <section className="space-y-4">
       <PageHeader
@@ -85,13 +93,21 @@ export function WebsitePage() {
         <StatTile
           label={t("Pages")}
           value={v.pages.filter((p) => p.kind === "page").length}
-          hint={t("{n} published", { n: published })}
+          hint={[
+            t("{n} published", { n: published }),
+            changed ? t("{n} changed", { n: changed }) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           icon="book"
           tone="blue"
         />
         <StatTile
-          label={t("Changes not published")}
-          value={v.pages.filter((p) => p.status === "changed").length}
+          label={t("Coming events")}
+          value={coming.length}
+          hint={t("{n} registered", {
+            n: coming.reduce((a, p) => a + (p.event?.registered ?? 0), 0),
+          })}
           icon="clock"
           tone="purple"
         />
@@ -111,6 +127,7 @@ export function WebsitePage() {
             [
               ["pages", "Pages"],
               ["news", "News"],
+              ["events", "Events"],
               ["menu", "Menu and footer"],
               ["settings", "Settings"],
             ] as const
@@ -142,6 +159,8 @@ export function WebsitePage() {
         <Pages v={v} />
       ) : tab === "news" ? (
         <News v={v} />
+      ) : tab === "events" ? (
+        <Events v={v} />
       ) : (
         <SettingsForm key={tab} v={v} part={tab} />
       )}
@@ -149,7 +168,17 @@ export function WebsitePage() {
   );
 }
 
-function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
+function Pages({
+  v,
+  kind = "page",
+  onPick,
+  picked,
+}: {
+  v: SiteView;
+  kind?: "page" | "post" | "event";
+  onPick?: (id: string) => void;
+  picked?: string | null;
+}) {
   const { t } = useI18n();
   const s = useSignedIn();
   const qc = useQueryClient();
@@ -198,11 +227,13 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
         p.kind === kind && (cat === "all" || (cat === "" ? !p.categoryId : p.categoryId === cat)),
     )
     .sort((a, b) =>
-      kind === "post"
-        ? Number(b.pinned) - Number(a.pinned) ||
-          (b.postDate ?? "9999").localeCompare(a.postDate ?? "9999") ||
-          b.updatedAt.localeCompare(a.updatedAt)
-        : 0,
+      kind === "event"
+        ? (b.event?.startsAt ?? "").localeCompare(a.event?.startsAt ?? "")
+        : kind === "post"
+          ? Number(b.pinned) - Number(a.pinned) ||
+            (b.postDate ?? "9999").localeCompare(a.postDate ?? "9999") ||
+            b.updatedAt.localeCompare(a.updatedAt)
+          : 0,
     );
   const catName = (id: string | null) => {
     const c = v.categories.find((x) => x.id === id);
@@ -211,7 +242,9 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold">{kind === "post" ? t("Posts") : t("Pages")}</h2>
+        <h2 className="font-semibold">
+          {kind === "post" ? t("Posts") : kind === "event" ? t("Events") : t("Pages")}
+        </h2>
         <span className="flex-1" />
         {!adding ? (
           <Button
@@ -222,7 +255,7 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
               setTouched(false);
             }}
           >
-            + {kind === "post" ? t("New post") : t("New page")}
+            + {kind === "post" ? t("New post") : kind === "event" ? t("New event") : t("New page")}
           </Button>
         ) : null}
       </div>
@@ -269,7 +302,8 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
               <span className="text-xs text-muted">{t("Address")}</span>
               <div className="flex items-center gap-1 text-sm">
                 <span className="text-muted">
-                  /s/{v.slug ?? "…"}/{kind === "post" ? "tin-tuc/" : ""}
+                  /s/{v.slug ?? "…"}/
+                  {kind === "post" ? "tin-tuc/" : kind === "event" ? "su-kien/" : ""}
                 </span>
                 <input
                   className={`${INPUT} ${slug && !slugOk ? "border-danger" : ""}`}
@@ -293,6 +327,16 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
           </div>
         </Card>
       ) : null}
+      {!list.length && !adding && kind === "event" ? (
+        <Card>
+          <p className="font-semibold">{t("No event yet")}</p>
+          <p className="mt-1 text-sm text-muted">
+            {t(
+              "An event is a landing page with a date, a place and a registration form: an open day, a placement test, a workshop. Parents register on the page; you see the list here.",
+            )}
+          </p>
+        </Card>
+      ) : null}
       {!list.length && !adding && kind === "page" ? (
         <Card>
           <p className="font-semibold">{t("Start with the home page")}</p>
@@ -303,7 +347,7 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
           </p>
         </Card>
       ) : null}
-      <ul className="grid gap-2 md:grid-cols-2">
+      <ul className={`grid gap-2 ${kind === "event" ? "" : "md:grid-cols-2"}`}>
         {list.map((p) => (
           <li key={p.id}>
             <Card>
@@ -314,16 +358,28 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
                     {p.title.vi || p.title.en || p.slug}
                   </Link>
                   <p className="truncate text-xs text-muted">
-                    {kind === "post"
+                    {kind === "event" && p.event
                       ? [
-                          p.pinned ? "📌" : "",
-                          p.postDate ?? t("no date yet"),
-                          catName(p.categoryId),
-                          p.updatedBy,
+                          new Date(p.event.startsAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          }),
+                          `${t("{n} registered", { n: p.event.registered })}${p.event.capacity ? ` / ${p.event.capacity}` : ""}`,
+                          p.event.waitlist ? t("{n} waiting", { n: p.event.waitlist }) : "",
                         ]
                           .filter(Boolean)
                           .join(" · ")
-                      : `/${p.home ? "" : p.slug} · ${p.updatedBy} · ${p.updatedAt.slice(0, 10)}`}
+                      : kind === "post"
+                        ? [
+                            p.pinned ? "📌" : "",
+                            p.postDate ?? t("no date yet"),
+                            catName(p.categoryId),
+                            p.updatedBy,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : `/${p.home ? "" : p.slug} · ${p.updatedBy} · ${p.updatedAt.slice(0, 10)}`}
                   </p>
                 </div>
                 <span
@@ -351,6 +407,15 @@ function Pages({ v, kind = "page" }: { v: SiteView; kind?: "page" | "post" }) {
                 <Link to={`/website/pages/${p.id}`} className="underline">
                   {t("Edit")}
                 </Link>
+                {onPick ? (
+                  <button
+                    type="button"
+                    className={`underline ${picked === p.id ? "font-semibold" : ""}`}
+                    onClick={() => onPick(p.id)}
+                  >
+                    {t("Registrations")}
+                  </button>
+                ) : null}
                 {!p.home && kind === "page" ? (
                   <button type="button" className="underline" onClick={() => setHome(p.id)}>
                     {t("Make it the home page")}
@@ -830,5 +895,179 @@ function Categories({ v }: { v: SiteView }) {
         </div>
       </Card>
     </LangCtx.Provider>
+  );
+}
+
+function Events({ v }: { v: SiteView }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+      <div className="min-w-0">
+        <Pages v={v} kind="event" onPick={setPicked} picked={picked} />
+      </div>
+      <div className="min-w-0">{picked ? <Registrations key={picked} id={picked} /> : null}</div>
+    </div>
+  );
+}
+
+const REG_STATUS = ["registered", "waitlist", "attended", "cancelled"] as const;
+const REG_LABEL: Record<SiteRegistrationStatus, string> = {
+  registered: "Registered",
+  waitlist: "Waiting list",
+  attended: "Came",
+  cancelled: "Cancelled",
+};
+
+function Registrations({ id }: { id: string }) {
+  const { t } = useI18n();
+  const s = useSignedIn();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["site-regs", id],
+    queryFn: () => platformApi.siteRegistrations(s, id),
+  });
+  const [show, setShow] = useState<"all" | SiteRegistrationStatus>("all");
+  const v = q.data;
+  if (q.isLoading) return <Spinner label="Loading" />;
+  if (q.isError || !v) return <ErrorState message="Could not load." onRetry={() => q.refetch()} />;
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["site-regs", id] }),
+      qc.invalidateQueries({ queryKey: ["site"] }),
+    ]);
+  const rows = v.registrations.filter((r) => show === "all" || r.status === show);
+  const count = (st: SiteRegistrationStatus) =>
+    v.registrations.filter((r) => r.status === st).length;
+  const places = v.registrations
+    .filter((r) => r.status === "registered" || r.status === "attended")
+    .reduce((a, r) => a + 1 + r.guests, 0);
+  const csv = () => {
+    const cell = (x: string | number | null) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+    const lines: (string | number | null)[][] = [
+      [
+        t("Parent"),
+        t("Phone"),
+        "E-mail",
+        t("Student"),
+        t("Grade"),
+        t("People coming with them"),
+        t("Status"),
+        t("Note"),
+        t("Registered at"),
+      ],
+      ...v.registrations.map((r) => [
+        r.parentName,
+        r.phone,
+        r.email,
+        r.learnerName,
+        r.grade,
+        r.guests,
+        t(REG_LABEL[r.status]),
+        r.note,
+        new Date(r.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+      ]),
+    ];
+    const blob = new Blob([`\uFEFF${lines.map((l) => l.map(cell).join(",")).join("\n")}`], {
+      type: "text/csv;charset=utf-8",
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `dang-ky-${v.event.startsAt.slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="min-w-0 flex-1 truncate font-semibold">
+          {v.event.title.vi || v.event.title.en}
+        </h3>
+        <Button variant="ghost" disabled={!v.registrations.length} onClick={csv}>
+          {t("Export (Excel CSV)")}
+        </Button>
+      </div>
+      <p className="text-xs text-muted">
+        {t("{n} places taken", { n: places })}
+        {v.event.capacity ? ` / ${v.event.capacity}` : ""} · {t("erased on {d}", { d: v.eraseOn })}
+      </p>
+      <div className={`${SCROLL_ROW} mt-2`}>
+        {(["all", ...REG_STATUS] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={show === k}
+            onClick={() => setShow(k)}
+            className={`shrink-0 rounded-full border px-3 py-1 text-xs ${
+              show === k
+                ? "border-brand bg-brand-weak font-semibold"
+                : "border-border bg-surface text-muted"
+            }`}
+          >
+            {k === "all" ? t("All") : t(REG_LABEL[k])} (
+            {k === "all" ? v.registrations.length : count(k)})
+          </button>
+        ))}
+      </div>
+      <ul className="mt-2 divide-y divide-border text-sm">
+        {rows.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">
+                {r.learnerName}
+                {r.grade ? <span className="ml-1 text-xs text-muted">· {r.grade}</span> : null}
+              </p>
+              <p className="text-xs text-muted">
+                {r.parentName} ·{" "}
+                <a className="underline" href={`tel:${r.phone}`}>
+                  {r.phone}
+                </a>
+                {r.email ? ` · ${r.email}` : ""}
+                {r.guests ? ` · +${r.guests}` : ""}
+                {r.leadId ? ` · ${r.leadId}` : ""}
+              </p>
+              {r.note ? <p className="text-xs">{r.note}</p> : null}
+            </div>
+            <select
+              className="rounded border border-border bg-surface px-1 py-0.5 text-xs"
+              aria-label={t("Status")}
+              value={r.status}
+              onChange={async (e) => {
+                const x = await platformApi.siteRegistrationSet(
+                  s,
+                  r.id,
+                  e.target.value as SiteRegistrationStatus,
+                );
+                if (x.ok) await refresh();
+              }}
+            >
+              {REG_STATUS.map((k) => (
+                <option key={k} value={k}>
+                  {t(REG_LABEL[k])}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="text-xs text-danger underline"
+              onClick={async () => {
+                if (!window.confirm(t("Erase this registration?"))) return;
+                const x = await platformApi.siteRegistrationDelete(s, r.id);
+                if (x.ok) await refresh();
+              }}
+            >
+              {t("Delete")}
+            </button>
+          </li>
+        ))}
+        {!rows.length ? (
+          <li className="py-2 text-sm text-muted">{t("No registration yet.")}</li>
+        ) : null}
+      </ul>
+      <p className="mt-2 text-[11px] text-muted">
+        {t(
+          "Only staff who manage the website see these details. They are erased 12 months after the event.",
+        )}
+      </p>
+    </Card>
   );
 }
