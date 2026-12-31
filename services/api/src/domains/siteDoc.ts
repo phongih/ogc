@@ -342,11 +342,48 @@ export const SettingsBody = z
           label: Txt(60),
           href: Href,
           children: list(z.object({ label: Txt(60), href: Href }).strict(), L.menuChildren),
+          // WS-6 (older clients send none: a dropdown)
+          style: z.enum(["dropdown", "mega"]).default("dropdown"),
+          columns: list(
+            z
+              .object({
+                title: Txt(60),
+                links: list(z.object({ label: Txt(60), href: Href }).strict(), L.megaLinks),
+              })
+              .strict(),
+            L.megaColumns,
+          ).default([]),
+          feature: z
+            .discriminatedUnion("kind", [
+              z
+                .object({
+                  kind: z.literal("custom"),
+                  image: Img,
+                  title: Txt(80),
+                  text: Txt(200),
+                  cta: z.object({ label: Txt(40), href: Href }).strict(),
+                })
+                .strict(),
+              z.object({ kind: z.literal("news") }).strict(),
+              z.object({ kind: z.literal("event") }).strict(),
+            ])
+            .nullable()
+            .default(null),
         })
         .strict(),
       L.menu,
     ),
     menuCta: Link.nullable(),
+    ctaBar: list(
+      z
+        .object({
+          label: Txt(30),
+          href: Href,
+          icon: z.enum(["chat", "apply", "visit", "call", "calendar"]),
+        })
+        .strict(),
+      L.ctaBar,
+    ).default([]),
     footer: Txt(600),
     english: z.boolean(),
     live: z.boolean(),
@@ -364,6 +401,7 @@ export const DEFAULT_SETTINGS = (name: string): SiteSettings => ({
   homeId: null,
   menu: [],
   menuCta: null,
+  ctaBar: [],
   footer: { vi: "", en: "" },
   english: true,
   live: false,

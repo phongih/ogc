@@ -20,6 +20,8 @@ import {
   type SiteImage,
   type SiteLang,
   type SiteLink,
+  type SiteCtaIcon,
+  type SiteMenuFeature,
   type SiteSettings,
   type Txt,
 } from "@ogc/contracts";
@@ -416,8 +418,22 @@ nav.menu ul{list-style:none;margin:0;padding:0;display:flex;gap:4px}
 nav.menu li{position:relative}
 nav.menu a,nav.menu span{display:block;padding:8px 12px;border-radius:8px;color:#1d2433;text-decoration:none;font-weight:500;font-size:15px}
 nav.menu a:hover{background:#f1f4fa}
-nav.menu li ul{display:none;position:absolute;top:100%;left:0;min-width:220px;background:#fff;border:1px solid #e8ebf2;border-radius:12px;padding:6px;box-shadow:0 12px 30px rgba(20,30,60,.12);flex-direction:column}
-nav.menu li:hover>ul,nav.menu li:focus-within>ul{display:flex}
+nav.menu ul.sub{display:none;position:absolute;top:100%;left:0;min-width:220px;background:#fff;border:1px solid #e8ebf2;border-radius:12px;padding:6px;box-shadow:0 12px 30px rgba(20,30,60,.12);flex-direction:column}
+nav.menu li.has-sub>a:after,nav.menu li.has-sub>span:after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-3px) rotate(45deg);opacity:.6}
+.sub-t{display:none}
+nav.menu li.mega{position:static}
+.mega-p{display:none;position:absolute;left:0;right:0;top:100%;background:#fff;border-top:1px solid #e8ebf2;border-bottom:1px solid #e8ebf2;box-shadow:0 18px 40px rgba(20,30,60,.12);padding:28px 0 30px}
+.top .mega-in{display:flex;gap:36px;align-items:flex-start;min-height:0}nav.menu .mfeat span.go{display:inline;padding:0}
+.mega-cols{flex:1;display:grid;gap:28px}.mega-cols.c2{grid-template-columns:repeat(2,1fr)}.mega-cols.c3{grid-template-columns:repeat(3,1fr)}.mega-cols.c4{grid-template-columns:repeat(4,1fr)}
+nav.menu .mega-cols ul{display:flex;flex-direction:column;gap:2px}
+.mh{margin:0 0 8px 10px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6b7385}
+nav.menu .mcol a{padding:6px 10px;font-size:15px}
+nav.menu a.mfeat,.mfeat{flex:none;width:300px;display:block;padding:0;border-radius:16px;overflow:hidden;background:#f5f7fb;color:#1d2433;text-decoration:none}
+nav.menu a.mfeat:hover{background:#eef2f9}.mfeat img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:0}.mf-b{padding:14px 16px 16px}.mfeat small{color:var(--p);font-weight:600;font-size:12px}.mfeat h4{margin:2px 0 4px;font-size:17px;line-height:1.3}.mfeat p{margin:0 0 10px;font-size:14px;color:#5b6478;font-weight:400}.mfeat .go{font-weight:600;color:var(--p);font-size:14px}
+@media(min-width:861px){nav.menu{align-self:stretch;display:flex}nav.menu>ul{align-items:stretch}nav.menu>ul>li{display:flex;align-items:center}nav.menu li:hover>ul.sub,nav.menu li:focus-within>ul.sub{display:flex}nav.menu li.mega:hover>.mega-p,nav.menu li.mega:focus-within>.mega-p{display:block}}
+.ctabar{position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:30;display:flex;flex-direction:column;gap:8px}
+.ctabar a{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;padding:10px 6px;border-radius:16px;background:var(--p);color:#fff;text-decoration:none;font-size:12px;font-weight:600;line-height:1.25;text-align:center;box-shadow:0 10px 24px rgba(20,30,60,.20)}
+.ctabar a:nth-child(2){background:var(--d)}.ctabar a:hover{filter:brightness(1.08)}.ctabar svg{width:22px;height:22px;flex:none}
 .lang{font-size:13px;display:flex;gap:2px}.lang a,.lang b{padding:4px 8px;border-radius:6px;text-decoration:none}.lang b{background:var(--p);color:#fff}
 .burger{display:none;background:none;border:1px solid #d9deea;border-radius:8px;padding:6px 10px;font-size:18px}
 .btn{display:inline-block;background:var(--p);color:#fff;padding:11px 22px;border-radius:999px;text-decoration:none;font-weight:600;border:2px solid var(--p)}
@@ -468,30 +484,138 @@ footer.site ul{list-style:none;margin:0;padding:0}footer.site .soc{display:flex;
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}.chips a,.chips b{padding:6px 14px;border-radius:999px;border:1px solid #d9deea;text-decoration:none;font-size:14px;color:#1d2433}.chips b{background:var(--p);border-color:var(--p);color:#fff}
 .pager{display:flex;gap:10px;justify-content:center;margin-top:28px}
 .preview{background:#f2a600;color:#1d2433;text-align:center;font-size:14px;padding:6px}
-@media(max-width:860px){.burger{display:block}nav.menu{display:none;position:absolute;top:64px;left:0;right:0;background:#fff;border-bottom:1px solid #e8ebf2;padding:8px 12px}nav.menu.open{display:block}nav.menu ul{flex-direction:column}nav.menu li ul{display:flex;position:static;box-shadow:none;border:0;padding:0 0 0 12px}
+@media(max-width:860px){.burger{display:block}nav.menu{display:none;position:absolute;top:64px;left:0;right:0;background:#fff;border-bottom:1px solid #e8ebf2;padding:8px 12px;max-height:calc(100vh - 64px);overflow:auto}nav.menu.open{display:block}nav.menu ul{flex-direction:column}
+nav.menu li.has-sub{position:relative}nav.menu li.has-sub>a:after,nav.menu li.has-sub>span:after{display:none}
+.sub-t{display:block;position:absolute;right:0;top:2px;width:44px;height:38px;background:none;border:0;border-radius:8px;cursor:pointer}.sub-t:after{content:"";display:inline-block;width:8px;height:8px;border:solid #1d2433;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}li.open>.sub-t:after{transform:rotate(-135deg)}
+nav.menu ul.sub,.mega-p{display:none;position:static;box-shadow:none;border:0;padding:0 0 6px 12px;min-width:0}nav.menu li.open>ul.sub{display:flex}nav.menu li.open>.mega-p{display:block}
+.mega-p .wrap{padding:0}.top .mega-in{flex-direction:column;gap:12px;align-items:stretch}.mega-cols,.mega-cols.c2,.mega-cols.c3,.mega-cols.c4{grid-template-columns:1fr;gap:10px}.mh{margin:6px 0 2px 12px}nav.menu a.mfeat,.mfeat{width:auto;display:flex;align-items:center}.mfeat img{width:96px;aspect-ratio:1}.mfeat p{display:none}
+.ctabar{top:auto;bottom:0;left:0;right:0;transform:none;flex-direction:row;gap:6px;background:#fff;border-top:1px solid #e8ebf2;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}.ctabar a{flex:1;width:auto;flex-direction:row;justify-content:center;gap:6px;padding:10px 4px;border-radius:12px;box-shadow:none;font-size:13px}.ctabar svg{width:18px;height:18px}body.has-cta{padding-bottom:70px}
 .split,.g2,.g3,.g4,footer.site .cols{grid-template-columns:1fr}.split.right .split-img{order:0}.hero h1{font-size:32px}.hero{padding:56px 0}.hero.has-img{padding:80px 0}.cta{flex-direction:column;align-items:flex-start}.h2,.sec-title{font-size:25px}section{padding:32px 0}.m-hide{display:none}}
 @media(min-width:861px){.d-hide{display:none}}
 `;
 
+const ICONS: Record<SiteCtaIcon, string> = {
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  apply:
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  visit:
+    '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  call: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+};
+const svg = (k: SiteCtaIcon) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+
+/** WS-6: the floating action bar (right on wide screens, along the bottom on phones) */
+function ctaBar(c: RenderCtx): string {
+  const xs = (c.settings.ctaBar ?? [])
+    .map((x) => ({ x, u: href(c, x.href) }))
+    .filter((y) => y.u && has(c, y.x.label));
+  if (!xs.length) return "";
+  return `<div class="ctabar" role="navigation" aria-label="${c.lang === "en" ? "Quick actions" : "Liên hệ nhanh"}">${xs
+    .map(
+      ({ x, u }) =>
+        `<a href="${esc(u!)}"${ext(u!) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${svg(x.icon)}<span>${T(c, x.label)}</span></a>`,
+    )
+    .join("")}</div>`;
+}
+
+/** WS-6: the card at the right of a mega menu */
+function megaFeature(c: RenderCtx, f: SiteMenuFeature | null): string {
+  if (!f) return "";
+  const card = (
+    u: string | null,
+    image: SiteImage | null,
+    kicker: string,
+    title: string,
+    text: string,
+    go: string,
+  ) => {
+    const body = `${image ? img(c, image, "") : ""}<div class="mf-b">${kicker ? `<small>${kicker}</small>` : ""}<h4>${title}</h4>${text ? `<p>${text}</p>` : ""}${go ? `<span class="go">${go} →</span>` : ""}</div>`;
+    return u
+      ? `<a class="mfeat" href="${esc(u)}"${ext(u) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${body}</a>`
+      : `<div class="mfeat">${body}</div>`;
+  };
+  if (f.kind === "custom") {
+    if (!has(c, f.title) && !f.image) return "";
+    return card(href(c, f.cta.href), f.image, "", T(c, f.title), T(c, f.text), T(c, f.cta.label));
+  }
+  if (f.kind === "news") {
+    const p = c.posts.find((x) => x.pinned) ?? c.posts[0];
+    if (!p) return "";
+    return card(
+      pageUrl(c, p.slug),
+      p.cover,
+      c.lang === "en" ? "News" : "Tin tức",
+      T(c, p.title),
+      T(c, p.excerpt),
+      c.lang === "en" ? "Read" : "Đọc tiếp",
+    );
+  }
+  const e = c.events
+    .filter((x) => Date.parse(x.event.endsAt) > c.now)
+    .sort((a, b) => a.event.startsAt.localeCompare(b.event.startsAt))[0];
+  if (!e) return "";
+  return card(
+    pageUrl(c, e.slug),
+    e.cover,
+    esc(when(c, e.event)),
+    T(c, e.title),
+    T(c, e.excerpt),
+    c.lang === "en" ? "Register" : "Đăng ký",
+  );
+}
+
 function menu(c: RenderCtx): string {
   const s = c.settings;
-  const item = (label: Txt, h: string, kids = "") => {
+  const link = (label: Txt, h: string) => {
     const u = href(c, h);
     const inner = T(c, label);
-    return `<li>${u ? `<a href="${esc(u)}"${ext(u) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${inner}</a>` : `<span>${inner}</span>`}${kids}</li>`;
+    return u
+      ? `<a href="${esc(u)}"${ext(u) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${inner}</a>`
+      : null;
   };
+  const toggle = (label: Txt) =>
+    `<button class="sub-t" type="button" aria-expanded="false" aria-label="${esc(
+      `${c.lang === "en" ? "Open" : "Mở"} ${inLang(label, c.lang)}`,
+    )}"></button>`;
   const items = s.menu
-    .filter((m) => has(c, m.label) && (href(c, m.href) || m.children.some((k) => href(c, k.href))))
+    .filter((m) => has(c, m.label))
     .map((m) => {
-      const kids = m.children.filter((k) => has(c, k.label) && href(c, k.href));
-      return item(
-        m.label,
-        m.href,
-        kids.length ? `<ul>${kids.map((k) => item(k.label, k.href)).join("")}</ul>` : "",
-      );
+      const top = link(m.label, m.href);
+      const head = top ?? `<span>${T(c, m.label)}</span>`;
+      if (m.style === "mega") {
+        const cols = (m.columns ?? [])
+          .map((col) => ({
+            col,
+            links: col.links
+              .map((l) => (has(c, l.label) ? link(l.label, l.href) : null))
+              .filter(Boolean),
+          }))
+          .filter((x) => x.links.length);
+        const feat = megaFeature(c, m.feature ?? null);
+        if (!cols.length && !feat) return top ? `<li>${top}</li>` : "";
+        return `<li class="has-sub mega">${head}${toggle(m.label)}<div class="mega-p"><div class="wrap mega-in">${
+          cols.length
+            ? `<div class="mega-cols c${cols.length}">${cols
+                .map(
+                  (x) =>
+                    `<div class="mcol">${has(c, x.col.title) ? `<p class="mh">${T(c, x.col.title)}</p>` : ""}<ul>${x.links.map((l) => `<li>${l}</li>`).join("")}</ul></div>`,
+                )
+                .join("")}</div>`
+            : ""
+        }${feat}</div></div></li>`;
+      }
+      const kids = m.children
+        .map((k) => (has(c, k.label) ? link(k.label, k.href) : null))
+        .filter(Boolean);
+      if (!kids.length) return top ? `<li>${top}</li>` : "";
+      return `<li class="has-sub">${head}${toggle(m.label)}<ul class="sub">${kids.map((k) => `<li>${k}</li>`).join("")}</ul></li>`;
     })
     .join("");
-  return items ? `<nav class="menu" id="menu"><ul>${items}</ul></nav>` : "";
+  return items
+    ? `<nav class="menu" id="menu" aria-label="${c.lang === "en" ? "Main" : "Menu chính"}"><ul>${items}</ul></nav>`
+    : "";
 }
 
 function footer(c: RenderCtx): string {
@@ -561,14 +685,15 @@ function shell(c: RenderCtx, p: Shell): string {
     ? `<div class="lang">${c.lang === "vi" ? "<b>VI</b>" : `<a href="${esc(p.path("vi"))}" hreflang="vi">VI</a>`}${c.lang === "en" ? "<b>EN</b>" : `<a href="${esc(p.path("en"))}" hreflang="en">EN</a>`}</div>`
     : "";
   const cta = s.menuCta ? btn(c, s.menuCta, "btn m-hide") : "";
+  const bar = ctaBar(c);
   return `<!doctype html><html lang="${c.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>${desc ? `<meta name="description" content="${esc(desc)}">` : ""}
 ${c.preview ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url(c.lang))}">${s.english ? `<link rel="alternate" hreflang="${other}" href="${esc(url(other))}"><link rel="alternate" hreflang="${c.lang}" href="${esc(url(c.lang))}">` : ""}`}
 <meta property="og:type" content="${p.type ?? "website"}"><meta property="og:title" content="${esc(title)}">${desc ? `<meta property="og:description" content="${esc(desc)}">` : ""}<meta property="og:url" content="${esc(url(c.lang))}">${shareUrl ? `<meta property="og:image" content="${esc(shareUrl)}">` : ""}<meta property="og:locale" content="${c.lang === "en" ? "en_US" : "vi_VN"}">
-<style nonce="${c.nonce}">:root{--p:${primary};--d:${dark}}${CSS}</style></head><body>
+<style nonce="${c.nonce}">:root{--p:${primary};--d:${dark}}${CSS}</style></head><body${bar ? ' class="has-cta"' : ""}>
 ${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}<div class="top"><div class="wrap"><a class="logo" href="${esc(base(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
-<main>${p.main}</main>${footer(c)}
-<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
+<main>${p.main}</main>${footer(c)}${bar}
+<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll(".sub-t").forEach(function(t){t.addEventListener("click",function(){var o=t.parentNode.classList.toggle("open");t.setAttribute("aria-expanded",o?"true":"false")})});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
 </body></html>`;
 }
 

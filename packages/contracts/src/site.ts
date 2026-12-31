@@ -41,6 +41,10 @@ export const SITE_LIMITS = {
   slug: 60,
   menu: 12,
   menuChildren: 12,
+  /** WS-6: a mega menu has 2–4 columns of links */
+  megaColumns: 4,
+  megaLinks: 8,
+  ctaBar: 3,
   versionsShown: 20,
 } as const;
 
@@ -527,7 +531,40 @@ export function parseMarkup(text: string): Para[] {
 export interface SiteMenuItem {
   label: Txt;
   href: string;
+  /** a dropdown: a short list under the item */
   children: { label: Txt; href: string }[];
+  /** WS-6: a dropdown (the list above) or a mega menu (columns + a featured card) */
+  style: "dropdown" | "mega";
+  columns: SiteMenuColumn[];
+  feature: SiteMenuFeature | null;
+}
+/** WS-6: a column of a mega menu */
+export interface SiteMenuColumn {
+  title: Txt;
+  links: SiteLink[];
+}
+/** WS-6: the card at the right of a mega menu: written here, or the pinned (newest) news post, or
+ *  the next event — kept up to date by OGC */
+export type SiteMenuFeature =
+  | { kind: "custom"; image: SiteImage | null; title: Txt; text: Txt; cta: SiteLink }
+  | { kind: "news" }
+  | { kind: "event" };
+/** WS-6: a floating action bar (Enquire / Apply / Visit…): on the right on wide screens, along the
+ *  bottom on phones */
+export type SiteCtaIcon = "chat" | "apply" | "visit" | "call" | "calendar";
+export interface SiteCtaBarItem extends SiteLink {
+  icon: SiteCtaIcon;
+}
+/** a menu item as stored before WS-6 (no style): a dropdown */
+export function siteMenuItem(m: Partial<SiteMenuItem> & { label: Txt; href: string }): SiteMenuItem {
+  return {
+    label: m.label,
+    href: m.href,
+    children: m.children ?? [],
+    style: m.style === "mega" ? "mega" : "dropdown",
+    columns: m.columns ?? [],
+    feature: m.feature ?? null,
+  };
 }
 export interface SiteSettings {
   name: Txt;
@@ -542,6 +579,8 @@ export interface SiteSettings {
   homeId: string | null;
   menu: SiteMenuItem[];
   menuCta: SiteLink | null;
+  /** WS-6: up to 3 floating buttons; none: no bar */
+  ctaBar: SiteCtaBarItem[];
   footer: Txt;
   /** English pages on */
   english: boolean;

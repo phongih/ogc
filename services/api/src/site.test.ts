@@ -256,7 +256,16 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     const settings: SiteSettings = {
       ...s.settings,
       live: true,
-      menu: [{ label: { vi: "Giới thiệu", en: "About" }, href: "page:gioi-thieu", children: [] }],
+      menu: [
+        {
+          label: { vi: "Giới thiệu", en: "About" },
+          href: "page:gioi-thieu",
+          children: [],
+          style: "dropdown",
+          columns: [],
+          feature: null,
+        },
+      ],
       contact: {
         address: { vi: "1 Lê Lợi", en: "" },
         phone: "028 0000 0000",
@@ -822,6 +831,119 @@ describe.skipIf(!hasPg)("api — the school website", () => {
       expect(((await (await as(SAM))("GET", "/v1/site")).json() as SiteView).canPublish).toBe(true);
     } finally {
       await roles(["school_admin"]);
+    }
+  });
+
+  it("WS-6: mega menu (columns + a featured card), the floating action bar; older menus still load", async () => {
+    const olivia = await as(OLIVIA);
+    const v = (await olivia("GET", "/v1/site")).json() as SiteView;
+    const T = (vi: string, en = "") => ({ vi, en });
+    // an item saved the WS-1 way (no style) is a dropdown
+    const old = {
+      label: T("Liên hệ", "Contact"),
+      href: "https://example.org/lien-he",
+      children: [],
+    };
+    expect(
+      (await olivia("PUT", "/v1/site", { ...v.settings, live: true, menu: [old] })).statusCode,
+    ).toBe(200);
+    expect(((await olivia("GET", "/v1/site")).json() as SiteView).settings.menu[0]).toMatchObject({
+      style: "dropdown",
+      columns: [],
+      feature: null,
+    });
+    const settings: SiteSettings = {
+      ...v.settings,
+      live: true,
+      menu: [
+        {
+          label: T("Học thuật", "Academics"),
+          href: "",
+          children: [],
+          style: "mega",
+          columns: [
+            {
+              title: T("Chương trình", "Programmes"),
+              links: [
+                { label: T("Tiểu học", "Primary"), href: "https://example.org/tieu-hoc" },
+                { label: T("Trung học", "Secondary"), href: "https://example.org/trung-hoc" },
+              ],
+            },
+            {
+              title: T("Đời sống", "Student life"),
+              links: [{ label: T("Câu lạc bộ", "Clubs"), href: "https://example.org/clb" }],
+            },
+            { title: T("Trống"), links: [{ label: T("Không link"), href: "" }] },
+          ],
+          feature: { kind: "news" },
+        },
+        {
+          label: T("Tuyển sinh", "Admissions"),
+          href: "",
+          children: [],
+          style: "mega",
+          columns: [
+            {
+              title: T("Bắt đầu"),
+              links: [{ label: T("Học phí"), href: "https://example.org/hoc-phi" }],
+            },
+          ],
+          feature: {
+            kind: "custom",
+            image: null,
+            title: T("Tham quan trường", "Visit us"),
+            text: T("Mỗi thứ Bảy"),
+            cta: { label: T("Đặt lịch", "Book"), href: "https://example.org/tham-quan" },
+          },
+        },
+        {
+          ...old,
+          style: "dropdown",
+          columns: [],
+          feature: null,
+          children: [{ label: T("Bản đồ", "Map"), href: "https://example.org/ban-do" }],
+        },
+      ],
+      ctaBar: [
+        { label: T("Tư vấn", "Enquire"), href: "https://example.org/tu-van", icon: "chat" },
+        { label: T("Ứng tuyển", "Apply"), href: "https://example.org/ung-tuyen", icon: "apply" },
+        { label: T("Tham quan", "Visit"), href: "", icon: "visit" },
+      ],
+    };
+    expect((await olivia("PUT", "/v1/site", settings)).statusCode).toBe(200);
+    // 5 columns is too many
+    const five = Array.from({ length: 5 }, () => settings.menu[0]!.columns[0]!);
+    expect(
+      (
+        await olivia("PUT", "/v1/site", {
+          ...settings,
+          menu: [{ ...settings.menu[0]!, columns: five }],
+        })
+      ).statusCode,
+    ).toBe(400);
+    const html = (await pub("/s/nova-learning/tin-tuc")).body;
+    expect(html).toContain('class="has-sub mega"');
+    // the column with no usable link is left out: 2 columns
+    expect(html).toContain('class="mega-cols c2"');
+    expect(html).toContain("Câu lạc bộ");
+    expect(html).not.toContain("Không link");
+    // the featured news post is the pinned (or newest) one
+    expect(html).toMatch(/class="mfeat" href="\/s\/nova-learning\/tin-tuc\/[a-z0-9-]+"/);
+    expect(html).toContain("Tham quan trường");
+    expect(html).toContain('<ul class="sub">');
+    // the bar: two buttons (one has no link), the body leaves room for it on phones
+    expect(html).toContain('<body class="has-cta">');
+    expect(html.match(/<div class="ctabar"[^>]*>(.*?)<\/div>/)?.[1]?.match(/<a /g)).toHaveLength(2);
+    // a writer cannot change the menu (WS-5)
+    expect(
+      (
+        await olivia("PUT", `/v1/access/staff/${SAM}/roles`, { roles: ["marketing_content"] })
+      ).json(),
+    ).toMatchObject({ ok: true });
+    try {
+      expect((await (await as(SAM))("PUT", "/v1/site", settings)).statusCode).toBe(403);
+    } finally {
+      await olivia("PUT", `/v1/access/staff/${SAM}/roles`, { roles: ["school_admin"] });
     }
   });
 });
