@@ -5771,4 +5771,36 @@ export const VI: Record<string, string> = {
   "{n} places taken": "Đã giữ {n} chỗ",
   "{n} registered": "{n} đăng ký",
   "{n} waiting": "{n} chờ",
+  "Approve and publish": "Duyệt & công bố",
+  "Ask for changes": "Yêu cầu sửa",
+  "Changes asked": "Cần sửa",
+  "Changes asked by {who}, {at}": "Cần sửa — {who} yêu cầu lúc {at}",
+  "Check both languages with Preview (VI / EN), the photos and the details, then publish or ask for changes.":
+    "Kiểm tra cả tiếng Việt và tiếng Anh bằng Xem trước (VI / EN), ảnh và thông tin, rồi bấm Duyệt & công bố hoặc Yêu cầu sửa.",
+  "Hide this page from visitors now?": "Ẩn trang này với khách ngay bây giờ?",
+  "Only a person who may publish the website changes this.":
+    "Chỉ người có quyền Duyệt & công bố website mới đổi được phần này.",
+  "The draft is locked while it waits. Withdraw it to edit.":
+    "Bản nháp bị khoá trong lúc chờ duyệt. Muốn sửa thì bấm Rút lại để sửa.",
+  "Version {n} is back in the draft. Send it for review to show it.":
+    "Phiên bản {n} đã về bản nháp. Gửi duyệt để khách thấy.",
+  "Waiting for review ({n})": "Chờ duyệt ({n})",
+  "Waiting for review: sent by {who}, {at}": "Đang chờ duyệt: {who} gửi lúc {at}",
+  "What to change (the writer sees this)": "Cần sửa gì (người soạn sẽ thấy)",
+  "Withdraw to edit": "Rút lại để sửa",
+  "You sent it for review: another person publishes it.":
+    "Bạn đã gửi duyệt: người khác sẽ duyệt và công bố.",
+  "{n} waiting for review": "{n} mục đang chờ duyệt",
+  "It is waiting for review. Withdraw it to edit.":
+    "Trang đang chờ duyệt. Muốn sửa thì rút lại trước.",
+  "It is no longer waiting for review. Reload.": "Trang không còn chờ duyệt. Hãy tải lại.",
+  "Nothing new to publish since the last version.": "Không có gì mới so với phiên bản đã công bố.",
+  "Write what to change.": "Hãy ghi cần sửa gì.",
+  "Your role does not allow this.": "Vai trò của bạn không làm được việc này.",
+  "Sent for review. A publisher will look at it.": "Đã gửi duyệt. Người duyệt sẽ xem và công bố.",
+  "Withdrawn: you can edit again.": "Đã rút lại: bạn sửa tiếp được.",
+  "Sent back with your note.": "Đã trả lại cho người soạn kèm ghi chú.",
+  "Published version": "Đã công bố",
+  "Send back to the writer": "Gửi lại cho người soạn",
+  "Sent for review": "Gửi duyệt",
 };

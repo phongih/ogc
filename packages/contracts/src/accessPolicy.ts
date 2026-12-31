@@ -39,6 +39,7 @@ export const PolicyAction = z.enum([
   "courses:link",
   "courses:author",
   "brand:manage",
+  "site:publish",
   "school:manage",
 ]);
 export type PolicyAction = z.infer<typeof PolicyAction>;
@@ -185,6 +186,14 @@ export const POLICY_CATALOG: CatalogEntry[] = [
     readonlyFields: [],
   },
   {
+    action: "site:publish",
+    description:
+      "Website: publish pages, news and events another person sent for review, or ask for changes; hide pages; change the menu, footer, settings and news categories",
+    roles: ["staff"],
+    criteria: [],
+    readonlyFields: [],
+  },
+  {
     action: "school:manage",
     description:
       "K-12 school: programmes and grades, school years, subjects, enrolment, homerooms and advisors, subject classes, year-end promotion",
@@ -325,7 +334,6 @@ export interface MyAccessPort {
   myAccess(viewer: IiosGrantedContext): Promise<MyAccess>;
 }
 
-
 /*
  * AR-1 (owner 27/12): role policies — OGC computes a staff member's rules from their department
  * roles and asks IIOS to attach them (IIOS decides who may, and stores them). "Basic" is the policy
@@ -334,4 +342,8 @@ export interface MyAccessPort {
 export const BASIC_POLICY = { name: "Basic (no staff access)", rules: [] as PolicyRule[] } as const;
 export type RolePolicyResult =
   | { ok: true; policyRef: string | null; version: number | null }
-  | { ok: false; reason: "not_admin" | "not_found" | "self" | "not_applicable" | "invalid"; detail?: string };
+  | {
+      ok: false;
+      reason: "not_admin" | "not_found" | "self" | "not_applicable" | "invalid";
+      detail?: string;
+    };

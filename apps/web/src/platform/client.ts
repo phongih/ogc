@@ -2446,7 +2446,8 @@ export const platformApi = {
   sitePageStep: (
     s: PlatformSession,
     id: string,
-    step: "publish" | "unpublish" | "restore" | "preview",
+    step:
+      "submit" | "withdraw" | "approve" | "request-changes" | "unpublish" | "restore" | "preview",
     body: object = {},
   ) =>
     result<{ ok: true; version?: number; url?: string } | { ok: false; reason: string }>(

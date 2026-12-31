@@ -1337,6 +1337,23 @@ export interface SitePageTable extends PostCols {
   updated_by: string;
   updated_name: string;
   updated_at: Date;
+  /** WS-5 */
+  review_state: Generated<string | null>;
+  review_by: Generated<string | null>;
+  review_name: Generated<string | null>;
+  review_at: Generated<Date | null>;
+  review_note: Generated<string | null>;
+}
+export interface SitePageReviewTable {
+  org_id: string;
+  page_id: string;
+  seq: number;
+  action: string;
+  by_id: string;
+  by_name: string;
+  at: Date;
+  version: number | null;
+  note: string | null;
 }
 export interface SitePageVersionTable extends PostCols {
   org_id: string;
@@ -2382,6 +2399,7 @@ export interface DB {
   site: SiteTable;
   site_page: SitePageTable;
   site_page_version: SitePageVersionTable;
+  site_page_review: SitePageReviewTable;
   site_category: SiteCategoryTable;
   site_registration: SiteRegistrationTable;
   k12_wf_position: K12WfPositionTable;

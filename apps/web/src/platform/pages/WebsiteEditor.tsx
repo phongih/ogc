@@ -18,6 +18,7 @@ import {
   type SiteBlock,
   type SiteBlockGroup,
   type SiteEventFields,
+  type SiteReviewAction,
   type SiteLang,
   type SitePage,
   type SitePageInput,
@@ -65,7 +66,21 @@ const REASON: Record<string, string> = {
   blocks_with_errors: "Fix the blocks marked in red first.",
   unknown_image: "An image is no longer in the library.",
   no_title: "The page needs a title.",
+  in_review: "It is waiting for review. Withdraw it to edit.",
+  not_in_review: "It is no longer waiting for review. Reload.",
+  own_submission: "You sent it for review: another person publishes it.",
+  nothing_to_publish: "Nothing new to publish since the last version.",
+  note_required: "Write what to change.",
+  access_policy: "Your role does not allow this.",
 };
+const DONE: Record<string, string> = {
+  submit: "Sent for review. A publisher will look at it.",
+  withdraw: "Withdrawn: you can edit again.",
+  approve: "Published: visitors see this version",
+  "request-changes": "Sent back with your note.",
+  unpublish: "Hidden from visitors",
+};
+type Step = "submit" | "withdraw" | "approve" | "request-changes" | "unpublish" | "preview";
 
 export function WebsiteEditor() {
   const { t } = useI18n();
@@ -84,6 +99,8 @@ export function WebsiteEditor() {
   const [adding, setAdding] = useState<number | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState("");
   useEffect(() => {
     if (q.data && !dirty) setD(inputOf(q.data));
   }, [q.data, dirty]);
@@ -107,8 +124,9 @@ export function WebsiteEditor() {
       qc.invalidateQueries({ queryKey: ["site-page", id] }),
       qc.invalidateQueries({ queryKey: ["site"] }),
     ]);
-  const save = async (): Promise<boolean> => {
-    if (!dirty) return true;
+  /** saves the draft if needed; the revision saved, or false */
+  const save = async (): Promise<number | false> => {
+    if (!dirty) return p.rev;
     setBusy(true);
     const r = await platformApi.sitePageSave(s, id, d);
     setBusy(false);
@@ -119,12 +137,22 @@ export function WebsiteEditor() {
     setDirty(false);
     setMsg({ ok: true, text: t("Saved") });
     await refresh();
-    return true;
+    return r.rev;
   };
-  const step = async (k: "publish" | "unpublish" | "preview", body: object = {}) => {
-    if (!(await save())) return;
+  const step = async (k: Step, body: object = {}) => {
+    let rev = p.rev;
+    if (k === "submit" || k === "preview") {
+      const r = await save();
+      if (r === false) return;
+      rev = r;
+    }
     setBusy(true);
-    const r = await platformApi.sitePageStep(s, id, k, body);
+    const r = await platformApi.sitePageStep(
+      s,
+      id,
+      k,
+      k === "submit" || k === "approve" ? { rev, ...body } : body,
+    );
     setBusy(false);
     if (!r.ok)
       return setMsg({
@@ -137,12 +165,14 @@ export function WebsiteEditor() {
       else setPreview(url);
       return;
     }
-    setMsg({
-      ok: true,
-      text: k === "publish" ? t("Published: visitors see this version") : t("Hidden from visitors"),
-    });
+    setMsg({ ok: true, text: t(DONE[k] ?? "Saved") });
+    setAsking(false);
+    setNote("");
     await refresh();
   };
+  const canEdit = site.data?.canEdit ?? true;
+  const canPublish = site.data?.canPublish ?? false;
+  const locked = p.review?.state === "review";
   const errors = d.doc.blocks.filter((b) => siteBlockIssue(b)?.level === "error").length;
   const status = dirty ? "unsaved" : p.status;
   const slugOk = SITE_SLUG.test(d.slug) && d.slug !== "en";
@@ -220,6 +250,37 @@ export function WebsiteEditor() {
               ) : null}
             </div>
 
+            {p.review ? (
+              <Card
+                className={
+                  p.review.state === "review" ? "border-brand bg-brand-weak" : "border-danger"
+                }
+              >
+                <p className="text-sm font-semibold">
+                  {p.review.state === "review"
+                    ? t("Waiting for review: sent by {who}, {at}", {
+                        who: p.review.by,
+                        at: when(p.review.at),
+                      })
+                    : t("Changes asked by {who}, {at}", {
+                        who: p.review.by,
+                        at: when(p.review.at),
+                      })}
+                </p>
+                {p.review.note ? (
+                  <p className="mt-1 whitespace-pre-line text-sm">{p.review.note}</p>
+                ) : null}
+                {p.review.state === "review" ? (
+                  <p className="mt-1 text-xs text-muted">
+                    {p.publishBlock === null
+                      ? t(
+                          "Check both languages with Preview (VI / EN), the photos and the details, then publish or ask for changes.",
+                        )
+                      : t("The draft is locked while it waits. Withdraw it to edit.")}
+                  </p>
+                ) : null}
+              </Card>
+            ) : null}
             <div
               className={
                 preview && !narrow
@@ -227,7 +288,7 @@ export function WebsiteEditor() {
                   : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"
               }
             >
-              <div className="min-w-0 space-y-3">
+              <fieldset disabled={locked || !canEdit} className="min-w-0 space-y-3">
                 {d.doc.blocks.length === 0 ? (
                   <Card>
                     <p className="text-sm text-muted">
@@ -288,7 +349,7 @@ export function WebsiteEditor() {
                     }}
                   />
                 ) : null}
-              </div>
+              </fieldset>
               <div className="min-w-0 space-y-3">
                 {preview && !narrow ? (
                   <Card className="lg:sticky lg:top-4">
@@ -325,135 +386,139 @@ export function WebsiteEditor() {
                     />
                   </Card>
                 ) : (
-                  <Card>
-                    <h3 className="text-sm font-semibold">
-                      {post ? t("News post") : isEvent ? t("Event") : t("Page")}
-                    </h3>
-                    <div className="mt-2 space-y-2">
-                      <TxtField
-                        label="Headline"
-                        value={d.title}
-                        onChange={(v) => edit((x) => ({ ...x, title: v }))}
-                      />
-                      <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted">{t("Address")}</span>
-                        <div className="flex items-center gap-1 text-sm">
-                          <span className="text-muted">
-                            /{site.data?.slug ?? "…"}/
-                            {post ? "tin-tuc/" : isEvent ? "su-kien/" : ""}
-                          </span>
-                          <input
-                            className={`${INPUT} ${slugOk ? "" : "border-danger"}`}
-                            value={d.slug}
-                            maxLength={SITE_LIMITS.slug}
-                            onChange={(e) =>
-                              edit((x) => ({ ...x, slug: e.target.value.toLowerCase() }))
-                            }
-                          />
-                        </div>
-                        {!slugOk ? (
-                          <span className="text-[11px] text-danger">
-                            {t("Letters a–z, digits and dashes")}
-                          </span>
-                        ) : null}
-                      </label>
-                      {isEvent && d.event ? (
-                        <EventCard
-                          e={d.event}
-                          catalog={site.data?.catalog ?? []}
-                          onChange={(e) => edit((x) => ({ ...x, event: e }))}
+                  <fieldset disabled={locked || !canEdit} className="min-w-0">
+                    <Card>
+                      <h3 className="text-sm font-semibold">
+                        {post ? t("News post") : isEvent ? t("Event") : t("Page")}
+                      </h3>
+                      <div className="mt-2 space-y-2">
+                        <TxtField
+                          label="Headline"
+                          value={d.title}
+                          onChange={(v) => edit((x) => ({ ...x, title: v }))}
                         />
-                      ) : null}
-                      {isEvent ? (
-                        <>
-                          <ImageField
-                            label="Cover"
-                            value={d.cover}
-                            onChange={(v) => edit((x) => ({ ...x, cover: v }))}
-                          />
-                          <TxtField
-                            label="Summary (in lists)"
-                            value={d.excerpt}
-                            long
-                            rows={2}
-                            max={400}
-                            onChange={(v) => edit((x) => ({ ...x, excerpt: v }))}
-                          />
-                        </>
-                      ) : null}
-                      {post ? (
-                        <>
-                          <label className="flex flex-col gap-1">
-                            <span className="text-xs text-muted">{t("News category")}</span>
-                            <select
-                              className={INPUT}
-                              value={d.categoryId ?? ""}
-                              onChange={(e) =>
-                                edit((x) => ({ ...x, categoryId: e.target.value || null }))
-                              }
-                            >
-                              <option value="">{t("No category")}</option>
-                              {cats.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {lang === "en" ? c.name.en || c.name.vi : c.name.vi || c.name.en}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="flex flex-col gap-1">
-                            <span className="text-xs text-muted">{t("Date shown")}</span>
+                        <label className="flex flex-col gap-1">
+                          <span className="text-xs text-muted">{t("Address")}</span>
+                          <div className="flex items-center gap-1 text-sm">
+                            <span className="text-muted">
+                              /{site.data?.slug ?? "…"}/
+                              {post ? "tin-tuc/" : isEvent ? "su-kien/" : ""}
+                            </span>
                             <input
-                              className={INPUT}
-                              type="date"
-                              value={d.postDate ?? ""}
+                              className={`${INPUT} ${slugOk ? "" : "border-danger"}`}
+                              value={d.slug}
+                              maxLength={SITE_LIMITS.slug}
                               onChange={(e) =>
-                                edit((x) => ({ ...x, postDate: e.target.value || null }))
+                                edit((x) => ({ ...x, slug: e.target.value.toLowerCase() }))
                               }
                             />
-                            {!d.postDate ? (
-                              <span className="text-[11px] text-muted">
-                                {t("Empty: the day it is first published")}
-                              </span>
-                            ) : null}
-                          </label>
-                          <ImageField
-                            label="Cover"
-                            value={d.cover}
-                            onChange={(v) => edit((x) => ({ ...x, cover: v }))}
+                          </div>
+                          {!slugOk ? (
+                            <span className="text-[11px] text-danger">
+                              {t("Letters a–z, digits and dashes")}
+                            </span>
+                          ) : null}
+                        </label>
+                        {isEvent && d.event ? (
+                          <EventCard
+                            e={d.event}
+                            catalog={site.data?.catalog ?? []}
+                            onChange={(e) => edit((x) => ({ ...x, event: e }))}
                           />
-                          <TxtField
-                            label="Summary (in lists)"
-                            value={d.excerpt}
-                            long
-                            rows={3}
-                            max={400}
-                            onChange={(v) => edit((x) => ({ ...x, excerpt: v }))}
-                          />
-                          <label className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={d.pinned}
-                              onChange={(e) => edit((x) => ({ ...x, pinned: e.target.checked }))}
+                        ) : null}
+                        {isEvent ? (
+                          <>
+                            <ImageField
+                              label="Cover"
+                              value={d.cover}
+                              onChange={(v) => edit((x) => ({ ...x, cover: v }))}
                             />
-                            {t("Pinned at the top of the news")}
-                          </label>
-                        </>
-                      ) : null}
-                      <TxtField
-                        label="Description for Google and sharing"
-                        value={d.description}
-                        long
-                        rows={3}
-                        max={300}
-                        onChange={(v) => edit((x) => ({ ...x, description: v }))}
-                      />
-                      <ImageField
-                        label="Image when shared (Zalo, Facebook)"
-                        value={d.shareImage}
-                        onChange={(v) => edit((x) => ({ ...x, shareImage: v }))}
-                      />
-                    </div>
-                  </Card>
+                            <TxtField
+                              label="Summary (in lists)"
+                              value={d.excerpt}
+                              long
+                              rows={2}
+                              max={400}
+                              onChange={(v) => edit((x) => ({ ...x, excerpt: v }))}
+                            />
+                          </>
+                        ) : null}
+                        {post ? (
+                          <>
+                            <label className="flex flex-col gap-1">
+                              <span className="text-xs text-muted">{t("News category")}</span>
+                              <select
+                                className={INPUT}
+                                value={d.categoryId ?? ""}
+                                onChange={(e) =>
+                                  edit((x) => ({ ...x, categoryId: e.target.value || null }))
+                                }
+                              >
+                                <option value="">{t("No category")}</option>
+                                {cats.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {lang === "en"
+                                      ? c.name.en || c.name.vi
+                                      : c.name.vi || c.name.en}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="flex flex-col gap-1">
+                              <span className="text-xs text-muted">{t("Date shown")}</span>
+                              <input
+                                className={INPUT}
+                                type="date"
+                                value={d.postDate ?? ""}
+                                onChange={(e) =>
+                                  edit((x) => ({ ...x, postDate: e.target.value || null }))
+                                }
+                              />
+                              {!d.postDate ? (
+                                <span className="text-[11px] text-muted">
+                                  {t("Empty: the day it is first published")}
+                                </span>
+                              ) : null}
+                            </label>
+                            <ImageField
+                              label="Cover"
+                              value={d.cover}
+                              onChange={(v) => edit((x) => ({ ...x, cover: v }))}
+                            />
+                            <TxtField
+                              label="Summary (in lists)"
+                              value={d.excerpt}
+                              long
+                              rows={3}
+                              max={400}
+                              onChange={(v) => edit((x) => ({ ...x, excerpt: v }))}
+                            />
+                            <label className="flex items-center gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                checked={d.pinned}
+                                onChange={(e) => edit((x) => ({ ...x, pinned: e.target.checked }))}
+                              />
+                              {t("Pinned at the top of the news")}
+                            </label>
+                          </>
+                        ) : null}
+                        <TxtField
+                          label="Description for Google and sharing"
+                          value={d.description}
+                          long
+                          rows={3}
+                          max={300}
+                          onChange={(v) => edit((x) => ({ ...x, description: v }))}
+                        />
+                        <ImageField
+                          label="Image when shared (Zalo, Facebook)"
+                          value={d.shareImage}
+                          onChange={(v) => edit((x) => ({ ...x, shareImage: v }))}
+                        />
+                      </div>
+                    </Card>
+                  </fieldset>
                 )}
                 {!preview ? (
                   <Card>
@@ -468,7 +533,8 @@ export function WebsiteEditor() {
                             </span>
                             <button
                               type="button"
-                              className="underline"
+                              className="underline disabled:opacity-40"
+                              disabled={locked || !canEdit}
                               onClick={async () => {
                                 if (dirty && !window.confirm(t("Discard unsaved changes?"))) return;
                                 const r = await platformApi.sitePageStep(s, id, "restore", {
@@ -480,7 +546,7 @@ export function WebsiteEditor() {
                                   setMsg({
                                     ok: true,
                                     text: t(
-                                      "Version {n} is back in the draft. Publish to show it.",
+                                      "Version {n} is back in the draft. Send it for review to show it.",
                                       {
                                         n: v.version,
                                       },
@@ -497,14 +563,37 @@ export function WebsiteEditor() {
                     ) : (
                       <p className="mt-1 text-xs text-muted">{t("Not published yet.")}</p>
                     )}
-                    {p.version !== null ? (
+                    {p.version !== null && canPublish ? (
                       <button
                         type="button"
                         className="mt-2 text-xs text-danger underline"
-                        onClick={() => step("unpublish")}
+                        onClick={() => {
+                          if (window.confirm(t("Hide this page from visitors now?")))
+                            void step("unpublish");
+                        }}
                       >
                         {t("Hide from visitors")}
                       </button>
+                    ) : null}
+                    {p.reviews.length ? (
+                      <>
+                        <h3 className="mt-4 text-sm font-semibold">{t("Review history")}</h3>
+                        <ul className="mt-2 space-y-2 text-xs">
+                          {p.reviews.map((x, k) => (
+                            <li key={k}>
+                              <span className="font-semibold">
+                                {t(REVIEW_LABEL[x.action])}
+                                {x.version ? ` v${x.version}` : ""}
+                              </span>
+                              <span className="text-muted">
+                                {" "}
+                                · {x.by} · {when(x.at)}
+                              </span>
+                              {x.note ? <p className="whitespace-pre-line">{x.note}</p> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
                     ) : null}
                   </Card>
                 ) : null}
@@ -512,6 +601,29 @@ export function WebsiteEditor() {
             </div>
 
             <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 px-4 py-2 backdrop-blur">
+              {asking ? (
+                <div className="mx-auto mb-2 flex max-w-6xl flex-wrap items-end gap-2">
+                  <label className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-xs text-muted">
+                      {t("What to change (the writer sees this)")}
+                    </span>
+                    <textarea
+                      className={INPUT}
+                      rows={2}
+                      maxLength={600}
+                      autoFocus
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                  </label>
+                  <Button
+                    disabled={busy || !note.trim()}
+                    onClick={() => step("request-changes", { note: note.trim() })}
+                  >
+                    {t("Send back to the writer")}
+                  </Button>
+                </div>
+              ) : null}
               <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
                 <span
                   className={`min-w-0 flex-1 truncate text-sm ${msg ? (msg.ok ? "text-success-ink" : "text-danger") : "text-muted"}`}
@@ -537,15 +649,39 @@ export function WebsiteEditor() {
                 <Button variant="ghost" disabled={busy || !slugOk} onClick={() => step("preview")}>
                   {t("Preview")}
                 </Button>
-                <Button variant="ghost" disabled={busy || !dirty || !slugOk} onClick={save}>
-                  {t("Save")}
-                </Button>
-                <Button
-                  disabled={busy || !!errors || !slugOk || (!dirty && p.status === "published")}
-                  onClick={() => step("publish")}
-                >
-                  {t("Publish")}
-                </Button>
+                {!locked && canEdit ? (
+                  <>
+                    <Button variant="ghost" disabled={busy || !dirty || !slugOk} onClick={save}>
+                      {t("Save")}
+                    </Button>
+                    <Button
+                      disabled={busy || !!errors || !slugOk || (!dirty && p.status === "published")}
+                      onClick={() => step("submit")}
+                    >
+                      {t("Send for review")}
+                    </Button>
+                  </>
+                ) : null}
+                {locked && canEdit ? (
+                  <Button variant="ghost" disabled={busy} onClick={() => step("withdraw")}>
+                    {t("Withdraw to edit")}
+                  </Button>
+                ) : null}
+                {locked && p.publishBlock === null ? (
+                  <>
+                    <Button variant="ghost" disabled={busy} onClick={() => setAsking(!asking)}>
+                      {t("Ask for changes")}
+                    </Button>
+                    <Button disabled={busy || !!errors} onClick={() => step("approve")}>
+                      {t("Approve and publish")}
+                    </Button>
+                  </>
+                ) : null}
+                {locked && p.publishBlock === "own_submission" ? (
+                  <span className="text-xs text-muted">
+                    {t("You sent it for review: another person publishes it.")}
+                  </span>
+                ) : null}
                 <button type="button" className="sr-only" onClick={() => nav("/website")}>
                   {t("Website")}
                 </button>
@@ -557,6 +693,20 @@ export function WebsiteEditor() {
     </LangCtx.Provider>
   );
 }
+
+const REVIEW_LABEL: Record<SiteReviewAction, string> = {
+  submitted: "Sent for review",
+  withdrawn: "Withdrawn",
+  approved: "Published version",
+  changes: "Changes asked",
+  unpublished: "Hidden from visitors",
+};
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 
 function InsertHere({
   open,
