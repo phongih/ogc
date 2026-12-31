@@ -11,6 +11,10 @@
 #   SWAP: record .previous, temp symlink + rename(2) over `current`.
 #   RESTART ogc-iios + ogc-api, `nginx -t` + reload; wait up to 30 s for active/active,
 #   otherwise roll back to the previous release automatically and exit non-zero.
+#   PRUNE (after a good promote; 31/12 the 40 GB disk filled with every release and build):
+#   keep releases/current, the .previous one and the newest other one; delete older releases and
+#   any .partial; delete the other build snapshots next to this one (…/work/<sha>, never this
+#   one: the Mini App is built from it). A failed prune only warns.
 #
 # Usage: vm2-promote.sh <snapshot_dir> [--migrated]
 # Env:   OGC_PLATFORM_ROOT (default /opt/ogc-platform)
@@ -100,4 +104,30 @@ if [[ "$NO_SVC" != "1" ]]; then
   log "services: $(systemctl is-active ogc-iios ogc-api | paste -sd/)"
 fi
 grep -rq "${SHA:0:7}" "$ROOT/current/apps/web/dist-platform/assets/" || log "WARNING: build id ${SHA:0:7} not found under current"
+
+# ── PRUNE ──
+prune() {
+  local cur prev spare d b
+  cur="$(basename "$(readlink -f "$ROOT/current")")"
+  prev="$(cat "$ROOT/.previous" 2>/dev/null || true)"
+  # the newest release that is neither current nor previous (one more rollback step)
+  spare="$(cd "$ROOT/releases" && ls -1t 2>/dev/null | grep -E '^[0-9a-f]{40}$' | grep -vx -e "$cur" -e "${prev:-none}" | head -n 1 || true)"
+  for d in "$ROOT"/releases/*; do
+    [[ -e "$d" ]] || continue
+    b="$(basename "$d")"
+    [[ "$b" == "$cur" || "$b" == "$prev" || "$b" == "$spare" ]] && continue
+    [[ "$b" =~ ^[0-9a-f]{40}(\.partial)?$ ]] || continue
+    rm -rf -- "$d" && log "pruned release $b"
+  done
+  # build snapshots: only siblings named by a full sha, in a directory named work
+  if [[ "$(basename "$(dirname "$W")")" == "work" ]]; then
+    for d in "$(dirname "$W")"/*; do
+      b="$(basename "$d")"
+      [[ "$d" == "$W" || ! "$b" =~ ^[0-9a-f]{40}$ ]] && continue
+      rm -rf -- "$d" && log "pruned build $b"
+    done
+  fi
+}
+prune || log "WARNING: prune failed (nothing live touched)"
+log "disk: $(df -h "$ROOT" | tail -1 | awk '{print $4" free ("$5" used)"}')"
 printf '=== VM2 PROMOTE DONE %s ===\n' "$SHA"
