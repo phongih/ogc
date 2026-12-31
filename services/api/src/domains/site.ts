@@ -12,6 +12,7 @@
  *  - staff preview the draft (a banner, noindex) through a signed-in route.
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { sql } from "kysely";
 import { z } from "zod";
 import {
@@ -22,6 +23,10 @@ import {
   SITE_STYLE_PRESETS,
   SITE_TEMPLATES,
   SITE_LIMITS,
+  SITE_DOMAIN_MAX,
+  SITE_EVENTS_PATH,
+  SITE_NEWS_PATH,
+  siteHost,
   inLang,
   SITE_EVENT_CONSENT,
   SITE_RESERVED,
@@ -37,6 +42,9 @@ import {
   type ShowcaseCard,
   type SiteDoc,
   type SiteImage,
+  type SiteDomain,
+  type SiteDomainCheck,
+  type SiteDomainsView,
   type SiteLang,
   type SitePage,
   type SitePageSummary,
@@ -73,6 +81,19 @@ import {
 import { actorName } from "./workforceK12.js";
 import { oldPath } from "./wpHtml.js";
 import type { DriveClient } from "../gdrive.js";
+import type { Fetcher } from "../safeFetch.js";
+import {
+  checkDns,
+  checkHttps,
+  targetIps,
+  txtName,
+  txtValue,
+  type DnsClient,
+} from "./siteDomain.js";
+
+type Reply = FastifyReply;
+const notFound = (reply: Reply) =>
+  reply.code(404).header("content-type", "text/plain; charset=utf-8").send("");
 
 const allows = (c: Caller, a: "brand:manage" | "site:publish" | "admissions:manage") =>
   c.ctx.role === "staff" && authorize(c.ctx, a, { orgId: c.ctx.orgId }).allow;
@@ -269,10 +290,250 @@ export function registerSite(
   now: () => number,
   unsplash?: Unsplash,
   drive?: DriveClient | null,
+  domains: { target: string; ips: string[]; dns: DnsClient; fetcher: Fetcher } = {
+    target: "app.ogc.eduos.vn",
+    ips: [],
+    dns: { txt: async () => [], addresses: async () => [] },
+    fetcher: async () => {
+      throw new Error("unreachable");
+    },
+  },
 ): void {
   const driveBytes = (orgId: string, id: string, f: { content_type: string; file_id: string }) =>
     driveBytesOf(drive ?? null, orgId, id, f);
   // ── staff ─────────────────────────────────────────────────────────────────────────────────
+  // ── WS-4: schools' own domains ─────────────────────────────────────────────────────────────
+  // which school a verified name serves, and a school's primary name (short caches, dropped on
+  // every change of a domain)
+  type HostSite = { orgId: string; slug: string; name: string; primary: string | null };
+  const hostCache = new Map<string, { at: number; v: HostSite | null }>();
+  const primaryCache = new Map<string, { at: number; v: string | null }>();
+  const HOST_TTL = 30_000;
+  const fresh = (at: number) => Math.abs(now() - at) < HOST_TTL;
+  const dropHosts = () => {
+    hostCache.clear();
+    primaryCache.clear();
+  };
+  async function primaryOf(orgId: string): Promise<string | null> {
+    const hit = primaryCache.get(orgId);
+    if (hit && fresh(hit.at)) return hit.v;
+    const r = await db
+      .selectFrom("site_domain")
+      .select("host")
+      .where("org_id", "=", orgId)
+      .where("is_primary", "=", true)
+      .where("verified_at", "is not", null)
+      .executeTakeFirst();
+    if (primaryCache.size > 5000) primaryCache.clear();
+    primaryCache.set(orgId, { at: now(), v: r?.host ?? null });
+    return r?.host ?? null;
+  }
+  async function siteOfHost(host: string): Promise<HostSite | null> {
+    const hit = hostCache.get(host);
+    if (hit && fresh(hit.at)) return hit.v;
+    const r = await db
+      .selectFrom("site_domain as d")
+      .innerJoin("public_org as o", "o.org_id", "d.org_id")
+      .select(["d.org_id", "o.slug", "o.name"])
+      .where("d.host", "=", host)
+      .where("d.verified_at", "is not", null)
+      .executeTakeFirst();
+    const v = r
+      ? { orgId: r.org_id, slug: r.slug, name: r.name, primary: await primaryOf(r.org_id) }
+      : null;
+    if (hostCache.size > 5000) hostCache.clear();
+    hostCache.set(host, { at: now(), v });
+    return v;
+  }
+  let ipsAt: { at: number; v: string[] } | null = null;
+  const serverIps = async () => {
+    if (ipsAt && Math.abs(now() - ipsAt.at) < 5 * 60_000) return ipsAt.v;
+    const v = await targetIps(domains.dns, domains.target, domains.ips);
+    ipsAt = { at: now(), v };
+    return v;
+  };
+  const domainOf = (r: {
+    host: string;
+    token: string;
+    verified_at: Date | null;
+    is_primary: boolean;
+    created_at: Date;
+  }): SiteDomain => ({
+    host: r.host,
+    txt: { name: txtName(r.host), value: txtValue(r.token) },
+    verifiedAt: r.verified_at?.toISOString() ?? null,
+    primary: r.is_primary,
+    createdAt: r.created_at.toISOString(),
+  });
+  const domainsView = async (tx: TenantTx, orgId: string): Promise<SiteDomainsView> => ({
+    domains: (
+      await tx
+        .selectFrom("site_domain")
+        .selectAll()
+        .where("org_id", "=", orgId) // every school can read the names: only ours
+        .orderBy("created_at")
+        .orderBy("host")
+        .execute()
+    ).map(domainOf),
+    target: { host: domains.target, ips: await serverIps() },
+    slug: (await orgName(tx)).slug ?? null,
+  });
+  const hostParam = (req: FastifyRequest) => siteHost((req.params as { host: string }).host);
+  const ownRow = (tx: TenantTx, orgId: string, host: string) =>
+    tx
+      .selectFrom("site_domain")
+      .selectAll()
+      .where("org_id", "=", orgId)
+      .where("host", "=", host)
+      .executeTakeFirst();
+  /** a change of the domains: drop what visitors were served from (pages name the address) */
+  const domainWrite = (
+    caller: Caller,
+    route: string,
+    body: unknown,
+    host: string,
+    run: (tx: TenantTx) => Promise<string | Record<string, unknown>>,
+  ) =>
+    write(
+      caller,
+      route,
+      body,
+      { siteDomain: host },
+      async (tx) => {
+        const out = await run(tx);
+        dropHosts();
+        if (typeof out === "string") return out;
+        return { ...out, ...(await domainsView(tx, caller.ctx.orgId)) };
+      },
+      "publish",
+    );
+
+  app.secured("GET", "/v1/site/domains", async (caller, _req, reply) => {
+    if (!may(caller)) return reply.code(403).send({ error: "access_policy" });
+    return caller.tenant((tx) => domainsView(tx, caller.ctx.orgId));
+  });
+  const DomainBody = z.object({ host: z.string().min(1).max(300) }).strict();
+  app.secured("POST", "/v1/site/domains", async (caller, req, reply) => {
+    const B = DomainBody.safeParse(req.body);
+    const host = B.success ? siteHost(B.data.host) : null;
+    if (!host) return reply.code(400).send({ ok: false, reason: "bad_host" });
+    return domainWrite(caller, "POST /v1/site/domains", { host }, host, async (tx) => {
+      const mine = await tx
+        .selectFrom("site_domain")
+        .select("host")
+        .where("org_id", "=", caller.ctx.orgId)
+        .execute();
+      if (mine.some((m) => m.host === host)) return "exists";
+      if (mine.length >= SITE_DOMAIN_MAX) return "too_many";
+      const held = await tx
+        .selectFrom("site_domain")
+        .select("org_id")
+        .where("host", "=", host)
+        .where("verified_at", "is not", null)
+        .executeTakeFirst();
+      if (held) return "taken";
+      await tx
+        .insertInto("site_domain")
+        .values({
+          org_id: caller.ctx.orgId,
+          host,
+          token: randomBytes(18).toString("base64url"),
+          verified_at: null,
+          is_primary: false,
+          created_at: new Date(caller.now()),
+        })
+        .execute();
+      return {};
+    });
+  });
+  app.secured("DELETE", "/v1/site/domains/:host", async (caller, req, reply) => {
+    const host = hostParam(req);
+    if (!host) return reply.code(404).send({ ok: false, reason: "not_found" });
+    return domainWrite(caller, "DELETE /v1/site/domains/:host", { host }, host, async (tx) => {
+      const r = await tx
+        .deleteFrom("site_domain")
+        .where("org_id", "=", caller.ctx.orgId)
+        .where("host", "=", host)
+        .executeTakeFirst();
+      return Number(r.numDeletedRows) ? {} : "not_found";
+    });
+  });
+  // the TXT record proves the name is the school's (kept once found); the addresses say whether
+  // it already points here
+  app.secured("POST", "/v1/site/domains/:host/check", async (caller, req, reply) => {
+    if (!canPublish(caller)) return reply.code(403).send({ ok: false, reason: "access_policy" });
+    const host = hostParam(req);
+    const row = host ? await caller.tenant((tx) => ownRow(tx, caller.ctx.orgId, host)) : null;
+    if (!host || !row) return reply.code(404).send({ ok: false, reason: "not_found" });
+    const found = await checkDns(domains.dns, host, row.token, await serverIps());
+    const check: SiteDomainCheck = { host, ...found };
+    return domainWrite(caller, "POST /v1/site/domains/:host/check", { host }, host, async (tx) => {
+      if (found.txt.ok && !row.verified_at) {
+        const held = await tx
+          .selectFrom("site_domain")
+          .select("org_id")
+          .where("host", "=", host)
+          .where("verified_at", "is not", null)
+          .executeTakeFirst();
+        if (held && held.org_id !== caller.ctx.orgId) check.taken = true;
+        else
+          await tx
+            .updateTable("site_domain")
+            .set({ verified_at: new Date(caller.now()) })
+            .where("org_id", "=", caller.ctx.orgId)
+            .where("host", "=", host)
+            .execute();
+      }
+      return { check };
+    });
+  });
+  // the primary name becomes the site's address: only once it is the school's, points here and
+  // answers on https (the certificate is made on the server: ops/site/add-domain.sh)
+  const PrimaryBody = z.object({ primary: z.boolean() }).strict();
+  app.secured("POST", "/v1/site/domains/:host/primary", async (caller, req, reply) => {
+    if (!canPublish(caller)) return reply.code(403).send({ ok: false, reason: "access_policy" });
+    const B = PrimaryBody.safeParse(req.body);
+    const host = hostParam(req);
+    if (!B.success || !host) return reply.code(400).send({ ok: false, reason: "invalid" });
+    const row = await caller.tenant(async (tx) => ({
+      d: await ownRow(tx, caller.ctx.orgId, host),
+      slug: (await orgName(tx)).slug ?? null,
+    }));
+    if (!row.d) return reply.code(404).send({ ok: false, reason: "not_found" });
+    let check: SiteDomainCheck | null = null;
+    if (B.data.primary) {
+      if (!row.d.verified_at) return reply.code(422).send({ ok: false, reason: "not_verified" });
+      if (!row.slug) return reply.code(422).send({ ok: false, reason: "no_public_address" });
+      const found = await checkDns(domains.dns, host, row.d.token, await serverIps());
+      check = { host, ...found };
+      if (found.dns.ok) check.https = await checkHttps(domains.fetcher, host, row.slug);
+      if (!found.dns.ok || !check.https?.ok)
+        return reply.code(422).send({ ok: false, reason: found.dns.ok ? "https" : "dns", check });
+    }
+    return domainWrite(
+      caller,
+      "POST /v1/site/domains/:host/primary",
+      { host, primary: B.data.primary },
+      host,
+      async (tx) => {
+        await tx
+          .updateTable("site_domain")
+          .set({ is_primary: false })
+          .where("org_id", "=", caller.ctx.orgId)
+          .where("is_primary", "=", true)
+          .execute();
+        if (B.data.primary)
+          await tx
+            .updateTable("site_domain")
+            .set({ is_primary: true })
+            .where("org_id", "=", caller.ctx.orgId)
+            .where("host", "=", host)
+            .execute();
+        return check ? { check } : {};
+      },
+    );
+  });
+
   // WS-9b: a Shared Drive picture of the website, for the editor (drafts included)
   app.secured("GET", "/v1/site/images/:id", async (caller, req, reply) => {
     if (!may(caller)) return reply.code(403).send({ error: "access_policy" });
@@ -362,6 +623,7 @@ export function registerSite(
         brand: { primary: b.primaryColor, accent: b.accentColor, hasLogo: b.hasLogo, name: o.name },
         canEdit: canEdit(caller),
         canPublish: canPublish(caller),
+        domain: await primaryOf(caller.ctx.orgId),
       };
     });
   });
@@ -1045,6 +1307,8 @@ export function registerSite(
       `style-src 'nonce-${nonce}'`,
       `script-src 'nonce-${nonce}'`,
       "img-src 'self' https://images.unsplash.com",
+      // the enquiry and registration forms post with fetch()
+      "connect-src 'self'",
       "frame-src https://www.youtube-nocookie.com",
       "base-uri 'none'",
       "form-action 'self'",
@@ -1390,18 +1654,27 @@ export function registerSite(
     | { kind: "event"; slug: string }
     | { kind: "events" }
     | { kind: "news"; category: string | null; page: number };
+  /** WS-4: where a request is answered — /s/<school> on OGC, or the school's own domain */
+  type Where = {
+    o: { org_id: string; slug: string; name: string };
+    /** "/s/<slug>" or "" */
+    root: string;
+    /** https://host, for absolute links */
+    origin: string;
+    /** the path after the root ("/" at least) and the query ("?…" or "") */
+    rest: string;
+    search: string;
+    /** answered on the school's own domain */
+    own: boolean;
+  };
   async function serve(
     req: { id: string; headers: Record<string, unknown>; url: string },
-    reply: {
-      code: (n: number) => typeof reply;
-      header: (k: string, v: string) => typeof reply;
-      send: (b: unknown) => unknown;
-    },
-    slug: string,
+    reply: Reply,
+    site: Where,
     lang: SiteLang,
     what: What,
   ) {
-    const o = await orgOf(slug);
+    const o = site.o;
     const nonce = randomBytes(12).toString("base64");
     const send = (status: number, html: string) =>
       reply
@@ -1412,14 +1685,9 @@ export function registerSite(
         .header("referrer-policy", "strict-origin-when-cross-origin")
         .header("cache-control", status === 200 ? "public, max-age=60" : "no-store")
         .send(html.replace(/__NONCE__/g, nonce));
-    if (!o) return send(404, notOpen(lang, "OGC"));
     // WS-9: an address the website does not have may be an old one (a WordPress post)
-    const sub = (() => {
-      const u = new URL(req.url, "https://x");
-      const rest = u.pathname.replace(/^\/s\/[^/]+/, "") || "/";
-      return oldPath(`https://x${rest}${u.search}`);
-    })();
-    const key = `${o.org_id}|${lang}|${JSON.stringify(what)}|${originOf(req)}|${sub}`;
+    const sub = oldPath(`https://x${site.rest}${site.search}`);
+    const key = `${o.org_id}|${lang}|${JSON.stringify(what)}|${site.origin}|${site.root}|${sub}`;
     const moved = (location: string) =>
       reply
         .code(301)
@@ -1430,7 +1698,7 @@ export function registerSite(
     if (hit && now() - hit.at < 60_000)
       return hit.location ? moved(hit.location) : send(hit.status, hit.html);
     const out = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
-      const c = await ctxOf(tx, o.slug, lang, originOf(req), true);
+      const c = await ctxOf(tx, o.slug, lang, site.origin, true);
       const none: { status: number; html: string; location?: string } = {
         status: 404,
         html: notOpen(lang, c.settings.name.vi || o.name),
@@ -1451,17 +1719,19 @@ export function registerSite(
                 .where("id", "=", r.target_id)
                 .where("version", "is not", null)
                 .executeTakeFirst()
-                .then((x) => (x ? `/s/${o.slug}/tin-tuc/${x.slug}` : null))
+                .then((x) => (x ? `${site.root}/tin-tuc/${x.slug}` : null))
             : await tx
                 .selectFrom("site_category")
                 .select("slug")
                 .where("id", "=", r.target_id)
                 .executeTakeFirst()
-                .then((x) => (x ? `/s/${o.slug}/tin-tuc?c=${x.slug}` : null));
+                .then((x) => (x ? `${site.root}/tin-tuc?c=${x.slug}` : null));
         return to ? { status: 301, html: "", location: to } : none;
       };
-      if (!c.settings.live || (lang === "en" && !c.settings.english)) return none;
-      const ctx = { ...c, nonce: "__NONCE__" };
+      if (!c.settings.live) return none;
+      // an old address may start with /en/ while the site has no English
+      if (lang === "en" && !c.settings.english) return missing();
+      const ctx = { ...c, nonce: "__NONCE__", root: site.root };
       if (what.kind === "events") return { status: 200, html: renderEventsList(ctx) };
       if (what.kind === "news") {
         const r = renderNewsList(ctx, what.category, what.page);
@@ -1527,78 +1797,114 @@ export function registerSite(
 
   const P = { config: { public: true } };
   const PAGE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-  const newsQ = (q: unknown): What => {
-    const x = (q ?? {}) as { c?: unknown; p?: unknown };
-    const cat = typeof x.c === "string" && PAGE.test(x.c) ? x.c : null;
-    const n = Number(x.p);
-    return { kind: "news", category: cat, page: Number.isInteger(n) && n >= 1 && n <= 500 ? n : 1 };
+  const newsQ = (search: string): What => {
+    const q = new URLSearchParams(search);
+    const c = q.get("c");
+    const n = Number(q.get("p"));
+    return {
+      kind: "news",
+      category: c && PAGE.test(c) ? c : null,
+      page: Number.isInteger(n) && n >= 1 && n <= 500 ? n : 1,
+    };
   };
-  app.get("/s/:slug", P, (req, reply) =>
-    serve(req, reply as never, (req.params as { slug: string }).slug, "vi", {
-      kind: "page",
-      slug: null,
-    }),
-  );
-  app.get("/s/:slug/en", P, (req, reply) =>
-    serve(req, reply as never, (req.params as { slug: string }).slug, "en", {
-      kind: "page",
-      slug: null,
-    }),
-  );
-  app.get("/s/:slug/:page", P, (req, reply) => {
-    const { slug, page } = req.params as { slug: string; page: string };
-    // WS-9: not a page address of ours — maybe an old one (looked up in the redirect table)
-    return serve(req, reply as never, slug, "vi", {
-      kind: "page",
-      slug: PAGE.test(page) ? page : "-",
+  /** the page a path names: /, /en, /<page>, /tin-tuc[/<post>], /su-kien[/<event>] and their
+   *  English twins; anything else may be an old address (WS-9: looked up in the redirect table) */
+  const routeOf = (rest: string, search: string): { lang: SiteLang; what: What } => {
+    const segs = rest.split("/").filter(Boolean);
+    const lang: SiteLang = segs[0] === "en" ? "en" : "vi";
+    if (lang === "en") segs.shift();
+    const old = { lang: "vi" as SiteLang, what: { kind: "page", slug: "-" } as What };
+    if (!segs.length) return { lang, what: { kind: "page", slug: null } };
+    const [a, b] = segs;
+    if (segs.length === 1) {
+      if (a === SITE_NEWS_PATH[lang]) return { lang, what: newsQ(search) };
+      if (a === SITE_EVENTS_PATH[lang]) return { lang, what: { kind: "events" } };
+      return PAGE.test(a!) ? { lang, what: { kind: "page", slug: a! } } : { ...old, lang };
+    }
+    if (segs.length === 2 && PAGE.test(b!)) {
+      if (a === SITE_NEWS_PATH[lang]) return { lang, what: { kind: "post", slug: b! } };
+      if (a === SITE_EVENTS_PATH[lang]) return { lang, what: { kind: "event", slug: b! } };
+    }
+    return old;
+  };
+  /** one address of the site: the files (sitemap, RSS, pictures), or a page */
+  const dispatch = (req: FastifyRequest, reply: Reply, site: Where) => {
+    const r = site.rest;
+    if (r === "/sitemap.xml") return sitemap(req, reply, site);
+    if (r === "/rss.xml") return rss(req, reply, site);
+    const im = /^\/_img\/([^/]+)$/.exec(r);
+    if (im) return image(req, reply, site.o.org_id, im[1]!);
+    if (site.own && r === "/robots.txt")
+      return reply
+        .header("content-type", "text/plain; charset=utf-8")
+        .header("cache-control", "public, max-age=3600")
+        .send(`User-agent: *\nAllow: /\nSitemap: ${site.origin}/sitemap.xml\n`);
+    const { lang, what } = routeOf(r, site.search);
+    return serve(req, reply, site, lang, what);
+  };
+  const viaSlug = async (req: FastifyRequest, reply: Reply) => {
+    const slug = (req.params as { slug: string }).slug;
+    const o = await orgOf(slug);
+    if (!o) return notFound(reply);
+    const u = new URL(req.url, "https://x");
+    const rest = u.pathname.slice(`/s/${slug}`.length).replace(/\/+$/, "") || "/";
+    // WS-4: a school with its own domain is there; /s/<school> moves (pictures stay: old copies
+    // of pages and shares may still name them here)
+    const primary = rest.startsWith("/_img/") ? null : await primaryOf(o.org_id);
+    if (primary)
+      return reply
+        .code(301)
+        .header("location", `https://${primary}${rest}${u.search}`)
+        .header("cache-control", "public, max-age=300")
+        .send("");
+    return dispatch(req, reply, {
+      o,
+      root: `/s/${o.slug}`,
+      origin: originOf(req),
+      rest,
+      search: u.search,
+      own: false,
     });
-  });
-  // WS-9: old addresses of more than one part (/2024/05/a-post/)
-  app.get("/s/:slug/*", P, (req, reply) =>
-    serve(req, reply as never, (req.params as { slug: string }).slug, "vi", {
-      kind: "page",
-      slug: "-",
-    }),
-  );
-  app.get("/s/:slug/en/:page", P, (req, reply) => {
-    const { slug, page } = req.params as { slug: string; page: string };
-    if (!PAGE.test(page)) return reply.code(404).send("");
-    return serve(req, reply as never, slug, "en", { kind: "page", slug: page });
-  });
-  // WS-2: the news list and posts
-  app.get("/s/:slug/tin-tuc", P, (req, reply) =>
-    serve(req, reply as never, (req.params as { slug: string }).slug, "vi", newsQ(req.query)),
-  );
-  app.get("/s/:slug/en/news", P, (req, reply) =>
-    serve(req, reply as never, (req.params as { slug: string }).slug, "en", newsQ(req.query)),
-  );
-  app.get("/s/:slug/tin-tuc/:post", P, (req, reply) => {
-    const { slug, post } = req.params as { slug: string; post: string };
-    if (!PAGE.test(post)) return reply.code(404).send("");
-    return serve(req, reply as never, slug, "vi", { kind: "post", slug: post });
-  });
-  app.get("/s/:slug/en/news/:post", P, (req, reply) => {
-    const { slug, post } = req.params as { slug: string; post: string };
-    if (!PAGE.test(post)) return reply.code(404).send("");
-    return serve(req, reply as never, slug, "en", { kind: "post", slug: post });
-  });
-  // WS-3: events
-  app.get("/s/:slug/su-kien", P, (req, reply) =>
-    serve(req, reply as never, (req.params as { slug: string }).slug, "vi", { kind: "events" }),
-  );
-  app.get("/s/:slug/en/events", P, (req, reply) =>
-    serve(req, reply as never, (req.params as { slug: string }).slug, "en", { kind: "events" }),
-  );
-  app.get("/s/:slug/su-kien/:ev", P, (req, reply) => {
-    const { slug, ev } = req.params as { slug: string; ev: string };
-    if (!PAGE.test(ev)) return reply.code(404).send("");
-    return serve(req, reply as never, slug, "vi", { kind: "event", slug: ev });
-  });
-  app.get("/s/:slug/en/events/:ev", P, (req, reply) => {
-    const { slug, ev } = req.params as { slug: string; ev: string };
-    if (!PAGE.test(ev)) return reply.code(404).send("");
-    return serve(req, reply as never, slug, "en", { kind: "event", slug: ev });
-  });
+  };
+  app.get("/s/:slug", P, viaSlug);
+  app.get("/s/:slug/*", P, viaSlug);
+  // WS-4: the school's own domain — nginx sends https://<host>/<path> here as /_host/<path>
+  const viaHost = async (req: FastifyRequest, reply: Reply) => {
+    const host = String(req.headers.host ?? "")
+      .toLowerCase()
+      .replace(/:\d+$/, "");
+    const d = /^[a-z0-9.-]{4,253}$/.test(host) ? await siteOfHost(host) : null;
+    if (!d)
+      return reply
+        .code(404)
+        .header("content-type", "text/plain; charset=utf-8")
+        .header("cache-control", "no-store")
+        .send("This domain is not connected to a website on OGC.\n");
+    const u = new URL(req.url, "https://x");
+    const rest = u.pathname.replace(/^\/_host/, "").replace(/\/+$/, "") || "/";
+    if (rest === "/.well-known/ogc-site")
+      return reply
+        .header("content-type", "text/plain; charset=utf-8")
+        .header("cache-control", "no-store")
+        .send(`ogc-site ${d.slug}`);
+    // every other verified name of the school moves to the primary one (www → apex, or back)
+    if (d.primary && d.primary !== host)
+      return reply
+        .code(301)
+        .header("location", `https://${d.primary}${rest}${u.search}`)
+        .header("cache-control", "public, max-age=300")
+        .send("");
+    return dispatch(req, reply, {
+      o: { org_id: d.orgId, slug: d.slug, name: d.name },
+      root: "",
+      origin: `https://${host}`,
+      rest,
+      search: u.search,
+      own: true,
+    });
+  };
+  app.get("/_host", P, viaHost);
+  app.get("/_host/*", P, viaHost);
 
   // ── WS-3: the enquiry form and event registrations (visitors) ────────────────────────────
   const allow = rateLimiter(now);
@@ -1928,10 +2234,10 @@ export function registerSite(
   });
 
   // RSS of the news (Vietnamese)
-  app.get("/s/:slug/rss.xml", P, async (req, reply) => {
-    const o = await orgOf((req.params as { slug: string }).slug);
-    if (!o) return reply.code(404).send("");
-    const origin = originOf(req);
+  async function rss(req: FastifyRequest, reply: Reply, site: Where) {
+    const { o } = site;
+    const origin = site.origin;
+    const root = `${origin}${site.root}`;
     const xml = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
       const c = await ctxOf(tx, o.slug, "vi", origin, true);
       if (!c.settings.live) return null;
@@ -1942,11 +2248,11 @@ export function registerSite(
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
       const name = c.settings.name.vi || o.name;
-      return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>${x(name)}</title><link>${x(`${origin}/s/${o.slug}/tin-tuc`)}</link><description>${x(c.settings.tagline.vi || name)}</description><language>vi</language>${c.posts
+      return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>${x(name)}</title><link>${x(`${root}/tin-tuc`)}</link><description>${x(c.settings.tagline.vi || name)}</description><language>vi</language>${c.posts
         .slice(0, 30)
         .map(
           (p) =>
-            `<item><title>${x(p.title.vi || p.title.en)}</title><link>${x(`${origin}/s/${o.slug}/tin-tuc/${p.slug}`)}</link><guid>${x(`${origin}/s/${o.slug}/tin-tuc/${p.slug}`)}</guid>${p.date ? `<pubDate>${new Date(`${p.date}T00:00:00+07:00`).toUTCString()}</pubDate>` : ""}<description>${x(p.excerpt.vi || p.excerpt.en)}</description></item>`,
+            `<item><title>${x(p.title.vi || p.title.en)}</title><link>${x(`${root}/tin-tuc/${p.slug}`)}</link><guid>${x(`${root}/tin-tuc/${p.slug}`)}</guid>${p.date ? `<pubDate>${new Date(`${p.date}T00:00:00+07:00`).toUTCString()}</pubDate>` : ""}<description>${x(p.excerpt.vi || p.excerpt.en)}</description></item>`,
         )
         .join("")}</channel></rss>`;
     });
@@ -1955,7 +2261,7 @@ export function registerSite(
       .header("content-type", "application/rss+xml; charset=utf-8")
       .header("cache-control", "public, max-age=300")
       .send(xml);
-  });
+  }
 
   app.get("/s/_preview/:token", P, async (req, reply) => {
     const t = previews.get(String((req.params as { token: string }).token));
@@ -2016,11 +2322,9 @@ export function registerSite(
     return html ? r.code(200).send(html) : r.code(404).send(notOpen(lang, "OGC"));
   });
 
-  app.get("/s/:slug/_img/:id", P, async (req, reply) => {
-    const { slug, id } = req.params as { slug: string; id: string };
-    const o = await orgOf(slug);
-    if (!o || !UUID.test(id)) return reply.code(404).send("");
-    const found = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
+  async function image(req: FastifyRequest, reply: Reply, orgId: string, id: string) {
+    if (!UUID.test(id)) return reply.code(404).send("");
+    const found = await withTenant(db, scope(orgId, req.id), async (tx) => {
       if (!(await usedImages(tx)).has(id)) return null;
       const m = await tx
         .selectFrom("media_image")
@@ -2037,7 +2341,7 @@ export function registerSite(
       );
     });
     if (!found) return reply.code(404).send("");
-    const img = "bytes" in found ? found : await driveBytes(o.org_id, id, found);
+    const img = "bytes" in found ? found : await driveBytes(orgId, id, found);
     if (!img) return reply.code(404).send("");
     return reply
       .header("content-type", img.content_type)
@@ -2045,12 +2349,11 @@ export function registerSite(
       .header("content-security-policy", "default-src 'none'")
       .header("cache-control", "public, max-age=86400")
       .send(img.bytes);
-  });
+  }
 
-  app.get("/s/:slug/sitemap.xml", P, async (req, reply) => {
-    const o = await orgOf((req.params as { slug: string }).slug);
-    if (!o) return reply.code(404).send("");
-    const origin = originOf(req);
+  async function sitemap(req: FastifyRequest, reply: Reply, site: Where) {
+    const { o } = site;
+    const root = `${site.origin}${site.root}`;
     const xml = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
       const settings = await settingsOf(tx, o.name);
       if (!settings.live) return null;
@@ -2064,18 +2367,16 @@ export function registerSite(
         const path =
           r.kind === "post"
             ? `/${en ? "news" : "tin-tuc"}/${s}`
-            : r.id === settings.homeId
-              ? ""
-              : `/${s}`;
-        return `${origin}/s/${o.slug}${en ? "/en" : ""}${path}`;
+            : r.kind === "event"
+              ? `/${en ? "events" : "su-kien"}/${s}`
+              : r.id === settings.homeId
+                ? ""
+                : `/${s}`;
+        return `${root}${en ? "/en" : ""}${path}` || `${site.origin}/`;
       };
       const langs = [false, ...(settings.english ? [true] : [])];
       const news = rows.some((r) => r.kind === "post")
-        ? langs
-            .map(
-              (en) => `<url><loc>${origin}/s/${o.slug}${en ? "/en/news" : "/tin-tuc"}</loc></url>`,
-            )
-            .join("")
+        ? langs.map((en) => `<url><loc>${root}${en ? "/en/news" : "/tin-tuc"}</loc></url>`).join("")
         : "";
       return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${news}${rows
         .flatMap((r) =>
@@ -2088,5 +2389,5 @@ export function registerSite(
     });
     if (!xml) return reply.code(404).send("");
     return reply.header("content-type", "application/xml; charset=utf-8").send(xml);
-  });
+  }
 }

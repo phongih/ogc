@@ -32,6 +32,7 @@ import {
 } from "./websiteFields";
 import { CtaBarFields, MenuItemFields, newMenuItem } from "./websiteMenu";
 import { TemplatesTab } from "./websiteTemplates";
+import { DomainsCard } from "./websiteDomain";
 import { WordPressTab } from "./websiteWp";
 
 const slugify = (s: string) =>
@@ -90,7 +91,7 @@ export function WebsitePage() {
         <StatTile
           label={t("Website")}
           value={live ? t("Open to visitors") : t("Not live")}
-          hint={v.slug ? `/s/${v.slug}` : t("no public address")}
+          hint={v.domain ?? (v.slug ? `/s/${v.slug}` : t("no public address"))}
           icon="building"
           tone={live ? "green" : "orange"}
         />
@@ -156,7 +157,12 @@ export function WebsitePage() {
         </div>
         <span className="flex-1" />
         {live ? (
-          <a className="text-sm underline" href={`/s/${v.slug}`} target="_blank" rel="noreferrer">
+          <a
+            className="text-sm underline"
+            href={v.domain ? `https://${v.domain}` : `/s/${v.slug}`}
+            target="_blank"
+            rel="noreferrer"
+          >
             {t("Open the website")} ↗
           </a>
         ) : null}
@@ -173,7 +179,10 @@ export function WebsitePage() {
       ) : tab === "wordpress" ? (
         <WordPressTab v={v} />
       ) : (
-        <SettingsForm key={tab} v={v} part={tab} />
+        <>
+          <SettingsForm key={tab} v={v} part={tab} />
+          {tab === "settings" ? <DomainsCard v={v} /> : null}
+        </>
       )}
     </section>
   );

@@ -7,6 +7,7 @@
  * caller intends to act in — IIOS decides whether the grant covers it). Writes also need
  * `Idempotency-Key`.
  */
+import { systemDns, type DnsClient } from "./domains/siteDomain.js";
 import { registerIbCore } from "./domains/ibCore.js";
 import { registerIbProjects } from "./domains/ibProjects.js";
 import { registerIbManager } from "./domains/ibManager.js";
@@ -176,6 +177,12 @@ export interface ApiDeps {
   unsplash?: Unsplash;
   /** WS-9: how the WordPress importer reaches other sites (tests give their own) */
   wpFetch?: Fetcher;
+  /**
+   * WS-4: schools' own domains — where their names must point (an A record to one of `ips`, or a
+   * CNAME to `host`; `ips` empty: those of `host`), how OGC reads the DNS (tests give their own).
+   * Set from OGC_SITE_TARGET / OGC_SITE_IPS. Unset → app.ogc.eduos.vn, the system resolver.
+   */
+  siteDomains?: { target?: string; ips?: string[]; dns?: DnsClient };
   /**
    * Automatic payment matching (OGC-ADR-054): SePay's webhook secret and the organization that
    * holds OGC's business data. Unset → POST /v1/public/sepay/webhook answers 404.
@@ -1006,7 +1013,12 @@ export function buildApi(deps: ApiDeps): Api {
   registerEngine(app);
   registerGrowth(app, deps.db, deps.now ?? Date.now);
   registerShowcase(app, deps.db, deps.now ?? Date.now);
-  registerSite(app, deps.db, deps.now ?? Date.now, deps.unsplash, deps.drive ?? null);
+  registerSite(app, deps.db, deps.now ?? Date.now, deps.unsplash, deps.drive ?? null, {
+    target: deps.siteDomains?.target ?? "app.ogc.eduos.vn",
+    ips: deps.siteDomains?.ips ?? [],
+    dns: deps.siteDomains?.dns ?? systemDns(),
+    fetcher: deps.wpFetch ?? httpsFetcher(),
+  });
   registerWpImport(app, deps.now ?? Date.now, deps.wpFetch ?? httpsFetcher(), deps.drive ?? null);
   registerBrand(app, deps.db, deps.now ?? Date.now, deps.credentials ?? [fakeCredly], (tx) =>
     shownCount(tx, (deps.now ?? Date.now)()),

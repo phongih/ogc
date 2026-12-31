@@ -1377,6 +1377,15 @@ export interface SiteWpAssetTable {
   /** WS-9b */
   drive_image: Generated<string | null>;
 }
+/** WS-4: a school's own domain for its website (readable by every school: filter by org_id) */
+export interface SiteDomainTable {
+  org_id: string;
+  host: string;
+  token: string;
+  verified_at: Date | null;
+  is_primary: Generated<boolean>;
+  created_at: Date;
+}
 export interface SiteDriveImageTable {
   org_id: string;
   id: string;
@@ -2454,6 +2463,7 @@ export interface DB {
   site_wp_item: SiteWpItemTable;
   site_wp_asset: SiteWpAssetTable;
   site_drive_image: SiteDriveImageTable;
+  site_domain: SiteDomainTable;
   site_redirect: SiteRedirectTable;
   site_category: SiteCategoryTable;
   site_registration: SiteRegistrationTable;

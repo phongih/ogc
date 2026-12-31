@@ -62,6 +62,8 @@ export interface RenderCtx {
   nonce: string;
   /** a staff preview of a draft: banner, noindex */
   preview?: string;
+  /** WS-4: where the site's paths start — "/s/<slug>" (default) or "" on the school's own domain */
+  root?: string;
 }
 export interface PostCard {
   slug: string;
@@ -92,7 +94,10 @@ export interface RenderPage {
 }
 
 const T = (c: RenderCtx, t: Txt | null | undefined) => esc(inLang(t, c.lang));
-const base = (c: RenderCtx, lang = c.lang) => `/s/${c.slug}${lang === "en" ? "/en" : ""}`;
+const base = (c: RenderCtx, lang = c.lang) =>
+  `${c.root ?? `/s/${c.slug}`}${lang === "en" ? "/en" : ""}`;
+/** the home page ("/" on the school's own domain) */
+const home = (c: RenderCtx, lang = c.lang) => base(c, lang) || "/";
 export const newsUrl = (c: RenderCtx, lang = c.lang, cat?: string | null) =>
   `${base(c, lang)}/${SITE_NEWS_PATH[lang]}${cat ? `?c=${encodeURIComponent(cat)}` : ""}`;
 export const eventsUrl = (c: RenderCtx, lang = c.lang) =>
@@ -103,7 +108,7 @@ export const pageUrl = (c: RenderCtx, slug: string, lang = c.lang) =>
     : c.posts.some((x) => x.slug === slug)
       ? `${base(c, lang)}/${SITE_NEWS_PATH[lang]}/${slug}`
       : slug === c.homeSlug
-        ? base(c, lang)
+        ? home(c, lang)
         : `${base(c, lang)}/${slug}`;
 const dateText = (c: RenderCtx, d: string) => {
   const [y, m, day] = d.split("-");
@@ -140,7 +145,7 @@ const a = (c: RenderCtx, h: string, inner: string, cls = "") => {
   return `<a${cls ? ` class="${cls}"` : ""} href="${esc(u)}"${ext(u) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${inner}</a>`;
 };
 export const imgSrc = (c: RenderCtx, i: SiteImage) =>
-  i.kind === "unsplash" ? i.url : `/s/${c.slug}/_img/${i.id}`;
+  i.kind === "unsplash" ? i.url : `${c.root ?? `/s/${c.slug}`}/_img/${i.id}`;
 const img = (c: RenderCtx, i: SiteImage | null, alt: string, cls = "") =>
   i
     ? `<img${cls ? ` class="${cls}"` : ""} src="${esc(imgSrc(c, i))}" alt="${esc(alt)}" loading="lazy" decoding="async">`
@@ -766,7 +771,7 @@ function shell(c: RenderCtx, p: Shell): string {
 ${c.preview ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url(c.lang))}">${s.english ? `<link rel="alternate" hreflang="${other}" href="${esc(url(other))}"><link rel="alternate" hreflang="${c.lang}" href="${esc(url(c.lang))}">` : ""}`}
 <meta property="og:type" content="${p.type ?? "website"}"><meta property="og:title" content="${esc(title)}">${desc ? `<meta property="og:description" content="${esc(desc)}">` : ""}<meta property="og:url" content="${esc(url(c.lang))}">${shareUrl ? `<meta property="og:image" content="${esc(shareUrl)}">` : ""}<meta property="og:locale" content="${c.lang === "en" ? "en_US" : "vi_VN"}">
 <style nonce="${c.nonce}">:root{--p:${primary};--d:${dark};${RADII[th.radius]}}${CSS}</style></head><body class="${[`f-${th.font}`, `hd-${th.header}`, bar ? "has-cta" : ""].filter(Boolean).join(" ")}">
-${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}<div class="top"><div class="wrap"><a class="logo" href="${esc(base(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
+${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}<div class="top"><div class="wrap"><a class="logo" href="${esc(home(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
 <main>${p.main}</main>${footer(c)}${bar}
 <script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll(".sub-t").forEach(function(t){t.addEventListener("click",function(){var o=t.parentNode.classList.toggle("open");t.setAttribute("aria-expanded",o?"true":"false")})});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
 </body></html>`;

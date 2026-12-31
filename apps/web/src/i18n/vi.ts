@@ -5972,4 +5972,62 @@ export const VI: Record<string, string> = {
     "Đã xoá {a} bài nháp và {b} chuyên mục trống.",
   "{n} in other languages left out": "{n} bài ngôn ngữ khác đã bỏ qua",
   "→ {n} OGC categories · about {p} posts": "→ {n} chuyên mục OGC · khoảng {p} bài",
+  // WS-4
+  "This is not a domain name OGC can use (for example sna.edu.vn).":
+    "Đây không phải tên miền OGC dùng được (ví dụ sna.edu.vn).",
+  "This domain is already in the list.": "Tên miền này đã có trong danh sách.",
+  "At most 3 domains.": "Tối đa 3 tên miền.",
+  "Another school on OGC has already proved this domain.":
+    "Một trường khác trên OGC đã xác minh tên miền này.",
+  "Prove the domain first (the TXT record).": "Cần xác minh tên miền trước (bản ghi TXT).",
+  "The domain does not point to OGC yet (A / CNAME record).":
+    "Tên miền chưa trỏ về OGC (bản ghi A / CNAME).",
+  "The domain does not answer on https yet: the server has to make its certificate first.":
+    "Tên miền chưa chạy https: máy chủ cần cấp chứng chỉ trước.",
+  "Only people who can publish the website change this.":
+    "Chỉ người có quyền Duyệt & công bố website mới thay đổi được phần này.",
+  "no valid HTTPS certificate yet": "chưa có chứng chỉ HTTPS hợp lệ",
+  "it answers, but not with this website": "có trả lời, nhưng không phải website này",
+  "it cannot be reached": "không kết nối được",
+  "it took too long": "quá thời gian chờ",
+  "Add domain": "Thêm tên miền",
+  "Add the TXT record at the domain's DNS provider, then Check: this proves the domain is the school's. The old website keeps running.":
+    "Thêm bản ghi TXT ở nơi quản lý DNS của tên miền, rồi bấm Kiểm tra: việc này xác minh tên miền là của trường. Website cũ vẫn chạy bình thường.",
+  "Add the domain below.": "Thêm tên miền ở ô bên dưới.",
+  "After the domain points to OGC, run this once on the server; the certificate renews by itself.":
+    "Sau khi tên miền đã trỏ về OGC, chạy lệnh này một lần trên máy chủ; chứng chỉ tự gia hạn.",
+  "Check DNS": "Kiểm tra DNS",
+  "Check result": "Kết quả kiểm tra",
+  "DNS changes can take from a few minutes to a few hours to be seen.":
+    "Thay đổi DNS có thể mất từ vài phút đến vài giờ mới có hiệu lực.",
+  "DNS records to add": "Bản ghi DNS cần thêm",
+  Domain: "Tên miền",
+  "HTTPS certificate (server administrator)": "Chứng chỉ HTTPS (quản trị máy chủ)",
+  "HTTPS does not work yet": "HTTPS chưa chạy",
+  "HTTPS works": "HTTPS đã chạy",
+  "Make it the primary domain: links for Google, Zalo and Facebook, the sitemap and RSS use it, and the OGC address moves there.":
+    "Đặt làm tên miền chính: link cho Google, Zalo, Facebook, sitemap và RSS dùng tên miền này, địa chỉ trên OGC tự chuyển sang.",
+  "Make primary": "Đặt làm tên miền chính",
+  "No own domain yet.": "Chưa có tên miền riêng.",
+  "Not verified": "Chưa xác minh",
+  "Own domain": "Tên miền riêng",
+  "Primary domain": "Tên miền chính",
+  "Remove {h}?": "Gỡ {h}?",
+  "Remove {h}? The website goes back to the OGC address; visitors on this domain see nothing.":
+    "Gỡ {h}? Website quay về địa chỉ trên OGC; khách vào tên miền này sẽ không thấy gì.",
+  "Stop using as primary": "Thôi dùng làm tên miền chính",
+  "TXT first (the old website keeps working). A record: when the school moves; remove the old A / AAAA records of this name. A name with a prefix (www) may use a CNAME to {target} instead. With Cloudflare, use DNS only (grey cloud).":
+    "Thêm TXT trước (website cũ vẫn chạy). Bản ghi A: khi trường chuyển hẳn; xoá các bản ghi A / AAAA cũ của tên này. Tên có tiền tố (www) có thể dùng CNAME tới {target} thay cho A. Nếu dùng Cloudflare, chọn DNS only (đám mây xám).",
+  "TXT record found": "Đã thấy bản ghi TXT",
+  "TXT record not found yet": "Chưa thấy bản ghi TXT",
+  "The domain does not point to OGC yet": "Tên miền chưa trỏ về OGC",
+  "The domain points to OGC": "Tên miền đã trỏ về OGC",
+  "The website is at {a}. Connect the school's own domain (sna.edu.vn or www.sna.edu.vn) so visitors go straight to it; the old addresses of a WordPress import move with it.":
+    "Website đang ở {a}. Gắn tên miền riêng của trường (sna.edu.vn hoặc www.sna.edu.vn) để khách vào thẳng; địa chỉ cũ từ WordPress cũng chuyển theo.",
+  Type: "Loại",
+  Value: "Giá trị",
+  "When the school is ready to move: point the domain to OGC (A or CNAME record), then the server administrator runs the HTTPS command shown below.":
+    "Khi trường sẵn sàng chuyển: trỏ tên miền về OGC (bản ghi A hoặc CNAME), rồi quản trị máy chủ chạy lệnh HTTPS bên dưới.",
+  "no address found": "không thấy địa chỉ nào",
+  "now: {a}": "hiện tại: {a}",
 };

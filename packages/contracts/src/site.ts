@@ -748,6 +748,58 @@ export interface SiteView {
   /** WS-5: publish, ask for changes, hide pages, change the menu, settings and categories
    *  (site:publish) — what visitors see at once */
   canPublish: boolean;
+  /** WS-4: the school's primary own domain (sna.edu.vn), when it is set; null: /s/<school> */
+  domain: string | null;
+}
+
+/** WS-4: a school's own domain */
+export interface SiteDomain {
+  host: string;
+  /** the TXT record that proves the domain is the school's */
+  txt: { name: string; value: string };
+  verifiedAt: string | null;
+  primary: boolean;
+  createdAt: string;
+}
+/** WS-4: what OGC found in the DNS (and on https) for a domain */
+export interface SiteDomainCheck {
+  host: string;
+  txt: { ok: boolean; found: string[] };
+  /** the name's addresses (CNAMEs followed) against the server's */
+  dns: { ok: boolean; found: string[] };
+  /** https://<host> answers as this school's site (asked only when making it primary) */
+  https?: { ok: boolean; reason?: string };
+  /** another school already holds this name, verified */
+  taken?: boolean;
+}
+export interface SiteDomainsView {
+  domains: SiteDomain[];
+  /** where the names must point: an A record to one of the ips (apex), or a CNAME to host */
+  target: { host: string; ips: string[] };
+  /** /s/<school> on OGC (always works) */
+  slug: string | null;
+}
+export const SITE_DOMAIN_MAX = 3;
+/** WS-4: a domain as the school types it (https://www.sna.edu.vn/…, SNA.edu.vn.) → the host
+ *  (lower case, punycode), or null when it is not a public domain name OGC can serve */
+export function siteHost(raw: string): string | null {
+  let h = raw.trim().toLowerCase();
+  if (!h || h.length > 300) return null;
+  try {
+    h = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(h) ? h : `https://${h}`).hostname;
+  } catch {
+    return null;
+  }
+  h = h.replace(/\.$/, "");
+  if (
+    h.length < 4 ||
+    h.length > 253 ||
+    !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(h)
+  )
+    return null;
+  // OGC's own names and names that are never a school's website
+  if (/(^|\.)(eduos\.vn|localhost|local|internal|example|invalid|test)$/.test(h)) return null;
+  return h;
 }
 /** WS-3: an event (open day, admissions talk…) with registration */
 export interface SiteEventFields {

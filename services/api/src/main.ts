@@ -48,6 +48,18 @@ const app = buildApi({
         };
       })()
     : {}),
+  // WS-4: where schools point their own domains (default app.ogc.eduos.vn and its addresses)
+  ...(process.env.OGC_SITE_TARGET || process.env.OGC_SITE_IPS
+    ? {
+        siteDomains: {
+          ...(process.env.OGC_SITE_TARGET ? { target: process.env.OGC_SITE_TARGET } : {}),
+          ips: (process.env.OGC_SITE_IPS ?? "")
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean),
+        },
+      }
+    : {}),
   iios,
   logger: true,
   devLogin,
