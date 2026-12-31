@@ -58,6 +58,8 @@ import type {
   SiteRegistrations,
   SiteWpCheck,
   SiteWpView,
+  SiteDomainsView,
+  SiteDomainCheck,
   SiteWpStart,
   SiteRegistrationStatus,
   SiteSettings,
@@ -2422,6 +2424,32 @@ export const platformApi = {
       `/v1/site/registrations/${encodeURIComponent(id)}`,
       undefined,
     ),
+  // WS-4: the school's own domain
+  siteDomains: (s: PlatformSession) => read<SiteDomainsView>(s, "/v1/site/domains"),
+  siteDomainAdd: (s: PlatformSession, host: string) =>
+    result<({ ok: true } & SiteDomainsView) | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/site/domains",
+      { host },
+    ),
+  siteDomainDelete: (s: PlatformSession, host: string) =>
+    result<({ ok: true } & SiteDomainsView) | { ok: false; reason: string }>(
+      s,
+      "DELETE",
+      `/v1/site/domains/${encodeURIComponent(host)}`,
+      undefined,
+    ),
+  siteDomainCheck: (s: PlatformSession, host: string) =>
+    result<
+      | ({ ok: true; check: SiteDomainCheck } & SiteDomainsView)
+      | { ok: false; reason: string; check?: SiteDomainCheck }
+    >(s, "POST", `/v1/site/domains/${encodeURIComponent(host)}/check`, {}),
+  siteDomainPrimary: (s: PlatformSession, host: string, primary: boolean) =>
+    result<
+      | ({ ok: true; check?: SiteDomainCheck } & SiteDomainsView)
+      | { ok: false; reason: string; check?: SiteDomainCheck }
+    >(s, "POST", `/v1/site/domains/${encodeURIComponent(host)}/primary`, { primary }),
   siteWp: (s: PlatformSession) => read<SiteWpView>(s, "/v1/site/wp-import"),
   siteWpCheck: (s: PlatformSession, url: string) =>
     result<SiteWpCheck | { ok: false; reason: string }>(s, "POST", "/v1/site/wp-import/check", {
