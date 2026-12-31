@@ -14,6 +14,8 @@ import { registerK12Workforce } from "./domains/workforceK12.js";
 import { registerWorkforcePlan } from "./domains/workforcePlan.js";
 import { registerWorkforceHiring } from "./domains/workforceHiring.js";
 import { registerSite } from "./domains/site.js";
+import { registerWpImport } from "./domains/wpImport.js";
+import { httpsFetcher, type Fetcher } from "./safeFetch.js";
 import { registerSchoolClasses } from "./domains/schoolClasses.js";
 import type { DriveClient } from "./gdrive.js";
 import { registerPortfolio } from "./domains/portfolio.js";
@@ -172,6 +174,8 @@ export interface ApiDeps {
   corsOrigins?: string[];
   /** C-1 (owner 21/12): Unsplash as a source of course covers. Unset → library images only. */
   unsplash?: Unsplash;
+  /** WS-9: how the WordPress importer reaches other sites (tests give their own) */
+  wpFetch?: Fetcher;
   /**
    * Automatic payment matching (OGC-ADR-054): SePay's webhook secret and the organization that
    * holds OGC's business data. Unset → POST /v1/public/sepay/webhook answers 404.
@@ -1003,6 +1007,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerGrowth(app, deps.db, deps.now ?? Date.now);
   registerShowcase(app, deps.db, deps.now ?? Date.now);
   registerSite(app, deps.db, deps.now ?? Date.now, deps.unsplash);
+  registerWpImport(app, deps.now ?? Date.now, deps.wpFetch ?? httpsFetcher());
   registerBrand(app, deps.db, deps.now ?? Date.now, deps.credentials ?? [fakeCredly], (tx) =>
     shownCount(tx, (deps.now ?? Date.now)()),
   );

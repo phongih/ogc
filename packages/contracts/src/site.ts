@@ -166,7 +166,7 @@ export const SITE_BLOCKS: { [K in SiteBlockKind]: SiteBlockSpec<K> } = {
   text: {
     kind: "text",
     label: "Text",
-    hint: "Paragraphs: **bold**, *italic*, [link](https://…), lines starting with “- ”",
+    hint: "Long text: headings, lists, quotes, links and pictures",
     icon: "¶",
     group: "basic",
     make: (id) => ({ id, kind: "text", text: txt(), align: "left" }),
@@ -885,4 +885,38 @@ export function siteBlockIssue(b: SiteBlock): { level: "error" | "empty"; text: 
     case "events":
       return null;
   }
+}
+
+// ── WS-9: the WordPress importer ───────────────────────────────────────────────────────────
+export interface SiteWpCheck {
+  ok: true;
+  /** the site's name and address as WordPress gives them */
+  name: string;
+  source: string;
+  posts: number;
+  categories: { name: string; count: number }[];
+}
+export interface SiteWpRedirect {
+  /** the path in the old site */
+  from: string;
+  kind: "post" | "category";
+  title: string;
+  /** the address in this website (relative), or null while the post is not published */
+  to: string | null;
+}
+export interface SiteWpView {
+  job: {
+    source: string;
+    lang: SiteLang;
+    status: "running" | "done";
+    total: number;
+    imported: number;
+    images: number;
+    warnings: { what: string; reason: string }[];
+    startedBy: string;
+    startedAt: string;
+  } | null;
+  redirects: SiteWpRedirect[];
+  /** the website's public address (for the redirect files) */
+  slug: string | null;
 }

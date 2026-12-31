@@ -32,6 +32,7 @@ import {
 } from "./websiteFields";
 import { CtaBarFields, MenuItemFields, newMenuItem } from "./websiteMenu";
 import { TemplatesTab } from "./websiteTemplates";
+import { WordPressTab } from "./websiteWp";
 
 const slugify = (s: string) =>
   s
@@ -50,7 +51,7 @@ export function WebsitePage() {
   const q = useQuery({ queryKey: ["site"], queryFn: () => platformApi.site(s) });
   const [sp, setSp] = useSearchParams();
   const tab =
-    (["pages", "news", "events", "templates", "menu", "settings"] as const).find(
+    (["pages", "news", "events", "templates", "wordpress", "menu", "settings"] as const).find(
       (k) => k === sp.get("tab"),
     ) ?? "pages";
   const setTab = (k: string) => setSp(k === "pages" ? {} : { tab: k }, { replace: true });
@@ -132,6 +133,7 @@ export function WebsitePage() {
               ["news", "News"],
               ["events", "Events"],
               ["templates", "Templates and style"],
+              ["wordpress", "Import from WordPress"],
               ["menu", "Menu and footer"],
               ["settings", "Settings"],
             ] as const
@@ -168,6 +170,8 @@ export function WebsitePage() {
         <Events v={v} />
       ) : tab === "templates" ? (
         <TemplatesTab v={v} />
+      ) : tab === "wordpress" ? (
+        <WordPressTab v={v} />
       ) : (
         <SettingsForm key={tab} v={v} part={tab} />
       )}

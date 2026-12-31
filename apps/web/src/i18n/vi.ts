@@ -5891,4 +5891,53 @@ export const VI: Record<string, string> = {
   "Write the English here…": "Viết bản tiếng Anh ở đây…",
   Quotation: "Trích dẫn",
   "Left side": "Trái",
+  "Long text: headings, lists, quotes, links and pictures":
+    "Văn bản dài: tiêu đề, danh sách, trích dẫn, link và ảnh",
+  "Import from WordPress": "Nhập từ WordPress",
+  "Address of the WordPress site": "Địa chỉ website WordPress",
+  Check: "Kiểm tra",
+  "Each old address moves to its new one with a 301, so search engines keep the ranking. The website does it by itself for addresses under its own name; while the school's domain still points to the old server, put one of these files there. A post's redirect starts when it is published.":
+    "Mỗi địa chỉ cũ chuyển sang địa chỉ mới bằng mã 301 để giữ thứ hạng tìm kiếm. Website OGC tự chuyển hướng các địa chỉ dưới tên của nó; trong lúc tên miền của trường còn trỏ về máy chủ cũ, hãy đặt một trong các file này lên máy chủ cũ. Chuyển hướng của một bài bắt đầu khi bài được công bố.",
+  English: "Tiếng Anh",
+  Vietnamese: "Tiếng Việt",
+  "Import finished": "Đã nhập xong",
+  "Import news from WordPress": "Nhập tin tức từ WordPress",
+  "Import {n} posts as drafts": "Nhập {n} bài ở trạng thái nháp",
+  "New address": "Địa chỉ mới",
+  "Old address": "Địa chỉ cũ",
+  "OGC reads the site's public WordPress REST API (/wp-json): posts, categories and their pictures. Posts come in as drafts; their text becomes the website's own text blocks (no HTML is kept), the pictures go to the school's library. Nothing changes on the old site.":
+    "OGC đọc WordPress REST API công khai của website (/wp-json): bài viết, chuyên mục và ảnh trong bài. Bài vào ở trạng thái nháp; nội dung chuyển thành khối Đoạn văn của website (không giữ HTML), ảnh vào thư viện ảnh của trường. Website cũ không bị thay đổi gì.",
+  "Redirects (301) from the old addresses": "Chuyển hướng 301 từ địa chỉ cũ",
+  "The import stopped. Press Continue to carry on.":
+    "Việc nhập bị dừng. Bấm Tiếp tục để nhập tiếp.",
+  "The posts are drafts in News: check them, then send them for review.":
+    "Các bài đang là nháp trong tab Tin tức: kiểm tra rồi Gửi duyệt.",
+  "The posts are written in": "Bài viết gốc bằng",
+  "The website is not open to visitors yet.": "Website chưa mở cho khách.",
+  "waiting: the post is a draft": "đang chờ: bài còn là nháp",
+  "{a} of {b} posts · {c} pictures": "{a}/{b} bài · {c} ảnh",
+  "{a} of {b} ready": "{a}/{b} địa chỉ đã sẵn sàng",
+  "{n} categories": "{n} chuyên mục",
+  "{n} things to look at": "{n} mục cần xem lại",
+  "This is not a web address.": "Đây không phải địa chỉ web.",
+  "The site must use https.": "Website phải dùng https.",
+  "This address is not on the public internet.": "Địa chỉ này không nằm trên internet công khai.",
+  "Leave the user name and password out of the address.":
+    "Bỏ tên đăng nhập và mật khẩu khỏi địa chỉ.",
+  "Use the site's normal address (no port).":
+    "Dùng địa chỉ bình thường của website (không có cổng).",
+  "The site could not be reached.": "Không kết nối được tới website.",
+  "No WordPress REST API was found at this address.":
+    "Không tìm thấy WordPress REST API ở địa chỉ này.",
+  "The site's WordPress REST API is turned off or blocked.":
+    "WordPress REST API của website đang tắt hoặc bị chặn.",
+  "Not found on the old site": "Không còn trên website cũ",
+  "Refused by the old site": "Website cũ từ chối",
+  "Larger than 1.5 MB in every size": "Lớn hơn 1,5 MB ở mọi kích cỡ",
+  "Not a JPEG, PNG or WebP picture": "Không phải ảnh JPEG, PNG hay WebP",
+  "The picture library is full (300)": "Thư viện ảnh đã đầy (300 ảnh)",
+  "Took too long": "Quá thời gian chờ",
+  "Kept as plain text": "Giữ dạng chữ thường",
+  "Left out": "Bị bỏ qua",
+  "More than 30 categories": "Quá 30 chuyên mục",
 };

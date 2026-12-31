@@ -1344,6 +1344,42 @@ export interface SitePageTable extends PostCols {
   review_at: Generated<Date | null>;
   review_note: Generated<string | null>;
 }
+/** WS-9: the WordPress importer */
+export interface SiteWpImportTable {
+  org_id: string;
+  source: string;
+  api_mode: string;
+  lang: string;
+  page: Generated<number>;
+  total: Generated<number>;
+  imported: Generated<number>;
+  images: Generated<number>;
+  warnings: Generated<unknown>;
+  status: string;
+  started_name: string;
+  started_at: Date;
+  updated_at: Date;
+}
+export interface SiteWpItemTable {
+  org_id: string;
+  kind: string;
+  wp_id: string | number;
+  local_id: string;
+}
+export interface SiteWpAssetTable {
+  org_id: string;
+  src: string;
+  media_id: string | null;
+  reason: string | null;
+}
+export interface SiteRedirectTable {
+  org_id: string;
+  from_path: string;
+  target_kind: string;
+  target_id: string;
+  source: Generated<string>;
+  created_at: Date;
+}
 export interface SitePageReviewTable {
   org_id: string;
   page_id: string;
@@ -2400,6 +2436,10 @@ export interface DB {
   site_page: SitePageTable;
   site_page_version: SitePageVersionTable;
   site_page_review: SitePageReviewTable;
+  site_wp_import: SiteWpImportTable;
+  site_wp_item: SiteWpItemTable;
+  site_wp_asset: SiteWpAssetTable;
+  site_redirect: SiteRedirectTable;
   site_category: SiteCategoryTable;
   site_registration: SiteRegistrationTable;
   k12_wf_position: K12WfPositionTable;

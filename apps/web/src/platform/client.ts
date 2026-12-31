@@ -56,6 +56,8 @@ import type {
   SitePage,
   SitePageInput,
   SiteRegistrations,
+  SiteWpCheck,
+  SiteWpView,
   SiteRegistrationStatus,
   SiteSettings,
   SiteView,
@@ -2418,6 +2420,25 @@ export const platformApi = {
       "DELETE",
       `/v1/site/registrations/${encodeURIComponent(id)}`,
       undefined,
+    ),
+  siteWp: (s: PlatformSession) => read<SiteWpView>(s, "/v1/site/wp-import"),
+  siteWpCheck: (s: PlatformSession, url: string) =>
+    result<SiteWpCheck | { ok: false; reason: string }>(s, "POST", "/v1/site/wp-import/check", {
+      url,
+    }),
+  siteWpStart: (s: PlatformSession, url: string, lang: "vi" | "en") =>
+    result<({ ok: true } & SiteWpView) | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/site/wp-import/start",
+      { url, lang },
+    ),
+  siteWpStep: (s: PlatformSession) =>
+    result<({ ok: true } & SiteWpView) | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/site/wp-import/step",
+      {},
     ),
   siteTemplateApply: (s: PlatformSession, key: string, body: { menu: boolean; style: boolean }) =>
     result<
