@@ -87,6 +87,11 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/growth(\/|$)/, need: ["growth:manage"] },
   { p: /^\/v1\/partners(\/|$)/, need: ["partners:manage"] },
   { p: /^\/v1\/brand(\/|$)/, need: ["brand:manage"] },
+  // WS-3: event registrations are admissions data too (design doc §6)
+  {
+    p: /^\/v1\/site\/(events\/[^/]+\/registrations|registrations\/[^/]+)$/,
+    need: ["brand:manage", "admissions:manage"],
+  },
   { p: /^\/v1\/site(\/|$)/, need: ["brand:manage"] },
   { p: /^\/v1\/catalog(\/|$)/, need: ["brand:manage"] },
   { p: /^\/v1\/workforce(\/|$)/, need: ["workforce:manage"] },
