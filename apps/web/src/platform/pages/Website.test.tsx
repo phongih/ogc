@@ -248,3 +248,73 @@ describe("Website · Templates and style (WS-7)", () => {
     expect(screen.getByRole("button", { name: /Học thuật/ }).matches(":disabled")).toBe(true);
   });
 });
+
+describe("Website · Import from WordPress (WS-9)", () => {
+  const job = (status: "running" | "done", imported: number) => ({
+    source: "https://wp.example",
+    lang: "vi" as const,
+    status,
+    total: 7,
+    imported,
+    images: 2,
+    warnings: [{ what: "https://wp.example/up/missing.png", reason: "http_404" }],
+    startedBy: "Sam",
+    startedAt: "2026-12-31T07:00:00Z",
+  });
+  it("checks the site, imports step by step, shows the 301 table", async () => {
+    vi.spyOn(platformApi, "site").mockResolvedValue({ ...site, pages: [] } as unknown as SiteView);
+    vi.spyOn(platformApi, "siteWp").mockResolvedValue({ job: null, redirects: [], slug: "nova" });
+    vi.spyOn(platformApi, "siteWpCheck").mockResolvedValue({
+      ok: true,
+      name: "SNA cũ",
+      source: "https://wp.example",
+      posts: 7,
+      categories: [{ name: "Tin tức", count: 7 }],
+    });
+    const start = vi
+      .spyOn(platformApi, "siteWpStart")
+      .mockResolvedValue({ ok: true, job: job("running", 0), redirects: [], slug: "nova" });
+    const step = vi
+      .spyOn(platformApi, "siteWpStep")
+      .mockResolvedValueOnce({ ok: true, job: job("running", 5), redirects: [], slug: "nova" })
+      .mockResolvedValueOnce({
+        ok: true,
+        job: job("done", 7),
+        slug: "nova",
+        redirects: [
+          {
+            from: "/2024/05/le-khai-giang",
+            kind: "post",
+            title: "Lễ khai giảng",
+            to: "/s/nova/tin-tuc/le-khai-giang",
+          },
+          { from: "/2024/05/bai-1", kind: "post", title: "Bài 1", to: null },
+        ],
+      });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website?tab=wordpress"]}>
+            <WebsitePage />
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const u = userEvent.setup();
+    await u.type(
+      await screen.findByRole("textbox", { name: /Địa chỉ website WordPress/ }),
+      "wp.example",
+    );
+    await u.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    expect(await screen.findByText(/SNA cũ · 7 bài · 1 chuyên mục/)).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: "Nhập 7 bài ở trạng thái nháp" }));
+    expect(start).toHaveBeenCalledWith(expect.anything(), "https://wp.example", "vi");
+    expect(await screen.findByText("Đã nhập xong")).toBeTruthy();
+    expect(step).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/7\/7 bài · 2 ảnh/)).toBeTruthy();
+    expect(screen.getByText("1 mục cần xem lại")).toBeTruthy();
+    expect(screen.getByText("1/2 địa chỉ đã sẵn sàng")).toBeTruthy();
+    expect(screen.getByText("đang chờ: bài còn là nháp")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Apache (.htaccess)" })).toBeTruthy();
+  });
+});

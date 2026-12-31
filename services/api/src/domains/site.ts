@@ -71,6 +71,7 @@ import {
   type RenderCtx,
 } from "./siteRender.js";
 import { actorName } from "./workforceK12.js";
+import { oldPath } from "./wpHtml.js";
 
 const allows = (c: Caller, a: "brand:manage" | "site:publish" | "admissions:manage") =>
   c.ctx.role === "staff" && authorize(c.ctx, a, { orgId: c.ctx.orgId }).allow;
@@ -210,7 +211,7 @@ async function usedImages(tx: TenantTx): Promise<Set<string>> {
 }
 
 /** cached HTML of public pages, per org; dropped on every write of the site */
-const cache = new Map<string, { at: number; html: string; status: number }>();
+const cache = new Map<string, { at: number; html: string; status: number; location?: string }>();
 const dropCache = (orgId: string) => {
   for (const k of cache.keys()) if (k.startsWith(`${orgId}|`)) cache.delete(k);
 };
@@ -1310,7 +1311,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     | { kind: "events" }
     | { kind: "news"; category: string | null; page: number };
   async function serve(
-    req: { id: string; headers: Record<string, unknown> },
+    req: { id: string; headers: Record<string, unknown>; url: string },
     reply: {
       code: (n: number) => typeof reply;
       header: (k: string, v: string) => typeof reply;
@@ -1332,18 +1333,59 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         .header("cache-control", status === 200 ? "public, max-age=60" : "no-store")
         .send(html.replace(/__NONCE__/g, nonce));
     if (!o) return send(404, notOpen(lang, "OGC"));
-    const key = `${o.org_id}|${lang}|${JSON.stringify(what)}|${originOf(req)}`;
+    // WS-9: an address the website does not have may be an old one (a WordPress post)
+    const sub = (() => {
+      const u = new URL(req.url, "https://x");
+      const rest = u.pathname.replace(/^\/s\/[^/]+/, "") || "/";
+      return oldPath(`https://x${rest}${u.search}`);
+    })();
+    const key = `${o.org_id}|${lang}|${JSON.stringify(what)}|${originOf(req)}|${sub}`;
+    const moved = (location: string) =>
+      reply
+        .code(301)
+        .header("location", location)
+        .header("cache-control", "public, max-age=300")
+        .send("");
     const hit = cache.get(key);
-    if (hit && now() - hit.at < 60_000) return send(hit.status, hit.html);
+    if (hit && now() - hit.at < 60_000)
+      return hit.location ? moved(hit.location) : send(hit.status, hit.html);
     const out = await withTenant(db, scope(o.org_id, req.id), async (tx) => {
       const c = await ctxOf(tx, o.slug, lang, originOf(req), true);
-      const none = { status: 404, html: notOpen(lang, c.settings.name.vi || o.name) };
+      const none: { status: number; html: string; location?: string } = {
+        status: 404,
+        html: notOpen(lang, c.settings.name.vi || o.name),
+      };
+      const missing = async () => {
+        if (!sub || sub === "/") return none;
+        const r = await tx
+          .selectFrom("site_redirect")
+          .select(["target_kind", "target_id"])
+          .where("from_path", "=", sub)
+          .executeTakeFirst();
+        if (!r) return none;
+        const to =
+          r.target_kind === "post"
+            ? await tx
+                .selectFrom("site_page")
+                .select("slug")
+                .where("id", "=", r.target_id)
+                .where("version", "is not", null)
+                .executeTakeFirst()
+                .then((x) => (x ? `/s/${o.slug}/tin-tuc/${x.slug}` : null))
+            : await tx
+                .selectFrom("site_category")
+                .select("slug")
+                .where("id", "=", r.target_id)
+                .executeTakeFirst()
+                .then((x) => (x ? `/s/${o.slug}/tin-tuc?c=${x.slug}` : null));
+        return to ? { status: 301, html: "", location: to } : none;
+      };
       if (!c.settings.live || (lang === "en" && !c.settings.english)) return none;
       const ctx = { ...c, nonce: "__NONCE__" };
       if (what.kind === "events") return { status: 200, html: renderEventsList(ctx) };
       if (what.kind === "news") {
         const r = renderNewsList(ctx, what.category, what.page);
-        return r.found ? { status: 200, html: r.html } : none;
+        return r.found ? { status: 200, html: r.html } : missing();
       }
       const target = what.slug ?? c.homeSlug;
       if (!target) return none;
@@ -1368,7 +1410,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         .where("p.slug", "=", target)
         .where("p.kind", "=", what.kind)
         .executeTakeFirst();
-      if (!p) return none;
+      if (!p) return missing();
       return {
         status: 200,
         html: renderSite(ctx, {
@@ -1400,7 +1442,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
     });
     if (cache.size > 2000) cache.clear();
     cache.set(key, { at: now(), ...out });
-    return send(out.status, out.html);
+    return out.location ? moved(out.location) : send(out.status, out.html);
   }
 
   const P = { config: { public: true } };
@@ -1425,9 +1467,19 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
   );
   app.get("/s/:slug/:page", P, (req, reply) => {
     const { slug, page } = req.params as { slug: string; page: string };
-    if (!PAGE.test(page)) return reply.code(404).send("");
-    return serve(req, reply as never, slug, "vi", { kind: "page", slug: page });
+    // WS-9: not a page address of ours — maybe an old one (looked up in the redirect table)
+    return serve(req, reply as never, slug, "vi", {
+      kind: "page",
+      slug: PAGE.test(page) ? page : "-",
+    });
   });
+  // WS-9: old addresses of more than one part (/2024/05/a-post/)
+  app.get("/s/:slug/*", P, (req, reply) =>
+    serve(req, reply as never, (req.params as { slug: string }).slug, "vi", {
+      kind: "page",
+      slug: "-",
+    }),
+  );
   app.get("/s/:slug/en/:page", P, (req, reply) => {
     const { slug, page } = req.params as { slug: string; page: string };
     if (!PAGE.test(page)) return reply.code(404).send("");
