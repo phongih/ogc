@@ -46,6 +46,8 @@ const isUnsplash = (u: string, host: string) => {
 };
 export const Image = z.union([
   z.object({ kind: z.literal("media"), id: z.string().uuid() }).strict(),
+  // WS-9b: a picture on the school's Shared Drive
+  z.object({ kind: z.literal("drive"), id: z.string().uuid() }).strict(),
   z
     .object({
       kind: z.literal("unsplash"),
@@ -399,7 +401,8 @@ export function mediaIdsOf(v: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(v)) for (const x of v) mediaIdsOf(x, out);
   else if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;
-    if (o.kind === "media" && typeof o.id === "string") out.add(o.id);
+    // library pictures and (WS-9b) Shared Drive pictures: both served at /s/<school>/_img/<id>
+    if ((o.kind === "media" || o.kind === "drive") && typeof o.id === "string") out.add(o.id);
     else for (const x of Object.values(o)) mediaIdsOf(x, out);
   }
   return out;

@@ -140,7 +140,7 @@ const a = (c: RenderCtx, h: string, inner: string, cls = "") => {
   return `<a${cls ? ` class="${cls}"` : ""} href="${esc(u)}"${ext(u) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${inner}</a>`;
 };
 export const imgSrc = (c: RenderCtx, i: SiteImage) =>
-  i.kind === "media" ? `/s/${c.slug}/_img/${i.id}` : i.url;
+  i.kind === "unsplash" ? i.url : `/s/${c.slug}/_img/${i.id}`;
 const img = (c: RenderCtx, i: SiteImage | null, alt: string, cls = "") =>
   i
     ? `<img${cls ? ` class="${cls}"` : ""} src="${esc(imgSrc(c, i))}" alt="${esc(alt)}" loading="lazy" decoding="async">`
@@ -746,9 +746,9 @@ function shell(c: RenderCtx, p: Shell): string {
   const desc = p.desc || inLang(s.seo.description, c.lang);
   const share = p.share ?? s.seo.image;
   const shareUrl = share
-    ? share.kind === "media"
-      ? `${c.origin}${imgSrc(c, share)}`
-      : share.url
+    ? share.kind === "unsplash"
+      ? share.url
+      : `${c.origin}${imgSrc(c, share)}`
     : null;
   const url = (lang: SiteLang) => `${c.origin}${p.path(lang)}`;
   const other: SiteLang = c.lang === "en" ? "vi" : "en";

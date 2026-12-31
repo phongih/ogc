@@ -2,6 +2,8 @@
  * WS-9: the Import from WordPress tab of the website — check a WordPress site, bring its news in as
  * drafts (the page runs the import step by step while it is open; it can stop and carry on later),
  * then the 301 table from the old addresses, with files for the old server.
+ * WS-9b: choose the categories (one OGC category per topic, whatever the language), the pictures
+ * (to the Shared Drive: covers only by default), and undo (delete the drafts never published).
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -24,7 +26,10 @@ const REASON: Record<string, string> = {
   rest_disabled: "The site's WordPress REST API is turned off or blocked.",
   http_404: "Not found on the old site",
   http_403: "Refused by the old site",
-  too_large: "Larger than 1.5 MB in every size",
+  too_large: "Larger than 5 MB in every size",
+  drive: "Could not be saved to the Shared Drive",
+  no_drive: "The Shared Drive is not set up on this server.",
+  no_categories: "Choose at least one category.",
   not_an_image: "Not a JPEG, PNG or WebP picture",
   library_full: "The picture library is full (300)",
   timeout: "Took too long",
@@ -33,6 +38,22 @@ const REASON: Record<string, string> = {
   too_many_categories: "More than 30 categories",
 };
 
+/** WS-9b: the OGC category a WordPress category goes to, by default — its name without the
+ *  language mark ("News (ko)", "Tin tức - VI", "EN | News" → "News", "Tin tức", "News") */
+export function categoryTarget(name: string): string {
+  return name
+    .replace(/\s*[([]\s*(vi|vn|en|ko|kr|kor|ja|zh)\s*[)\]]\s*$/i, "")
+    .replace(/\s*[-–|/]\s*(vi|vn|en|ko|kr)\s*$/i, "")
+    .replace(/^\s*(vi|vn|en|ko|kr)\s*[-–|/:]\s*/i, "")
+    .trim()
+    .slice(0, 60);
+}
+const OTHER_LANG =
+  /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af\u3040-\u30ff\u4e00-\u9fff]|[([]\s*(ko|kr|kor|ja|zh)\s*[)\]]\s*$|[-–|/]\s*(ko|kr)\s*$/i;
+const NO_CATEGORY = /^(uncategori[sz]ed|chưa phân loại|미분류)$/i;
+
+type Pick = { on: boolean; target: string };
+
 export function WordPressTab({ v }: { v: SiteView }) {
   const { t } = useI18n();
   const s = useSignedIn();
@@ -40,10 +61,14 @@ export function WordPressTab({ v }: { v: SiteView }) {
   const q = useQuery({ queryKey: ["site-wp"], queryFn: () => platformApi.siteWp(s) });
   const [url, setUrl] = useState("");
   const [lang, setLang] = useState<"vi" | "en">("vi");
+  const [images, setImages] = useState<"none" | "covers" | "all">("covers");
   const [checked, setChecked] = useState<SiteWpCheck | null>(null);
+  const [picks, setPicks] = useState<Record<number, Pick>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
+  const [undoAsk, setUndoAsk] = useState(false);
+  const [undone, setUndone] = useState<string | null>(null);
   const stop = useRef(false);
   const view = q.data;
   const job = view?.job ?? null;
@@ -82,23 +107,63 @@ export function WordPressTab({ v }: { v: SiteView }) {
   const check = async () => {
     setBusy(true);
     setMsg(null);
+    setUndone(null);
     setChecked(null);
     const r = await platformApi.siteWpCheck(s, url);
     setBusy(false);
     if (!r.ok) return setMsg(t(REASON[r.reason] ?? "Could not save: {r}", { r: r.reason }));
     setChecked(r);
+    setPicks(
+      Object.fromEntries(
+        r.categories.map((c) => [
+          c.id,
+          {
+            on: c.count > 0 && !OTHER_LANG.test(c.name) && !NO_CATEGORY.test(c.name.trim()),
+            target: categoryTarget(c.name) || c.name.slice(0, 60),
+          },
+        ]),
+      ),
+    );
+    if (!r.drive) setImages("none");
   };
+  const chosen = checked
+    ? checked.categories.filter((c) => picks[c.id]?.on && picks[c.id]!.target.trim())
+    : [];
+  const merged = new Set(chosen.map((c) => picks[c.id]!.target.trim().toLowerCase())).size;
   const start = async () => {
-    if (!checked) return;
+    if (!checked || !chosen.length) return;
     setBusy(true);
-    const r = await platformApi.siteWpStart(s, checked.source, lang);
+    const r = await platformApi.siteWpStart(s, {
+      url: checked.source,
+      lang,
+      images,
+      categories: chosen.map((c) => ({ id: c.id, target: picks[c.id]!.target.trim() })),
+    });
     setBusy(false);
     if (!r.ok) return setMsg(t(REASON[r.reason] ?? "Could not save: {r}", { r: r.reason }));
     qc.setQueryData(["site-wp"], r);
     setChecked(null);
     void run();
   };
-  const pct = job && job.total ? Math.min(100, Math.round((job.imported / job.total) * 100)) : 0;
+  const undo = async () => {
+    setBusy(true);
+    const r = await platformApi.siteWpUndo(s);
+    setBusy(false);
+    setUndoAsk(false);
+    if (!r.ok) return setMsg(t(REASON[r.reason] ?? "Could not save: {r}", { r: r.reason }));
+    qc.setQueryData(["site-wp"], r);
+    setUndone(
+      t("{a} draft posts and {b} empty categories were deleted.", {
+        a: r.posts,
+        b: r.categories,
+      }),
+    );
+    await qc.invalidateQueries({ queryKey: ["site"] });
+  };
+  const set = (id: number, p: Partial<Pick>) =>
+    setPicks((x) => ({ ...x, [id]: { ...x[id]!, ...p } }));
+  const done = job ? job.imported + job.skipped : 0;
+  const pct = job && job.total ? Math.min(100, Math.round((done / job.total) * 100)) : 0;
 
   return (
     <div className="space-y-4">
@@ -106,10 +171,10 @@ export function WordPressTab({ v }: { v: SiteView }) {
         <h3 className="font-semibold">{t("Import news from WordPress")}</h3>
         <p className="text-xs text-muted">
           {t(
-            "OGC reads the site's public WordPress REST API (/wp-json): posts, categories and their pictures. Posts come in as drafts; their text becomes the website's own text blocks (no HTML is kept), the pictures go to the school's library. Nothing changes on the old site.",
+            "OGC reads the site's public WordPress REST API (/wp-json): the posts of the categories you choose. Posts come in as drafts; their text becomes the website's own text blocks (no HTML is kept), the pictures go to the school's Shared Drive (not the database). Nothing changes on the old site.",
           )}
         </p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">{t("Address of the WordPress site")}</span>
             <input
@@ -118,17 +183,6 @@ export function WordPressTab({ v }: { v: SiteView }) {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">{t("The posts are written in")}</span>
-            <select
-              className={INPUT}
-              value={lang}
-              onChange={(e) => setLang(e.target.value as "vi" | "en")}
-            >
-              <option value="vi">{t("Vietnamese")}</option>
-              <option value="en">{t("English")}</option>
-            </select>
           </label>
           <div className="flex items-end">
             <Button
@@ -141,22 +195,130 @@ export function WordPressTab({ v }: { v: SiteView }) {
           </div>
         </div>
         {msg ? <p className="mt-2 text-sm text-danger">{msg}</p> : null}
+        {undone ? <p className="mt-2 text-sm text-success-ink">{undone}</p> : null}
         {checked ? (
-          <div className="mt-3 rounded-ogc border border-brand bg-brand-weak p-3 text-sm">
+          <div className="mt-3 space-y-3 rounded-ogc border border-brand bg-brand-weak p-3 text-sm">
             <p className="font-semibold">
               {checked.name || checked.source} · {t("{n} posts", { n: checked.posts })} ·{" "}
               {t("{n} categories", { n: checked.categories.filter((c) => c.count > 0).length })}
             </p>
-            <p className="mt-1 text-xs text-muted">
-              {checked.categories
-                .filter((c) => c.count > 0)
-                .map((c) => `${c.name} (${c.count})`)
-                .join(" · ")}
-            </p>
-            <div className="mt-2">
-              <Button disabled={busy || !checked.posts} onClick={start}>
-                {t("Import {n} posts as drafts", { n: checked.posts })}
+            <div>
+              <p className="text-xs font-semibold">{t("Categories to import")}</p>
+              <p className="text-xs text-muted">
+                {t(
+                  "Give the same OGC category to the same topic in each language: they become one category.",
+                )}
+              </p>
+              <div className="mt-1 max-h-80 overflow-auto rounded-ogc border border-border bg-surface">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-surface-2">
+                    <tr>
+                      <th className="w-8 px-2 py-1" />
+                      <th className="px-2 py-1">{t("WordPress category")}</th>
+                      <th className="px-2 py-1">{t("OGC category")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {checked.categories.map((c) => {
+                      const p = picks[c.id] ?? { on: false, target: "" };
+                      return (
+                        <tr key={c.id} className="border-t border-border align-middle">
+                          <td className="px-2 py-1">
+                            <input
+                              type="checkbox"
+                              aria-label={c.name}
+                              checked={p.on}
+                              disabled={!c.count}
+                              onChange={(e) => set(c.id, { on: e.target.checked })}
+                            />
+                          </td>
+                          <td className="px-2 py-1">
+                            <span className={p.on ? "" : "text-muted"}>{c.name}</span>{" "}
+                            <span className="text-muted">({c.count})</span>
+                          </td>
+                          <td className="px-2 py-1">
+                            <input
+                              className={`${INPUT} py-1 text-xs`}
+                              aria-label={t("OGC category for {name}", { name: c.name })}
+                              value={p.target}
+                              maxLength={60}
+                              disabled={!p.on}
+                              list="wp-targets"
+                              onChange={(e) => set(c.id, { target: e.target.value })}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <datalist id="wp-targets">
+                  {[
+                    ...new Set([
+                      ...(v.categories ?? []).map((c) => c.name.vi || c.name.en),
+                      ...chosen.map((c) => picks[c.id]!.target.trim()),
+                    ]),
+                  ]
+                    .filter(Boolean)
+                    .map((x) => (
+                      <option key={x} value={x} />
+                    ))}
+                </datalist>
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-muted">
+                  {t("Posts without /vi/ or /en/ in the address are in")}
+                </span>
+                <select
+                  className={INPUT}
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as "vi" | "en")}
+                >
+                  <option value="vi">{t("Vietnamese")}</option>
+                  <option value="en">{t("English")}</option>
+                </select>
+                <span className="text-xs text-muted">
+                  {t("/vi/ → Vietnamese, /en/ → English; /kr/ and other languages are left out.")}
+                </span>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-muted">{t("Pictures of the posts")}</span>
+                <select
+                  className={INPUT}
+                  value={images}
+                  onChange={(e) => setImages(e.target.value as "none" | "covers" | "all")}
+                >
+                  {checked.drive ? (
+                    <>
+                      <option value="covers">{t("Cover pictures only (Shared Drive)")}</option>
+                      <option value="all">
+                        {t("Covers and pictures in the text (Shared Drive)")}
+                      </option>
+                    </>
+                  ) : null}
+                  <option value="none">{t("No pictures")}</option>
+                </select>
+                {!checked.drive ? (
+                  <span className="text-xs text-amber-ink">
+                    {t("The Shared Drive is not set up on this server: pictures are left out.")}
+                  </span>
+                ) : null}
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button disabled={busy || !chosen.length} onClick={start}>
+                {t("Import the posts of {n} categories as drafts", { n: chosen.length })}
               </Button>
+              {chosen.length ? (
+                <span className="text-xs text-muted">
+                  {t("→ {n} OGC categories · about {p} posts", {
+                    n: merged,
+                    p: chosen.reduce((a, c) => a + c.count, 0),
+                  })}
+                </span>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -193,8 +355,9 @@ export function WordPressTab({ v }: { v: SiteView }) {
               a: job.imported,
               b: job.total,
               c: job.images,
-            })}{" "}
-            · {job.startedBy}
+            })}
+            {job.skipped ? ` · ${t("{n} in other languages left out", { n: job.skipped })}` : ""} ·{" "}
+            {job.startedBy}
           </p>
           {job.status === "done" ? (
             <p className="mt-2 text-sm">
@@ -217,6 +380,29 @@ export function WordPressTab({ v }: { v: SiteView }) {
                 ))}
               </ul>
             </details>
+          ) : null}
+          {!running ? (
+            <div className="mt-3 border-t border-border pt-2">
+              {undoAsk ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>
+                    {t(
+                      "Delete every imported post that was never published, and the categories left empty? Published posts stay.",
+                    )}
+                  </span>
+                  <Button disabled={busy} onClick={undo} className="!bg-danger !text-white">
+                    {t("Delete the drafts")}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setUndoAsk(false)}>
+                    {t("Cancel")}
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="ghost" onClick={() => setUndoAsk(true)}>
+                  {t("Delete the imported drafts")}
+                </Button>
+              )}
+            </div>
           ) : null}
         </Card>
       ) : null}
