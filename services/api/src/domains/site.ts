@@ -18,11 +18,15 @@ import {
   authorize,
   siteBlockIssue,
   siteMenuItem,
+  DEFAULT_SITE_THEME,
+  SITE_STYLE_PRESETS,
+  SITE_TEMPLATES,
   SITE_LIMITS,
   inLang,
   SITE_EVENT_CONSENT,
   SITE_RESERVED,
   SITE_SLUG,
+  type SiteBlock,
   type SiteCategory,
   type SiteEventFields,
   type SiteRegistrations,
@@ -176,7 +180,12 @@ async function settingsOf(tx: TenantTx, fallbackName: string): Promise<SiteSetti
     ...((r?.settings ?? {}) as Partial<SiteSettings>),
   };
   // WS-6: items saved before mega menus are dropdowns
-  return { ...v, menu: v.menu.map(siteMenuItem), ctaBar: v.ctaBar ?? [] };
+  return {
+    ...v,
+    menu: v.menu.map(siteMenuItem),
+    ctaBar: v.ctaBar ?? [],
+    theme: { ...DEFAULT_SITE_THEME, ...(v.theme ?? {}) },
+  };
 }
 async function orgName(tx: TenantTx): Promise<{ slug: string | null; name: string }> {
   const r = await sql<{ slug: string; name: string }>`
@@ -313,7 +322,7 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
               ? 404
               : out === "conflict" || out === "in_review"
                 ? 409
-                : out === "own_submission"
+                : out === "own_submission" || out === "access_policy"
                   ? 403
                   : 422,
           body: { ok: false, reason: out },
@@ -1109,6 +1118,150 @@ export function registerSite(app: Api, db: Db, now: () => number, unsplash?: Uns
         return {};
       },
       "publish",
+    );
+  });
+
+  // WS-7: a ready-made template — its pages come in as drafts (a writer may do that); taking its
+  // menu, buttons and style changes what visitors see at once, so it needs site:publish
+  app.secured("POST", "/v1/site/templates/:key/apply", async (caller, req, reply) => {
+    const key = String((req.params as { key: string }).key);
+    const tpl = SITE_TEMPLATES.find((x) => x.key === key);
+    if (!tpl) return reply.code(404).send({ ok: false, reason: "not_found" });
+    const B = z
+      .object({ menu: z.boolean().default(false), style: z.boolean().default(false) })
+      .strict()
+      .safeParse(req.body ?? {});
+    if (!B.success) return reply.code(400).send({ ok: false, reason: "invalid" });
+    const { menu, style } = B.data;
+    return write(
+      caller,
+      "POST /v1/site/templates/:key/apply",
+      { key, menu, style },
+      { template: key, menu, style },
+      async (tx, who) => {
+        if ((menu || style) && !canPublish(caller)) return "access_policy";
+        const have = await tx.selectFrom("site_page").select("slug").execute();
+        if (have.length + tpl.pages.length > SITE_LIMITS.pages) return "too_many";
+        // the template's addresses, made unique (gioi-thieu → gioi-thieu-2…); links follow
+        const taken = new Set([...have.map((h) => h.slug), ...SITE_RESERVED]);
+        const slugOf = new Map<string, string>();
+        for (const p of tpl.pages) {
+          let sl = p.slug;
+          for (let n = 2; taken.has(sl); n++) sl = `${p.slug}-${n}`.slice(0, SITE_LIMITS.slug);
+          taken.add(sl);
+          slugOf.set(p.slug, sl);
+        }
+        const relink = <T>(v: T): T =>
+          JSON.parse(
+            JSON.stringify(v).replace(
+              /"page:([a-z0-9]+(?:-[a-z0-9]+)*)"/g,
+              (_m, x: string) => `"page:${slugOf.get(x) ?? x}"`,
+            ),
+          ) as T;
+        const o = await orgName(tx);
+        const settings = await settingsOf(tx, o.name);
+        const catalog = await tx
+          .selectFrom("course")
+          .select(["code", "name"])
+          .orderBy("code")
+          .limit(4)
+          .execute();
+        const ct = settings.contact;
+        const at = caller.now();
+        const created: { id: string; slug: string }[] = [];
+        for (const [i, p] of tpl.pages.entries()) {
+          const blocks = relink(p.blocks).map((b): SiteBlock => {
+            // the enquiry form offers the school's own courses; the contact block its own details
+            if (b.kind === "form")
+              return {
+                ...b,
+                interests: catalog.map((c) => ({
+                  label: { vi: c.name, en: c.name },
+                  course: c.code,
+                })),
+              };
+            if (b.kind === "contact")
+              return {
+                ...b,
+                ...(ct.address.vi.trim() || ct.address.en.trim() ? { address: ct.address } : {}),
+                phone: ct.phone,
+                email: ct.email,
+                zalo: ct.zalo,
+              };
+            return b;
+          });
+          const doc = cleanDoc({ v: 1, blocks });
+          if ("error" in doc) return "invalid";
+          const id = randomUUID();
+          const when = new Date(at + i);
+          await tx
+            .insertInto("site_page")
+            .values({
+              org_id: caller.ctx.orgId,
+              id,
+              kind: "page",
+              slug: slugOf.get(p.slug)!,
+              title: JSON.stringify(p.title),
+              description: JSON.stringify(p.description),
+              share_image: null,
+              category_id: null,
+              cover: null,
+              excerpt: JSON.stringify({ vi: "", en: "" }),
+              event: null,
+              doc: JSON.stringify(doc.doc),
+              version: null,
+              created_at: when,
+              updated_by: caller.ctx.principalId,
+              updated_name: who,
+              updated_at: when,
+            })
+            .execute();
+          created.push({ id, slug: slugOf.get(p.slug)! });
+        }
+        let next = settings;
+        const homeOk =
+          settings.homeId &&
+          (await tx
+            .selectFrom("site_page")
+            .select("id")
+            .where("id", "=", settings.homeId)
+            .executeTakeFirst());
+        if (!homeOk) next = { ...next, homeId: created[0]!.id };
+        if (menu)
+          next = {
+            ...next,
+            menu: relink(tpl.menu),
+            menuCta: relink(tpl.menuCta),
+            ctaBar: relink(tpl.ctaBar),
+          };
+        const preset = SITE_STYLE_PRESETS.find((x) => x.key === tpl.preset);
+        if (style && preset)
+          next = {
+            ...next,
+            primary: preset.primary,
+            dark: preset.dark,
+            theme: {
+              preset: preset.key,
+              font: preset.font,
+              radius: preset.radius,
+              header: preset.header,
+            },
+          };
+        if (next !== settings) {
+          const v = {
+            settings: JSON.stringify(next),
+            updated_by: caller.ctx.principalId,
+            updated_name: who,
+            updated_at: new Date(at),
+          };
+          await tx
+            .insertInto("site")
+            .values({ org_id: caller.ctx.orgId, ...v })
+            .onConflict((oc) => oc.column("org_id").doUpdateSet(v))
+            .execute();
+        }
+        return { pages: created, homeId: next.homeId };
+      },
     );
   });
 

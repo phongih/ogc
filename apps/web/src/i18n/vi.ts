@@ -5833,4 +5833,40 @@ export const VI: Record<string, string> = {
   "Pin (Visit)": "Vị trí (Tham quan)",
   "Phone (Call)": "Điện thoại (Gọi)",
   "Calendar (Events)": "Lịch (Sự kiện)",
+  "Add {n} draft pages": "Tạo {n} trang nháp",
+  "Also replace the menu, the top-right button and the floating buttons with the template's (visitors see it at once; links to draft pages stay hidden until published)":
+    "Thay luôn menu, nút góc phải và các nút nổi bằng của mẫu (khách thấy ngay; link tới trang nháp tự ẩn cho đến khi trang được công bố)",
+  "Also use the suggested style (colours, font, corners, header)":
+    "Dùng luôn phong cách gợi ý (màu, font, bo góc, header)",
+  Chosen: "Đã chọn",
+  "Colours, font of the headings, corners and header. Switching style never changes the pages, the news or the menu.":
+    "Màu, font tiêu đề, bo góc và kiểu header. Đổi phong cách không làm thay đổi trang, tin tức hay menu.",
+  Corners: "Bo góc",
+  "Dark colour": "Màu đậm",
+  "Each template brings pages of blocks, a mega menu and 3 floating buttons, in Vietnamese and English. The pages come in as drafts: nothing changes for visitors until they are published.":
+    "Mỗi mẫu gồm các trang dựng bằng khối, mega menu và 3 nút nổi, song ngữ Việt – Anh. Trang mẫu vào ở trạng thái nháp: khách chưa thấy gì cho đến khi trang được công bố.",
+  "Font of the headings": "Font tiêu đề",
+  Geometric: "Hình học",
+  Header: "Header",
+  "Only the pages come in. The menu, the buttons and the style are changed by a person who may publish the website.":
+    "Chỉ các trang được thêm vào. Menu, nút và phong cách do người có quyền Duyệt & công bố website thay.",
+  "Pages whose address is taken get a new one (for example tuyen-sinh-2), and the links follow. The enquiry forms offer your catalog courses.":
+    "Trang trùng địa chỉ sẽ nhận địa chỉ mới (ví dụ tuyen-sinh-2), các link tự theo. Form đăng ký tư vấn tự lấy các khoá trong danh mục của trường.",
+  Plain: "Thường",
+  Round: "Tròn",
+  Rounded: "Bo tròn",
+  "Save the style": "Lưu phong cách",
+  Serif: "Có chân",
+  Soft: "Mềm",
+  Square: "Vuông",
+  "Start from a template": "Bắt đầu từ mẫu",
+  "Suggested style": "Phong cách gợi ý",
+  "The website has too many pages for this template.":
+    "Website đã có quá nhiều trang để thêm mẫu này.",
+  "Use this template": "Dùng mẫu này",
+  "{n} draft pages": "{n} trang nháp",
+  "{n} draft pages added. Replace the words in [brackets] and add photos, then send them for review.":
+    "Đã tạo {n} trang nháp. Thay chữ trong [ngoặc vuông], thêm ảnh rồi Gửi duyệt.",
+  "Website style": "Phong cách website",
+  "Templates and style": "Mẫu & phong cách",
 };

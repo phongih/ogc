@@ -555,6 +555,90 @@ export type SiteCtaIcon = "chat" | "apply" | "visit" | "call" | "calendar";
 export interface SiteCtaBarItem extends SiteLink {
   icon: SiteCtaIcon;
 }
+/** WS-7: the look of the site, apart from its content. Fonts are the visitor's own (no web fonts:
+ *  the site's CSP loads nothing from elsewhere), so each choice is a stack that reads Vietnamese. */
+export type SiteFont = "system" | "serif" | "rounded" | "geometric";
+export type SiteRadius = "square" | "soft" | "round";
+export type SiteHeader = "light" | "dark" | "brand";
+export interface SiteTheme {
+  /** the preset it started from (null: none) */
+  preset: string | null;
+  font: SiteFont;
+  radius: SiteRadius;
+  header: SiteHeader;
+}
+export const DEFAULT_SITE_THEME: SiteTheme = {
+  preset: null,
+  font: "system",
+  radius: "soft",
+  header: "light",
+};
+export interface SiteStylePreset {
+  key: string;
+  name: Txt;
+  note: Txt;
+  primary: string;
+  dark: string;
+  font: SiteFont;
+  radius: SiteRadius;
+  header: SiteHeader;
+}
+/** WS-7: 4 looks a school can switch between at any time; the pages and the menu are untouched */
+export const SITE_STYLE_PRESETS: SiteStylePreset[] = [
+  {
+    key: "academic",
+    name: { vi: "Học thuật", en: "Academic" },
+    note: {
+      vi: "Xanh navy, tiêu đề có chân, góc vuông, header tối",
+      en: "Navy, serif headings, square corners, dark header",
+    },
+    primary: "#1f4e8c",
+    dark: "#0d2240",
+    font: "serif",
+    radius: "square",
+    header: "dark",
+  },
+  {
+    key: "modern",
+    name: { vi: "Hiện đại", en: "Modern" },
+    note: {
+      vi: "Xanh dương, chữ hình học, góc mềm, header sáng",
+      en: "Blue, geometric type, soft corners, light header",
+    },
+    primary: "#2563eb",
+    dark: "#0b1b3a",
+    font: "geometric",
+    radius: "soft",
+    header: "light",
+  },
+  {
+    key: "playful",
+    name: { vi: "Vui tươi", en: "Playful" },
+    note: {
+      vi: "Cam san hô, chữ bo tròn, góc tròn, header sáng",
+      en: "Coral, rounded type, round corners, light header",
+    },
+    primary: "#e4572e",
+    dark: "#3d2316",
+    font: "rounded",
+    radius: "round",
+    header: "light",
+  },
+  {
+    key: "fresh",
+    name: { vi: "Năng động", en: "Fresh" },
+    note: {
+      vi: "Xanh ngọc, chữ hình học, góc tròn, header màu thương hiệu",
+      en: "Teal, geometric type, round corners, brand header",
+    },
+    primary: "#0f8b7f",
+    dark: "#0b3532",
+    font: "geometric",
+    radius: "round",
+    header: "brand",
+  },
+];
+
 /** a menu item as stored before WS-6 (no style): a dropdown */
 export function siteMenuItem(
   m: Partial<SiteMenuItem> & { label: Txt; href: string },
@@ -583,6 +667,8 @@ export interface SiteSettings {
   menuCta: SiteLink | null;
   /** WS-6: up to 3 floating buttons; none: no bar */
   ctaBar: SiteCtaBarItem[];
+  /** WS-7: the look (font of the headings, corners, header); colours stay in primary / dark */
+  theme: SiteTheme;
   footer: Txt;
   /** English pages on */
   english: boolean;

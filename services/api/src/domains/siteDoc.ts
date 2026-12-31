@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   SITE_BLOCK_KINDS,
   SITE_LIMITS as L,
+  DEFAULT_SITE_THEME,
   siteHrefOk,
   type SiteBlock,
   type SiteDoc,
@@ -384,6 +385,16 @@ export const SettingsBody = z
         .strict(),
       L.ctaBar,
     ).default([]),
+    // WS-7 (older clients send none: the default look)
+    theme: z
+      .object({
+        preset: z.string().max(40).nullable(),
+        font: z.enum(["system", "serif", "rounded", "geometric"]),
+        radius: z.enum(["square", "soft", "round"]),
+        header: z.enum(["light", "dark", "brand"]),
+      })
+      .strict()
+      .default(DEFAULT_SITE_THEME),
     footer: Txt(600),
     english: z.boolean(),
     live: z.boolean(),
@@ -402,6 +413,7 @@ export const DEFAULT_SETTINGS = (name: string): SiteSettings => ({
   menu: [],
   menuCta: null,
   ctaBar: [],
+  theme: DEFAULT_SITE_THEME,
   footer: { vi: "", en: "" },
   english: true,
   live: false,

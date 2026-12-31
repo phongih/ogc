@@ -2419,6 +2419,11 @@ export const platformApi = {
       `/v1/site/registrations/${encodeURIComponent(id)}`,
       undefined,
     ),
+  siteTemplateApply: (s: PlatformSession, key: string, body: { menu: boolean; style: boolean }) =>
+    result<
+      | { ok: true; pages: { id: string; slug: string }[]; homeId: string | null }
+      | { ok: false; reason: string }
+    >(s, "POST", `/v1/site/templates/${encodeURIComponent(key)}/apply`, body),
   siteCategories: (
     s: PlatformSession,
     categories: { id: string | null; slug: string; name: Txt }[],

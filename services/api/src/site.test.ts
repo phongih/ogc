@@ -932,7 +932,7 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     expect(html).toContain("Tham quan trường");
     expect(html).toContain('<ul class="sub">');
     // the bar: two buttons (one has no link), the body leaves room for it on phones
-    expect(html).toContain('<body class="has-cta">');
+    expect(html).toMatch(/<body class="[^"]*has-cta"/);
     expect(html.match(/<div class="ctabar"[^>]*>(.*?)<\/div>/)?.[1]?.match(/<a /g)).toHaveLength(2);
     // a writer cannot change the menu (WS-5)
     expect(
@@ -942,6 +942,75 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     ).toMatchObject({ ok: true });
     try {
       expect((await (await as(SAM))("PUT", "/v1/site", settings)).statusCode).toBe(403);
+    } finally {
+      await olivia("PUT", `/v1/access/staff/${SAM}/roles`, { roles: ["school_admin"] });
+    }
+  });
+
+  it("WS-7: templates come in as drafts with their links; menu, buttons and style are a publisher's", async () => {
+    const olivia = await as(OLIVIA);
+    expect((await olivia("POST", "/v1/site/templates/nope/apply", {})).statusCode).toBe(404);
+    // an address the template also uses: its page and the links to it move to -2
+    await olivia("POST", "/v1/site/pages", { slug: "tuyen-sinh", title: { vi: "Cũ", en: "" } });
+    const r = (
+      await olivia("POST", "/v1/site/templates/k12-bilingual/apply", { menu: true, style: true })
+    ).json() as { ok: boolean; pages: { id: string; slug: string }[] };
+    expect(r.ok).toBe(true);
+    expect(r.pages.map((p) => p.slug)).toEqual([
+      "trang-chu-2",
+      "gioi-thieu",
+      "hoc-thuat",
+      "tuyen-sinh-2",
+      "doi-song",
+      "lien-he",
+    ]);
+    const v = (await olivia("GET", "/v1/site")).json() as SiteView;
+    expect(v.settings.theme).toEqual({
+      preset: "modern",
+      font: "geometric",
+      radius: "soft",
+      header: "light",
+    });
+    expect(v.settings.primary).toBe("#2563eb");
+    expect(v.settings.menu.map((m) => m.style)).toEqual(["mega", "mega", "mega", "mega"]);
+    expect(JSON.stringify(v.settings.menu)).toContain('"page:tuyen-sinh-2"');
+    expect(JSON.stringify(v.settings.menu)).not.toContain('"page:tuyen-sinh"');
+    expect(v.settings.ctaBar.map((x) => x.icon)).toEqual(["chat", "apply", "visit"]);
+    for (const p of r.pages)
+      expect(v.pages.find((x) => x.id === p.id)).toMatchObject({ status: "draft", review: null });
+    // the enquiry form offers the school's courses; every page can be published as it is
+    const adm = (await olivia("GET", `/v1/site/pages/${r.pages[3]!.id}`)).json() as SitePage;
+    const f = adm.doc.blocks.find((b) => b.kind === "form");
+    expect(f && f.kind === "form" && f.interests.length).toBeGreaterThan(0);
+    for (const p of r.pages) {
+      const x = await (await as(SAM))("POST", `/v1/site/pages/${p.id}/submit`, {});
+      expect(x.json()).toMatchObject({ ok: true });
+      expect((await olivia("POST", `/v1/site/pages/${p.id}/approve`, {})).json()).toMatchObject({
+        ok: true,
+      });
+    }
+    // the look: classes on the page, the links followed
+    const html = (await pub("/s/nova-learning/tuyen-sinh-2")).body;
+    expect(html).toMatch(/<body class="f-geometric hd-light/);
+    expect(html).toContain("--rb:999px");
+    expect(html).toContain('href="/s/nova-learning/tuyen-sinh-2"');
+    // the other templates are valid too (pages only)
+    for (const k of ["ib-international", "language-centre", "preschool"])
+      expect((await olivia("POST", `/v1/site/templates/${k}/apply`, {})).json()).toMatchObject({
+        ok: true,
+      });
+    // a writer adds the pages, not the menu
+    expect(
+      (
+        await olivia("PUT", `/v1/access/staff/${SAM}/roles`, { roles: ["marketing_content"] })
+      ).json(),
+    ).toMatchObject({ ok: true });
+    try {
+      const sam = await as(SAM);
+      expect(
+        (await sam("POST", "/v1/site/templates/preschool/apply", { menu: true })).statusCode,
+      ).toBe(403);
+      expect((await sam("POST", "/v1/site/templates/preschool/apply", {})).statusCode).toBe(200);
     } finally {
       await olivia("PUT", `/v1/access/staff/${SAM}/roles`, { roles: ["school_admin"] });
     }
