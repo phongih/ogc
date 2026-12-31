@@ -556,7 +556,9 @@ export interface SiteCtaBarItem extends SiteLink {
   icon: SiteCtaIcon;
 }
 /** a menu item as stored before WS-6 (no style): a dropdown */
-export function siteMenuItem(m: Partial<SiteMenuItem> & { label: Txt; href: string }): SiteMenuItem {
+export function siteMenuItem(
+  m: Partial<SiteMenuItem> & { label: Txt; href: string },
+): SiteMenuItem {
   return {
     label: m.label,
     href: m.href,
