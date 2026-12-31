@@ -173,3 +173,78 @@ describe("Website · Menu (WS-6)", () => {
     expect(screen.getByRole("button", { name: /Thêm mục menu/ }).matches(":disabled")).toBe(true);
   });
 });
+
+describe("Website · Templates and style (WS-7)", () => {
+  const T = (vi: string, en = "") => ({ vi, en });
+  const settings = {
+    name: T("Nova"),
+    tagline: T(""),
+    primary: null,
+    dark: null,
+    contact: { address: T(""), phone: "", email: "", zalo: "" },
+    social: { facebook: "", youtube: "", zalo: "", instagram: "", tiktok: "" },
+    seo: { description: T(""), image: null },
+    homeId: null,
+    menu: [],
+    menuCta: null,
+    ctaBar: [],
+    theme: { preset: null, font: "system", radius: "soft", header: "light" },
+    footer: T(""),
+    english: true,
+    live: true,
+  };
+  const view = (canPublish: boolean) =>
+    ({ ...site, settings, pages: [], canPublish, canEdit: true }) as unknown as SiteView;
+  const mount = () =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website?tab=templates"]}>
+            <WebsitePage />
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+  it("a publisher adds a template with its menu and style, then switches the style", async () => {
+    vi.spyOn(platformApi, "site").mockResolvedValue(view(true));
+    const apply = vi
+      .spyOn(platformApi, "siteTemplateApply")
+      .mockResolvedValue({ ok: true, pages: [{ id: "a", slug: "trang-chu" }], homeId: "a" });
+    const save = vi.spyOn(platformApi, "siteSave").mockResolvedValue({ ok: true });
+    mount();
+    const u = userEvent.setup();
+    await u.click((await screen.findAllByRole("button", { name: "Dùng mẫu này" }))[0]!);
+    expect(screen.getByRole("checkbox", { name: /Thay luôn menu/ })).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: "Tạo 6 trang nháp" }));
+    expect(apply).toHaveBeenCalledWith(expect.anything(), "k12-bilingual", {
+      menu: true,
+      style: true,
+    });
+    expect(await screen.findByText(/Đã tạo 1 trang nháp/)).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: /Học thuật/ }));
+    await u.click(screen.getByRole("button", { name: "Lưu phong cách" }));
+    expect(save.mock.calls[0]![1]).toMatchObject({
+      primary: "#1f4e8c",
+      dark: "#0d2240",
+      theme: { preset: "academic", font: "serif", radius: "square", header: "dark" },
+      menu: [],
+    });
+  });
+  it("a writer adds pages only and reads the style", async () => {
+    vi.spyOn(platformApi, "site").mockResolvedValue(view(false));
+    const apply = vi
+      .spyOn(platformApi, "siteTemplateApply")
+      .mockResolvedValue({ ok: true, pages: [], homeId: null });
+    mount();
+    const u = userEvent.setup();
+    await u.click((await screen.findAllByRole("button", { name: "Dùng mẫu này" }))[3]!);
+    expect(screen.queryByRole("checkbox", { name: /Thay luôn menu/ })).toBeNull();
+    await u.click(screen.getByRole("button", { name: "Tạo 5 trang nháp" }));
+    expect(apply).toHaveBeenCalledWith(expect.anything(), "preschool", {
+      menu: false,
+      style: false,
+    });
+    expect(screen.queryByRole("button", { name: "Lưu phong cách" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Học thuật/ }).matches(":disabled")).toBe(true);
+  });
+});

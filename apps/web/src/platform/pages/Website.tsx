@@ -31,6 +31,7 @@ import {
   TxtField,
 } from "./websiteFields";
 import { CtaBarFields, MenuItemFields, newMenuItem } from "./websiteMenu";
+import { TemplatesTab } from "./websiteTemplates";
 
 const slugify = (s: string) =>
   s
@@ -49,8 +50,9 @@ export function WebsitePage() {
   const q = useQuery({ queryKey: ["site"], queryFn: () => platformApi.site(s) });
   const [sp, setSp] = useSearchParams();
   const tab =
-    (["pages", "news", "events", "menu", "settings"] as const).find((k) => k === sp.get("tab")) ??
-    "pages";
+    (["pages", "news", "events", "templates", "menu", "settings"] as const).find(
+      (k) => k === sp.get("tab"),
+    ) ?? "pages";
   const setTab = (k: string) => setSp(k === "pages" ? {} : { tab: k }, { replace: true });
   const v = q.data;
   if (q.isLoading) return <Spinner label="Loading" />;
@@ -129,6 +131,7 @@ export function WebsitePage() {
               ["pages", "Pages"],
               ["news", "News"],
               ["events", "Events"],
+              ["templates", "Templates and style"],
               ["menu", "Menu and footer"],
               ["settings", "Settings"],
             ] as const
@@ -163,6 +166,8 @@ export function WebsitePage() {
         <News v={v} />
       ) : tab === "events" ? (
         <Events v={v} />
+      ) : tab === "templates" ? (
+        <TemplatesTab v={v} />
       ) : (
         <SettingsForm key={tab} v={v} part={tab} />
       )}

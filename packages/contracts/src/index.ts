@@ -61,3 +61,4 @@ export * from "./attendanceIntel.js";
 export * from "./portfolio.js";
 export * from "./ibManager.js";
 export * from "./site.js";
+export * from "./siteTemplates.js";
