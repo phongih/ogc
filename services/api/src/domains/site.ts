@@ -17,6 +17,7 @@ import { z } from "zod";
 import {
   authorize,
   siteBlockIssue,
+  siteMenuItem,
   SITE_LIMITS,
   inLang,
   SITE_EVENT_CONSENT,
@@ -170,7 +171,12 @@ const statusOf = (r: { version: number | null; changed: boolean }) =>
 
 async function settingsOf(tx: TenantTx, fallbackName: string): Promise<SiteSettings> {
   const r = await tx.selectFrom("site").select("settings").executeTakeFirst();
-  return { ...DEFAULT_SETTINGS(fallbackName), ...((r?.settings ?? {}) as Partial<SiteSettings>) };
+  const v = {
+    ...DEFAULT_SETTINGS(fallbackName),
+    ...((r?.settings ?? {}) as Partial<SiteSettings>),
+  };
+  // WS-6: items saved before mega menus are dropdowns
+  return { ...v, menu: v.menu.map(siteMenuItem), ctaBar: v.ctaBar ?? [] };
 }
 async function orgName(tx: TenantTx): Promise<{ slug: string | null; name: string }> {
   const r = await sql<{ slug: string; name: string }>`

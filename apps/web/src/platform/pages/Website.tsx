@@ -30,6 +30,7 @@ import {
   PlainField,
   TxtField,
 } from "./websiteFields";
+import { CtaBarFields, MenuItemFields, newMenuItem } from "./websiteMenu";
 
 const slugify = (s: string) =>
   s
@@ -545,51 +546,17 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
                   <h3 className="font-semibold">{t("Menu")}</h3>
                   <p className="text-xs text-muted">
                     {t(
-                      "Items at the top of every page; an item may open a short list. Links to pages that are not published are left out.",
+                      "Items at the top of every page (4 to 6 read best). Each opens a short list, or a mega menu with columns and a featured card; on phones they fold into an accordion. Links to pages that are not published are left out.",
                     )}
                   </p>
                   <div className="mt-2">
                     <ItemList
                       items={d.menu}
                       max={SITE_LIMITS.menu}
-                      make={() => ({ label: txt(), href: "", children: [] })}
+                      make={newMenuItem}
                       onChange={(menu) => edit((x) => ({ ...x, menu }))}
                       addLabel="Add a menu item"
-                      render={(m, setM) => (
-                        <>
-                          <TxtField
-                            label="Label"
-                            value={m.label}
-                            max={60}
-                            onChange={(label) => setM({ ...m, label })}
-                          />
-                          <LinkField value={m.href} onChange={(href) => setM({ ...m, href })} />
-                          <div className="sm:col-span-2">
-                            <p className="text-xs text-muted">{t("Under it")}</p>
-                            <ItemList
-                              items={m.children}
-                              max={SITE_LIMITS.menuChildren}
-                              make={() => ({ label: txt(), href: "" })}
-                              onChange={(children) => setM({ ...m, children })}
-                              addLabel="Add an item under it"
-                              render={(k, setK) => (
-                                <>
-                                  <TxtField
-                                    label="Label"
-                                    value={k.label}
-                                    max={60}
-                                    onChange={(label) => setK({ ...k, label })}
-                                  />
-                                  <LinkField
-                                    value={k.href}
-                                    onChange={(href) => setK({ ...k, href })}
-                                  />
-                                </>
-                              )}
-                            />
-                          </div>
-                        </>
-                      )}
+                      render={(m, setM) => <MenuItemFields m={m} setM={setM} />}
                     />
                   </div>
                 </Card>
@@ -632,6 +599,20 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
                       + {t("Add a button (e.g. Enquire)")}
                     </button>
                   )}
+                </Card>
+                <Card>
+                  <h3 className="font-semibold">{t("Floating action buttons")}</h3>
+                  <p className="text-xs text-muted">
+                    {t(
+                      "Up to 3 buttons that stay in view: on the right on a computer, along the bottom on a phone (e.g. Enquire, Apply, Visit).",
+                    )}
+                  </p>
+                  <div className="mt-2">
+                    <CtaBarFields
+                      items={d.ctaBar}
+                      onChange={(ctaBar) => edit((x) => ({ ...x, ctaBar }))}
+                    />
+                  </div>
                 </Card>
                 <Card>
                   <h3 className="font-semibold">{t("Footer")}</h3>

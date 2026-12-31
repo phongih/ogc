@@ -107,3 +107,69 @@ describe("Website · Events", () => {
     expect(screen.getByText("Học sinh B")).toBeTruthy();
   });
 });
+
+describe("Website · Menu (WS-6)", () => {
+  const T = (vi: string, en = "") => ({ vi, en });
+  const settings = {
+    name: T("Nova"),
+    tagline: T(""),
+    primary: null,
+    dark: null,
+    contact: { address: T(""), phone: "", email: "", zalo: "" },
+    social: { facebook: "", youtube: "", zalo: "", instagram: "", tiktok: "" },
+    seo: { description: T(""), image: null },
+    homeId: null,
+    menu: [],
+    menuCta: null,
+    ctaBar: [],
+    footer: T(""),
+    english: true,
+    live: true,
+  };
+  const view = (canPublish: boolean) =>
+    ({ ...site, settings, pages: [], canPublish, canEdit: true }) as unknown as SiteView;
+  const mount = () =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website?tab=menu"]}>
+            <WebsitePage />
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+  it("a publisher makes a mega menu with columns, a featured card and the action bar", async () => {
+    vi.spyOn(platformApi, "site").mockResolvedValue(view(true));
+    const save = vi.spyOn(platformApi, "siteSave").mockResolvedValue({ ok: true });
+    mount();
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: /Thêm mục menu/ }));
+    await u.type(screen.getAllByRole("textbox", { name: /^Tên/ })[0]!, "Học thuật");
+    await u.click(screen.getByRole("button", { name: "Mega menu" }));
+    expect(screen.getAllByRole("textbox", { name: /Tiêu đề cột/ })).toHaveLength(2);
+    await u.type(screen.getAllByRole("textbox", { name: /Tiêu đề cột/ })[0]!, "Chương trình");
+    await u.selectOptions(screen.getByRole("combobox", { name: "Thẻ nổi bật bên phải" }), "news");
+    await u.click(screen.getByRole("button", { name: /Thêm nút$/ }));
+    await u.click(screen.getByRole("button", { name: "Lưu" }));
+    const sent = save.mock.calls[0]![1];
+    expect(sent.menu[0]).toMatchObject({
+      label: { vi: "Học thuật" },
+      style: "mega",
+      feature: { kind: "news" },
+    });
+    expect(sent.menu[0]!.columns).toHaveLength(2);
+    expect(sent.menu[0]!.columns[0]!.title.vi).toBe("Chương trình");
+    expect(sent.ctaBar).toEqual([
+      { label: { vi: "Tư vấn", en: "Enquire" }, href: "", icon: "chat" },
+    ]);
+  });
+  it("a writer only reads the menu", async () => {
+    vi.spyOn(platformApi, "site").mockResolvedValue(view(false));
+    mount();
+    expect(
+      await screen.findByText("Chỉ người có quyền Duyệt & công bố website mới đổi được phần này."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Thêm mục menu/ }).matches(":disabled")).toBe(true);
+  });
+});
