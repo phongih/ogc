@@ -69,6 +69,8 @@ import { PlatformEnginePage } from "./pages/EnginePage";
 import { PlatformGrowthPage, PlatformJoinPage, PlatformReferralsPage } from "./pages/GrowthPage";
 import { ShowcaseCoursePage, ShowcaseHomePage } from "./showcase";
 import { BrandPage, MyPublicProfilePage, ShowcaseBrandPage } from "./brand";
+import { WebsitePage } from "./pages/Website";
+import { WebsiteEditor } from "./pages/WebsiteEditor";
 import { PlatformMyRewardsPage, PlatformRewardsSettingsPage } from "./rewards";
 import {
   PlatformClassLessonPage,
@@ -180,6 +182,22 @@ export function App({ basename, mini }: { basename?: string; mini?: MiniAppHost 
                       element={
                         <Protected>
                           <PlatformRewardsSettingsPage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/website"
+                      element={
+                        <Protected>
+                          <WebsitePage />
+                        </Protected>
+                      }
+                    />
+                    <Route
+                      path="/website/pages/:id"
+                      element={
+                        <Protected>
+                          <WebsiteEditor />
                         </Protected>
                       }
                     />

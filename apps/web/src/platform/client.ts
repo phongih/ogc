@@ -52,6 +52,12 @@ import type {
   K12ScenarioInput,
   K12ScenarioSummary,
   K12HiringView,
+  SiteImage,
+  SitePage,
+  SitePageInput,
+  SiteSettings,
+  SiteView,
+  Txt,
   K12PositionView,
   IbAssignResult,
   IbManagerView,
@@ -2388,6 +2394,52 @@ export const platformApi = {
       "DELETE",
       `/v1/workforce/k12/scenarios/${encodeURIComponent(id)}`,
       undefined,
+    ),
+  // WS-1: the school website
+  site: (s: PlatformSession) => read<SiteView>(s, "/v1/site"),
+  siteSave: (s: PlatformSession, settings: SiteSettings) =>
+    result<{ ok: true } | { ok: false; reason: string }>(s, "PUT", "/v1/site", settings),
+  sitePage: (s: PlatformSession, id: string) =>
+    read<SitePage>(s, `/v1/site/pages/${encodeURIComponent(id)}`),
+  sitePageCreate: (s: PlatformSession, body: { slug: string; title: Txt; copyOf?: string }) =>
+    result<{ ok: true; id: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      "/v1/site/pages",
+      body,
+    ),
+  sitePageSave: (s: PlatformSession, id: string, body: SitePageInput) =>
+    result<{ ok: true; rev: number } | { ok: false; reason: string }>(
+      s,
+      "PUT",
+      `/v1/site/pages/${encodeURIComponent(id)}`,
+      body,
+    ),
+  sitePageStep: (
+    s: PlatformSession,
+    id: string,
+    step: "publish" | "unpublish" | "restore" | "preview",
+    body: object = {},
+  ) =>
+    result<{ ok: true; version?: number; url?: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/site/pages/${encodeURIComponent(id)}/${step}`,
+      body,
+    ),
+  sitePageDelete: (s: PlatformSession, id: string) =>
+    result<{ ok: true } | { ok: false; reason: string }>(
+      s,
+      "DELETE",
+      `/v1/site/pages/${encodeURIComponent(id)}`,
+      undefined,
+    ),
+  siteUnsplash: (s: PlatformSession, photoId: string) =>
+    result<{ ok: true; image: SiteImage; alt: string | null } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/site/unsplash/${encodeURIComponent(photoId)}`,
+      {},
     ),
   // WF-2c: hiring
   k12Hiring: (s: PlatformSession) => read<K12HiringView>(s, "/v1/workforce/k12/hiring"),

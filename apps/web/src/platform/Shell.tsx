@@ -70,6 +70,7 @@ const STAFF_PAGE_NEEDS: Record<string, string[]> = {
   "/workforce": ["workforce:manage"],
   "/engine": ["engine:manage"],
   "/brand": ["brand:manage"],
+  "/website": ["brand:manage"],
   "/zalo-notify": ["students:view"],
 };
 function narrowStaff(groups: NavGroup[], allowed: string[]): NavGroup[] {
@@ -192,6 +193,7 @@ function schoolNav(s: NavSession): NavGroup[] {
           { to: "/workforce", label: "Workforce" },
           { to: "/engine", label: "Engine" },
           { to: "/brand", label: "Brand" },
+          { to: "/website", label: "Website" },
           { to: "/zalo-notify", label: "Zalo reminders" },
         ],
       },

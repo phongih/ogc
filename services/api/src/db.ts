@@ -1278,6 +1278,43 @@ export interface K12LoadExceptionTable {
   set_name: string;
   set_at: Date;
 }
+/** WS-1: the school's website */
+export interface SiteTable {
+  org_id: string;
+  settings: unknown;
+  updated_by: string;
+  updated_name: string;
+  updated_at: Date;
+}
+export interface SitePageTable {
+  org_id: string;
+  id: string;
+  slug: string;
+  title: unknown;
+  description: unknown;
+  share_image: unknown;
+  doc: unknown;
+  rev: Generated<number>;
+  version: number | null;
+  changed: Generated<boolean>;
+  created_at: Date;
+  updated_by: string;
+  updated_name: string;
+  updated_at: Date;
+}
+export interface SitePageVersionTable {
+  org_id: string;
+  page_id: string;
+  version: number;
+  slug: string;
+  title: unknown;
+  description: unknown;
+  share_image: unknown;
+  doc: unknown;
+  published_by: string;
+  published_name: string;
+  published_at: Date;
+}
 /** WF-2b: next year's plan */
 export interface K12WfScenarioTable {
   org_id: string;
@@ -2306,6 +2343,9 @@ export interface DB {
   k12_duty_item: K12DutyItemTable;
   k12_load_exception: K12LoadExceptionTable;
   k12_wf_scenario: K12WfScenarioTable;
+  site: SiteTable;
+  site_page: SitePageTable;
+  site_page_version: SitePageVersionTable;
   k12_wf_position: K12WfPositionTable;
   k12_wf_candidate: K12WfCandidateTable;
   k12_wf_candidate_event: K12WfCandidateEventTable;
