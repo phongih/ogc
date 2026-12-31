@@ -38,6 +38,7 @@ import {
   PlainField,
   TxtField,
 } from "./websiteFields";
+import { RichTextBlock } from "./websiteRich";
 
 const GROUPS: [SiteBlockGroup, string][] = [
   ["basic", "Basic"],
@@ -931,7 +932,7 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
         value={value}
         onChange={(e) => set("align", e.target.value)}
       >
-        <option value="left">{t("Left")}</option>
+        <option value="left">{t("Left side")}</option>
         <option value="center">{t("Centre")}</option>
       </select>
     </label>
@@ -960,15 +961,7 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
     case "text":
       return (
         <div className="space-y-2">
-          <TxtField
-            label="Text"
-            value={b.text}
-            long
-            rows={7}
-            max={4000}
-            onChange={(v) => set("text", v)}
-            hint={SITE_BLOCKS.text.hint}
-          />
+          <RichTextBlock b={b} onChange={onChange} />
           <Align value={b.align} />
         </div>
       );
@@ -1073,7 +1066,7 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
                 value={b.side}
                 onChange={(e) => set("side", e.target.value)}
               >
-                <option value="left">{t("Left")}</option>
+                <option value="left">{t("Left side")}</option>
                 <option value="right">{t("Right")}</option>
               </select>
             </label>

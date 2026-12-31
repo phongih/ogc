@@ -386,3 +386,51 @@ body {
     background: #fff !important;
   }
 }
+
+/* WS-8: the website's long-text editor (Tiptap) */
+.site-rich h2 {
+  font-size: 1.3em;
+  font-weight: 700;
+  margin: 0.9em 0 0.35em;
+}
+.site-rich h3 {
+  font-size: 1.12em;
+  font-weight: 700;
+  margin: 0.8em 0 0.3em;
+}
+.site-rich p {
+  margin: 0 0 0.6em;
+}
+.site-rich ul {
+  list-style: disc;
+  padding-left: 1.4em;
+  margin: 0 0 0.6em;
+}
+.site-rich ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+  margin: 0 0 0.6em;
+}
+.site-rich li > p {
+  margin: 0 0 0.2em;
+}
+.site-rich blockquote {
+  border-left: 3px solid var(--ogc-brand);
+  padding-left: 0.9em;
+  margin: 0.6em 0;
+  opacity: 0.85;
+}
+.site-rich a {
+  color: var(--ogc-brand);
+  text-decoration: underline;
+}
+.site-rich > :first-child {
+  margin-top: 0;
+}
+.site-rich p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #9aa3b5;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}

@@ -21,6 +21,10 @@ import {
   type SiteLang,
   type SiteLink,
   type SiteCtaIcon,
+  type SiteRich,
+  type RichBlock,
+  type RichInline,
+  richIn,
   type SiteRadius,
   DEFAULT_SITE_THEME,
   type SiteMenuFeature,
@@ -169,6 +173,50 @@ export function markup(c: RenderCtx, t: Txt | null | undefined): string {
     .join("");
 }
 const has = (c: RenderCtx, t: Txt | null | undefined) => !!inLang(t, c.lang).trim();
+
+/** WS-8: a Tiptap document as HTML — every node and mark is known, every text escaped, links go
+ *  through the site's own link rules (page:, news:, https…), pictures through the site's images */
+function rich(c: RenderCtx, d: SiteRich): string {
+  const inl = (xs: RichInline[] | undefined) =>
+    (xs ?? [])
+      .map((x) => {
+        if (x.type === "hardBreak") return "<br>";
+        let h = esc(x.text);
+        const ms = x.marks ?? [];
+        if (ms.some((m) => m.type === "underline")) h = `<u>${h}</u>`;
+        if (ms.some((m) => m.type === "italic")) h = `<em>${h}</em>`;
+        if (ms.some((m) => m.type === "bold")) h = `<strong>${h}</strong>`;
+        const link = ms.find((m) => m.type === "link");
+        return link && link.type === "link" ? a(c, link.attrs.href, h) : h;
+      })
+      .join("");
+  const blocks = (bs: RichBlock[]): string =>
+    bs
+      .map((b) => {
+        switch (b.type) {
+          case "paragraph": {
+            const h = inl(b.content);
+            return h ? `<p>${h}</p>` : "";
+          }
+          case "heading": {
+            const h = inl(b.content);
+            return h ? `<h${b.attrs.level}>${h}</h${b.attrs.level}>` : "";
+          }
+          case "bulletList":
+            return `<ul>${b.content.map((li) => `<li>${blocks(li.content)}</li>`).join("")}</ul>`;
+          case "orderedList": {
+            const st = b.attrs?.start ?? 1;
+            return `<ol${st !== 1 ? ` start="${Math.trunc(st)}"` : ""}>${b.content.map((li) => `<li>${blocks(li.content)}</li>`).join("")}</ol>`;
+          }
+          case "blockquote":
+            return `<blockquote>${blocks(b.content)}</blockquote>`;
+          case "image":
+            return `<figure>${img(c, b.attrs.image, b.attrs.alt)}${credit(c, b.attrs.image)}</figure>`;
+        }
+      })
+      .join("");
+  return blocks(d.content);
+}
 const h2 = (c: RenderCtx, t: Txt) => (has(c, t) ? `<h2 class="sec-title">${T(c, t)}</h2>` : "");
 const btn = (c: RenderCtx, l: SiteLink | null, cls = "btn") =>
   l && has(c, l.label) && href(c, l.href) ? a(c, l.href, T(c, l.label), cls) : "";
@@ -179,10 +227,14 @@ function block(c: RenderCtx, b: SiteBlock): string {
       return has(c, b.text)
         ? `<h${b.level} class="h${b.level} ${b.align === "center" ? "center" : ""}">${T(c, b.text)}</h${b.level}>`
         : "";
-    case "text":
+    case "text": {
+      const r = richIn(b, c.lang);
+      if (r)
+        return `<div class="prose ${b.align === "center" ? "center" : ""}">${rich(c, r)}</div>`;
       return has(c, b.text)
         ? `<div class="prose ${b.align === "center" ? "center" : ""}">${markup(c, b.text)}</div>`
         : "";
+    }
     case "callout":
       return has(c, b.title) || has(c, b.text)
         ? `<aside class="callout ${b.tone}">${has(c, b.title) ? `<strong>${T(c, b.title)}</strong>` : ""}${markup(c, b.text)}</aside>`
@@ -452,6 +504,10 @@ section.bg-white+section.bg-white{padding-top:0}
 h1,h2,h3{line-height:1.25;color:inherit}.h2,.sec-title{font-size:30px;margin:0 0 18px}.h3{font-size:22px;margin:0 0 12px}
 .center{text-align:center}.prose p{margin:0 0 12px}.prose ul{margin:0 0 12px;padding-left:22px}
 .prose{max-width:760px}.prose.center{margin:0 auto}
+.prose h2{font-size:26px;margin:26px 0 10px}.prose h3{font-size:20px;margin:20px 0 8px}.prose>:first-child{margin-top:0}
+.prose ol{margin:0 0 12px;padding-left:24px}.prose li>p{margin:0 0 4px}.prose li>ul,.prose li>ol{margin:4px 0}
+.prose blockquote{margin:16px 0;padding:6px 0 6px 18px;border-left:4px solid var(--p);color:#3b4458;font-size:18px}.prose blockquote p:last-child{margin:0}
+.prose figure{margin:18px 0}.prose figure img{width:100%}
 .callout{border-left:4px solid var(--p);background:#f2f6ff;padding:14px 18px;border-radius:10px;color:#1d2433}.callout.tip{border-color:#2fb344;background:#effaf1}.callout.warning{border-color:#f2a600;background:#fff8e6}
 hr{border:0;border-top:1px solid #e3e7ef;margin:8px 0}
 figure{margin:0}figure img{border-radius:var(--ri)}figure.wide img{width:100%}figcaption{font-size:14px;color:#6b7385;margin-top:6px}

@@ -1015,4 +1015,156 @@ describe.skipIf(!hasPg)("api — the school website", () => {
       await olivia("PUT", `/v1/access/staff/${SAM}/roles`, { roles: ["school_admin"] });
     }
   });
+
+  it("WS-8: long text as Tiptap JSON — only known nodes, attributes dropped, HTML rendered by the server", async () => {
+    const olivia = await as(OLIVIA);
+    const img = (
+      await olivia("POST", "/v1/media/images", {
+        dataUrl: `data:image/png;base64,${PNG.toString("base64")}`,
+      })
+    ).json() as { id: string };
+    const made = (
+      await olivia("POST", "/v1/site/pages", {
+        slug: "bai-tiptap",
+        title: { vi: "Bài Tiptap", en: "" },
+        kind: "post",
+      })
+    ).json() as { id: string };
+    const p0 = (await olivia("GET", `/v1/site/pages/${made.id}`)).json() as SitePage;
+    // a new post starts with its text block
+    expect(p0.doc.blocks.map((b) => b.kind)).toEqual(["text"]);
+    const vi = {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 2, textAlign: "left" },
+          content: [{ type: "text", text: "Mở đầu" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Đậm", marks: [{ type: "bold" }] },
+            { type: "text", text: " và " },
+            {
+              type: "text",
+              text: "link",
+              marks: [
+                {
+                  type: "link",
+                  attrs: { href: "https://example.org", target: "_blank", class: "x" },
+                },
+                { type: "underline" },
+              ],
+            },
+            { type: "hardBreak" },
+            { type: "text", text: "<script>alert(1)</script>" },
+          ],
+        },
+        {
+          type: "orderedList",
+          attrs: { start: 1, type: null },
+          content: [
+            {
+              type: "listItem",
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Một" }] }],
+            },
+            {
+              type: "listItem",
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Hai" }] }],
+            },
+          ],
+        },
+        {
+          type: "blockquote",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Trích dẫn" }] }],
+        },
+        {
+          type: "image",
+          attrs: { image: { kind: "media", id: img.id }, alt: "Sân trường", title: null },
+        },
+      ],
+    };
+    const body = (doc: unknown, extra: object = {}) => ({
+      slug: p0.slug,
+      title: p0.title,
+      description: p0.description,
+      shareImage: null,
+      categoryId: null,
+      postDate: null,
+      cover: null,
+      excerpt: p0.excerpt,
+      pinned: false,
+      rev: p0.rev,
+      doc: {
+        v: 1,
+        blocks: [
+          {
+            id: "body",
+            kind: "text",
+            align: "left",
+            text: { vi: "Mở đầu Đậm và link", en: "" },
+            rich: { vi: doc, en: null },
+            ...extra,
+          },
+        ],
+      },
+    });
+    // refused: raw HTML nodes, unsafe links, a heading level outside H2/H3
+    const bad = async (doc: unknown) =>
+      (await olivia("PUT", `/v1/site/pages/${made.id}`, body(doc))).json();
+    expect(await bad({ type: "doc", content: [{ type: "html", html: "<b>x</b>" }] })).toMatchObject(
+      {
+        reason: "invalid_text",
+      },
+    );
+    expect(
+      await bad({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "x",
+                marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toMatchObject({ reason: "invalid_text" });
+    expect(
+      await bad({ type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [] }] }),
+    ).toMatchObject({ reason: "invalid_text" });
+    // too deep (nested quotes)
+    let deep: unknown = { type: "paragraph", content: [{ type: "text", text: "x" }] };
+    for (let k = 0; k < 10; k++) deep = { type: "blockquote", content: [deep] };
+    expect(await bad({ type: "doc", content: [deep] })).toMatchObject({ reason: "invalid_text" });
+    expect((await olivia("PUT", `/v1/site/pages/${made.id}`, body(vi))).statusCode).toBe(200);
+    // stored clean: only the attributes the schema knows
+    const p1 = (await olivia("GET", `/v1/site/pages/${made.id}`)).json() as SitePage;
+    const stored = JSON.stringify(p1.doc);
+    expect(stored).not.toContain("_blank");
+    expect(stored).not.toContain("textAlign");
+    expect(stored).not.toContain('"title":null');
+    expect(stored).toContain('"href":"https://example.org"');
+    expect((await publish(made.id)).statusCode).toBe(200);
+    const html = (await pub("/s/nova-learning/tin-tuc/bai-tiptap")).body;
+    expect(html).toContain("<h2>Mở đầu</h2>");
+    expect(html).toContain("<strong>Đậm</strong>");
+    expect(html).toContain(
+      '<a href="https://example.org" target="_blank" rel="noopener noreferrer"><u>link</u></a>',
+    );
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html).toContain("<ol><li><p>Một</p></li><li><p>Hai</p></li></ol>");
+    expect(html).toContain("<blockquote><p>Trích dẫn</p></blockquote>");
+    expect(html).toContain(`<figure><img src="/s/nova-learning/_img/${img.id}" alt="Sân trường"`);
+    // the picture is served because the published text uses it
+    expect((await pub(`/s/nova-learning/_img/${img.id}`)).statusCode).toBe(200);
+    // English: no English document and no English text → the Vietnamese one
+    expect((await pub("/s/nova-learning/en/news/bai-tiptap")).body).toContain("<h2>Mở đầu</h2>");
+  });
 });

@@ -9,6 +9,9 @@ import {
   SITE_LIMITS as L,
   DEFAULT_SITE_THEME,
   siteHrefOk,
+  SITE_RICH_LIMITS,
+  type RichBlock,
+  type RichListItem,
   type SiteBlock,
   type SiteDoc,
   type SiteImage,
@@ -75,6 +78,91 @@ const base = {
 const list = <T extends z.ZodTypeAny>(t: T, max: number = L.items) => z.array(t).max(max);
 const align = z.enum(["left", "center"]);
 
+// ── WS-8: Tiptap (ProseMirror) documents — a closed set of nodes and marks; unknown attributes
+// (a link's target / rel / class, a list's type…) are dropped, unknown nodes refused ─────────
+const RichHref = z
+  .string()
+  .max(500)
+  .refine((h) => siteHrefOk(h));
+const RichMarkZ = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("bold") }).strip(),
+  z.object({ type: z.literal("italic") }).strip(),
+  z.object({ type: z.literal("underline") }).strip(),
+  z.object({ type: z.literal("link"), attrs: z.object({ href: RichHref }).strip() }).strip(),
+]);
+const RichInlineZ = z.union([
+  z
+    .object({
+      type: z.literal("text"),
+      text: z.string().min(1).max(5000),
+      marks: z.array(RichMarkZ).max(4).optional(),
+    })
+    .strip(),
+  z.object({ type: z.literal("hardBreak") }).strip(),
+]);
+const inlines = z.array(RichInlineZ).max(500).optional();
+const RichBlockZ: z.ZodType<RichBlock> = z.lazy(() =>
+  z.union([
+    z.object({ type: z.literal("paragraph"), content: inlines }).strip(),
+    z
+      .object({
+        type: z.literal("heading"),
+        attrs: z.object({ level: z.union([z.literal(2), z.literal(3)]) }).strip(),
+        content: inlines,
+      })
+      .strip(),
+    z
+      .object({ type: z.literal("bulletList"), content: z.array(RichItemZ).min(1).max(100) })
+      .strip(),
+    z
+      .object({
+        type: z.literal("orderedList"),
+        attrs: z
+          .object({ start: z.number().int().min(0).max(10000) })
+          .strip()
+          .optional(),
+        content: z.array(RichItemZ).min(1).max(100),
+      })
+      .strip(),
+    z
+      .object({ type: z.literal("blockquote"), content: z.array(RichBlockZ).min(1).max(50) })
+      .strip(),
+    z
+      .object({
+        type: z.literal("image"),
+        attrs: z.object({ image: Image, alt: z.string().max(200).default("") }).strip(),
+      })
+      .strip(),
+  ]),
+) as z.ZodType<RichBlock>;
+const RichItemZ: z.ZodType<RichListItem> = z.lazy(() =>
+  z.object({ type: z.literal("listItem"), content: z.array(RichBlockZ).min(1).max(20) }).strip(),
+) as z.ZodType<RichListItem>;
+/** a whole document, with the size limits (nodes, text, depth) */
+export const RichDoc = z
+  .object({ type: z.literal("doc"), content: z.array(RichBlockZ).max(400) })
+  .strip()
+  .superRefine((d, ctx) => {
+    let nodes = 0;
+    let chars = 0;
+    let deep = 0;
+    const walk = (v: unknown, depth: number) => {
+      if (!v || typeof v !== "object") return;
+      const o = v as { content?: unknown[]; text?: string };
+      nodes++;
+      deep = Math.max(deep, depth);
+      if (typeof o.text === "string") chars += o.text.length;
+      for (const x of o.content ?? []) walk(x, depth + 1);
+    };
+    walk(d, 0);
+    if (
+      nodes > SITE_RICH_LIMITS.nodes ||
+      chars > SITE_RICH_LIMITS.text ||
+      deep > SITE_RICH_LIMITS.depth + 2
+    )
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "too_large" });
+  });
+
 const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
   heading: z
     .object({
@@ -85,7 +173,15 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
       align,
     })
     .strict(),
-  text: z.object({ ...base, kind: z.literal("text"), text: Txt(L.long), align }).strict(),
+  text: z
+    .object({
+      ...base,
+      kind: z.literal("text"),
+      text: Txt(L.long),
+      align,
+      rich: z.object({ vi: RichDoc.nullable(), en: RichDoc.nullable() }).strict().optional(),
+    })
+    .strict(),
   callout: z
     .object({
       ...base,
