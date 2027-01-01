@@ -25,8 +25,9 @@
 # school's site for a verified name only. /v1/public/site/ (forms) and /v1/public/showcase/ (logo)
 # go to the API as they are.
 #
-# Install once (and again after a change of this file):
-#   sudo bash -c 'git -C /opt/ogc/src fetch -q origin main && git -C /opt/ogc/src show origin/main:ops/site/add-domain.sh > /usr/local/sbin/ogc-add-domain && chmod 755 /usr/local/sbin/ogc-add-domain'
+# Install once (and again after a change of this file), as the user who deploys (git reaches
+# GitHub with that user's SSH settings; only writing the file needs sudo):
+#   git -C /opt/ogc/src fetch -q origin main && git -C /opt/ogc/src show origin/main:ops/site/add-domain.sh | sudo tee /usr/local/sbin/ogc-add-domain >/dev/null && sudo chmod 755 /usr/local/sbin/ogc-add-domain
 #
 # Env (tests, other layouts): OGC_NGINX (/etc/nginx), OGC_LE (/etc/letsencrypt), OGC_ACME_ROOT
 # (/var/www/ogc-acme), OGC_API_UPSTREAM (read from the ogc-platform site), OGC_SITE_IPS (this
@@ -240,8 +241,14 @@ certbot "${args[@]}" || die "certbot could not get the certificate (DNS not poin
 put with_https
 say "https ready for $SERVER_NAMES (certificate $NAME; renewals reload nginx)"
 if [[ "${OGC_SKIP_LIVE_CHECK:-0}" != 1 ]]; then
+  # `systemctl reload` returns before nginx's new workers take the new file: ask a few times
   for h in "${HOSTS[@]}"; do
-    got="$(curl -fsS --max-time 8 --resolve "$h:443:127.0.0.1" "https://$h/.well-known/ogc-site" 2>/dev/null || true)"
+    got=""
+    for _ in 1 2 3 4 5 6; do
+      got="$(curl -fsS --max-time 8 --resolve "$h:443:127.0.0.1" "https://$h/.well-known/ogc-site" 2>/dev/null || true)"
+      [[ "$got" == "ogc-site "* ]] && break
+      sleep 2
+    done
     [[ "$got" == "ogc-site "* ]] && say "https://$h answers ($got)" || echo "!! https://$h did not answer as an OGC site: check 'sudo nginx -T' and the API log" >&2
   done
 fi

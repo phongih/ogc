@@ -184,6 +184,11 @@ describe.skipIf(!hasPg)("api — a school's own domain (WS-4)", () => {
     } & SiteDomainsView;
     expect(c.check).toMatchObject({ txt: { ok: false }, dns: { ok: false } });
     expect(c.domains[0]!.verifiedAt).toBeNull();
+    // a DNS panel that adds the domain to a full name: OGC says where the record went
+    txt.set("_ogc.nova.edu.vn.nova.edu.vn", [apex!.txt.value]);
+    c = (await olivia("POST", "/v1/site/domains/nova.edu.vn/check", {})).json() as typeof c;
+    expect(c.check.txt).toMatchObject({ ok: false, misplaced: "_ogc.nova.edu.vn.nova.edu.vn" });
+    expect(c.domains[0]!.verifiedAt).toBeNull();
     // the TXT record proves it; the name still points to the old server
     txt.set("_ogc.nova.edu.vn", [apex!.txt.value, "v=spf1 -all"]);
     addr.set("nova.edu.vn", ["203.0.113.7"]);

@@ -25,9 +25,9 @@ import { INPUT } from "./websiteFields";
 
 const FONT: Record<SiteFont, string> = {
   system: "system-ui, sans-serif",
-  serif: 'Georgia, "Noto Serif", "Times New Roman", serif',
+  serif: '"Noto Serif", Cambria, "Times New Roman", serif',
   rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, sans-serif',
-  geometric: '"Avenir Next", "Montserrat", "Segoe UI", system-ui, sans-serif',
+  geometric: '"Montserrat", "Segoe UI", "Avenir Next", system-ui, sans-serif',
 };
 const RADIUS: Record<SiteRadius, { b: string; c: string }> = {
   square: { b: "4px", c: "6px" },

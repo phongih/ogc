@@ -118,6 +118,9 @@ export function WebsiteEditor() {
   const [adding, setAdding] = useState<number | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  // the draft's HTML, shown in the frame itself (srcdoc): nothing to load into a frame, so no
+  // framing header on the way (nginx, the browser's rules for sandboxed frames) can block it
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -180,8 +183,20 @@ export function WebsiteEditor() {
       });
     if (k === "preview" && r.url) {
       const url = `${r.url}${lang === "en" ? "?lang=en" : ""}`;
-      if (narrow) window.open(url, "_blank", "noopener");
-      else setPreview(url);
+      if (narrow) {
+        window.open(url, "_blank", "noopener");
+        return;
+      }
+      setPreview(url);
+      setPreviewHtml(null);
+      try {
+        const res = await fetch(url, { credentials: "omit" });
+        // links open in a new tab: a page of the site cannot be framed (frame-ancestors)
+        const html = (await res.text()).replace(/<head>/i, '<head><base target="_blank">');
+        setPreviewHtml(res.ok ? html : null);
+      } catch {
+        setPreviewHtml(null);
+      }
       return;
     }
     setMsg({ ok: true, text: t(DONE[k] ?? "Saved") });
@@ -392,15 +407,18 @@ export function WebsiteEditor() {
                       <button
                         type="button"
                         className="text-xs underline"
-                        onClick={() => setPreview(null)}
+                        onClick={() => {
+                          setPreview(null);
+                          setPreviewHtml(null);
+                        }}
                       >
                         {t("Close")}
                       </button>
                     </div>
                     <iframe
                       title={t("Preview of the draft")}
-                      src={preview}
-                      sandbox="allow-scripts allow-popups"
+                      {...(previewHtml !== null ? { srcDoc: previewHtml } : { src: "about:blank" })}
+                      sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                       className="h-[75vh] w-full rounded-ogc border border-border bg-white"
                     />
                   </Card>

@@ -6058,4 +6058,8 @@ export const VI: Record<string, string> = {
   "Icon: trophy": "Biểu tượng: cúp",
   "Icon: school": "Biểu tượng: trường học",
   "Icon: chart": "Biểu tượng: biểu đồ",
+  "Many DNS panels add the domain themselves: then the Name is only the part before it, e.g. {short} for the TXT record.":
+    "Nhiều nơi quản lý DNS (như PA Việt Nam) tự thêm đuôi tên miền: khi đó ô Tên chỉ nhập phần đầu, ví dụ {short} cho bản ghi TXT.",
+  "The record is at {n}: the DNS panel added the domain to the name. In the Name box type only {short}.":
+    "Bản ghi đang nằm ở {n}: nơi quản lý DNS đã nối thêm đuôi tên miền. Ở ô Tên chỉ nhập {short}.",
 };

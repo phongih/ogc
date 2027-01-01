@@ -596,9 +596,9 @@ nav.menu ul.sub,.mega-p{display:none;position:static;box-shadow:none;border:0;pa
 .split,.g2,.g3,.g4,footer.site .cols{grid-template-columns:1fr}.split.right .split-img{order:0}.hero h1{font-size:32px}.hero{padding:56px 0}.hero.has-img{padding:80px 0}.cta{flex-direction:column;align-items:flex-start}.h2,.sec-title{font-size:25px}section{padding:32px 0}.m-hide{display:none}}
 @media(min-width:861px){.d-hide{display:none}}
 
-.f-serif h1,.f-serif h2,.f-serif h3,.f-serif .h2,.f-serif .logo span{font-family:Georgia,"Noto Serif","Times New Roman",serif;letter-spacing:-.01em}
-.f-rounded h1,.f-rounded h2,.f-rounded h3,.f-rounded h4,.f-rounded .logo span,.f-rounded .btn{font-family:ui-rounded,"SF Pro Rounded","Nunito","Varela Round",system-ui,sans-serif}
-.f-geometric h1,.f-geometric h2,.f-geometric h3,.f-geometric h4,.f-geometric .logo span{font-family:"Avenir Next","Montserrat","Segoe UI",system-ui,sans-serif;letter-spacing:-.015em}
+.f-serif h1,.f-serif .h1,.f-serif h2,.f-serif h3,.f-serif .h2,.f-serif .logo span{font-family:"Noto Serif",Cambria,"Times New Roman",serif;letter-spacing:-.01em}
+.f-rounded h1,.f-rounded .h1,.f-rounded h2,.f-rounded h3,.f-rounded h4,.f-rounded .logo span,.f-rounded .btn{font-family:ui-rounded,"SF Pro Rounded","Nunito","Varela Round",system-ui,sans-serif}
+.f-geometric h1,.f-geometric .h1,.f-geometric h2,.f-geometric h3,.f-geometric h4,.f-geometric .logo span{font-family:"Montserrat","Segoe UI","Avenir Next",system-ui,sans-serif;letter-spacing:-.015em}
 .hd-dark .top{background:var(--d);border-bottom-color:transparent}.hd-brand .top{background:var(--p);border-bottom-color:transparent}
 .hd-dark .top .logo,.hd-brand .top .logo,.hd-dark .lang a,.hd-brand .lang a{color:#fff}
 .hd-dark .lang b,.hd-brand .lang b{background:#fff;color:var(--d)}
