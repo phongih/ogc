@@ -149,6 +149,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0107_site_wp_import.sql",
           "0108_site_wp_import_2.sql",
           "0109_site_domain.sql",
+          "0110_k12_conferences.sql",
         ],
       });
     });
