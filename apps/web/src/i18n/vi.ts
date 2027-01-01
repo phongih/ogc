@@ -6080,4 +6080,27 @@ export const VI: Record<string, string> = {
   "Slider, 3 side by side": "Thanh trượt 3 cột",
   "Up to 4 columns (for example Information, Student life, Community, Quick links). A link to a page not published yet is not shown.":
     "Tối đa 4 cột (ví dụ Thông tin, Đời sống học sinh, Cộng đồng, Liên kết nhanh). Link tới trang chưa công bố sẽ không hiện.",
+  // Live "All tools" drawer on the projector
+  Interaction: "Tương tác",
+  Utilities: "Tiện ích",
+  Display: "Hiển thị",
+  "Answers coming in": "Đang nhận câu trả lời",
+  "A question is on the board": "Câu hỏi đang hiện trên màn chiếu",
+  "The slide's question or a quick one": "Câu hỏi của slide hoặc câu hỏi nhanh",
+  "Give stars to learners": "Tặng sao cho học viên",
+  "At random, nobody twice": "Ngẫu nhiên, không lặp lại",
+  "A countdown on the board": "Đếm ngược trên màn chiếu",
+  "Today's session": "Buổi học hôm nay",
+  "Join QR": "QR vào lớp",
+  "On the board": "Đang hiện trên màn chiếu",
+  "Learners join with their phone": "Học viên vào lớp bằng điện thoại",
+  "The board is hidden": "Màn chiếu đang tắt",
+  "Learners look at you": "Học viên nhìn lên giáo viên",
+  "Other screens": "Màn hình khác",
+  "A TV, another room": "TV, phòng khác",
+  "Drive the lesson from your phone": "Điều khiển buổi học bằng điện thoại",
+  "Phone remote": "Điều khiển bằng điện thoại",
+  "Open the remote in a new tab": "Mở trang điều khiển trong tab mới",
+  "Scan with your phone to drive the lesson from anywhere in the room: slides, the answer key only you see, stars, attendance.":
+    "Quét bằng điện thoại để điều khiển buổi học ở bất kỳ đâu trong lớp: chuyển slide, xem đáp án riêng, chấm sao, điểm danh.",
 };
