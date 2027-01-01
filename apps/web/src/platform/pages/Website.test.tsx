@@ -237,7 +237,7 @@ describe("Website · Templates and style (WS-7)", () => {
       .mockResolvedValue({ ok: true, pages: [], homeId: null });
     mount();
     const u = userEvent.setup();
-    await u.click((await screen.findAllByRole("button", { name: "Dùng mẫu này" }))[3]!);
+    await u.click((await screen.findAllByRole("button", { name: "Dùng mẫu này" }))[4]!);
     expect(screen.queryByRole("checkbox", { name: /Thay luôn menu/ })).toBeNull();
     await u.click(screen.getByRole("button", { name: "Tạo 5 trang nháp" }));
     expect(apply).toHaveBeenCalledWith(expect.anything(), "preschool", {

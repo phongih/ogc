@@ -207,6 +207,7 @@ async function settingsOf(tx: TenantTx, fallbackName: string): Promise<SiteSetti
     ...v,
     menu: v.menu.map(siteMenuItem),
     ctaBar: v.ctaBar ?? [],
+    topBar: v.topBar ?? null,
     theme: { ...DEFAULT_SITE_THEME, ...(v.theme ?? {}) },
   };
 }
@@ -1587,6 +1588,10 @@ export function registerSite(
             menu: relink(tpl.menu),
             menuCta: relink(tpl.menuCta),
             ctaBar: relink(tpl.ctaBar),
+            // WS-10: the hotline is the school's own phone
+            ...(tpl.topBar
+              ? { topBar: { ...relink(tpl.topBar), phone: tpl.topBar.phone || ct.phone } }
+              : {}),
           };
         const preset = SITE_STYLE_PRESETS.find((x) => x.key === tpl.preset);
         if (style && preset)

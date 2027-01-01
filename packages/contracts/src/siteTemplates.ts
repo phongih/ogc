@@ -15,6 +15,8 @@ import {
   type SiteMenuColumn,
   type SiteMenuFeature,
   type SiteMenuItem,
+  type SiteStatIcon,
+  type SiteTopBar,
   type Txt,
 } from "./site.js";
 
@@ -37,6 +39,8 @@ export interface SiteTemplate {
   menu: SiteMenuItem[];
   menuCta: SiteLink | null;
   ctaBar: SiteCtaBarItem[];
+  /** WS-10: the bar above the header (the hotline is the site's contact phone) */
+  topBar?: SiteTopBar | null;
 }
 
 // ── small builders (ids are unique within a page) ─────────────────────────────────────────
@@ -112,6 +116,27 @@ const stats = (id: string, title: Txt, items: [string, string, string][]): SiteB
   title,
   items: items.map(([value, vi, en]) => ({ value, label: T(vi, en) })),
   bg: "brand",
+});
+/** WS-10: numbers with icons */
+const statsIcons = (
+  id: string,
+  title: Txt,
+  items: [string, string, string, SiteStatIcon][],
+): SiteBlock => ({
+  id,
+  kind: "stats",
+  title,
+  items: items.map(([value, vi, en, icon]) => ({ value, label: T(vi, en), icon })),
+  bg: "brand",
+});
+/** logos to add (the school's own): an empty frame, running along or in a grid */
+const logos = (id: string, title: Txt, scroll: boolean, bg?: "light"): SiteBlock => ({
+  id,
+  kind: "logos",
+  title,
+  items: [],
+  scroll,
+  ...(bg ? { bg } : {}),
 });
 const imageText = (
   id: string,
@@ -1519,4 +1544,200 @@ const preschool: SiteTemplate = {
   }),
 };
 
-export const SITE_TEMPLATES: SiteTemplate[] = [k12, ib, centre, preschool];
+// ── 5. IB continuum school (WS-10): the layout of a large international school's home page ───
+const continuum: SiteTemplate = {
+  key: "ib-continuum",
+  name: T("Trường IB liên cấp", "IB continuum school"),
+  audience: T(
+    "Trường quốc tế lớn dạy đủ PYP, MYP, DP (có thể có nội trú)",
+    "Large international schools teaching PYP, MYP and DP (boarding possible)",
+  ),
+  note: T(
+    "Trang chủ nhiều phần: banner nhiều ảnh, 6 con số có biểu tượng, thư Hiệu trưởng, 3 chương trình, logo đại học chạy ngang, khoảnh khắc, kiểm định, tin tức, sự kiện, cảm nhận. Thanh hotline trên cùng, mega menu 6 mục, phong cách Quốc tế. Các trang khác như mẫu Trường quốc tế IB.",
+    "A rich home page: a banner of several photos, 6 numbers with icons, the Head of School, 3 programmes, a running band of university logos, moments, accreditations, news, events, testimonials. A hotline bar on top, a 6-item mega menu, the International style. The other pages as in the International IB school template.",
+  ),
+  preset: "international",
+  pages: [
+    {
+      slug: "trang-chu",
+      title: T("Trang chủ", "Home"),
+      description: T(
+        "[Tên trường] — trường quốc tế IB liên cấp tại [thành phố].",
+        "[School name] — an IB continuum school in [city].",
+      ),
+      blocks: [
+        {
+          ...(hero(
+            "Con đường tới những trường đại học hàng đầu",
+            "Your pathway to the world's top universities",
+            "Chương trình IB liên cấp từ tiểu học đến tú tài, trong một ngôi trường.",
+            "The IB continuum from primary to diploma, in one school.",
+            [
+              L("Đặt lịch tham quan", "Book a tour", "page:tuyen-sinh"),
+              L("Chương trình IB", "The IB programmes", "page:chuong-trinh-ib"),
+            ],
+            "center",
+          ) as Extract<SiteBlock, { kind: "hero" }>),
+          slides: [
+            {
+              image: null,
+              title: T("[Học bổng năm học mới]", "[Scholarships for the new school year]"),
+              subtitle: T(
+                "[Thời hạn và điều kiện: thay bằng thông báo của trường]",
+                "[Dates and conditions: replace with the school's announcement]",
+              ),
+            },
+            {
+              image: null,
+              title: T("[Ngày hội tham quan trường]", "[Open day]"),
+              subtitle: T("[Ngày, giờ, địa điểm]", "[Date, time, place]"),
+            },
+          ],
+        },
+        statsIcons("stats", E, [
+          ["[20+]", "năm thành lập", "years", "calendar"],
+          ["[42]", "điểm IB cao nhất", "highest IB score", "award"],
+          ["[100%]", "vào đại học", "university acceptance", "graduation"],
+          ["[70+]", "hoạt động ngoại khoá", "co-curricular activities", "star"],
+          ["[#1]", "trường nội trú PYP–DP", "boarding school, PYP to DP", "home"],
+          ["[25]", "quốc tịch", "nationalities", "globe"],
+        ]),
+        imageText(
+          "head",
+          "right",
+          T("Thư của Hiệu trưởng", "From the Head of School"),
+          T(
+            "[Vài dòng chào mừng của Hiệu trưởng: trường thành lập năm nào, điều trường tin tưởng, điều học sinh mang theo khi ra trường.]",
+            "[A few words of welcome from the Head of School: when the school began, what it believes in, what students take with them.]",
+          ),
+          L("Đọc thêm", "Read more", "page:ve-truong"),
+        ),
+        cards(
+          "programmes",
+          T("Hành trình học tập IB", "The IB learning pathway"),
+          [
+            [
+              "Tiểu học — PYP",
+              "Primary Years — PYP",
+              "[Lớp 1–5]: học qua tìm tòi, các chủ đề liên môn.",
+              "[Grades 1–5]: inquiry and transdisciplinary themes.",
+              "page:chuong-trinh-ib",
+            ],
+            [
+              "Trung học cơ sở — MYP",
+              "Middle Years — MYP",
+              "[Lớp 6–10]: nối các môn học với thế giới thực.",
+              "[Grades 6–10]: connecting subjects with the real world.",
+              "page:chuong-trinh-ib",
+            ],
+            [
+              "Tú tài — DP",
+              "Diploma — DP",
+              "[Lớp 11–12]: chương trình dự bị đại học được công nhận rộng rãi.",
+              "[Grades 11–12]: a widely recognised pre-university programme.",
+              "page:chuong-trinh-ib",
+            ],
+          ],
+          "light",
+        ),
+        logos("universities", T("Học sinh được nhận vào", "University offers"), true),
+        gallery("moments", T("Khoảnh khắc", "Moments"), 8),
+        logos("accreditations", T("Kiểm định và công nhận", "Accreditations"), false, "light"),
+        news("news", T("Tin tức", "News")),
+        events("events", T("Sự kiện sắp tới", "Upcoming events")),
+        voices("voices", T("Phụ huynh chia sẻ", "From our parents")),
+        ctaBand(
+          "cta",
+          T(
+            "Học sinh tốt nghiệp của trường được nhận vào các đại học uy tín trên thế giới",
+            "Our graduates go on to respected universities around the world",
+          ),
+          T("Đến thăm trường và gặp thầy cô.", "Visit the school and meet the teachers."),
+          L("Đặt lịch tham quan", "Book a tour", "page:tuyen-sinh"),
+        ),
+      ],
+    },
+    ...ib.pages.slice(1),
+  ],
+  menu: [
+    mega(
+      "Giới thiệu",
+      "Overview",
+      [
+        col("Về trường", "About", [
+          L("Chào mừng", "Welcome", "page:ve-truong"),
+          L("Thư Hiệu trưởng", "Head of School", "page:ve-truong"),
+          L("Tầm nhìn, sứ mệnh", "Vision and mission", "page:ve-truong"),
+        ]),
+        col("Nhà trường", "The school", [
+          L("Kiểm định", "Accreditations", "page:ve-truong"),
+          L("Cơ sở vật chất", "Facilities", "page:ve-truong"),
+        ]),
+      ],
+      visitCard("page:tuyen-sinh"),
+    ),
+    mega(
+      "Tuyển sinh",
+      "Admissions",
+      [
+        col("Nhập học", "Apply", [
+          L("Quy trình tuyển sinh", "Admissions process", "page:tuyen-sinh"),
+          L("Học phí", "Tuition and fees", "page:tuyen-sinh"),
+        ]),
+        col("Gặp chúng tôi", "Meet us", [
+          L("Phụ huynh chia sẻ", "Parent testimonials", "page:tuyen-sinh"),
+          L("Ngày hội tham quan", "Open days", "events:"),
+        ]),
+      ],
+      { kind: "event" },
+    ),
+    mega(
+      "Chương trình",
+      "Programmes",
+      [
+        col("IB", "IB", [
+          L("Tiểu học — PYP", "Primary Years — PYP", "page:chuong-trinh-ib"),
+          L("Trung học cơ sở — MYP", "Middle Years — MYP", "page:chuong-trinh-ib"),
+          L("Tú tài — DP", "Diploma — DP", "page:chuong-trinh-ib"),
+        ]),
+        col("Đồng hành", "Support", [
+          L("Định hướng đại học", "University pathways", "page:chuong-trinh-ib"),
+          L("Hỗ trợ học sinh", "Student support", "page:chuong-trinh-ib"),
+          L("Hoạt động ngoại khoá", "Co-curricular activities", "page:cong-dong"),
+        ]),
+      ],
+      { kind: "news" },
+    ),
+    dropdown("Đời sống học sinh", "Student life", "page:cong-dong", [
+      L("Nội trú", "Boarding", "page:cong-dong"),
+      L("Bán trú, xe đưa đón", "Meals and transport", "page:cong-dong"),
+      L("Bảo vệ trẻ em", "Child protection", "page:cong-dong"),
+    ]),
+    dropdown("Cộng đồng", "Community", "page:cong-dong", [
+      L("Ban lãnh đạo", "Leadership", "page:ve-truong"),
+      L("Giáo viên", "Faculty", "page:ve-truong"),
+      L("Cựu học sinh", "Alumni", "page:cong-dong"),
+    ]),
+    dropdown("Tin tức", "News", "news:", [
+      L("Sự kiện", "Events", "events:"),
+      L("Liên hệ", "Contact", "page:lien-he"),
+    ]),
+  ],
+  // the hotline bar carries Enquire: the header keeps its room for 6 menu items
+  menuCta: null,
+  ctaBar: bar(
+    visit("page:tuyen-sinh"),
+    { ...L("Chương trình", "Programmes", "page:chuong-trinh-ib"), icon: "apply" },
+    { ...L("Học phí", "Fees", "page:tuyen-sinh"), icon: "calendar" },
+  ),
+  topBar: {
+    text: T("Hotline tư vấn tuyển sinh", "Admissions hotline"),
+    phone: "",
+    links: [
+      L("Đăng ký tư vấn", "Enquire", "page:tuyen-sinh"),
+      L("Đặt lịch tham quan", "Book a tour", "page:tuyen-sinh"),
+    ],
+  },
+};
+
+export const SITE_TEMPLATES: SiteTemplate[] = [k12, ib, continuum, centre, preschool];

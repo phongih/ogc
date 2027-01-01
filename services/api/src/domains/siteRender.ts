@@ -21,6 +21,8 @@ import {
   type SiteLang,
   type SiteLink,
   type SiteCtaIcon,
+  type SiteHeroSlide,
+  type SiteStatIcon,
   type SiteRich,
   type RichBlock,
   type RichInline,
@@ -146,9 +148,10 @@ const a = (c: RenderCtx, h: string, inner: string, cls = "") => {
 };
 export const imgSrc = (c: RenderCtx, i: SiteImage) =>
   i.kind === "unsplash" ? i.url : `${c.root ?? `/s/${c.slug}`}/_img/${i.id}`;
-const img = (c: RenderCtx, i: SiteImage | null, alt: string, cls = "") =>
+/** `first`: the banner's photo, loaded at once (the first thing a visitor sees) */
+const img = (c: RenderCtx, i: SiteImage | null, alt: string, cls = "", first = false) =>
   i
-    ? `<img${cls ? ` class="${cls}"` : ""} src="${esc(imgSrc(c, i))}" alt="${esc(alt)}" loading="lazy" decoding="async">`
+    ? `<img${cls ? ` class="${cls}"` : ""} src="${esc(imgSrc(c, i))}" alt="${esc(alt)}" ${first ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`
     : "";
 const credit = (c: RenderCtx, i: SiteImage | null) =>
   i?.kind === "unsplash"
@@ -256,8 +259,29 @@ function block(c: RenderCtx, b: SiteBlock): string {
         ? `<figure class="video"><div class="ratio"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${T(c, b.caption) || "YouTube"}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${has(c, b.caption) ? `<figcaption>${T(c, b.caption)}</figcaption>` : ""}</figure>`
         : "";
     }
-    case "hero":
-      return `<header class="hero ${b.image ? "has-img" : ""} ${b.align}">${b.image ? img(c, b.image, "", "hero-img") : ""}<div class="hero-in"><h1>${T(c, b.title)}</h1>${has(c, b.subtitle) ? `<p class="lead">${T(c, b.subtitle)}</p>` : ""}<div class="btns">${b.buttons.map((l, i) => btn(c, l, i ? "btn ghost" : "btn")).join("")}</div></div>${credit(c, b.image)}</header>`;
+    case "hero": {
+      const btns = `<div class="btns">${b.buttons.map((l, i) => btn(c, l, i ? "btn ghost" : "btn")).join("")}</div>`;
+      // WS-10: more slides (with a title or a photo) turn the banner into a carousel
+      const more = (b.slides ?? []).filter((x) => has(c, x.title) || x.image);
+      if (!more.length)
+        return `<header class="hero ${b.image ? "has-img" : ""} ${b.align}">${b.image ? img(c, b.image, "", "hero-img", true) : ""}<div class="hero-in"><h1>${T(c, b.title)}</h1>${has(c, b.subtitle) ? `<p class="lead">${T(c, b.subtitle)}</p>` : ""}${btns}</div>${credit(c, b.image)}</header>`;
+      const all: SiteHeroSlide[] = [b, ...more];
+      const n = all.length;
+      const en = c.lang === "en";
+      const slides = all
+        .map((x, i) => {
+          const h = i ? `<p class="h1">${T(c, x.title)}</p>` : `<h1>${T(c, x.title)}</h1>`;
+          return `<div class="hero slide ${x.image ? "has-img" : ""} ${b.align}"${i ? " hidden" : ""} role="group" aria-roledescription="slide" aria-label="${i + 1} / ${n}">${x.image ? img(c, x.image, "", "hero-img", i === 0) : ""}<div class="hero-in wrap">${h}${has(c, x.subtitle) ? `<p class="lead">${T(c, x.subtitle)}</p>` : ""}${btns}</div>${credit(c, x.image)}</div>`;
+        })
+        .join("");
+      const dots = all
+        .map(
+          (_x, i) =>
+            `<button type="button" class="car-dot" aria-label="${en ? "Slide" : "Ảnh"} ${i + 1}"${i ? "" : ' aria-current="true"'}></button>`,
+        )
+        .join("");
+      return `<header class="carousel" data-carousel aria-roledescription="carousel" aria-label="${en ? "Highlights" : "Nổi bật"}">${slides}<div class="car-ctl"><button type="button" class="car-nav car-prev" aria-label="${en ? "Previous" : "Trước"}">‹</button>${dots}<button type="button" class="car-nav car-next" aria-label="${en ? "Next" : "Tiếp"}">›</button></div></header>`;
+    }
     case "image_text":
       return has(c, b.title) || has(c, b.text)
         ? `<div class="${b.image ? `split ${b.side}` : "split-solo"}">${b.image ? `<div class="split-img">${img(c, b.image, inLang(b.title, c.lang))}${credit(c, b.image)}</div>` : ""}<div class="split-txt">${has(c, b.title) ? `<h2>${T(c, b.title)}</h2>` : ""}<div class="prose">${markup(c, b.text)}</div>${btn(c, b.button)}</div></div>`
@@ -284,7 +308,7 @@ function block(c: RenderCtx, b: SiteBlock): string {
     case "stats": {
       const xs = b.items.filter((x) => x.value.trim());
       return xs.length
-        ? `${h2(c, b.title)}<div class="stats">${xs.map((x) => `<div class="stat"><b>${esc(x.value)}</b><span>${T(c, x.label)}</span></div>`).join("")}</div>`
+        ? `${h2(c, b.title)}<div class="stats">${xs.map((x) => `<div class="stat">${x.icon && STAT_ICONS[x.icon] ? `<i>${statSvg(x.icon)}</i>` : ""}<b>${esc(x.value)}</b><span>${T(c, x.label)}</span></div>`).join("")}</div>`
         : "";
     }
     case "gallery": {
@@ -301,9 +325,19 @@ function block(c: RenderCtx, b: SiteBlock): string {
     }
     case "logos": {
       const xs = b.items.filter((x) => x.image);
-      return xs.length
-        ? `${h2(c, b.title)}<div class="logos">${xs.map((x) => (x.href && href(c, x.href) ? a(c, x.href, img(c, x.image, x.name)) : img(c, x.image, x.name))).join("")}</div>`
-        : "";
+      const one = (x: (typeof xs)[number], dup: boolean) => {
+        const im = img(c, x.image, dup ? "" : x.name);
+        return x.href && href(c, x.href)
+          ? dup
+            ? `<a href="${esc(href(c, x.href)!)}" tabindex="-1"${ext(href(c, x.href)!) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${im}</a>`
+            : a(c, x.href, im)
+          : im;
+      };
+      if (!xs.length) return "";
+      // WS-10: a running band (from 4 logos; the second copy is hidden from screen readers)
+      if (b.scroll && xs.length >= 4)
+        return `${h2(c, b.title)}<div class="logos run"><div class="run-in"><div class="run-half">${xs.map((x) => one(x, false)).join("")}</div><div class="run-half dup" aria-hidden="true">${xs.map((x) => one(x, true)).join("")}</div></div></div>`;
+      return `${h2(c, b.title)}<div class="logos">${xs.map((x) => one(x, false)).join("")}</div>`;
     }
     case "faq": {
       const xs = b.items.filter((x) => has(c, x.q) && has(c, x.a));
@@ -571,7 +605,58 @@ nav.menu ul.sub,.mega-p{display:none;position:static;box-shadow:none;border:0;pa
 .hd-dark .burger,.hd-brand .burger{color:#fff;border-color:rgba(255,255,255,.5)}
 .hd-brand .top .btn,.hd-dark .top .btn{background:#fff;color:var(--d);border-color:#fff}
 @media(min-width:861px){.hd-dark nav.menu>ul>li>a,.hd-dark nav.menu>ul>li>span,.hd-brand nav.menu>ul>li>a,.hd-brand nav.menu>ul>li>span{color:#fff}.hd-dark nav.menu>ul>li>a:hover,.hd-brand nav.menu>ul>li>a:hover{background:rgba(255,255,255,.12)}}
+.topbar{background:var(--d);color:#fff;font-size:13px;border-bottom:1px solid rgba(255,255,255,.12)}
+.topbar .wrap{display:flex;gap:18px;align-items:center;justify-content:flex-end;min-height:36px;flex-wrap:wrap}
+.topbar a{color:#fff;text-decoration:none;opacity:.92}
+.topbar a:hover{opacity:1;text-decoration:underline}
+.topbar .tb-t{margin-right:auto;opacity:.8}
+.topbar .tb-ph{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+.topbar svg{width:14px;height:14px}
+.carousel{position:relative;background:var(--d)}
+.carousel>.hero{min-height:440px;display:flex;align-items:center}
+.carousel>.hero[hidden]{display:none}
+.carousel .hero-in{width:100%}
+.hero .h1{font-size:44px;font-weight:700;line-height:1.15;margin:0 0 14px}
+.car-ctl{position:absolute;left:0;right:0;bottom:16px;display:flex;justify-content:center;align-items:center;gap:10px;z-index:2}
+.car-dot{width:10px;height:10px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.45);cursor:pointer}
+.car-dot[aria-current=true]{background:#fff;width:26px;border-radius:5px}
+.car-nav{width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.28);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+.car-nav:hover{background:rgba(0,0,0,.45)}
+.stat i{display:block;width:44px;height:44px;margin:0 auto 10px;color:var(--p)}
+.stat i svg{width:100%;height:100%}
+section.bg-brand .stat i,section.bg-dark .stat i{color:#fff;opacity:.9}
+.logos.run{display:block;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.run-in{display:flex;width:max-content;animation:ogc-run 45s linear infinite}
+.run-half{display:flex;gap:48px;padding-right:48px;align-items:center}
+.logos.run:hover .run-in,.logos.run:focus-within .run-in{animation-play-state:paused}
+@keyframes ogc-run{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.run-in{animation:none;width:auto}.run-half{flex-wrap:wrap;justify-content:center;padding:0}.run-half.dup{display:none}}
+@media (max-width:760px){.topbar .tb-t{display:none}.topbar .wrap{justify-content:center;gap:14px}.carousel>.hero{min-height:360px}.hero .h1{font-size:32px}.car-nav{display:none}.stat i{width:36px;height:36px}.logos{gap:16px}.logos img{height:44px;max-width:150px}.run-half{gap:32px;padding-right:32px}}
+@media(min-width:861px){.menu>ul>li>a,.menu>ul>li>span,.top .btn{white-space:nowrap}.logo span{max-width:260px;line-height:1.25}}
+@media(min-width:861px) and (max-width:1180px){.menu a,nav.menu span{padding:8px 8px;font-size:14px}.menu ul{gap:0}}
 `;
+
+/** WS-10: the icons of the numbers */
+const STAT_ICONS: Record<SiteStatIcon, string> = {
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  award: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>',
+  graduation:
+    '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6"/>',
+  globe:
+    '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+  users:
+    '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4a4 4 0 0 1 0 8M22 21v-1a6 6 0 0 0-4-5.6"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>',
+  book: '<path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/>',
+  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  trophy:
+    '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4M12 13v4M8 21h8M9 17h6"/>',
+  school: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M12 9v.01"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+};
+const statSvg = (k: SiteStatIcon) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${STAT_ICONS[k]}</svg>`;
 
 const ICONS: Record<SiteCtaIcon, string> = {
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
@@ -584,6 +669,23 @@ const ICONS: Record<SiteCtaIcon, string> = {
 };
 const svg = (k: SiteCtaIcon) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+
+/** WS-10: the thin bar above the header: a line, the hotline, a few links */
+function topBar(c: RenderCtx): string {
+  const t = c.settings.topBar;
+  if (!t) return "";
+  const phone = t.phone.trim();
+  const tel = phone.replace(/[^\d+]/g, "");
+  const links = t.links
+    .map((l) => ({ l, u: href(c, l.href) }))
+    .filter((y) => y.u && has(c, y.l.label))
+    .map(
+      ({ l, u }) =>
+        `<a href="${esc(u!)}"${ext(u!) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${T(c, l.label)}</a>`,
+    );
+  if (!has(c, t.text) && !tel && !links.length) return "";
+  return `<div class="topbar"><div class="wrap">${has(c, t.text) ? `<span class="tb-t">${T(c, t.text)}</span>` : ""}${tel ? `<a class="tb-ph" href="tel:${esc(tel)}">${svg("call")}${esc(phone)}</a>` : ""}${links.join("")}</div></div>`;
+}
 
 /** WS-6: the floating action bar (right on wide screens, along the bottom on phones) */
 function ctaBar(c: RenderCtx): string {
@@ -771,9 +873,9 @@ function shell(c: RenderCtx, p: Shell): string {
 ${c.preview ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url(c.lang))}">${s.english ? `<link rel="alternate" hreflang="${other}" href="${esc(url(other))}"><link rel="alternate" hreflang="${c.lang}" href="${esc(url(c.lang))}">` : ""}`}
 <meta property="og:type" content="${p.type ?? "website"}"><meta property="og:title" content="${esc(title)}">${desc ? `<meta property="og:description" content="${esc(desc)}">` : ""}<meta property="og:url" content="${esc(url(c.lang))}">${shareUrl ? `<meta property="og:image" content="${esc(shareUrl)}">` : ""}<meta property="og:locale" content="${c.lang === "en" ? "en_US" : "vi_VN"}">
 <style nonce="${c.nonce}">:root{--p:${primary};--d:${dark};${RADII[th.radius]}}${CSS}</style></head><body class="${[`f-${th.font}`, `hd-${th.header}`, bar ? "has-cta" : ""].filter(Boolean).join(" ")}">
-${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}<div class="top"><div class="wrap"><a class="logo" href="${esc(home(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
+${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}${topBar(c)}<div class="top"><div class="wrap"><a class="logo" href="${esc(home(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
 <main>${p.main}</main>${footer(c)}${bar}
-<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll(".sub-t").forEach(function(t){t.addEventListener("click",function(){var o=t.parentNode.classList.toggle("open");t.setAttribute("aria-expanded",o?"true":"false")})});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
+<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll(".sub-t").forEach(function(t){t.addEventListener("click",function(){var o=t.parentNode.classList.toggle("open");t.setAttribute("aria-expanded",o?"true":"false")})});document.querySelectorAll("[data-carousel]").forEach(function(w){var s=w.querySelectorAll(".slide"),d=w.querySelectorAll(".car-dot"),i=0,t=null,still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;function go(n){s[i].hidden=true;d[i].removeAttribute("aria-current");i=(n+s.length)%s.length;s[i].hidden=false;d[i].setAttribute("aria-current","true")}function play(){if(!still&&!t)t=setInterval(function(){go(i+1)},6000)}function stop(){clearInterval(t);t=null}d.forEach(function(b,k){b.addEventListener("click",function(){stop();go(k)})});w.querySelector(".car-prev").addEventListener("click",function(){stop();go(i-1)});w.querySelector(".car-next").addEventListener("click",function(){stop();go(i+1)});w.addEventListener("mouseenter",stop);w.addEventListener("mouseleave",play);w.addEventListener("focusin",stop);play()});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
 </body></html>`;
 }
 
