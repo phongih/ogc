@@ -1124,6 +1124,154 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     expect(html).toMatch(/<body class="f-serif hd-dark/);
   });
 
+  it("WS-11: coverflow photos, a video slider, the flag switcher, footer columns, the legal line", async () => {
+    const olivia = await as(OLIVIA);
+    const sam = await as(SAM);
+    const s0 = (await olivia("GET", "/v1/site")).json() as SiteView;
+    // an older client sends settings without the WS-11 fields: they keep their defaults
+    const old: Record<string, unknown> = { ...s0.settings };
+    delete old.footerColumns;
+    delete old.legal;
+    const oldSocial = { ...s0.settings.social } as Record<string, string>;
+    delete oldSocial.linkedin;
+    expect((await olivia("PUT", "/v1/site", { ...old, social: oldSocial })).statusCode).toBe(200);
+    const s1 = (await olivia("GET", "/v1/site")).json() as SiteView;
+    expect([s1.settings.footerColumns, s1.settings.legal, s1.settings.social.linkedin]).toEqual([
+      [],
+      null,
+      "",
+    ]);
+    const png = (
+      await olivia("POST", "/v1/media/images", {
+        dataUrl: `data:image/png;base64,${PNG.toString("base64")}`,
+      })
+    ).json() as { id: string };
+    const pic = { kind: "media" as const, id: png.id };
+    const id = (
+      (
+        await sam("POST", "/v1/site/pages", {
+          slug: "khoanh-khac",
+          title: { vi: "Khoảnh khắc", en: "Moments" },
+        })
+      ).json() as { id: string }
+    ).id;
+    const page = (await sam("GET", `/v1/site/pages/${id}`)).json() as SitePage;
+    const yt = ["dQw4w9WgXcQ", "aqz-KE-bpKQ", "M7lc1UVf-VE", "ScMzIvxBSi4"];
+    const put = await sam("PUT", `/v1/site/pages/${id}`, {
+      slug: page.slug,
+      title: page.title,
+      description: page.description,
+      shareImage: null,
+      categoryId: null,
+      postDate: null,
+      cover: null,
+      excerpt: page.excerpt,
+      pinned: false,
+      rev: page.rev,
+      doc: {
+        v: 1,
+        blocks: [
+          {
+            id: "g",
+            kind: "gallery",
+            title: { vi: "Khoảnh khắc", en: "Moments" },
+            items: [1, 2, 3, 4].map((n) => ({ image: pic, caption: { vi: `Ảnh ${n}`, en: "" } })),
+            layout: "coverflow",
+          },
+          {
+            id: "v",
+            kind: "video",
+            url: `https://youtu.be/${yt[0]}`,
+            caption: { vi: "Ngày hội", en: "" },
+            layout: "slider",
+            more: yt.slice(1).map((x) => ({
+              url: `https://www.youtube.com/watch?v=${x}`,
+              caption: { vi: "", en: "" },
+            })),
+          },
+        ],
+      },
+    });
+    expect(put.statusCode).toBe(200);
+    expect((await sam("POST", `/v1/site/pages/${id}/submit`, {})).statusCode).toBe(200);
+    expect((await olivia("POST", `/v1/site/pages/${id}/approve`, {})).statusCode).toBe(200);
+    const settings = {
+      ...s1.settings,
+      english: true,
+      social: {
+        ...s1.settings.social,
+        facebook: "https://facebook.com/nova",
+        linkedin: "https://linkedin.com/company/nova",
+      },
+      footerColumns: [
+        {
+          title: { vi: "Thông tin", en: "Information" },
+          links: [
+            { label: { vi: "Khoảnh khắc", en: "Moments" }, href: "page:khoanh-khac" },
+            { label: { vi: "Tin tức", en: "News" }, href: "news:" },
+            { label: { vi: "Chưa có", en: "" }, href: "page:khong-co" },
+          ],
+        },
+        { title: { vi: "Trống", en: "" }, links: [] },
+      ],
+      legal: {
+        company: { vi: "Công ty TNHH Nova", en: "Nova Co., Ltd" },
+        taxId: "0312345678",
+        address: { vi: "1 Nguyễn Huệ, Quận 1", en: "" },
+        hotline: "1900 1234",
+      },
+    };
+    expect((await olivia("PUT", "/v1/site", settings)).statusCode).toBe(200);
+    const r = await pub("/s/nova-learning/khoanh-khac");
+    const html = r.body;
+    expect(r.headers["content-security-policy"]).toContain(
+      "img-src 'self' https://images.unsplash.com https://i.ytimg.com",
+    );
+    // coverflow: 4 photos, 4 dots
+    expect(html).toContain('<div class="cf" data-cf');
+    expect(html.match(/<figure class="cf-i">/g)).toHaveLength(4);
+    // the video slider: thumbnails that link to YouTube until the player is asked for
+    expect(html).toContain('<div class="vs" data-vs>');
+    expect(html.match(/class="vs-play" href="https:\/\/www.youtube.com\/watch\?v=/g)).toHaveLength(
+      4,
+    );
+    expect(html).toContain(`src="https://i.ytimg.com/vi/${yt[0]}/hqdefault.jpg"`);
+    expect(html).not.toContain("<iframe");
+    // the language switcher: flags, the current one marked
+    expect(html).toContain('<details class="lang-dd"><summary aria-label="Ngôn ngữ: Tiếng Việt">');
+    expect(html).toContain('hreflang="en" lang="en"><svg class="flag"');
+    expect(html).toContain('hreflang="vi" lang="vi" aria-current="true">');
+    // the footer: a column (links to unpublished pages and empty columns left out), the legal line, icons
+    expect(html).toContain('<div class="cols fcols n1">');
+    expect(html).toContain('<a href="/s/nova-learning/khoanh-khac">Khoảnh khắc</a>');
+    expect(html).not.toContain("Chưa có");
+    expect(html).toContain(
+      '<p class="f-legal"><b>Công ty TNHH Nova</b> · MST: 0312345678 · 1 Nguyễn Huệ, Quận 1 · Hotline: <a href="tel:19001234">1900 1234</a></p>',
+    );
+    expect(html).toContain('aria-label="LinkedIn"');
+    expect(html).toContain('aria-label="Facebook"');
+    expect(html).not.toContain('aria-label="TikTok"');
+    const en = (await pub("/s/nova-learning/en/khoanh-khac")).body;
+    expect(en).toContain("Tax code: 0312345678");
+    expect(en).toContain('<summary aria-label="Language: English">');
+    // a bad layout is refused
+    const p2 = (await sam("GET", `/v1/site/pages/${id}`)).json() as SitePage;
+    const bad = await sam("PUT", `/v1/site/pages/${id}`, {
+      slug: p2.slug,
+      title: p2.title,
+      description: p2.description,
+      shareImage: null,
+      categoryId: null,
+      postDate: null,
+      cover: null,
+      excerpt: p2.excerpt,
+      pinned: false,
+      rev: p2.rev,
+      doc: { v: 1, blocks: [{ ...p2.doc.blocks[0]!, layout: "masonry" }] },
+    });
+    expect(bad.statusCode).toBe(422);
+  });
+
   it("WS-8: long text as Tiptap JSON — only known nodes, attributes dropped, HTML rendered by the server", async () => {
     const olivia = await as(OLIVIA);
     const img = (

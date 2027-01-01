@@ -731,6 +731,112 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
                   <p className="mt-1 text-[11px] text-muted">
                     {t("The footer also shows the contact and social links from Settings.")}
                   </p>
+                  <h4 className="mt-4 text-sm font-semibold">{t("Columns of links")}</h4>
+                  <p className="text-[11px] text-muted">
+                    {t(
+                      "Up to 4 columns (for example Information, Student life, Community, Quick links). A link to a page not published yet is not shown.",
+                    )}
+                  </p>
+                  <ItemList
+                    items={d.footerColumns ?? []}
+                    max={SITE_LIMITS.footerColumns}
+                    make={() => ({ title: txt(), links: [] })}
+                    onChange={(footerColumns) => edit((x) => ({ ...x, footerColumns }))}
+                    addLabel="Add a column"
+                    render={(col, setCol) => (
+                      <>
+                        <TxtField
+                          label="Column title"
+                          value={col.title}
+                          max={60}
+                          onChange={(title) => setCol({ ...col, title })}
+                        />
+                        <ItemList
+                          items={col.links}
+                          max={SITE_LIMITS.footerLinks}
+                          make={() => ({ label: txt(), href: "" })}
+                          onChange={(links) => setCol({ ...col, links })}
+                          addLabel="Add a link"
+                          render={(l, setL) => (
+                            <>
+                              <TxtField
+                                label="Link label"
+                                value={l.label}
+                                max={60}
+                                onChange={(label) => setL({ ...l, label })}
+                              />
+                              <LinkField value={l.href} onChange={(href) => setL({ ...l, href })} />
+                            </>
+                          )}
+                        />
+                      </>
+                    )}
+                  />
+                  <h4 className="mt-4 text-sm font-semibold">{t("Legal information")}</h4>
+                  <p className="text-[11px] text-muted">
+                    {t(
+                      "Shown in the line at the very bottom: the company that runs the school, its tax code, address and hotline.",
+                    )}
+                  </p>
+                  {d.legal ? (
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <TxtField
+                        label="Company name"
+                        value={d.legal.company}
+                        max={200}
+                        onChange={(company) =>
+                          edit((x) => ({ ...x, legal: { ...x.legal!, company } }))
+                        }
+                      />
+                      <PlainField
+                        label="Tax code"
+                        value={d.legal.taxId}
+                        max={40}
+                        onChange={(taxId) => edit((x) => ({ ...x, legal: { ...x.legal!, taxId } }))}
+                      />
+                      <TxtField
+                        label="Registered address"
+                        value={d.legal.address}
+                        max={300}
+                        onChange={(address) =>
+                          edit((x) => ({ ...x, legal: { ...x.legal!, address } }))
+                        }
+                      />
+                      <PlainField
+                        label="Hotline"
+                        value={d.legal.hotline}
+                        max={40}
+                        onChange={(hotline) =>
+                          edit((x) => ({ ...x, legal: { ...x.legal!, hotline } }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="text-left text-xs text-danger underline"
+                        onClick={() => edit((x) => ({ ...x, legal: null }))}
+                      >
+                        {t("Remove the legal line")}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mt-2 text-xs underline"
+                      onClick={() =>
+                        edit((x) => ({
+                          ...x,
+                          legal: {
+                            company: txt(),
+                            taxId: "",
+                            address: x.contact.address,
+                            hotline: x.contact.phone,
+                          },
+                        }))
+                      }
+                    >
+                      + {t("Add the legal line")}
+                    </button>
+                  )}
                 </Card>
               </>
             ) : (
@@ -818,7 +924,9 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
                       max={40}
                       onChange={(zalo) => edit((x) => ({ ...x, contact: { ...x.contact, zalo } }))}
                     />
-                    {(["facebook", "youtube", "zalo", "instagram", "tiktok"] as const).map((k) => (
+                    {(
+                      ["facebook", "youtube", "zalo", "instagram", "tiktok", "linkedin"] as const
+                    ).map((k) => (
                       <PlainField
                         key={k}
                         label={
@@ -828,9 +936,10 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
                             zalo: "Zalo OA",
                             instagram: "Instagram",
                             tiktok: "TikTok",
+                            linkedin: "LinkedIn",
                           }[k]
                         }
-                        value={d.social[k]}
+                        value={d.social[k] ?? ""}
                         max={300}
                         placeholder="https://…"
                         onChange={(u) => edit((x) => ({ ...x, social: { ...x.social, [k]: u } }))}

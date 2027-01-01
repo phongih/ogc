@@ -209,6 +209,10 @@ async function settingsOf(tx: TenantTx, fallbackName: string): Promise<SiteSetti
     ctaBar: v.ctaBar ?? [],
     topBar: v.topBar ?? null,
     theme: { ...DEFAULT_SITE_THEME, ...(v.theme ?? {}) },
+    // WS-11 (settings saved before have none)
+    social: { ...DEFAULT_SETTINGS(fallbackName).social, ...(v.social ?? {}) },
+    footerColumns: v.footerColumns ?? [],
+    legal: v.legal ?? null,
   };
 }
 async function orgName(tx: TenantTx): Promise<{ slug: string | null; name: string }> {
@@ -1307,7 +1311,7 @@ export function registerSite(
       "default-src 'none'",
       `style-src 'nonce-${nonce}'`,
       `script-src 'nonce-${nonce}'`,
-      "img-src 'self' https://images.unsplash.com",
+      "img-src 'self' https://images.unsplash.com https://i.ytimg.com",
       // the enquiry and registration forms post with fetch()
       "connect-src 'self'",
       "frame-src https://www.youtube-nocookie.com",
@@ -1592,6 +1596,8 @@ export function registerSite(
             ...(tpl.topBar
               ? { topBar: { ...relink(tpl.topBar), phone: tpl.topBar.phone || ct.phone } }
               : {}),
+            // WS-11: the footer's columns come with the menu
+            ...(tpl.footerColumns ? { footerColumns: relink(tpl.footerColumns) } : {}),
           };
         const preset = SITE_STYLE_PRESETS.find((x) => x.key === tpl.preset);
         if (style && preset)

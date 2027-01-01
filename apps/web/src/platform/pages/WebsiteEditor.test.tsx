@@ -203,6 +203,49 @@ describe("WebsiteEditor", () => {
     expect(doc.blocks[2]!.scroll).toBe(true);
   });
 
+  it("WS-11: photos as a coverflow, videos as a slider", async () => {
+    vi.spyOn(platformApi, "sitePage").mockResolvedValue(page);
+    vi.spyOn(platformApi, "site").mockResolvedValue(site);
+    const save = vi.spyOn(platformApi, "sitePageSave").mockResolvedValue({ ok: true, rev: 4 });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website/pages/p1"]}>
+            <Routes>
+              <Route path="/website/pages/:id" element={<WebsiteEditor />} />
+            </Routes>
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const u = userEvent.setup();
+    const add = async (name: RegExp) => {
+      const adds = await screen.findAllByRole("button", { name: /Thêm khối/ });
+      await u.click(adds[adds.length - 1]!);
+      await u.click(screen.getByRole("button", { name }));
+    };
+    await add(/Thư viện ảnh/);
+    await u.selectOptions(screen.getByRole("combobox", { name: "Kiểu hiển thị" }), "coverflow");
+    await add(/Video/);
+    const pick = screen.getAllByRole("combobox", { name: "Kiểu hiển thị" });
+    expect(screen.queryByRole("button", { name: /Thêm video/ })).toBeNull();
+    await u.selectOptions(pick[pick.length - 1]!, "slider");
+    await u.click(screen.getByRole("button", { name: /Thêm video/ }));
+    const links = screen.getAllByRole("textbox", { name: "Link YouTube" });
+    await u.type(links[links.length - 1]!, "https://youtu.be/aqz-KE-bpKQ");
+    await u.click(screen.getByRole("button", { name: "Lưu" }));
+    const doc = (
+      save.mock.calls[0]![2] as unknown as { doc: { blocks: Record<string, unknown>[] } }
+    ).doc;
+    expect(doc.blocks.map((b) => [b.kind, b.layout])).toEqual([
+      ["gallery", "coverflow"],
+      ["video", "slider"],
+    ]);
+    expect(doc.blocks[1]!.more).toEqual([
+      { url: "https://youtu.be/aqz-KE-bpKQ", caption: { vi: "", en: "" } },
+    ]);
+  });
+
   it("the preview shows the draft's HTML in the frame (srcdoc), links open a new tab", async () => {
     vi.spyOn(platformApi, "sitePage").mockResolvedValue(page);
     vi.spyOn(platformApi, "site").mockResolvedValue(site);
