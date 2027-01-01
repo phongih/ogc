@@ -1644,7 +1644,13 @@ const continuum: SiteTemplate = {
           "light",
         ),
         logos("universities", T("Học sinh được nhận vào", "University offers"), true),
-        { ...(gallery("moments", T("Khoảnh khắc", "Moments"), 8) as Extract<SiteBlock, { kind: "gallery" }>), layout: "coverflow" },
+        {
+          ...(gallery("moments", T("Khoảnh khắc", "Moments"), 8) as Extract<
+            SiteBlock,
+            { kind: "gallery" }
+          >),
+          layout: "coverflow",
+        },
         logos("accreditations", T("Kiểm định và công nhận", "Accreditations"), false, "light"),
         news("news", T("Tin tức", "News")),
         events("events", T("Sự kiện sắp tới", "Upcoming events")),
