@@ -13,6 +13,7 @@ import {
   SITE_BLOCK_KINDS,
   SITE_LIMITS,
   SITE_SLUG,
+  SITE_STAT_ICONS,
   siteBlockIssue,
   txt,
   type SiteBlock,
@@ -20,6 +21,7 @@ import {
   type SiteEventFields,
   type SiteReviewAction,
   type SiteLang,
+  type SiteStatIcon,
   type SitePage,
   type SitePageInput,
 } from "@ogc/contracts";
@@ -39,6 +41,22 @@ import {
   TxtField,
 } from "./websiteFields";
 import { RichTextBlock } from "./websiteRich";
+
+/** WS-10: the names of the icons of the numbers */
+const STAT_ICON_LABEL: Record<SiteStatIcon, string> = {
+  calendar: "Icon: calendar",
+  award: "Icon: medal",
+  graduation: "Icon: graduation cap",
+  globe: "Icon: globe",
+  users: "Icon: people",
+  star: "Icon: star",
+  book: "Icon: book",
+  home: "Icon: house",
+  heart: "Icon: heart",
+  trophy: "Icon: trophy",
+  school: "Icon: school",
+  chart: "Icon: chart",
+};
 
 const GROUPS: [SiteBlockGroup, string][] = [
   ["basic", "Basic"],
@@ -1052,6 +1070,45 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
             )}
           />
           <Align value={b.align} />
+          <div className="rounded-ogc border border-dashed border-border p-2">
+            <p className="text-xs font-semibold">{t("More slides")}</p>
+            <p className="text-[11px] text-muted">
+              {t(
+                "With more slides the banner changes every 6 seconds (it stops under the pointer, and for visitors who turn off motion). The buttons stay the same.",
+              )}
+            </p>
+            <ItemList
+              items={b.slides ?? []}
+              max={SITE_LIMITS.heroSlides}
+              make={() => ({ image: null, title: txt(), subtitle: txt() })}
+              onChange={(v) => set("slides", v)}
+              addLabel="Add a slide"
+              render={(x, setX) => (
+                <>
+                  <ImageField
+                    label="Photo"
+                    value={x.image}
+                    onChange={(v) => setX({ ...x, image: v })}
+                  />
+                  <div className="space-y-2">
+                    <TxtField
+                      label="Headline"
+                      value={x.title}
+                      onChange={(v) => setX({ ...x, title: v })}
+                    />
+                    <TxtField
+                      label="Subtitle"
+                      value={x.subtitle}
+                      long
+                      rows={2}
+                      max={400}
+                      onChange={(v) => setX({ ...x, subtitle: v })}
+                    />
+                  </div>
+                </>
+              )}
+            />
+          </div>
         </div>
       );
     case "image_text":
@@ -1182,7 +1239,7 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
           <ItemList
             items={b.items}
             max={6}
-            make={() => ({ value: "", label: txt() })}
+            make={() => ({ value: "", label: txt(), icon: null as SiteStatIcon | null })}
             onChange={(v) => set("items", v)}
             addLabel="Add a number"
             render={(x, setX) => (
@@ -1194,11 +1251,30 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
                   placeholder="25+"
                   onChange={(v) => setX({ ...x, value: v })}
                 />
-                <TxtField
-                  label="Label"
-                  value={x.label}
-                  onChange={(v) => setX({ ...x, label: v })}
-                />
+                <div className="space-y-2">
+                  <TxtField
+                    label="Label"
+                    value={x.label}
+                    onChange={(v) => setX({ ...x, label: v })}
+                  />
+                  <label className="flex items-center gap-2 text-xs">
+                    {t("Icon")}
+                    <select
+                      className="rounded border border-border bg-surface px-1 py-0.5"
+                      value={x.icon ?? ""}
+                      onChange={(e) =>
+                        setX({ ...x, icon: (e.target.value || null) as SiteStatIcon | null })
+                      }
+                    >
+                      <option value="">{t("No icon")}</option>
+                      {SITE_STAT_ICONS.map((k) => (
+                        <option key={k} value={k}>
+                          {t(STAT_ICON_LABEL[k])}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               </>
             )}
           />
@@ -1297,6 +1373,14 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
               </>
             )}
           />
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={!!b.scroll}
+              onChange={(e) => set("scroll", e.target.checked)}
+            />
+            {t("Run along in a band (from 4 logos; it stops under the pointer)")}
+          </label>
         </div>
       );
     case "faq":

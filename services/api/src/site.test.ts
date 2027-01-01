@@ -1016,6 +1016,114 @@ describe.skipIf(!hasPg)("api — the school website", () => {
     }
   });
 
+  it("WS-10: the IB continuum template — hotline bar, a banner of slides, numbers with icons, a running band of logos", async () => {
+    const olivia = await as(OLIVIA);
+    const s0 = (await olivia("GET", "/v1/site")).json() as SiteView;
+    const settings = {
+      ...s0.settings,
+      contact: { ...s0.settings.contact, phone: "0964 466 014" },
+    };
+    expect((await olivia("PUT", "/v1/site", settings)).statusCode).toBe(200);
+    const r = (
+      await olivia("POST", "/v1/site/templates/ib-continuum/apply", { menu: true, style: true })
+    ).json() as { ok: boolean; pages: { id: string; slug: string }[] };
+    expect(r.ok).toBe(true);
+    expect(r.pages).toHaveLength(6);
+    const v = (await olivia("GET", "/v1/site")).json() as SiteView;
+    expect(v.settings.theme.preset).toBe("international");
+    expect([v.settings.primary, v.settings.dark]).toEqual(["#b3122e", "#0a2240"]);
+    expect(v.settings.menu).toHaveLength(6);
+    expect(v.settings.menuCta).toBeNull();
+    // the hotline is the school's phone; the links follow the pages' new addresses
+    expect(v.settings.topBar?.phone).toBe("0964 466 014");
+    const adm = r.pages.find((p) => p.slug.startsWith("tuyen-sinh"))!.slug;
+    expect(v.settings.topBar?.links.map((l) => l.href)).toEqual([`page:${adm}`, `page:${adm}`]);
+    // the home page: a banner of 3 slides, 6 numbers with icons; logos running once there are 4
+    const home = r.pages[0]!;
+    const page = (await olivia("GET", `/v1/site/pages/${home.id}`)).json() as SitePage;
+    const png = (
+      await olivia("POST", "/v1/media/images", {
+        dataUrl: `data:image/png;base64,${PNG.toString("base64")}`,
+      })
+    ).json() as { id: string };
+    const blocks = page.doc.blocks.map((b) =>
+      b.kind === "logos" && b.scroll
+        ? {
+            ...b,
+            items: ["Harvard", "Oxford", "NUS", "Toronto"].map((name) => ({
+              image: { kind: "media" as const, id: png.id },
+              name,
+              href: "",
+            })),
+          }
+        : b,
+    );
+    const put = await olivia("PUT", `/v1/site/pages/${home.id}`, {
+      slug: page.slug,
+      title: page.title,
+      description: page.description,
+      shareImage: null,
+      categoryId: null,
+      postDate: null,
+      cover: null,
+      excerpt: page.excerpt,
+      pinned: false,
+      rev: page.rev,
+      doc: { v: 1, blocks },
+    });
+    expect(put.statusCode).toBe(200);
+    // an icon that OGC does not draw is refused
+    const bad = page.doc.blocks.map((b) =>
+      b.kind === "stats"
+        ? { ...b, items: [{ value: "1", label: b.items[0]!.label, icon: "x" }] }
+        : b,
+    );
+    expect(
+      (
+        await olivia("PUT", `/v1/site/pages/${home.id}`, {
+          slug: page.slug,
+          title: page.title,
+          description: page.description,
+          shareImage: null,
+          categoryId: null,
+          postDate: null,
+          cover: null,
+          excerpt: page.excerpt,
+          pinned: false,
+          rev: (put.json() as { rev: number }).rev,
+          doc: { v: 1, blocks: bad },
+        })
+      ).statusCode,
+    ).toBe(422);
+    expect(
+      (await (await as(SAM))("POST", `/v1/site/pages/${home.id}/submit`, {})).json(),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect((await olivia("POST", `/v1/site/pages/${home.id}/approve`, {})).json()).toMatchObject({
+      ok: true,
+    });
+    // the hotline links show once the page they open is published
+    const admId = r.pages.find((p) => p.slug === adm)!.id;
+    expect((await (await as(SAM))("POST", `/v1/site/pages/${admId}/submit`, {})).statusCode).toBe(
+      200,
+    );
+    expect((await olivia("POST", `/v1/site/pages/${admId}/approve`, {})).statusCode).toBe(200);
+    const html = (await pub(`/s/nova-learning/${home.slug}`)).body;
+    expect(html).toContain('<div class="topbar">');
+    expect(html).toContain('href="tel:0964466014"');
+    expect(html).toContain(`href="/s/nova-learning/${adm}"`);
+    expect(html).toContain("data-carousel");
+    expect(html.match(/class="hero slide/g)).toHaveLength(3);
+    expect(html.match(/class="hero slide[^"]*"[^>]* hidden/g)).toHaveLength(2);
+    expect(html.match(/<h1>/g)).toHaveLength(1);
+    expect(html.match(/class="car-dot"/g)).toHaveLength(3);
+    expect(html.match(/<div class="stat"><i><svg/g)).toHaveLength(6);
+    expect(html).toContain('<div class="logos run">');
+    expect(html).toContain('<div class="run-half dup" aria-hidden="true">');
+    expect(html).toMatch(/<body class="f-serif hd-dark/);
+  });
+
   it("WS-8: long text as Tiptap JSON — only known nodes, attributes dropped, HTML rendered by the server", async () => {
     const olivia = await as(OLIVIA);
     const img = (

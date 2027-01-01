@@ -6030,4 +6030,32 @@ export const VI: Record<string, string> = {
     "Khi trường sẵn sàng chuyển: trỏ tên miền về OGC (bản ghi A hoặc CNAME), rồi quản trị máy chủ chạy lệnh HTTPS bên dưới.",
   "no address found": "không thấy địa chỉ nào",
   "now: {a}": "hiện tại: {a}",
+  // WS-10
+  "A thin bar at the very top: a short line, the hotline (visitors tap to call) and up to 3 links. On a phone only the hotline and the links show.":
+    "Một thanh mỏng trên cùng: một dòng ngắn, số hotline (khách bấm để gọi) và tối đa 3 link. Trên điện thoại chỉ hiện hotline và các link.",
+  "Add a slide": "Thêm ảnh trượt",
+  "Add the bar (hotline, links)": "Thêm thanh (hotline, link)",
+  "Bar above the header": "Thanh trên cùng",
+  Hotline: "Hotline",
+  Line: "Dòng chữ",
+  "Link label": "Chữ của link",
+  "More slides": "Thêm ảnh trượt",
+  "No icon": "Không biểu tượng",
+  "Remove the bar": "Bỏ thanh này",
+  "Run along in a band (from 4 logos; it stops under the pointer)":
+    "Chạy ngang thành dải (từ 4 logo; dừng khi rê chuột vào)",
+  "With more slides the banner changes every 6 seconds (it stops under the pointer, and for visitors who turn off motion). The buttons stay the same.":
+    "Có thêm ảnh thì banner tự chuyển sau mỗi 6 giây (dừng khi rê chuột vào, và không chạy với khách đã tắt hiệu ứng chuyển động). Các nút giữ nguyên.",
+  "Icon: calendar": "Biểu tượng: lịch",
+  "Icon: medal": "Biểu tượng: huy chương",
+  "Icon: graduation cap": "Biểu tượng: mũ tốt nghiệp",
+  "Icon: globe": "Biểu tượng: quả địa cầu",
+  "Icon: people": "Biểu tượng: người",
+  "Icon: star": "Biểu tượng: ngôi sao",
+  "Icon: book": "Biểu tượng: sách",
+  "Icon: house": "Biểu tượng: ngôi nhà",
+  "Icon: heart": "Biểu tượng: trái tim",
+  "Icon: trophy": "Biểu tượng: cúp",
+  "Icon: school": "Biểu tượng: trường học",
+  "Icon: chart": "Biểu tượng: biểu đồ",
 };

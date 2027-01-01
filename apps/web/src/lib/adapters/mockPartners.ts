@@ -365,7 +365,8 @@ function seed() {
       name: "Khanh D.",
       course: "IELTS-B2",
       referred: now - 26 * DAY,
-      enrolled: now - 20 * DAY,
+      // inside the current quarter (early in a quarter, 20 days back is the last one)
+      enrolled: Math.max(now - 20 * DAY, cycleOf("quarterly", now).start),
       status: "enrolled",
     },
     {

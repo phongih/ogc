@@ -628,6 +628,81 @@ function SettingsForm({ v, part }: { v: SiteView; part: "menu" | "settings" }) {
                   )}
                 </Card>
                 <Card>
+                  <h3 className="font-semibold">{t("Bar above the header")}</h3>
+                  <p className="text-xs text-muted">
+                    {t(
+                      "A thin bar at the very top: a short line, the hotline (visitors tap to call) and up to 3 links. On a phone only the hotline and the links show.",
+                    )}
+                  </p>
+                  {d.topBar ? (
+                    <div className="mt-2 space-y-2">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <TxtField
+                          label="Line"
+                          value={d.topBar.text}
+                          max={120}
+                          onChange={(text) =>
+                            edit((x) => ({ ...x, topBar: { ...x.topBar!, text } }))
+                          }
+                        />
+                        <PlainField
+                          label="Hotline"
+                          value={d.topBar.phone}
+                          max={40}
+                          placeholder="0964 466 014"
+                          onChange={(phone) =>
+                            edit((x) => ({ ...x, topBar: { ...x.topBar!, phone } }))
+                          }
+                        />
+                      </div>
+                      <ItemList
+                        items={d.topBar.links}
+                        max={SITE_LIMITS.topBarLinks}
+                        make={() => ({ label: txt(), href: "" })}
+                        onChange={(links) =>
+                          edit((x) => ({ ...x, topBar: { ...x.topBar!, links } }))
+                        }
+                        addLabel="Add a link"
+                        render={(l, setL) => (
+                          <>
+                            <TxtField
+                              label="Link label"
+                              value={l.label}
+                              max={40}
+                              onChange={(label) => setL({ ...l, label })}
+                            />
+                            <LinkField value={l.href} onChange={(href) => setL({ ...l, href })} />
+                          </>
+                        )}
+                      />
+                      <button
+                        type="button"
+                        className="text-left text-xs text-danger underline"
+                        onClick={() => edit((x) => ({ ...x, topBar: null }))}
+                      >
+                        {t("Remove the bar")}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mt-2 text-xs underline"
+                      onClick={() =>
+                        edit((x) => ({
+                          ...x,
+                          topBar: {
+                            text: txt("Hotline tư vấn tuyển sinh", "Admissions hotline"),
+                            phone: x.contact.phone,
+                            links: [],
+                          },
+                        }))
+                      }
+                    >
+                      + {t("Add the bar (hotline, links)")}
+                    </button>
+                  )}
+                </Card>
+                <Card>
                   <h3 className="font-semibold">{t("Floating action buttons")}</h3>
                   <p className="text-xs text-muted">
                     {t(

@@ -10,6 +10,7 @@ import {
   DEFAULT_SITE_THEME,
   siteHrefOk,
   SITE_RICH_LIMITS,
+  SITE_STAT_ICONS,
   type RichBlock,
   type RichListItem,
   type SiteBlock,
@@ -224,6 +225,11 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
       image: Img,
       buttons: list(Link, 2),
       align,
+      // WS-10: more slides (older documents have none)
+      slides: list(
+        z.object({ image: Img, title: Txt(), subtitle: Txt(400) }).strict(),
+        L.heroSlides,
+      ).optional(),
     })
     .strict(),
   image_text: z
@@ -258,7 +264,16 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
       ...base,
       kind: z.literal("stats"),
       title: Txt(),
-      items: list(z.object({ value: S(20), label: Txt() }).strict(), 6),
+      items: list(
+        z
+          .object({
+            value: S(20),
+            label: Txt(),
+            icon: z.enum(SITE_STAT_ICONS).nullable().optional(),
+          })
+          .strict(),
+        6,
+      ),
     })
     .strict(),
   gallery: z
@@ -283,6 +298,7 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
       kind: z.literal("logos"),
       title: Txt(),
       items: list(z.object({ image: Img, name: S(80), href: Href }).strict()),
+      scroll: z.boolean().optional(),
     })
     .strict(),
   faq: z
@@ -484,6 +500,12 @@ export const SettingsBody = z
         .strict(),
       L.ctaBar,
     ).default([]),
+    // WS-10 (older clients send none)
+    topBar: z
+      .object({ text: Txt(120), phone: S(40), links: list(Link, L.topBarLinks) })
+      .strict()
+      .nullable()
+      .default(null),
     // WS-7 (older clients send none: the default look)
     theme: z
       .object({
@@ -512,6 +534,7 @@ export const DEFAULT_SETTINGS = (name: string): SiteSettings => ({
   menu: [],
   menuCta: null,
   ctaBar: [],
+  topBar: null,
   theme: DEFAULT_SITE_THEME,
   footer: { vi: "", en: "" },
   english: true,

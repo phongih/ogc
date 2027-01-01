@@ -42,7 +42,7 @@ describe("Billing page", () => {
     expect(within(card).getByText("Huy D.", { exact: false })).toBeInTheDocument();
     await user.type(within(card).getByLabelText(`Amount for ${no}`), "1000000");
     await user.click(within(card).getByRole("button", { name: `Record payment · ${no}` }));
-    expect(await within(card).findByRole("status")).toHaveTextContent(/Receipt RC-2026-\d{4}/);
+    expect(await within(card).findByRole("status")).toHaveTextContent(/Receipt RC-\d{4}-\d{4}/);
   });
 
   it("a guardian sees their child's invoice; a learner under 18 sees a note", async () => {

@@ -164,6 +164,45 @@ describe("WebsiteEditor", () => {
     );
   });
 
+  it("WS-10: numbers with icons, running logos, more slides in the banner", async () => {
+    vi.spyOn(platformApi, "sitePage").mockResolvedValue(page);
+    vi.spyOn(platformApi, "site").mockResolvedValue(site);
+    const save = vi.spyOn(platformApi, "sitePageSave").mockResolvedValue({ ok: true, rev: 4 });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website/pages/p1"]}>
+            <Routes>
+              <Route path="/website/pages/:id" element={<WebsiteEditor />} />
+            </Routes>
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const u = userEvent.setup();
+    const add = async (name: RegExp) => {
+      const adds = await screen.findAllByRole("button", { name: /Thêm khối/ });
+      await u.click(adds[adds.length - 1]!);
+      await u.click(screen.getByRole("button", { name }));
+    };
+    await add(/Ảnh lớn đầu trang/);
+    await u.click(screen.getByRole("button", { name: /Thêm ảnh trượt/ }));
+    await add(/^# Con số/);
+    await u.selectOptions(screen.getByRole("combobox", { name: "Biểu tượng" }), "globe");
+    await add(/Logo/);
+    await u.click(screen.getByRole("checkbox", { name: /Chạy ngang thành dải/ }));
+    await u.click(screen.getByRole("button", { name: "Lưu" }));
+    const doc = (
+      save.mock.calls[0]![2] as unknown as { doc: { blocks: Record<string, unknown>[] } }
+    ).doc;
+    expect(doc.blocks.map((b) => b.kind)).toEqual(["hero", "stats", "logos"]);
+    expect(doc.blocks[0]!.slides).toEqual([
+      { image: null, title: { vi: "", en: "" }, subtitle: { vi: "", en: "" } },
+    ]);
+    expect(doc.blocks[1]!.items).toEqual([{ value: "", label: { vi: "", en: "" }, icon: "globe" }]);
+    expect(doc.blocks[2]!.scroll).toBe(true);
+  });
+
   it("a publisher reads a draft in review, asks for changes or publishes it", async () => {
     vi.spyOn(platformApi, "sitePage").mockResolvedValue({
       ...page,

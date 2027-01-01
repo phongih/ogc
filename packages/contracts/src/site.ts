@@ -50,6 +50,9 @@ export const SITE_LIMITS = {
   megaColumns: 4,
   megaLinks: 8,
   ctaBar: 3,
+  /** WS-10: more slides after the first of a hero, links of the top bar */
+  heroSlides: 4,
+  topBarLinks: 3,
   versionsShown: 20,
 } as const;
 
@@ -66,6 +69,28 @@ export interface SiteLink {
   label: Txt;
   href: string;
 }
+/** WS-10: another slide of a hero banner */
+export interface SiteHeroSlide {
+  image: SiteImage | null;
+  title: Txt;
+  subtitle: Txt;
+}
+/** WS-10: icons a number may have (drawn by OGC, no pictures to upload) */
+export const SITE_STAT_ICONS = [
+  "calendar",
+  "award",
+  "graduation",
+  "globe",
+  "users",
+  "star",
+  "book",
+  "home",
+  "heart",
+  "trophy",
+  "school",
+  "chart",
+] as const;
+export type SiteStatIcon = (typeof SITE_STAT_ICONS)[number];
 export type SiteBlock = Base &
   (
     | { kind: "heading"; text: Txt; level: 2 | 3; align: "left" | "center" }
@@ -83,6 +108,8 @@ export type SiteBlock = Base &
         image: SiteImage | null;
         buttons: SiteLink[];
         align: "left" | "center";
+        /** WS-10: more slides after this one (same buttons); the banner turns every 6 s */
+        slides?: SiteHeroSlide[];
       }
     | {
         kind: "image_text";
@@ -98,13 +125,20 @@ export type SiteBlock = Base &
         title: Txt;
         items: { image: SiteImage | null; title: Txt; text: Txt; href: string }[];
       }
-    | { kind: "stats"; title: Txt; items: { value: string; label: Txt }[] }
+    | {
+        kind: "stats";
+        title: Txt;
+        /** WS-10: an icon above each number */
+        items: { value: string; label: Txt; icon?: SiteStatIcon | null }[];
+      }
     | { kind: "gallery"; title: Txt; items: { image: SiteImage | null; caption: Txt }[] }
     | { kind: "testimonial"; title: Txt; items: { quote: Txt; name: string; role: Txt }[] }
     | {
         kind: "logos";
         title: Txt;
         items: { image: SiteImage | null; name: string; href: string }[];
+        /** WS-10: the logos run along in a band (stops under the pointer) */
+        scroll?: boolean;
       }
     | { kind: "faq"; title: Txt; items: { q: Txt; a: Txt }[] }
     | { kind: "cta_band"; title: Txt; text: Txt; button: SiteLink | null }
@@ -590,7 +624,7 @@ export interface SiteStylePreset {
   radius: SiteRadius;
   header: SiteHeader;
 }
-/** WS-7: 4 looks a school can switch between at any time; the pages and the menu are untouched */
+/** WS-7: 5 looks (WS-10: International) a school can switch between at any time; the pages and the menu are untouched */
 export const SITE_STYLE_PRESETS: SiteStylePreset[] = [
   {
     key: "academic",
@@ -603,6 +637,19 @@ export const SITE_STYLE_PRESETS: SiteStylePreset[] = [
     dark: "#0d2240",
     font: "serif",
     radius: "square",
+    header: "dark",
+  },
+  {
+    key: "international",
+    name: { vi: "Quốc tế", en: "International" },
+    note: {
+      vi: "Đỏ và xanh navy, tiêu đề có chân, góc mềm, header tối",
+      en: "Red and navy, serif headings, soft corners, dark header",
+    },
+    primary: "#b3122e",
+    dark: "#0a2240",
+    font: "serif",
+    radius: "soft",
     header: "dark",
   },
   {
@@ -659,6 +706,12 @@ export function siteMenuItem(
     feature: m.feature ?? null,
   };
 }
+/** WS-10: the thin bar above the header: a line, the hotline, up to 3 links */
+export interface SiteTopBar {
+  text: Txt;
+  phone: string;
+  links: SiteLink[];
+}
 export interface SiteSettings {
   name: Txt;
   tagline: Txt;
@@ -674,6 +727,8 @@ export interface SiteSettings {
   menuCta: SiteLink | null;
   /** WS-6: up to 3 floating buttons; none: no bar */
   ctaBar: SiteCtaBarItem[];
+  /** WS-10: a thin bar above the header (hotline, a few links); null: none */
+  topBar: SiteTopBar | null;
   /** WS-7: the look (font of the headings, corners, header); colours stay in primary / dark */
   theme: SiteTheme;
   footer: Txt;
