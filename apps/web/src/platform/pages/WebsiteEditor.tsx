@@ -42,6 +42,37 @@ import {
 } from "./websiteFields";
 import { RichTextBlock } from "./websiteRich";
 
+/** WS-11: how a block shows its items */
+function LayoutPick({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: [string, string][];
+  onChange: (v: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <label className="flex flex-wrap items-center gap-2 text-xs">
+      {t(label)}
+      <select
+        className="rounded border border-border bg-surface px-1 py-0.5"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>
+            {t(l)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** WS-10: the names of the icons of the numbers */
 const STAT_ICON_LABEL: Record<SiteStatIcon, string> = {
   calendar: "Icon: calendar",
@@ -1055,6 +1086,47 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
             onChange={(v) => set("url", v)}
           />
           <TxtField label="Caption" value={b.caption} onChange={(v) => set("caption", v)} />
+          <LayoutPick
+            label="Show as"
+            value={b.layout ?? "single"}
+            options={[
+              ["single", "One video"],
+              ["slider", "Slider, 3 side by side"],
+            ]}
+            onChange={(v) => set("layout", v as "single" | "slider")}
+          />
+          {b.layout === "slider" ? (
+            <div className="rounded-ogc border border-dashed border-border p-2">
+              <p className="text-[11px] text-muted">
+                {t(
+                  "3 videos side by side on a computer, 1 on a phone, arrows when there are more. The player opens when a visitor presses play.",
+                )}
+              </p>
+              <ItemList
+                items={b.more ?? []}
+                max={SITE_LIMITS.videosMore}
+                make={() => ({ url: "", caption: txt() })}
+                onChange={(v) => set("more", v)}
+                addLabel="Add a video"
+                render={(x, setX) => (
+                  <>
+                    <PlainField
+                      label="YouTube link"
+                      value={x.url}
+                      max={300}
+                      placeholder="https://www.youtube.com/watch?v=…"
+                      onChange={(v) => setX({ ...x, url: v })}
+                    />
+                    <TxtField
+                      label="Caption"
+                      value={x.caption}
+                      onChange={(v) => setX({ ...x, caption: v })}
+                    />
+                  </>
+                )}
+              />
+            </div>
+          ) : null}
         </div>
       );
     case "hero":
@@ -1318,6 +1390,15 @@ function Fields({ b, onChange }: { b: SiteBlock; onChange: (b: SiteBlock) => voi
                 />
               </>
             )}
+          />
+          <LayoutPick
+            label="Show as"
+            value={b.layout ?? "grid"}
+            options={[
+              ["grid", "Grid"],
+              ["coverflow", "Coverflow (one photo in front, from 3 photos)"],
+            ]}
+            onChange={(v) => set("layout", v as "grid" | "coverflow")}
           />
         </div>
       );

@@ -6062,4 +6062,22 @@ export const VI: Record<string, string> = {
     "Nhiều nơi quản lý DNS (như PA Việt Nam) tự thêm đuôi tên miền: khi đó ô Tên chỉ nhập phần đầu, ví dụ {short} cho bản ghi TXT.",
   "The record is at {n}: the DNS panel added the domain to the name. In the Name box type only {short}.":
     "Bản ghi đang nằm ở {n}: nơi quản lý DNS đã nối thêm đuôi tên miền. Ở ô Tên chỉ nhập {short}.",
+  // WS-11
+  "3 videos side by side on a computer, 1 on a phone, arrows when there are more. The player opens when a visitor presses play.":
+    "3 video nằm ngang trên máy tính, 1 video trên điện thoại, có mũi tên khi nhiều hơn. Trình phát chỉ mở khi khách bấm Play.",
+  "Add a video": "Thêm video",
+  "Add the legal line": "Thêm thông tin pháp nhân",
+  "Columns of links": "Các cột link",
+  "Company name": "Tên công ty",
+  "Coverflow (one photo in front, from 3 photos)": "Xếp tầng (một ảnh ở giữa, từ 3 ảnh)",
+  "Legal information": "Thông tin pháp nhân",
+  "One video": "Một video",
+  "Registered address": "Địa chỉ đăng ký",
+  "Remove the legal line": "Bỏ thông tin pháp nhân",
+  "Show as": "Kiểu hiển thị",
+  "Shown in the line at the very bottom: the company that runs the school, its tax code, address and hotline.":
+    "Hiện ở dòng dưới cùng: công ty vận hành trường, mã số thuế, địa chỉ và hotline.",
+  "Slider, 3 side by side": "Thanh trượt 3 cột",
+  "Up to 4 columns (for example Information, Student life, Community, Quick links). A link to a page not published yet is not shown.":
+    "Tối đa 4 cột (ví dụ Thông tin, Đời sống học sinh, Cộng đồng, Liên kết nhanh). Link tới trang chưa công bố sẽ không hiện.",
 };

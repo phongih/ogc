@@ -53,6 +53,10 @@ export const SITE_LIMITS = {
   /** WS-10: more slides after the first of a hero, links of the top bar */
   heroSlides: 4,
   topBarLinks: 3,
+  /** WS-11: more videos of a slider, columns of links in the footer and their links */
+  videosMore: 11,
+  footerColumns: 4,
+  footerLinks: 8,
   versionsShown: 20,
 } as const;
 
@@ -100,7 +104,14 @@ export type SiteBlock = Base &
     | { kind: "callout"; tone: "info" | "tip" | "warning"; title: Txt; text: Txt }
     | { kind: "divider" }
     | { kind: "image"; image: SiteImage | null; alt: Txt; caption: Txt; wide: boolean }
-    | { kind: "video"; url: string; caption: Txt }
+    | {
+        kind: "video";
+        url: string;
+        caption: Txt;
+        /** WS-11: "slider": this video and `more` side by side, 3 on a computer, 1 on a phone */
+        layout?: "single" | "slider";
+        more?: { url: string; caption: Txt }[];
+      }
     | {
         kind: "hero";
         title: Txt;
@@ -131,7 +142,13 @@ export type SiteBlock = Base &
         /** WS-10: an icon above each number */
         items: { value: string; label: Txt; icon?: SiteStatIcon | null }[];
       }
-    | { kind: "gallery"; title: Txt; items: { image: SiteImage | null; caption: Txt }[] }
+    | {
+        kind: "gallery";
+        title: Txt;
+        items: { image: SiteImage | null; caption: Txt }[];
+        /** WS-11: "coverflow": one photo in the middle, the next ones set back on both sides */
+        layout?: "grid" | "coverflow";
+      }
     | { kind: "testimonial"; title: Txt; items: { quote: Txt; name: string; role: Txt }[] }
     | {
         kind: "logos";
@@ -706,6 +723,18 @@ export function siteMenuItem(
     feature: m.feature ?? null,
   };
 }
+/** WS-11: a column of links in the footer */
+export interface SiteFooterColumn {
+  title: Txt;
+  links: SiteLink[];
+}
+/** WS-11: who runs the school, as the law asks a website to say */
+export interface SiteLegal {
+  company: Txt;
+  taxId: string;
+  address: Txt;
+  hotline: string;
+}
 /** WS-10: the thin bar above the header: a line, the hotline, up to 3 links */
 export interface SiteTopBar {
   text: Txt;
@@ -719,7 +748,15 @@ export interface SiteSettings {
   primary: string | null;
   dark: string | null;
   contact: { address: Txt; phone: string; email: string; zalo: string };
-  social: { facebook: string; youtube: string; zalo: string; instagram: string; tiktok: string };
+  social: {
+    facebook: string;
+    youtube: string;
+    zalo: string;
+    instagram: string;
+    tiktok: string;
+    /** WS-11 (older settings: "") */
+    linkedin: string;
+  };
   seo: { description: Txt; image: SiteImage | null };
   /** the page shown at /s/<school> */
   homeId: string | null;
@@ -732,6 +769,10 @@ export interface SiteSettings {
   /** WS-7: the look (font of the headings, corners, header); colours stay in primary / dark */
   theme: SiteTheme;
   footer: Txt;
+  /** WS-11: up to 4 columns of links in the footer; none: the footer as before */
+  footerColumns: SiteFooterColumn[];
+  /** WS-11: the legal line at the very bottom (company, tax code, address, hotline); null: none */
+  legal: SiteLegal | null;
   /** English pages on */
   english: boolean;
   /** visitors see the site (off: only staff preview) */

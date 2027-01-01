@@ -214,6 +214,20 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
         .max(300)
         .transform((s) => s.trim()),
       caption: Txt(),
+      // WS-11: a slider of videos (older documents: one video)
+      layout: z.enum(["single", "slider"]).optional(),
+      more: list(
+        z
+          .object({
+            url: z
+              .string()
+              .max(300)
+              .transform((s) => s.trim()),
+            caption: Txt(),
+          })
+          .strict(),
+        L.videosMore,
+      ).optional(),
     })
     .strict(),
   hero: z
@@ -282,6 +296,7 @@ const BLOCK: Record<SiteBlock["kind"], z.ZodTypeAny> = {
       kind: z.literal("gallery"),
       title: Txt(),
       items: list(z.object({ image: Img, caption: Txt() }).strict()),
+      layout: z.enum(["grid", "coverflow"]).optional(),
     })
     .strict(),
   testimonial: z
@@ -448,6 +463,7 @@ export const SettingsBody = z
         zalo: Social,
         instagram: Social,
         tiktok: Social,
+        linkedin: Social.default(""),
       })
       .strict(),
     seo: z.object({ description: Txt(300), image: Img }).strict(),
@@ -517,6 +533,16 @@ export const SettingsBody = z
       .strict()
       .default(DEFAULT_SITE_THEME),
     footer: Txt(600),
+    // WS-11 (older clients send none)
+    footerColumns: list(
+      z.object({ title: Txt(60), links: list(Link, L.footerLinks) }).strict(),
+      L.footerColumns,
+    ).default([]),
+    legal: z
+      .object({ company: Txt(200), taxId: S(40), address: Txt(300), hotline: S(40) })
+      .strict()
+      .nullable()
+      .default(null),
     english: z.boolean(),
     live: z.boolean(),
   })
@@ -528,7 +554,7 @@ export const DEFAULT_SETTINGS = (name: string): SiteSettings => ({
   primary: null,
   dark: null,
   contact: { address: { vi: "", en: "" }, phone: "", email: "", zalo: "" },
-  social: { facebook: "", youtube: "", zalo: "", instagram: "", tiktok: "" },
+  social: { facebook: "", youtube: "", zalo: "", instagram: "", tiktok: "", linkedin: "" },
   seo: { description: { vi: "", en: "" }, image: null },
   homeId: null,
   menu: [],
@@ -537,6 +563,8 @@ export const DEFAULT_SETTINGS = (name: string): SiteSettings => ({
   topBar: null,
   theme: DEFAULT_SITE_THEME,
   footer: { vi: "", en: "" },
+  footerColumns: [],
+  legal: null,
   english: true,
   live: false,
 });

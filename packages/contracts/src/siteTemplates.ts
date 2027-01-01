@@ -17,6 +17,7 @@ import {
   type SiteMenuItem,
   type SiteStatIcon,
   type SiteTopBar,
+  type SiteFooterColumn,
   type Txt,
 } from "./site.js";
 
@@ -41,6 +42,8 @@ export interface SiteTemplate {
   ctaBar: SiteCtaBarItem[];
   /** WS-10: the bar above the header (the hotline is the site's contact phone) */
   topBar?: SiteTopBar | null;
+  /** WS-11: columns of links in the footer (set with the menu) */
+  footerColumns?: SiteFooterColumn[];
 }
 
 // ── small builders (ids are unique within a page) ─────────────────────────────────────────
@@ -1641,7 +1644,13 @@ const continuum: SiteTemplate = {
           "light",
         ),
         logos("universities", T("Học sinh được nhận vào", "University offers"), true),
-        gallery("moments", T("Khoảnh khắc", "Moments"), 8),
+        {
+          ...(gallery("moments", T("Khoảnh khắc", "Moments"), 8) as Extract<
+            SiteBlock,
+            { kind: "gallery" }
+          >),
+          layout: "coverflow",
+        },
         logos("accreditations", T("Kiểm định và công nhận", "Accreditations"), false, "light"),
         news("news", T("Tin tức", "News")),
         events("events", T("Sự kiện sắp tới", "Upcoming events")),
@@ -1730,6 +1739,37 @@ const continuum: SiteTemplate = {
     { ...L("Chương trình", "Programmes", "page:chuong-trinh-ib"), icon: "apply" },
     { ...L("Học phí", "Fees", "page:tuyen-sinh"), icon: "calendar" },
   ),
+  footerColumns: [
+    {
+      title: T("Thông tin", "Information"),
+      links: [
+        L("Tin tức", "News", "news:"),
+        L("Sự kiện", "Events", "events:"),
+        L("Tuyển sinh", "Admissions", "page:tuyen-sinh"),
+      ],
+    },
+    {
+      title: T("Đời sống học sinh", "Student life"),
+      links: [
+        L("Nội trú", "Boarding", "page:cong-dong"),
+        L("Hoạt động ngoại khoá", "Co-curricular activities", "page:cong-dong"),
+      ],
+    },
+    {
+      title: T("Cộng đồng", "Community"),
+      links: [
+        L("Ban lãnh đạo", "Leadership", "page:ve-truong"),
+        L("Cựu học sinh", "Alumni", "page:cong-dong"),
+      ],
+    },
+    {
+      title: T("Liên kết nhanh", "Quick links"),
+      links: [
+        L("Chương trình IB", "IB programmes", "page:chuong-trinh-ib"),
+        L("Liên hệ", "Contact", "page:lien-he"),
+      ],
+    },
+  ],
   topBar: {
     text: T("Hotline tư vấn tuyển sinh", "Admissions hotline"),
     phone: "",

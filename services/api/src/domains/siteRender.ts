@@ -255,6 +255,25 @@ function block(c: RenderCtx, b: SiteBlock): string {
         : "";
     case "video": {
       const id = youtubeIdOf(b.url);
+      // WS-11: a slider — thumbnails (YouTube's picture), the player comes on a click
+      if (b.layout === "slider") {
+        const vs = [{ url: b.url, caption: b.caption }, ...(b.more ?? [])]
+          .map((v) => ({ id: youtubeIdOf(v.url), caption: v.caption }))
+          .filter((v): v is { id: string; caption: Txt } => !!v.id);
+        if (!vs.length) return "";
+        const en = c.lang === "en";
+        const items = vs
+          .map(
+            (v) =>
+              `<figure class="vs-i"><a class="vs-play" href="https://www.youtube.com/watch?v=${v.id}" data-yt="${v.id}" target="_blank" rel="noopener noreferrer" aria-label="${en ? "Play" : "Phát video"}: ${T(c, v.caption) || "YouTube"}"><img src="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="vs-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l13-7.5z"/></svg></span></a>${has(c, v.caption) ? `<figcaption>${T(c, v.caption)}</figcaption>` : ""}</figure>`,
+          )
+          .join("");
+        const ctl =
+          vs.length > 1
+            ? `<div class="vs-ctl"><button type="button" class="car-nav vs-prev" aria-label="${en ? "Previous" : "Trước"}">‹</button><button type="button" class="car-nav vs-next" aria-label="${en ? "Next" : "Tiếp"}">›</button></div>`
+            : "";
+        return `<div class="vs${vs.length <= 3 ? " few" : ""}" data-vs><div class="vs-track">${items}</div>${ctl}</div>`;
+      }
       return id
         ? `<figure class="video"><div class="ratio"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${T(c, b.caption) || "YouTube"}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${has(c, b.caption) ? `<figcaption>${T(c, b.caption)}</figcaption>` : ""}</figure>`
         : "";
@@ -313,6 +332,18 @@ function block(c: RenderCtx, b: SiteBlock): string {
     }
     case "gallery": {
       const xs = b.items.filter((x) => x.image);
+      // WS-11: coverflow from 3 photos — one in the middle, the next ones set back on both
+      // sides; without script the photos scroll sideways
+      if (b.layout === "coverflow" && xs.length >= 3) {
+        const en = c.lang === "en";
+        const dots = xs
+          .map(
+            (_x, i) =>
+              `<button type="button" class="car-dot" aria-label="${en ? "Photo" : "Ảnh"} ${i + 1}"${i ? "" : ' aria-current="true"'}></button>`,
+          )
+          .join("");
+        return `${h2(c, b.title)}<div class="cf" data-cf role="group" aria-roledescription="carousel" aria-label="${T(c, b.title) || (en ? "Photos" : "Ảnh")}"><div class="cf-track">${xs.map((x) => `<figure class="cf-i">${img(c, x.image, inLang(x.caption, c.lang))}${has(c, x.caption) ? `<figcaption>${T(c, x.caption)}</figcaption>` : ""}</figure>`).join("")}</div><div class="cf-ctl"><button type="button" class="car-nav car-prev" aria-label="${en ? "Previous" : "Trước"}">‹</button>${dots}<button type="button" class="car-nav car-next" aria-label="${en ? "Next" : "Tiếp"}">›</button></div></div>`;
+      }
       return xs.length
         ? `${h2(c, b.title)}<div class="gallery">${xs.map((x) => `<figure>${img(c, x.image, inLang(x.caption, c.lang))}${has(c, x.caption) ? `<figcaption>${T(c, x.caption)}</figcaption>` : ""}</figure>`).join("")}</div>`
         : "";
@@ -634,6 +665,62 @@ section.bg-brand .stat i,section.bg-dark .stat i{color:#fff;opacity:.9}
 @media (max-width:760px){.topbar .tb-t{display:none}.topbar .wrap{justify-content:center;gap:14px}.carousel>.hero{min-height:360px}.hero .h1{font-size:32px}.car-nav{display:none}.stat i{width:36px;height:36px}.logos{gap:16px}.logos img{height:44px;max-width:150px}.run-half{gap:32px;padding-right:32px}}
 @media(min-width:861px){.menu>ul>li>a,.menu>ul>li>span,.top .btn{white-space:nowrap}.logo span{max-width:260px;line-height:1.25}}
 @media(min-width:861px) and (max-width:1180px){.menu a,nav.menu span{padding:8px 8px;font-size:14px}.menu ul{gap:0}}
+.lang-dd{position:relative;font-size:14px}
+.lang-dd summary{list-style:none;display:flex;align-items:center;gap:7px;cursor:pointer;padding:6px 10px;border-radius:8px;border:1px solid #e1e5ee;font-weight:600;color:#1d2433}
+.lang-dd summary::-webkit-details-marker{display:none}
+.lang-dd .flag{width:22px;height:15px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15);flex:none}
+.lang-dd .chev{width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);opacity:.7}
+.lang-dd[open] .chev{transform:translateY(1px) rotate(225deg)}
+.lang-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:170px;background:#fff;border:1px solid #e8ebf2;border-radius:12px;padding:6px;margin:0;list-style:none;box-shadow:0 12px 30px rgba(20,30,60,.14);z-index:40}
+.lang-menu a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:#1d2433;text-decoration:none}
+.lang-menu a:hover{background:#f1f4fa}
+.lang-menu a[aria-current]{font-weight:700;background:#f5f7fb}
+.hd-dark .lang-dd summary,.hd-brand .lang-dd summary{color:#fff;border-color:rgba(255,255,255,.35)}
+.cf-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory}
+.cf-i{flex:0 0 78%;margin:0;position:relative;scroll-snap-align:center}
+.cf-i img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:var(--ri)}
+.cf-i figcaption{position:absolute;left:0;right:0;bottom:0;padding:28px 16px 12px;color:#fff;font-size:14px;background:linear-gradient(transparent,rgba(0,0,0,.6));border-radius:0 0 var(--ri) var(--ri)}
+.cf:not(.on) .cf-ctl{display:none}
+.cf.on .cf-track{display:block;position:relative;overflow:hidden;aspect-ratio:8/3}
+.cf.on .cf-i{position:absolute;top:0;left:20%;width:60%;opacity:0;transform:scale(.5);pointer-events:none;transition:transform .45s ease,opacity .45s ease}
+.cf.on .cf-i[data-d="0"]{opacity:1;transform:none;z-index:3;pointer-events:auto}
+.cf.on .cf-i[data-d="-1"]{opacity:.7;transform:translateX(-42%) scale(.8);z-index:2;pointer-events:auto;cursor:pointer}
+.cf.on .cf-i[data-d="1"]{opacity:.7;transform:translateX(42%) scale(.8);z-index:2;pointer-events:auto;cursor:pointer}
+.cf.on .cf-i[data-d="-2"]{opacity:.35;transform:translateX(-72%) scale(.62);z-index:1}
+.cf.on .cf-i[data-d="2"]{opacity:.35;transform:translateX(72%) scale(.62);z-index:1}
+.cf.on .cf-i:not([data-d="0"]) figcaption{display:none}
+.cf-ctl{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:18px}
+.cf-ctl .car-dot,.vs-ctl .car-dot{background:#c9cfdb}
+.cf-ctl .car-dot[aria-current=true]{background:var(--p)}
+.cf-ctl .car-nav,.vs-ctl .car-nav{background:var(--d)}
+.vs-track{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}
+.vs-track::-webkit-scrollbar{display:none}
+.vs-i{flex:0 0 calc((100% - 40px)/3);margin:0;scroll-snap-align:start}
+.vs-play{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border-radius:var(--ri);background:#000}
+.vs-play img{display:block;width:100%;height:100%;object-fit:cover;opacity:.88;transition:transform .3s}
+.vs-play:hover img{transform:scale(1.04)}
+.vs-btn{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:var(--p);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.vs-btn svg{width:26px;height:26px;margin-left:3px}
+.vs-i iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:var(--ri)}
+.vs-i figcaption{margin-top:10px;font-weight:600}
+.vs-ctl{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.vs.few .vs-ctl{display:none}
+footer.site .fcols{grid-template-columns:1.6fr repeat(4,1fr)}
+footer.site .fcols.n1{grid-template-columns:2fr 1fr}
+footer.site .fcols.n2{grid-template-columns:2fr 1fr 1fr}
+footer.site .fcols.n3{grid-template-columns:1.8fr 1fr 1fr 1fr}
+footer.site li{margin:0 0 8px}
+footer.site .fcols li a{color:#dfe5f2;text-decoration:none}
+footer.site .fcols li a:hover{color:#fff;text-decoration:underline}
+footer.site .f-bottom{display:flex;gap:20px;align-items:flex-end;justify-content:space-between;margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14)}
+footer.site .f-bottom small{margin-top:6px}
+footer.site .f-legal{margin:0;font-size:13px;line-height:1.6;opacity:.9}
+footer.site .soc-i{display:flex;gap:10px;flex:none}
+footer.site .soc-i a{display:flex;width:38px;height:38px;align-items:center;justify-content:center;border-radius:50%;background:rgba(255,255,255,.1);color:#fff}
+footer.site .soc-i a:hover{background:var(--p)}
+footer.site .soc-i svg{width:20px;height:20px}
+@media (prefers-reduced-motion:reduce){.cf.on .cf-i,.vs-play img{transition:none}.vs-track{scroll-behavior:auto}}
+@media (max-width:760px){.cf.on .cf-track{aspect-ratio:2/1}.cf.on .cf-i{left:10%;width:80%}.cf.on .cf-i[data-d="-1"]{transform:translateX(-52%) scale(.75);opacity:.5}.cf.on .cf-i[data-d="1"]{transform:translateX(52%) scale(.75);opacity:.5}.cf.on .cf-i[data-d="-2"],.cf.on .cf-i[data-d="2"]{opacity:0}.vs-i{flex-basis:86%}.vs.few .vs-ctl{display:flex}.cf-ctl .car-nav,.vs-ctl .car-nav{display:inline-block}footer.site .fcols,footer.site .fcols.n1,footer.site .fcols.n2,footer.site .fcols.n3{grid-template-columns:1fr 1fr}footer.site .fcols>div:first-child{grid-column:1/-1}footer.site .f-bottom{flex-direction:column;align-items:flex-start}.lang-dd summary{padding:5px 8px}}
 `;
 
 /** WS-10: the icons of the numbers */
@@ -799,21 +886,88 @@ function menu(c: RenderCtx): string {
     : "";
 }
 
+/** WS-11: the icons of the social links (drawn by OGC) */
+const SOCIAL: [keyof SiteSettings["social"], string, string][] = [
+  [
+    "facebook",
+    "Facebook",
+    '<path fill="currentColor" d="M13.5 21v-7.5H16l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.8 1.4-3.8 3.9v2.3H8v3h2.5V21z"/>',
+  ],
+  [
+    "youtube",
+    "YouTube",
+    '<path fill="currentColor" fill-rule="evenodd" d="M6.5 5h11A4.5 4.5 0 0 1 22 9.5v5a4.5 4.5 0 0 1-4.5 4.5h-11A4.5 4.5 0 0 1 2 14.5v-5A4.5 4.5 0 0 1 6.5 5zM10 8.8v6.4l5.5-3.2z"/>',
+  ],
+  [
+    "instagram",
+    "Instagram",
+    '<g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.2" cy="6.8" r="1.1" fill="currentColor"/>',
+  ],
+  [
+    "linkedin",
+    "LinkedIn",
+    '<path fill="currentColor" d="M4.5 9h3v11h-3zM6 3.8a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM10 9h2.9v1.5c.5-.9 1.6-1.8 3.3-1.8 3.2 0 3.8 2.1 3.8 4.8V20h-3v-5.8c0-1.4 0-3.1-1.9-3.1s-2.2 1.5-2.2 3V20h-3z"/>',
+  ],
+  [
+    "tiktok",
+    "TikTok",
+    '<path fill="currentColor" d="M15.6 3c.4 2.2 1.8 3.6 4 3.8v3c-1.5 0-2.8-.4-4-1.2v6a5.6 5.6 0 1 1-5.6-5.6h.5v3.1a2.6 2.6 0 1 0 2.1 2.5V3z"/>',
+  ],
+  [
+    "zalo",
+    "Zalo",
+    '<path fill="currentColor" d="M12 3C6.5 3 2 6.8 2 11.5c0 2.6 1.4 4.9 3.6 6.5L5 21l3.6-1.8c1.1.3 2.2.4 3.4.4 5.5 0 10-3.8 10-8.6S17.5 3 12 3zm-4 5.5h5.5v1.1l-3.6 4.3h3.6v1.6H7.8V14.4l3.6-4.3H8z"/>',
+  ],
+];
+
 function footer(c: RenderCtx): string {
   const s = c.settings;
+  const en = c.lang === "en";
   const name = inLang(s.name, c.lang) || c.brand.name;
   const ct = s.contact;
-  const soc = (
-    [
-      ["Facebook", s.social.facebook],
-      ["YouTube", s.social.youtube],
-      ["Zalo", s.social.zalo],
-      ["Instagram", s.social.instagram],
-      ["TikTok", s.social.tiktok],
-    ] as const
-  ).filter(([, u]) => u);
-  return `<footer class="site"><div class="wrap"><div class="cols"><div><h4>${esc(name)}</h4>${has(c, s.tagline) ? `<p>${T(c, s.tagline)}</p>` : ""}${has(c, s.footer) ? `<div class="prose">${markup(c, s.footer)}</div>` : ""}</div><div>${has(c, ct.address) || ct.phone || ct.email || ct.zalo ? `<h4>${c.lang === "en" ? "Contact" : "Liên hệ"}</h4>` : ""}<ul>${has(c, ct.address) ? `<li>${T(c, ct.address)}</li>` : ""}${ct.phone ? `<li><a href="tel:${esc(ct.phone.replace(/[^0-9+]/g, ""))}">${esc(ct.phone)}</a></li>` : ""}${ct.email ? `<li><a href="mailto:${esc(ct.email)}">${esc(ct.email)}</a></li>` : ""}${ct.zalo ? `<li>Zalo: ${esc(ct.zalo)}</li>` : ""}</ul></div><div>${soc.length ? `<h4>${c.lang === "en" ? "Follow us" : "Theo dõi"}</h4><div class="soc">${soc.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>`).join("")}</div>` : ""}</div></div><small>© ${new Date().getFullYear()} ${esc(name)} · ${c.lang === "en" ? "Made with OGC" : "Làm bằng OGC"}</small></div></footer>`;
+  const tel = (x: string) => `<a href="tel:${esc(x.replace(/[^0-9+]/g, ""))}">${esc(x)}</a>`;
+  const contact = `${has(c, ct.address) || ct.phone || ct.email || ct.zalo ? `<h4>${en ? "Contact" : "Liên hệ"}</h4>` : ""}<ul>${has(c, ct.address) ? `<li>${T(c, ct.address)}</li>` : ""}${ct.phone ? `<li>${tel(ct.phone)}</li>` : ""}${ct.email ? `<li><a href="mailto:${esc(ct.email)}">${esc(ct.email)}</a></li>` : ""}${ct.zalo ? `<li>Zalo: ${esc(ct.zalo)}</li>` : ""}</ul>`;
+  const brand = `<h4>${esc(name)}</h4>${has(c, s.tagline) ? `<p>${T(c, s.tagline)}</p>` : ""}${has(c, s.footer) ? `<div class="prose">${markup(c, s.footer)}</div>` : ""}`;
+  // WS-11: columns of links (a link to a page not published yet is left out)
+  const cols = (s.footerColumns ?? [])
+    .map((col) => ({
+      col,
+      links: col.links
+        .map((l) => ({ l, u: href(c, l.href) }))
+        .filter((x) => x.u && has(c, x.l.label)),
+    }))
+    .filter((x) => x.links.length);
+  const top = cols.length
+    ? `<div class="cols fcols n${cols.length}"><div>${brand}${contact}</div>${cols
+        .map(
+          ({ col, links }) =>
+            `<div>${has(c, col.title) ? `<h4>${T(c, col.title)}</h4>` : ""}<ul>${links.map(({ l, u }) => `<li><a href="${esc(u!)}"${ext(u!) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${T(c, l.label)}</a></li>`).join("")}</ul></div>`,
+        )
+        .join("")}</div>`
+    : `<div class="cols"><div>${brand}</div><div>${contact}</div></div>`;
+  const soc = SOCIAL.filter(([k]) => (s.social as Record<string, string>)[k]);
+  const icons = soc.length
+    ? `<div class="soc-i">${soc.map(([k, label, path]) => `<a href="${esc((s.social as Record<string, string>)[k]!)}" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></a>`).join("")}</div>`
+    : "";
+  const lg = s.legal;
+  const legal = lg
+    ? [
+        has(c, lg.company) ? `<b>${T(c, lg.company)}</b>` : "",
+        lg.taxId ? `${en ? "Tax code" : "MST"}: ${esc(lg.taxId)}` : "",
+        has(c, lg.address) ? T(c, lg.address) : "",
+        lg.hotline ? `Hotline: ${tel(lg.hotline)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  return `<footer class="site"><div class="wrap">${top}<div class="f-bottom"><div>${legal ? `<p class="f-legal">${legal}</p>` : ""}<small>© ${new Date().getFullYear()} ${esc(name)} · ${en ? "Made with OGC" : "Làm bằng OGC"}</small></div>${icons}</div></div></footer>`;
 }
+
+/** WS-11: the flags of the language switcher */
+const FLAG: Record<SiteLang, string> = {
+  vi: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#da251d"/><path fill="#ff0" d="M15 4l1.2 4.3h4.5l-3.6 2.6 1.3 4.3-3.4-2.6-3.4 2.6 1.3-4.3-3.6-2.6h4.5z"/></svg>',
+  en: '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#fff"/><path fill="#b22234" d="M0 0h30v1.54H0zM0 3.08h30v1.54H0zM0 6.15h30v1.54H0zM0 9.23h30v1.54H0zM0 12.31h30v1.54H0zM0 15.38h30v1.54H0zM0 18.46h30V20H0z"/><rect width="12.5" height="10.77" fill="#3c3b6e"/></svg>',
+};
 
 /** the whole page */
 function sectionsOf(c: RenderCtx, doc: SiteDoc): string[] {
@@ -862,8 +1016,10 @@ function shell(c: RenderCtx, p: Shell): string {
   const logo = c.brand.hasLogo
     ? `<img src="/v1/public/showcase/${esc(c.slug)}/logo" alt="${esc(name)}">`
     : "";
+  // WS-11: a flag and the code; the list opens (no script needed: <details>)
+  const NAME: Record<SiteLang, string> = { vi: "Tiếng Việt", en: "English" };
   const lang = s.english
-    ? `<div class="lang">${c.lang === "vi" ? "<b>VI</b>" : `<a href="${esc(p.path("vi"))}" hreflang="vi">VI</a>`}${c.lang === "en" ? "<b>EN</b>" : `<a href="${esc(p.path("en"))}" hreflang="en">EN</a>`}</div>`
+    ? `<details class="lang-dd"><summary aria-label="${c.lang === "en" ? "Language" : "Ngôn ngữ"}: ${NAME[c.lang]}">${FLAG[c.lang]}<span>${c.lang.toUpperCase()}</span><i class="chev" aria-hidden="true"></i></summary><ul class="lang-menu">${(["vi", "en"] as const).map((l) => `<li><a href="${esc(p.path(l))}" hreflang="${l}" lang="${l}"${l === c.lang ? ' aria-current="true"' : ""}>${FLAG[l]}${NAME[l]}</a></li>`).join("")}</ul></details>`
     : "";
   const cta = s.menuCta ? btn(c, s.menuCta, "btn m-hide") : "";
   const bar = ctaBar(c);
@@ -875,7 +1031,7 @@ ${c.preview ? '<meta name="robots" content="noindex">' : `<link rel="canonical" 
 <style nonce="${c.nonce}">:root{--p:${primary};--d:${dark};${RADII[th.radius]}}${CSS}</style></head><body class="${[`f-${th.font}`, `hd-${th.header}`, bar ? "has-cta" : ""].filter(Boolean).join(" ")}">
 ${c.preview ? `<div class="preview">${esc(c.preview)}</div>` : ""}${topBar(c)}<div class="top"><div class="wrap"><a class="logo" href="${esc(home(c))}">${logo}<span>${esc(name)}</span></a>${menu(c)}${lang}${cta}<button class="burger" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button></div></div>
 <main>${p.main}</main>${footer(c)}${bar}
-<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll(".sub-t").forEach(function(t){t.addEventListener("click",function(){var o=t.parentNode.classList.toggle("open");t.setAttribute("aria-expanded",o?"true":"false")})});document.querySelectorAll("[data-carousel]").forEach(function(w){var s=w.querySelectorAll(".slide"),d=w.querySelectorAll(".car-dot"),i=0,t=null,still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;function go(n){s[i].hidden=true;d[i].removeAttribute("aria-current");i=(n+s.length)%s.length;s[i].hidden=false;d[i].setAttribute("aria-current","true")}function play(){if(!still&&!t)t=setInterval(function(){go(i+1)},6000)}function stop(){clearInterval(t);t=null}d.forEach(function(b,k){b.addEventListener("click",function(){stop();go(k)})});w.querySelector(".car-prev").addEventListener("click",function(){stop();go(i-1)});w.querySelector(".car-next").addEventListener("click",function(){stop();go(i+1)});w.addEventListener("mouseenter",stop);w.addEventListener("mouseleave",play);w.addEventListener("focusin",stop);play()});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
+<script nonce="${c.nonce}">(function(){var b=document.querySelector(".burger"),m=document.getElementById("menu");if(b&&m)b.addEventListener("click",function(){var o=m.classList.toggle("open");b.setAttribute("aria-expanded",o?"true":"false")});document.querySelectorAll(".sub-t").forEach(function(t){t.addEventListener("click",function(){var o=t.parentNode.classList.toggle("open");t.setAttribute("aria-expanded",o?"true":"false")})});document.querySelectorAll("[data-cf]").forEach(function(w){var f=w.querySelectorAll(".cf-i"),d=w.querySelectorAll(".car-dot"),n=f.length,i=0;w.classList.add("on");function lay(){f.forEach(function(x,k){var e=k-i;if(e>n/2)e-=n;if(e<-n/2)e+=n;x.setAttribute("data-d",Math.abs(e)<=2?String(e):"x");x.setAttribute("aria-hidden",e?"true":"false")});d.forEach(function(b,k){if(k===i)b.setAttribute("aria-current","true");else b.removeAttribute("aria-current")})}function go(k){i=(k+n)%n;lay()}f.forEach(function(x,k){x.addEventListener("click",function(){if(k!==i)go(k)})});d.forEach(function(b,k){b.addEventListener("click",function(){go(k)})});w.querySelector(".car-prev").addEventListener("click",function(){go(i-1)});w.querySelector(".car-next").addEventListener("click",function(){go(i+1)});var sx=null;w.addEventListener("touchstart",function(e){sx=e.touches[0].clientX},{passive:true});w.addEventListener("touchend",function(e){if(sx===null)return;var dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>40)go(dx<0?i+1:i-1)});lay()});document.querySelectorAll("[data-vs]").forEach(function(w){var t=w.querySelector(".vs-track");w.querySelectorAll(".vs-play").forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();var f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+a.getAttribute("data-yt")+"?autoplay=1";f.title=a.getAttribute("aria-label");f.allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture";f.allowFullscreen=true;f.referrerPolicy="strict-origin-when-cross-origin";a.replaceWith(f)})});var p=w.querySelector(".vs-prev"),x=w.querySelector(".vs-next");p&&p.addEventListener("click",function(){t.scrollBy({left:-t.clientWidth,behavior:"smooth"})});x&&x.addEventListener("click",function(){t.scrollBy({left:t.clientWidth,behavior:"smooth"})})});document.addEventListener("click",function(e){document.querySelectorAll("details.lang-dd[open]").forEach(function(d){if(!d.contains(e.target))d.removeAttribute("open")})});document.addEventListener("keydown",function(e){if(e.key==="Escape")document.querySelectorAll("details.lang-dd[open]").forEach(function(d){d.removeAttribute("open")})});document.querySelectorAll("[data-carousel]").forEach(function(w){var s=w.querySelectorAll(".slide"),d=w.querySelectorAll(".car-dot"),i=0,t=null,still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;function go(n){s[i].hidden=true;d[i].removeAttribute("aria-current");i=(n+s.length)%s.length;s[i].hidden=false;d[i].setAttribute("aria-current","true")}function play(){if(!still&&!t)t=setInterval(function(){go(i+1)},6000)}function stop(){clearInterval(t);t=null}d.forEach(function(b,k){b.addEventListener("click",function(){stop();go(k)})});w.querySelector(".car-prev").addEventListener("click",function(){stop();go(i-1)});w.querySelector(".car-next").addEventListener("click",function(){stop();go(i+1)});w.addEventListener("mouseenter",stop);w.addEventListener("mouseleave",play);w.addEventListener("focusin",stop);play()});document.querySelectorAll("form.ogc-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();var o={lang:"${c.lang}"};new FormData(f).forEach(function(v,k){o[k]=v});o.consent=!!f.querySelector("[name=consent]:checked");var btn=f.querySelector("button"),msg=f.querySelector(".fmsg");btn.disabled=true;msg.className="fmsg";msg.textContent="…";fetch(f.getAttribute("data-url"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)}).then(function(r){return r.json().catch(function(){return{}})}).then(function(r){if(r&&r.ok){msg.className="fmsg ok";msg.textContent=f.getAttribute("data-thanks");f.reset();}else{msg.className="fmsg err";msg.textContent=(r&&r.message)||"${c.lang === "en" ? "Could not send. Check the fields and try again." : "Chưa gửi được. Kiểm tra lại các ô và thử lại."}";btn.disabled=false}}).catch(function(){msg.className="fmsg err";msg.textContent="${c.lang === "en" ? "No connection. Try again." : "Mất kết nối. Thử lại."}";btn.disabled=false})})})})();</script>
 </body></html>`;
 }
 
