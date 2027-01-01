@@ -55,6 +55,14 @@ function Copy({ text }: { text: string }) {
   );
 }
 
+/** the TXT name without the last two labels (_ogc.new.sna.edu.vn → _ogc.new): what most
+ *  Vietnamese DNS panels expect; a guess (the zone may be longer), said as an example */
+const shortName = (name: string) => {
+  const p = name.split(".");
+  const cut = /^(edu|com|net|org|gov|ac|co)$/.test(p[p.length - 2]!) ? 3 : 2;
+  return p.slice(0, Math.max(1, p.length - cut)).join(".");
+};
+
 function Mark({ ok, label, detail }: { ok: boolean; label: string; detail?: string }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-2">
@@ -323,6 +331,10 @@ function DomainRow({
       </ul>
       <p className="mt-1 text-xs text-muted">
         {t(
+          "Many DNS panels add the domain themselves: then the Name is only the part before it, e.g. {short} for the TXT record.",
+          { short: shortName(d.txt.name) },
+        )}{" "}
+        {t(
           "TXT first (the old website keeps working). A record: when the school moves; remove the old A / AAAA records of this name. A name with a prefix (www) may use a CNAME to {target} instead. With Cloudflare, use DNS only (grey cloud).",
           { target },
         )}
@@ -335,6 +347,14 @@ function DomainRow({
             label={check.txt.ok ? t("TXT record found") : t("TXT record not found yet")}
             detail={!check.txt.ok && check.txt.found.length ? check.txt.found.join(" · ") : ""}
           />
+          {check.txt.misplaced ? (
+            <li className="text-xs text-amber-ink">
+              {t(
+                "The record is at {n}: the DNS panel added the domain to the name. In the Name box type only {short}.",
+                { n: check.txt.misplaced, short: shortName(d.txt.name) },
+              )}
+            </li>
+          ) : null}
           {check.taken ? (
             <Mark ok={false} label={t("Another school on OGC has already proved this domain.")} />
           ) : null}

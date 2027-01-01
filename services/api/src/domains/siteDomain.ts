@@ -54,10 +54,29 @@ const norm = (ip: string) => ip.toLowerCase().replace(/^::ffff:/, "");
 export async function checkDns(dns: DnsClient, host: string, token: string, ips: string[]) {
   const [txt, found] = await Promise.all([dns.txt(txtName(host)), dns.addresses(host)]);
   const want = new Set(ips.map(norm));
+  const ok = txt.some((t) => t.trim() === txtValue(token));
+  // not there: many DNS panels add the domain to the name typed, so a full name lands at
+  // _ogc.<host>.<zone> — look at the likely zones (the host's parents of 2 labels or more)
+  let misplaced: string | undefined;
+  if (!ok) {
+    const labels = host.split(".");
+    const zones = labels
+      .map((_l, i) => labels.slice(i).join("."))
+      .filter((z) => z.split(".").length >= 2)
+      .slice(0, 4);
+    for (const z of zones) {
+      const name = `${txtName(host)}.${z}`;
+      if ((await dns.txt(name)).some((t) => t.trim() === txtValue(token))) {
+        misplaced = name;
+        break;
+      }
+    }
+  }
   return {
     txt: {
-      ok: txt.some((t) => t.trim() === txtValue(token)),
+      ok,
       found: txt.slice(0, 10).map((t) => t.slice(0, 200)),
+      ...(misplaced ? { misplaced } : {}),
     },
     dns: {
       // every address of the name must be ours: a name split between two servers loses visitors

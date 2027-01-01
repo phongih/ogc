@@ -1,6 +1,6 @@
 // WS-1: the website page editor — add a block, write in VI and EN, save the draft, publish.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -201,6 +201,42 @@ describe("WebsiteEditor", () => {
     ]);
     expect(doc.blocks[1]!.items).toEqual([{ value: "", label: { vi: "", en: "" }, icon: "globe" }]);
     expect(doc.blocks[2]!.scroll).toBe(true);
+  });
+
+  it("the preview shows the draft's HTML in the frame (srcdoc), links open a new tab", async () => {
+    vi.spyOn(platformApi, "sitePage").mockResolvedValue(page);
+    vi.spyOn(platformApi, "site").mockResolvedValue(site);
+    vi.spyOn(platformApi, "sitePageSave").mockResolvedValue({ ok: true, rev: 4 });
+    vi.spyOn(platformApi, "sitePageStep").mockResolvedValue({ ok: true, url: "/s/_preview/tok" });
+    const html = "<!doctype html><html><head><title>x</title></head><body>Bản nháp</body></html>";
+    const get = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(html, { status: 200 }));
+    Object.defineProperty(window, "innerWidth", { value: 1400, configurable: true });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider>
+          <MemoryRouter initialEntries={["/website/pages/p1"]}>
+            <Routes>
+              <Route path="/website/pages/:id" element={<WebsiteEditor />} />
+            </Routes>
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "Xem trước" }));
+    const frame = (await screen.findByTitle("Xem trước bản nháp")) as HTMLIFrameElement;
+    await waitFor(() =>
+      expect(frame.getAttribute("srcdoc")).toContain('<head><base target="_blank">'),
+    );
+    expect(frame.getAttribute("srcdoc")).toContain("Bản nháp");
+    expect(frame.getAttribute("src")).toBeNull();
+    expect(frame.getAttribute("sandbox")).not.toContain("allow-same-origin");
+    expect(get).toHaveBeenCalledWith("/s/_preview/tok", { credentials: "omit" });
+    expect(screen.getByRole("link", { name: "Tab mới" }).getAttribute("href")).toBe(
+      "/s/_preview/tok",
+    );
   });
 
   it("a publisher reads a draft in review, asks for changes or publishes it", async () => {

@@ -819,7 +819,12 @@ export interface SiteDomain {
 /** WS-4: what OGC found in the DNS (and on https) for a domain */
 export interface SiteDomainCheck {
   host: string;
-  txt: { ok: boolean; found: string[] };
+  txt: {
+    ok: boolean;
+    found: string[];
+    /** the record sits at this name instead (a DNS panel
+     *  that adds the domain to a full name: _ogc.new.sna.edu.vn.sna.edu.vn) */ misplaced?: string;
+  };
   /** the name's addresses (CNAMEs followed) against the server's */
   dns: { ok: boolean; found: string[] };
   /** https://<host> answers as this school's site (asked only when making it primary) */

@@ -31,7 +31,9 @@ How a domain goes live (the school does 1, 2, 4 on Website › Settings; 3 is on
 1. **Add** the domain (and `www.` if wanted). OGC shows a TXT record `_ogc.<domain>` with a token
    for the school.
 2. **Prove** it: the school adds the TXT record at its DNS provider and presses *Check DNS*. Nothing
-   changes for visitors yet — the old website keeps running. A domain is one school's once proved;
+   changes for visitors yet — the old website keeps running. Many DNS panels (PA Vietnam…) add
+   the domain themselves: the Name is then only the part before it (`_ogc.new` for
+   new.sna.edu.vn); a full name becomes `_ogc.new.sna.edu.vn.sna.edu.vn`, and *Check DNS* says so. A domain is one school's once proved;
    another school that typed the same name cannot take it.
 3. **Move**: the school points the names to VM2 (A record to the address shown on the page — VM2's
    address — and removes the old A / AAAA records; `www` may be a CNAME to `app.ogc.eduos.vn`; with
@@ -53,11 +55,11 @@ How a domain goes live (the school does 1, 2, 4 on Website › Settings; 3 is on
    the sitemap and RSS use the domain, `app.ogc.eduos.vn/s/<school>/…` answers 301 to it, the other
    proved names (www) 301 to it, and the WordPress redirect table (WS-9) works on the domain.
 
-### Once on VM2
+### Once on VM2 (as the user who deploys: git uses that user's SSH settings)
 
 ```sh
 sudo apt-get install -y certbot
-sudo bash -c 'git -C /opt/ogc/src fetch -q origin main && git -C /opt/ogc/src show origin/main:ops/site/add-domain.sh > /usr/local/sbin/ogc-add-domain && chmod 755 /usr/local/sbin/ogc-add-domain'
+git -C /opt/ogc/src fetch -q origin main && git -C /opt/ogc/src show origin/main:ops/site/add-domain.sh | sudo tee /usr/local/sbin/ogc-add-domain >/dev/null && sudo chmod 755 /usr/local/sbin/ogc-add-domain
 ```
 
 The script reads the API address from the `/v1/media/images` block of
