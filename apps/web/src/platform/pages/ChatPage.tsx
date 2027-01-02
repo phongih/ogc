@@ -1307,6 +1307,8 @@ const blank = (type: ChatBlock["type"]): Draft =>
           ? { key: k(), type, label: "", url: "https://" }
           : { key: k(), type: "divider" };
 /** templates written by OGC */
+/** the template line that asks readers to confirm; removed when confirmation is turned off */
+const CONFIRM_LINE = "Vui lòng xác nhận đã đọc.";
 const TEMPLATES: { name: string; blocks: () => Draft[] }[] = [
   {
     name: "General notice",
@@ -1344,12 +1346,18 @@ const TEMPLATES: { name: string; blocks: () => Draft[] }[] = [
       },
       { key: k(), type: "text", text: "Nội dung:\n- [Mục 1]\n- [Mục 2]" },
       { key: k(), type: "divider" },
-      { key: k(), type: "text", text: "Vui lòng xác nhận đã đọc." },
+      { key: k(), type: "text", text: CONFIRM_LINE },
     ],
   },
 ];
 const strip = (d: Draft[]): ChatBlock[] => d.map(({ key: _k, ...b }) => b as ChatBlock);
-const blockOk = (b: Draft) =>
+/** template text still in square brackets, e.g. "[Giờ]" */
+const PLACEHOLDER = /\[[^\]\n]{1,80}\]/;
+const hasPlaceholder = (b: Draft) =>
+  ["text" in b ? b.text : "", "title" in b ? b.title : "", "label" in b ? b.label : ""].some((x) =>
+    PLACEHOLDER.test(x),
+  );
+const filled = (b: Draft) =>
   b.type === "heading" || b.type === "text"
     ? !!b.text.trim()
     : b.type === "callout"
@@ -1357,6 +1365,7 @@ const blockOk = (b: Draft) =>
       : b.type === "button"
         ? !!b.label.trim() && /^https:\/\/[^\s]+\.[^\s]+/.test(b.url)
         : true;
+const blockOk = (b: Draft) => filled(b) && !hasPlaceholder(b);
 
 function AnnouncementBuilder({
   id,
@@ -1445,7 +1454,10 @@ function AnnouncementBuilder({
                 <button
                   key={tp.name}
                   type="button"
-                  onClick={() => setBlocks(tp.blocks())}
+                  onClick={() => {
+                    setBlocks(tp.blocks());
+                    setConfirm(true);
+                  }}
                   className="rounded-ogc border border-dashed border-border px-3 py-2 text-left text-sm hover:bg-surface-2"
                 >
                   {t(tp.name)}
@@ -1460,7 +1472,13 @@ function AnnouncementBuilder({
               <input
                 type="checkbox"
                 checked={confirm}
-                onChange={(e) => setConfirm(e.target.checked)}
+                onChange={(e) => {
+                  setConfirm(e.target.checked);
+                  if (!e.target.checked)
+                    setBlocks(
+                      blocks.filter((b) => !(b.type === "text" && b.text.trim() === CONFIRM_LINE)),
+                    );
+                }}
               />
               {t("Require read confirmation")}
             </label>
@@ -1483,7 +1501,11 @@ function AnnouncementBuilder({
           ) : null}
           {blocks.length && !ok ? (
             <p className="text-xs text-amber-ink">
-              {t("Fill in or remove the blocks marked in orange (a button needs a https link).")}
+              {t(
+                blocks.some(hasPlaceholder)
+                  ? "Replace the template text in [square brackets] in the blocks marked in orange."
+                  : "Fill in or remove the blocks marked in orange (a button needs a https link).",
+              )}
             </p>
           ) : null}
           {preview ? (
