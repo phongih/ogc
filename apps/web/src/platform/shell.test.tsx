@@ -25,15 +25,20 @@ vi.mock("./App", () => ({
   }),
 }));
 
-const labels = (s: Parameters<typeof navFor>[0]) => navFor(s).flatMap((g) => g.items.map((i) => i.to));
+const labels = (s: Parameters<typeof navFor>[0]) =>
+  navFor(s).flatMap((g) => g.items.map((i) => i.to));
 
 describe("navFor", () => {
   it("staff see operations; only an org admin sees Administration", () => {
     expect(labels({ role: "staff", orgAdmin: false })).toContain("/schedule");
     expect(labels({ role: "staff", orgAdmin: false })).not.toContain("/members");
-    expect(labels({ role: "staff", orgAdmin: true, iiosConsole: true })).toEqual(expect.arrayContaining(["/members", "/classes", "/iios", "/access"]));
+    expect(labels({ role: "staff", orgAdmin: true, iiosConsole: true })).toEqual(
+      expect.arrayContaining(["/members", "/classes", "/iios", "/access"]),
+    );
     // UI-6 (owner 23/12): Access moves to super admins with the IIOS console
-    expect(labels({ role: "staff", orgAdmin: true })).toEqual(expect.arrayContaining(["/members", "/classes"]));
+    expect(labels({ role: "staff", orgAdmin: true })).toEqual(
+      expect.arrayContaining(["/members", "/classes"]),
+    );
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/access");
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/iios");
     expect(labels({ role: "staff", orgAdmin: true })).not.toContain("/business");
@@ -49,7 +54,11 @@ describe("navFor", () => {
     const basic = labels({ role: "staff", orgAdmin: false, allowed: [] });
     expect(basic).not.toContain("/students");
     expect(basic).not.toContain("/billing");
-    const finance = labels({ role: "staff", orgAdmin: false, allowed: ["billing:manage", "students:view"] });
+    const finance = labels({
+      role: "staff",
+      orgAdmin: false,
+      allowed: ["billing:manage", "students:view"],
+    });
     expect(finance).toEqual(expect.arrayContaining(["/billing", "/students", "/dashboard"]));
     expect(finance).not.toContain("/admissions");
     // not narrowed: everything as before
@@ -57,7 +66,16 @@ describe("navFor", () => {
   });
 
   it("a teacher sees teaching only", () => {
-    expect(labels({ role: "teacher" })).toEqual(["/teaching", "/teach", "/attendance", "/courses", "/students", "/letters", "/public-profile"]);
+    expect(labels({ role: "teacher" })).toEqual([
+      "/teaching",
+      "/teach",
+      "/attendance",
+      "/courses",
+      "/students",
+      "/letters",
+      "/chat",
+      "/public-profile",
+    ]);
   });
   it("a parent sees consent; a learner does not", () => {
     expect(labels({ role: "guardian" })).toContain("/consent");
@@ -65,12 +83,15 @@ describe("navFor", () => {
     expect(labels({ role: "learner" })).toContain("/my-courses");
   });
   it("ADR-056: the OGC Platform organization has the platform pages only", () => {
-    expect(labels({ role: "staff", orgAdmin: true, platformAdmin: true, platformOrg: true, iiosConsole: true })).toEqual([
-      "/platform",
-      "/business",
-      "/setup",
-      "/iios",
-    ]);
+    expect(
+      labels({
+        role: "staff",
+        orgAdmin: true,
+        platformAdmin: true,
+        platformOrg: true,
+        iiosConsole: true,
+      }),
+    ).toEqual(["/platform", "/business", "/setup", "/iios"]);
   });
   it("every page is reachable for its role (nothing dropped from the old header)", () => {
     const all = new Set([
@@ -80,9 +101,32 @@ describe("navFor", () => {
       ...labels({ role: "guardian" }),
     ]);
     for (const to of [
-      "/schedule", "/makeups", "/workforce", "/admissions", "/billing", "/partners", "/courses", "/students",
-      "/engine", "/growth", "/brand", "/home", "/my-makeups", "/tuition", "/my-courses", "/my-rewards",
-      "/referrals", "/teaching", "/public-profile", "/letters", "/consent", "/members", "/classes", "/setup", "/iios", "/access",
+      "/schedule",
+      "/makeups",
+      "/workforce",
+      "/admissions",
+      "/billing",
+      "/partners",
+      "/courses",
+      "/students",
+      "/engine",
+      "/growth",
+      "/brand",
+      "/home",
+      "/my-makeups",
+      "/tuition",
+      "/my-courses",
+      "/my-rewards",
+      "/referrals",
+      "/teaching",
+      "/public-profile",
+      "/letters",
+      "/consent",
+      "/members",
+      "/classes",
+      "/setup",
+      "/iios",
+      "/access",
     ])
       expect(all.has(to), to).toBe(true);
   });
@@ -108,18 +152,27 @@ describe("Shell language", () => {
     expect(within(menu).getByRole("link", { name: "Thành viên" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("vi");
     await userEvent.click(screen.getAllByRole("button", { name: "EN" })[0]!);
-    expect(within(screen.getAllByRole("navigation", { name: "Main menu" })[0]!).getByRole("link", { name: "Members" })).toBeInTheDocument();
+    expect(
+      within(screen.getAllByRole("navigation", { name: "Main menu" })[0]!).getByRole("link", {
+        name: "Members",
+      }),
+    ).toBeInTheDocument();
     expect(localStorage.getItem("ogc.lang")).toBe("en");
   });
 
   it("the side menu is an icon rail by default; expanding shows group names and is remembered", async () => {
     renderShell();
     const rail = screen.getAllByRole("navigation", { name: "Menu chính" })[0]!;
-    expect(within(rail).getByRole("link", { name: "Thành viên" })).toHaveAttribute("title", "Thành viên");
+    expect(within(rail).getByRole("link", { name: "Thành viên" })).toHaveAttribute(
+      "title",
+      "Thành viên",
+    );
     expect(within(rail).queryByText("Quản trị")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Mở rộng menu" }));
     expect(localStorage.getItem("ogc.sidebar")).toBe("expanded");
-    expect(within(screen.getAllByRole("navigation", { name: "Menu chính" })[0]!).getByText("Quản trị")).toBeInTheDocument();
+    expect(
+      within(screen.getAllByRole("navigation", { name: "Menu chính" })[0]!).getByText("Quản trị"),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Thu gọn menu" }));
     expect(localStorage.getItem("ogc.sidebar")).toBe("collapsed");
   });
@@ -164,14 +217,28 @@ describe("App launcher", () => {
     const panel = screen.getByRole("dialog", { name: "Ứng dụng" });
     const fav = within(panel).getByRole("list", { name: "Ứng dụng yêu thích" });
     expect(within(fav).getAllByRole("link")).toHaveLength(6);
-    expect(within(fav).getByRole("link", { name: "Lịch học" })).toHaveAttribute("href", "/schedule");
+    expect(within(fav).getByRole("link", { name: "Lịch học" })).toHaveAttribute(
+      "href",
+      "/schedule",
+    );
     // every app of the member is in the panel, by group
-    expect(within(panel).getByRole("link", { name: "Thành viên" })).toHaveAttribute("href", "/members");
+    expect(within(panel).getByRole("link", { name: "Thành viên" })).toHaveAttribute(
+      "href",
+      "/members",
+    );
     await userEvent.click(within(panel).getByRole("button", { name: "Sửa ứng dụng yêu thích" }));
-    await userEvent.click(within(panel).getByRole("button", { name: "Thêm Thành viên vào yêu thích" }));
-    expect(JSON.parse(localStorage.getItem("ogc.launcher.favourites.staff.admin")!)).toContain("/members");
-    await userEvent.click(within(panel).getAllByRole("button", { name: "Bỏ Lịch học khỏi yêu thích" })[0]!);
-    expect(JSON.parse(localStorage.getItem("ogc.launcher.favourites.staff.admin")!)).not.toContain("/schedule");
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "Thêm Thành viên vào yêu thích" }),
+    );
+    expect(JSON.parse(localStorage.getItem("ogc.launcher.favourites.staff.admin")!)).toContain(
+      "/members",
+    );
+    await userEvent.click(
+      within(panel).getAllByRole("button", { name: "Bỏ Lịch học khỏi yêu thích" })[0]!,
+    );
+    expect(JSON.parse(localStorage.getItem("ogc.launcher.favourites.staff.admin")!)).not.toContain(
+      "/schedule",
+    );
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Ứng dụng" })).toBeNull();
   });

@@ -26,6 +26,11 @@ import type {
   ContactInbox,
   ContactBookView,
   ConferencesOverview,
+  ChatConfirmList,
+  ChatList,
+  ChatPerson,
+  ChatSearchHit,
+  ChatThreadView,
   ConferenceDetail,
   ConferenceEligible,
   ConferenceInvitePreview,
@@ -2117,6 +2122,27 @@ export const platformApi = {
       `/v1/conduct${path}`,
       body,
     ),
+  // CH-1: staff chat
+  chat: (s: PlatformSession) => read<ChatList>(s, "/v1/chat"),
+  chatPulse: (s: PlatformSession, after: number) =>
+    read<{ pulse: number }>(s, `/v1/chat/pulse?after=${after}`),
+  chatThread: (s: PlatformSession, id: string, before?: number) =>
+    read<ChatThreadView>(
+      s,
+      `/v1/chat/threads/${encodeURIComponent(id)}${before ? `?before=${before}` : ""}`,
+    ),
+  chatPeople: (s: PlatformSession, q: string) =>
+    read<ChatPerson[]>(s, `/v1/chat/people?${new URLSearchParams({ q })}`),
+  chatSearch: (s: PlatformSession, q: string) =>
+    read<ChatSearchHit[]>(s, `/v1/chat/search?${new URLSearchParams({ q })}`),
+  chatConfirms: (s: PlatformSession, id: string) =>
+    read<ChatConfirmList>(s, `/v1/chat/messages/${encodeURIComponent(id)}/confirms`),
+  chatRead: (s: PlatformSession, id: string, seq: number) =>
+    result<{ ok: true }>(s, "POST", `/v1/chat/threads/${encodeURIComponent(id)}/read`, { seq }),
+  chatWrite: (s: PlatformSession, path: string, body: object) =>
+    result<
+      { ok: true; id?: string; seq?: number; created?: number } | { ok: false; reason: string }
+    >(s, "POST", `/v1/chat${path}`, body),
   // PTC-1: parent–teacher conferences
   conferences: (s: PlatformSession) => read<ConferencesOverview>(s, "/v1/conferences"),
   conference: (s: PlatformSession, id: string) =>
