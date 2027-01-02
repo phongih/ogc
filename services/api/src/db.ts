@@ -2011,8 +2011,9 @@ export interface K12GuardianPhoneTable {
   org_id: string;
   guardian: string;
   phone: string;
-  source: Generated<"managebac">;
+  source: Generated<"managebac" | "manual">;
   updated_at: Date;
+  updated_by: string | null;
 }
 export interface K12MbStageTable {
   org_id: string;

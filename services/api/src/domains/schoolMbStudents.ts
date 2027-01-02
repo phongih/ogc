@@ -618,8 +618,12 @@ export function registerMbStudents(app: Api, deps: MbStudentsDeps): void {
             await tx
               .insertInto("k12_guardian_phone")
               .values({ org_id: org, guardian: ph.guardian, phone: ph.phone, updated_at: now })
+              // a number the school typed is never overwritten by ManageBac
               .onConflict((oc) =>
-                oc.columns(["org_id", "guardian"]).doUpdateSet({ phone: ph.phone, updated_at: now }),
+                oc
+                  .columns(["org_id", "guardian"])
+                  .doUpdateSet({ phone: ph.phone, updated_at: now })
+                  .where("k12_guardian_phone.source", "=", "managebac"),
               )
               .execute();
           for (const h of ops.homeroomMembers)

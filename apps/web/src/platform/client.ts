@@ -2932,6 +2932,14 @@ export const platformApi = {
       { off },
     ),
   /** K12-MB-3c: a parent's number in full (audited) */
+  // owner 02/01/2027: a parent's mobile typed by the org admin (null removes it)
+  setGuardianPhone: async (s: PlatformSession, guardian: string, phone: string | null) => {
+    const r = await send(s, "PUT", `/v1/admin/guardians/${encodeURIComponent(guardian)}/phone`, {
+      phone,
+    });
+    if (r.status !== 200) throw new ApiError(r.status, r.body);
+    return r.body as { ok: true; phoneMasked: string | null };
+  },
   revealPhone: (s: PlatformSession, guardian: string) =>
     result<{ ok: true; phone: string } | { ok: false; reason: string }>(
       s,
