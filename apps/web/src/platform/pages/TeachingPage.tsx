@@ -19,6 +19,7 @@ import { MissionReviewCard } from "../missions";
 import { SpeakingReviewCard } from "../speaking";
 import { AppIcon } from "../appIcons";
 import { Card, LinkTile, Trend, hhmm, pad, vnParts } from "./DashboardPage";
+import { UpcomingMeetings } from "./chatRecords";
 
 const DOW_VI = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
 const DOW_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -137,6 +138,9 @@ export function TeachingPage() {
           {t(hello, { name })} 👋 · {t("Times are center time (Asia/Ho_Chi_Minh).")}
         </p>
       </header>
+
+      {/* CH-2: meetings set in staff chat */}
+      <UpcomingMeetings />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <LinkTile

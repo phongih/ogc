@@ -30,6 +30,9 @@ import type {
   ChatList,
   ChatPerson,
   ChatSearchHit,
+  ChatMyActions,
+  ChatDecisionList,
+  ChatMeetingList,
   ChatThreadView,
   ConferenceDetail,
   ConferenceEligible,
@@ -2151,6 +2154,12 @@ export const platformApi = {
         }
       | { ok: false; reason: string }
     >(s, "POST", `/v1/chat${path}`, body),
+  // CH-2: records (writes go through chatWrite)
+  chatActions: (s: PlatformSession, all = false) =>
+    read<ChatMyActions>(s, `/v1/chat/actions${all ? "?all=1" : ""}`),
+  chatDecisions: (s: PlatformSession) => read<ChatDecisionList>(s, "/v1/chat/decisions"),
+  chatMeetings: (s: PlatformSession, days = 14) =>
+    read<ChatMeetingList>(s, `/v1/chat/meetings?days=${days}`),
   // CH-1b: the menu's count, files (chunks ride under the Portfolio's nginx block), links
   chatUnread: (s: PlatformSession) => read<{ unread: number; pulse: number }>(s, "/v1/chat/unread"),
   chatChunk: async (s: PlatformSession, fileId: string, offset: number, bytes: Blob) => {

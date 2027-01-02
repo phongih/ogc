@@ -1847,7 +1847,7 @@ export interface ChatMessageTable {
   seq: string | number;
   author_pid: string;
   author_name: string;
-  kind: "text" | "announcement";
+  kind: "text" | "announcement" | "action" | "decision" | "meeting" | "poll";
   body: string;
   blocks: unknown;
   confirm: boolean;
@@ -1879,6 +1879,86 @@ export interface ChatFileTable {
   sort: Generated<number>;
   created_at: Date;
   trashed_at: Date | null;
+}
+export interface ChatMeetingTable {
+  org_id: string;
+  id: string;
+  thread_id: string;
+  message_id: string;
+  title: string;
+  starts_at: Date;
+  ends_at: Date;
+  location: string | null;
+  join_url: string | null;
+  notes: string | null;
+  notes_by: string | null;
+  notes_at: Date | null;
+  creator_pid: string;
+  created_at: Date;
+  cancelled_at: Date | null;
+}
+export interface ChatMeetingRsvpTable {
+  org_id: string;
+  meeting_id: string;
+  principal_id: string;
+  answer: "yes" | "no" | "maybe";
+  at: Date;
+}
+export interface ChatDecisionTable {
+  org_id: string;
+  id: string;
+  thread_id: string;
+  message_id: string;
+  title: string;
+  decision: string | null;
+  context: string | null;
+  owner_pid: string;
+  creator_pid: string;
+  status: Generated<"proposed" | "agreed" | "withdrawn">;
+  agreed_at: Date | null;
+  meeting_id: string | null;
+  created_at: Date;
+}
+export interface ChatActionTable {
+  org_id: string;
+  id: string;
+  thread_id: string;
+  message_id: string;
+  title: string;
+  detail: string | null;
+  assignee_pid: string;
+  creator_pid: string;
+  due_on: string | null;
+  priority: Generated<"low" | "medium" | "high" | "urgent">;
+  status: Generated<"not_started" | "in_progress" | "blocked" | "done" | "cancelled">;
+  blocked_reason: string | null;
+  decision_id: string | null;
+  meeting_id: string | null;
+  created_at: Date;
+  updated_at: Date;
+  done_at: Date | null;
+}
+export interface ChatPollTable {
+  org_id: string;
+  id: string;
+  thread_id: string;
+  message_id: string;
+  question: string;
+  options: unknown;
+  multi: boolean;
+  anonymous: boolean;
+  hide_results: boolean;
+  closes_at: Date | null;
+  closed_at: Date | null;
+  creator_pid: string;
+  created_at: Date;
+}
+export interface ChatPollVoteTable {
+  org_id: string;
+  poll_id: string;
+  principal_id: string;
+  choices: number[];
+  at: Date;
 }
 export interface ChatDigestTable {
   org_id: string;
@@ -2665,6 +2745,12 @@ export interface DB {
   chat_confirm: ChatConfirmTable;
   chat_file: ChatFileTable;
   chat_digest: ChatDigestTable;
+  chat_meeting: ChatMeetingTable;
+  chat_meeting_rsvp: ChatMeetingRsvpTable;
+  chat_decision: ChatDecisionTable;
+  chat_action: ChatActionTable;
+  chat_poll: ChatPollTable;
+  chat_poll_vote: ChatPollVoteTable;
   k12_conduct: K12ConductTable;
   k12_behaviour: K12BehaviourTable;
   k12_award_type: K12AwardTypeTable;
