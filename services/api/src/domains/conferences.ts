@@ -76,6 +76,8 @@ type ConfRow = {
   max_per_learner: number | null;
   respect_timetable: boolean;
   note: string | null;
+  notify_email: boolean;
+  invited_at: Date | null;
   state: "draft" | "open" | "closed" | "completed" | "cancelled";
 };
 const windowsOf = (c: { windows: unknown }) =>
@@ -288,6 +290,56 @@ function bookingView(
 
 const ACTIVE = sql`b.state <> 'cancelled'`;
 
+const DAY = 86_400_000;
+/**
+ * PTC-2: queue an e-mail for each verified guardian of a booking's learner (ids only; the worker
+ * looks the addresses up in IIOS when sending). Nothing when the conference sends no e-mail.
+ */
+export async function queueBookingMail(
+  tx: TenantTx,
+  orgId: string,
+  conf: { id: string; notify_email: boolean },
+  booking: { id: string; learner_id: string; starts_at?: Date },
+  kind: "confirm" | "cancel" | "reminder" | "notes",
+  now: number,
+): Promise<number> {
+  if (!conf.notify_email) return 0;
+  let at = now;
+  if (kind === "reminder") {
+    // the day before; none when the meeting is less than a day and a bit away
+    if (!booking.starts_at || booking.starts_at.getTime() - DAY < now + 2 * 3_600_000) return 0;
+    at = booking.starts_at.getTime() - DAY;
+  }
+  const gs = await tx
+    .selectFrom("guardian_link")
+    .select("guardian_principal_id")
+    .where("learner_id", "=", booking.learner_id)
+    .execute();
+  if (!gs.length) return 0;
+  const r = await tx
+    .insertInto("k12_conference_mail")
+    .values(
+      gs.map((g) => ({
+        org_id: orgId,
+        id: randomUUID(),
+        conference_id: conf.id,
+        booking_id: booking.id,
+        kind,
+        guardian_pid: g.guardian_principal_id,
+        learner_ids: [booking.learner_id],
+        state: "queued" as const,
+        reason: null,
+        attempts: 0,
+        next_at: new Date(at),
+        created_at: new Date(now),
+        sent_at: null,
+      })),
+    )
+    .onConflict((oc) => oc.doNothing())
+    .executeTakeFirst();
+  return Number(r.numInsertedOrUpdatedRows ?? 0);
+}
+
 async function summaries(tx: TenantTx, ids: string[], myTeacherId: string | null) {
   if (!ids.length) return [];
   const confs = (await tx
@@ -361,6 +413,7 @@ const SettingsBody = z
     closesAt: z.string().datetime().nullable(),
     maxPerLearner: z.number().int().min(1).max(20).nullable(),
     respectTimetable: z.boolean(),
+    notifyEmail: z.boolean().default(true),
     note: z.string().trim().max(1000).nullable(),
   })
   .strict();
@@ -646,7 +699,18 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
         .orderBy("sort")
         .orderBy("name")
         .execute();
+      let mail: ConferenceDetail["mail"] = null;
       if (a.manage) {
+        const m = { queued: 0, sent: 0, failed: 0, skipped: 0, noAddress: 0 };
+        for (const r of await tx
+          .selectFrom("k12_conference_mail")
+          .select(["state", "reason"])
+          .where("conference_id", "=", c.id)
+          .execute()) {
+          m[r.state]++;
+          if (r.reason === "no_address") m.noAddress++;
+        }
+        mail = m;
         const lt = await learnerTeachers(tx, c.programme_ids, null);
         const names = new Map(
           (await tx.selectFrom("teacher").select(["id", "name"]).execute()).map((t) => [
@@ -714,6 +778,8 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
           note: c.note,
           maxPerLearner: c.max_per_learner,
           respectTimetable: c.respect_timetable,
+          notifyEmail: c.notify_email,
+          invitedAt: c.invited_at ? iso(c.invited_at) : null,
           locked: summary!.booked > 0,
         },
         access: { manage: a.manage, desk: a.desk, teacherId: a.teacherId },
@@ -730,6 +796,7 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
         candidates,
         programmes: progs,
         analytics,
+        mail,
       };
     });
     if (!out) return reply.code(404).send(notFound);
@@ -862,6 +929,8 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
           max_per_learner: b.maxPerLearner,
           respect_timetable: b.respectTimetable,
           note: b.note || null,
+          notify_email: b.notifyEmail,
+          invited_at: null,
           state: "draft",
           created_by: caller.ctx.principalId,
           created_at: now,
@@ -923,6 +992,7 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
             max_per_learner: b.maxPerLearner,
             respect_timetable: b.respectTimetable,
             note: b.note || null,
+            notify_email: b.notifyEmail,
             updated_at: new Date(caller.now()),
           })
           .where("id", "=", id)
@@ -970,8 +1040,8 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
             .executeTakeFirst();
           if (!s) return no("no_slots");
         }
-        if (to === "cancelled")
-          await tx
+        if (to === "cancelled") {
+          const gone = await tx
             .updateTable("k12_conference_booking")
             .set({
               state: "cancelled",
@@ -981,13 +1051,116 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
             })
             .where("conference_id", "=", id)
             .where("state", "in", ["booked", "checked_in"])
+            .returning(["id", "learner_id"])
             .execute();
+          for (const g of gone)
+            await queueBookingMail(tx, caller.ctx.orgId, c, g, "cancel", now.getTime());
+        }
         await tx
           .updateTable("k12_conference")
           .set({ state: to, updated_at: now })
           .where("id", "=", id)
           .execute();
         return ok();
+      },
+    );
+  });
+
+  // ── PTC-2: invite the families of invited students without a booking, by e-mail ──────────
+  app.secured("POST", "/v1/conferences/:id/invite", async (caller, req, reply) => {
+    if (!(await gate(caller)) || caller.ctx.role === "guardian")
+      return reply.code(404).send(notFound);
+    const id = String((req.params as { id: string }).id);
+    await write(
+      caller,
+      `POST /v1/conferences/${id}/invite`,
+      {},
+      { conference: id, do: "invite" },
+      async (tx, no, ok) => {
+        const c = await confById(tx, id);
+        const a = c && (await accessTo(tx, caller, c));
+        if (!c || !a) return no("not_found", 404);
+        if (!a.manage) return no("not_allowed", 403);
+        if (c.state !== "open") return no("not_open");
+        if (!c.notify_email) return no("email_off");
+        const now = caller.now();
+        if (c.invited_at && now - c.invited_at.getTime() < 12 * 3_600_000)
+          return no("invited_recently");
+        if (c.closes_at && c.closes_at.getTime() <= now) return no("booking_closed");
+        const part = new Set(
+          (
+            await tx
+              .selectFrom("k12_conference_teacher")
+              .select("teacher_id")
+              .where("conference_id", "=", id)
+              .execute()
+          ).map((r) => r.teacher_id),
+        );
+        const booked = new Set(
+          (
+            await tx
+              .selectFrom("k12_conference_booking")
+              .select("learner_id")
+              .where("conference_id", "=", id)
+              .where("state", "<>", "cancelled")
+              .execute()
+          ).map((r) => r.learner_id),
+        );
+        const lt = await learnerTeachers(tx, c.programme_ids, null);
+        const learners = [
+          ...new Set(
+            lt
+              .filter((r) => part.has(r.teacher_id) && !booked.has(r.learner_id))
+              .map((r) => r.learner_id),
+          ),
+        ];
+        const links = learners.length
+          ? await tx
+              .selectFrom("guardian_link")
+              .select(["guardian_principal_id", "learner_id"])
+              .where("learner_id", "in", learners)
+              .execute()
+          : [];
+        const fam = new Map<string, string[]>();
+        for (const l of links) {
+          const x = fam.get(l.guardian_principal_id) ?? [];
+          x.push(l.learner_id);
+          fam.set(l.guardian_principal_id, x);
+        }
+        if (!fam.size) return no("nobody_to_invite");
+        const r = await tx
+          .insertInto("k12_conference_mail")
+          .values(
+            [...fam.entries()].map(([pid, ls]) => ({
+              org_id: caller.ctx.orgId,
+              id: randomUUID(),
+              conference_id: id,
+              booking_id: null,
+              kind: "invite" as const,
+              guardian_pid: pid,
+              learner_ids: ls,
+              state: "queued" as const,
+              reason: null,
+              attempts: 0,
+              next_at: new Date(now),
+              created_at: new Date(now),
+              sent_at: null,
+            })),
+          )
+          .onConflict((oc) => oc.doNothing())
+          .executeTakeFirst();
+        await tx
+          .updateTable("k12_conference")
+          .set({ invited_at: new Date(now) })
+          .where("id", "=", id)
+          .execute();
+        return ok(
+          {
+            families: Number(r.numInsertedOrUpdatedRows ?? 0),
+            learners: new Set(links.map((l) => l.learner_id)).size,
+          },
+          { families: fam.size },
+        );
       },
     );
   });
@@ -1481,6 +1654,22 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
             shared_by: null,
           })
           .execute();
+        await queueBookingMail(
+          tx,
+          caller.ctx.orgId,
+          c,
+          { id: bid, learner_id: b.learnerId, starts_at: slot.starts_at },
+          "confirm",
+          now,
+        );
+        await queueBookingMail(
+          tx,
+          caller.ctx.orgId,
+          c,
+          { id: bid, learner_id: b.learnerId, starts_at: slot.starts_at },
+          "reminder",
+          now,
+        );
         return ok({ id: bid }, { id: bid });
       },
     );
@@ -1545,6 +1734,8 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
             cancelled_by: me.pid,
             cancel_reason: b.reason || null,
           });
+          const c = await confById(tx, bk.conference_id);
+          if (c) await queueBookingMail(tx, caller.ctx.orgId, c, bk, "cancel", now.getTime());
           return ok();
         }
         if (lens === "family") return no("not_allowed", 403);
@@ -1702,6 +1893,8 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
           .set({ shared_at: new Date(caller.now()), shared_by: f.me.pid })
           .where("id", "=", id)
           .execute();
+        const c = await confById(tx, f.b.conference_id);
+        if (c) await queueBookingMail(tx, caller.ctx.orgId, c, f.b, "notes", caller.now());
         return ok();
       },
     );

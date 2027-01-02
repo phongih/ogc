@@ -1736,6 +1736,8 @@ export interface K12ConferenceTable {
   max_per_learner: number | null;
   respect_timetable: boolean;
   note: string | null;
+  notify_email: boolean;
+  invited_at: Date | null;
   state: "draft" | "open" | "closed" | "completed" | "cancelled";
   created_by: string;
   created_at: Date;
@@ -1797,6 +1799,21 @@ export interface K12ConferenceEntryTable {
   created_at: Date;
   updated_at: Date;
   hidden_at: Date | null;
+}
+export interface K12ConferenceMailTable {
+  org_id: string;
+  id: string;
+  conference_id: string;
+  booking_id: string | null;
+  kind: "invite" | "confirm" | "cancel" | "reminder" | "notes";
+  guardian_pid: string;
+  learner_ids: string[];
+  state: "queued" | "sent" | "skipped" | "failed";
+  reason: string | null;
+  attempts: number;
+  next_at: Date;
+  created_at: Date;
+  sent_at: Date | null;
 }
 export interface K12ConductTable {
   org_id: string;
@@ -2569,6 +2586,7 @@ export interface DB {
   k12_conference_slot: K12ConferenceSlotTable;
   k12_conference_booking: K12ConferenceBookingTable;
   k12_conference_entry: K12ConferenceEntryTable;
+  k12_conference_mail: K12ConferenceMailTable;
   k12_conduct: K12ConductTable;
   k12_behaviour: K12BehaviourTable;
   k12_award_type: K12AwardTypeTable;

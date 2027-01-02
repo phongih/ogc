@@ -185,6 +185,7 @@ function SettingsForm({
   const [closes, setCloses] = useState(local(initial?.closesAt ?? null));
   const [cap, setCap] = useState(initial?.maxPerLearner ? String(initial.maxPerLearner) : "");
   const [respect, setRespect] = useState(initial?.respectTimetable ?? true);
+  const [mail, setMail] = useState(initial?.notifyEmail ?? true);
   const [note, setNote] = useState(initial?.note ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -208,6 +209,7 @@ function SettingsForm({
         closesAt: closes ? new Date(`${closes}:00+07:00`).toISOString() : null,
         maxPerLearner: cap ? Number(cap) : null,
         respectTimetable: respect,
+        notifyEmail: mail,
         note: note.trim() || null,
       };
       const r = await platformApi.conferencesWrite(s, initial ? `/${initial.id}` : "", body);
@@ -404,6 +406,22 @@ function SettingsForm({
         <input type="checkbox" checked={respect} onChange={(e) => setRespect(e.target.checked)} />
         {t("Skip the times a teacher is teaching (timetable)")}
       </label>
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={mail}
+          onChange={(e) => setMail(e.target.checked)}
+        />
+        <span>
+          {t("E-mail families")}
+          <span className="block text-xs text-muted">
+            {t(
+              "Confirmation and cancellation of each booking, a reminder the day before, and a note when the teacher sends notes (never the notes themselves).",
+            )}
+          </span>
+        </span>
+      </label>
       <label className="flex flex-col gap-1">
         {t("Message to families")}
         <textarea
@@ -436,7 +454,14 @@ type Tab = "overview" | "teachers" | "schedule" | "bookings" | "analytics";
 type Act = (
   path: string,
   body: object,
-) => Promise<{ ok: true; created?: number; removed?: number; busy?: number } | null>;
+) => Promise<{
+  ok: true;
+  created?: number;
+  removed?: number;
+  busy?: number;
+  families?: number;
+  learners?: number;
+} | null>;
 
 export function ConferencePage() {
   const { t, locale } = useI18n();
@@ -656,7 +681,103 @@ function OverviewTab({ d, act }: { d: ConferenceDetail; act: Act }) {
           )
         ) : null}
       </Card>
+      {d.mail ? <MailCard d={d} act={act} /> : null}
     </div>
+  );
+}
+
+/** PTC-2: e-mails to families — invite those without a booking; what was sent */
+function MailCard({ d, act }: { d: ConferenceDetail; act: Act }) {
+  const { t, locale } = useI18n();
+  const c = d.conference;
+  const m = d.mail!;
+  const [done, setDone] = useState<string>("");
+  const waiting = d.analytics ? d.analytics.learners - d.analytics.withBooking : null;
+  const recent = c.invitedAt ? Date.now() - Date.parse(c.invitedAt) < 12 * 3_600_000 : false;
+  return (
+    <Card className="space-y-3 lg:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">{t("E-mail to families")}</h2>
+        <Chip tone={c.notifyEmail ? "success" : "plain"}>{t(c.notifyEmail ? "On" : "Off")}</Chip>
+      </div>
+      {!c.notifyEmail ? (
+        <p className="text-sm text-muted">
+          {t("E-mails are off for this conference. Turn them on in Edit settings.")}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-muted">
+            {t(
+              "Families get a confirmation and cancellation of each booking, a reminder the day before, and a note when the teacher sends notes. Each verified parent is written to at their sign-in e-mail.",
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              disabled={c.state !== "open" || recent || waiting === 0}
+              onClick={async () => {
+                const r = await act(`/${c.id}/invite`, {});
+                if (r)
+                  setDone(
+                    t("Invitations queued for {a} families ({b} students).", {
+                      a: r.families ?? 0,
+                      b: r.learners ?? 0,
+                    }),
+                  );
+              }}
+            >
+              {t("E-mail families without a booking")}
+            </Button>
+            <span className="text-xs text-muted">
+              {c.state !== "open"
+                ? t("Open booking first.")
+                : waiting !== null
+                  ? t("{n} students have no booking yet.", { n: waiting })
+                  : ""}
+              {c.invitedAt
+                ? ` · ${t("Last invited")} ${whenText(c.invitedAt, locale)}${recent ? ` · ${t("again after 12 hours")}` : ""}`
+                : ""}
+            </span>
+          </div>
+          {done ? (
+            <p role="status" className="text-sm text-success-ink">
+              {done}
+            </p>
+          ) : null}
+        </>
+      )}
+      <ul className="flex flex-wrap gap-2 text-sm">
+        <li>
+          <Chip>
+            {t("Sent")}: {m.sent}
+          </Chip>
+        </li>
+        <li>
+          <Chip>
+            {t("Waiting")}: {m.queued}
+          </Chip>
+        </li>
+        {m.noAddress ? (
+          <li>
+            <Chip tone="warn">
+              {t("No e-mail address")}: {m.noAddress}
+            </Chip>
+          </li>
+        ) : null}
+        {m.failed ? (
+          <li>
+            <Chip tone="danger">
+              {t("Failed")}: {m.failed}
+            </Chip>
+          </li>
+        ) : null}
+      </ul>
+      <p className="text-xs text-muted">
+        {t(
+          "Not sent on purpose (booked in the meantime, cancelled, no address) counts as skipped: {n}.",
+          { n: m.skipped },
+        )}
+      </p>
+    </Card>
   );
 }
 

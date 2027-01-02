@@ -6307,4 +6307,29 @@ export const VI: Record<string, string> = {
   "Mark at least one note as shared first.": "Hãy đánh dấu chia sẻ ít nhất một mục trước.",
   "This teacher does not take part.": "Giáo viên này không tham gia đợt họp.",
   "Only actions can be marked done.": "Chỉ việc cần làm mới đánh dấu xong được.",
+  // PTC-2: conference e-mails
+  "Confirmation and cancellation of each booking, a reminder the day before, and a note when the teacher sends notes (never the notes themselves).":
+    "Xác nhận và huỷ từng lịch, nhắc trước 1 ngày, báo khi giáo viên gửi ghi chú (không bao giờ gửi nội dung ghi chú).",
+  "E-mail families": "Gửi e-mail cho phụ huynh",
+  "E-mail families without a booking": "Gửi e-mail mời phụ huynh chưa đặt lịch",
+  "E-mail to families": "E-mail cho phụ huynh",
+  "E-mails are off for this conference. Turn them on in Edit settings.":
+    "Đợt họp này đang tắt e-mail. Bật lại trong Sửa thiết lập.",
+  Failed: "Lỗi",
+  "Families get a confirmation and cancellation of each booking, a reminder the day before, and a note when the teacher sends notes. Each verified parent is written to at their sign-in e-mail.":
+    "Phụ huynh nhận e-mail xác nhận và huỷ từng lịch, nhắc trước 1 ngày, và báo khi giáo viên gửi ghi chú. Mỗi phụ huynh đã xác minh nhận e-mail ở địa chỉ đăng nhập của mình.",
+  "Invitations queued for {a} families ({b} students).":
+    "Đã xếp lời mời cho {a} gia đình ({b} học sinh).",
+  "Last invited": "Lần mời gần nhất",
+  "No e-mail address": "Không có địa chỉ e-mail",
+  "Not sent on purpose (booked in the meantime, cancelled, no address) counts as skipped: {n}.":
+    "Không gửi có chủ đích (đã đặt trong lúc chờ, đã huỷ, không có địa chỉ): {n}.",
+  "Open booking first.": "Hãy mở đặt lịch trước.",
+  Waiting: "Đang chờ gửi",
+  "again after 12 hours": "mời lại được sau 12 giờ",
+  "{n} students have no booking yet.": "{n} học sinh chưa có lịch.",
+  "E-mails are off for this conference.": "Đợt họp này đang tắt e-mail.",
+  "Families were invited less than 12 hours ago.": "Phụ huynh vừa được mời chưa tới 12 giờ.",
+  "Every invited student has a booking, or no parent is linked.":
+    "Mọi học sinh được mời đã có lịch, hoặc chưa có phụ huynh liên kết.",
 };
