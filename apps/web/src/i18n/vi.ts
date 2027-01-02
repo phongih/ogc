@@ -6345,4 +6345,12 @@ export const VI: Record<string, string> = {
     "Đã huỷ {n} thư mời; chưa thư nào được gửi.",
   "{n} students have no linked parent and get nothing.":
     "{n} học sinh chưa có phụ huynh liên kết nên không nhận được thư.",
+  // owner 02/01: parents' mobile numbers
+  "Add a mobile number": "Thêm số điện thoại",
+  Mobile: "Số điện thoại",
+  "Mobile (optional)": "Số điện thoại (không bắt buộc)",
+  "Parent's mobile (optional)": "Số điện thoại phụ huynh (không bắt buộc)",
+  "Remove the number": "Xoá số",
+  "That mobile number does not look right (8–15 digits, + allowed).":
+    "Số điện thoại không hợp lệ (8–15 chữ số, có thể bắt đầu bằng +).",
 };

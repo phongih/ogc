@@ -45,6 +45,7 @@ const REASON: Record<string, string> = {
   not_configured: "This is not available on the server yet.",
   email_in_use: "This e-mail is already used by another member.",
   email_required: "An e-mail (Google account) is required for this role.",
+  bad_phone: "That mobile number does not look right (8–15 digits, + allowed).",
   bad_email: "That is not a valid e-mail address.",
   learner_cap: "The school has reached the learner limit of its package (15; K-12 schools 400).",
   center_required: "Choose a center for a staff member.",
@@ -158,6 +159,7 @@ function AddMember({
   const [role, setRole] = useState<MemberRole>("teacher");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [center, setCenter] = useState(v.centers[0]?.id ?? "");
   const [same, setSame] = useState("");
   const [children, setChildren] = useState<string[]>([]);
@@ -166,6 +168,7 @@ function AddMember({
   const [parentIds, setParentIds] = useState<string[]>([]);
   const [parentName, setParentName] = useState("");
   const [parentEmail, setParentEmail] = useState("");
+  const [parentPhone, setParentPhone] = useState("");
   const fam = useFamily();
   const learners = v.members.filter((m) => m.role === "learner");
   const guardians = v.members.filter((m) => m.role === "guardian");
@@ -179,6 +182,8 @@ function AddMember({
     setParentIds([]);
     setParentName("");
     setParentEmail("");
+    setParentPhone("");
+    setPhone("");
   };
   const submit = () => {
     if (role === "learner" && parentMode !== "none") {
@@ -187,7 +192,13 @@ function AddMember({
           learner: { name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}) },
           ...(parentMode === "existing" ? { existingGuardians: parentIds } : {}),
           ...(parentMode === "new"
-            ? { newGuardian: { name: parentName.trim(), email: parentEmail.trim() } }
+            ? {
+                newGuardian: {
+                  name: parentName.trim(),
+                  email: parentEmail.trim(),
+                  ...(parentPhone.trim() ? { phone: parentPhone.trim() } : {}),
+                },
+              }
             : {}),
         },
         { onSuccess: reset },
@@ -201,9 +212,11 @@ function AddMember({
       ...(role === "staff" ? { center } : {}),
       ...(same ? { samePersonAs: same } : {}),
       ...(role === "guardian" ? { learners: children } : {}),
+      ...(role === "guardian" && phone.trim() ? { phone: phone.trim() } : {}),
     });
     setName("");
     setEmail("");
+    setPhone("");
     setSame("");
     setChildren([]);
   };
@@ -234,6 +247,19 @@ function AddMember({
             onChange={(e) => setEmail(e.target.value)}
           />
         </Field>
+        {role === "guardian" ? (
+          <Field label="Mobile (optional)">
+            <input
+              className={input}
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              placeholder="09xx xxx xxx"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </Field>
+        ) : null}
         {role === "staff" ? (
           <Field label="Center">
             <select className={input} value={center} onChange={(e) => setCenter(e.target.value)}>
@@ -353,6 +379,17 @@ function AddMember({
                   type="email"
                   value={parentEmail}
                   onChange={(e) => setParentEmail(e.target.value)}
+                />
+              </Field>
+              <Field label="Parent's mobile (optional)">
+                <input
+                  className={input}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
+                  placeholder="09xx xxx xxx"
+                  value={parentPhone}
+                  onChange={(e) => setParentPhone(e.target.value)}
                 />
               </Field>
             </div>
@@ -584,7 +621,7 @@ async function addFamily(
     learner?: { name: string; email?: string };
     learnerIds?: string[];
     existingGuardians?: string[];
-    newGuardian?: { name: string; email: string };
+    newGuardian?: { name: string; email: string; phone?: string };
     guardian?: string;
   },
 ) {
@@ -606,6 +643,7 @@ async function addFamily(
       name: f.newGuardian.name,
       email: f.newGuardian.email,
       learners: ids,
+      ...(f.newGuardian.phone ? { phone: f.newGuardian.phone } : {}),
     });
 }
 
@@ -1300,7 +1338,7 @@ function MemberCard({
             </button>
           ) : null
         ) : null}
-        {m.phoneMasked ? <PhoneLine m={m} /> : null}
+        {m.phoneMasked || (m.role === "guardian" && session?.orgAdmin) ? <PhoneLine m={m} /> : null}
         {m.photoOff !== undefined && staffMe ? <PhotoToggle m={m} /> : null}
         <div className="mt-auto pt-1">
           <ZaloLink m={m} />
@@ -1336,12 +1374,85 @@ function PhotoToggle({ m }: { m: Member }) {
   );
 }
 
-/** K12-MB-3c: a parent's number from the school's records, masked; shown in full on request (audited). */
+/**
+ * K12-MB-3c: a parent's number from the school's records, masked; shown in full on request
+ * (audited). Owner 02/01/2027: the org admin adds, changes or removes it (typed numbers stay when
+ * ManageBac syncs).
+ */
 function PhoneLine({ m }: { m: Member }) {
   const t = useT();
   const { session } = useSession();
+  const qc = useQueryClient();
   const [full, setFull] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const admin = !!session?.orgAdmin;
+  const save = async (phone: string | null) => {
+    setBusy(true);
+    setProblem("");
+    try {
+      await platformApi.setGuardianPhone(session!, m.id, phone);
+      setEditing(false);
+      setFull(null);
+      setValue("");
+      await qc.invalidateQueries({ queryKey: ["members"] });
+    } catch (e) {
+      setProblem(reasonOf(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (editing)
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <input
+          className={`${input} w-40`}
+          type="tel"
+          inputMode="tel"
+          autoComplete="off"
+          aria-label={t("Mobile")}
+          placeholder="09xx xxx xxx"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button className="px-3 py-1" disabled={busy || !value.trim()} onClick={() => save(value)}>
+          {t("Save")}
+        </Button>
+        {m.phoneMasked ? (
+          <button
+            type="button"
+            disabled={busy}
+            className="text-xs font-semibold text-danger hover:underline"
+            onClick={() => save(null)}
+          >
+            {t("Remove the number")}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="text-xs text-muted hover:underline"
+          onClick={() => {
+            setEditing(false);
+            setProblem("");
+          }}
+        >
+          {t("Cancel")}
+        </button>
+        {problem ? <span className="w-full text-xs text-danger">{problem}</span> : null}
+      </div>
+    );
+  if (!m.phoneMasked)
+    return admin ? (
+      <button
+        type="button"
+        className="self-start text-xs font-semibold text-brand hover:underline"
+        onClick={() => setEditing(true)}
+      >
+        + {t("Add a mobile number")}
+      </button>
+    ) : null;
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm">
       <span>📞 {full ?? m.phoneMasked}</span>
@@ -1358,6 +1469,15 @@ function PhoneLine({ m }: { m: Member }) {
           {t("Show the number")}
         </button>
       )}
+      {admin ? (
+        <button
+          type="button"
+          className="text-xs font-semibold text-brand hover:underline"
+          onClick={() => setEditing(true)}
+        >
+          {t("Change")}
+        </button>
+      ) : null}
       {full ? <span className="text-xs text-muted">{t("(this view is recorded)")}</span> : null}
       {problem ? <span className="text-xs text-danger">{problem}</span> : null}
     </p>
