@@ -6332,4 +6332,17 @@ export const VI: Record<string, string> = {
   "Families were invited less than 12 hours ago.": "Phụ huynh vừa được mời chưa tới 12 giờ.",
   "Every invited student has a booking, or no parent is linked.":
     "Mọi học sinh được mời đã có lịch, hoặc chưa có phụ huynh liên kết.",
+  // PTC-2b: confirm and take back invitations
+  "Send invitations to {a} families ({b} students) now?":
+    "Gửi thư mời tới {a} gia đình ({b} học sinh) ngay bây giờ?",
+  "Send now": "Gửi ngay",
+  "Don't send": "Không gửi",
+  "Take back invitations not sent yet": "Huỷ các thư mời chưa gửi",
+  "They go out within about 5 minutes. Until then you can still take them back; once sent, they cannot be recalled.":
+    "Thư sẽ đi trong khoảng 5 phút. Trước lúc đó vẫn huỷ được; đã gửi thì không thu hồi được.",
+  "{n} invitations are waiting to go out.": "{n} thư mời đang chờ gửi.",
+  "{n} invitations taken back; none of them was sent.":
+    "Đã huỷ {n} thư mời; chưa thư nào được gửi.",
+  "{n} students have no linked parent and get nothing.":
+    "{n} học sinh chưa có phụ huynh liên kết nên không nhận được thư.",
 };

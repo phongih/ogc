@@ -154,7 +154,24 @@ export interface ConferenceDetail {
   programmes: { id: string; name: string }[];
   analytics: ConferenceAnalytics | null;
   /** PTC-2: the conference's e-mails to families (managers); skipped ones include no address */
-  mail: { queued: number; sent: number; failed: number; skipped: number; noAddress: number } | null;
+  mail: {
+    queued: number;
+    sent: number;
+    failed: number;
+    skipped: number;
+    noAddress: number;
+    /** invitations waiting to go: they can still be taken back */
+    invitesQueued: number;
+  } | null;
+}
+
+/** PTC-2b: what "E-mail families without a booking" would do now */
+export interface ConferenceInvitePreview {
+  /** why it cannot be sent now (not_open, email_off, invited_recently, booking_closed), or null */
+  blocked: string | null;
+  families: number;
+  learners: number;
+  noParent: number;
 }
 
 /** a learner staff may book for a teacher's slot */

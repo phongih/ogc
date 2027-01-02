@@ -635,6 +635,51 @@ describe.skipIf(!hasPg)("parent–teacher conferences — API (PTC-1)", () => {
     }
   });
 
+  it("PTC-2b: see who would be invited; take back invitations not sent yet", async () => {
+    const admin = await as(ADMIN);
+    const tara = await as(TARA_P);
+    const W3 = { start: "2027-01-25T01:00:00.000Z", end: "2027-01-25T02:00:00.000Z" };
+    const id = json<{ id: string }>(
+      await admin("POST", "/v1/conferences", { ...settings, name: "PTC undo", windows: [W3] }),
+    ).id;
+    await admin("POST", `/v1/conferences/${id}/teachers`, { add: [TARA, BEN] });
+    await admin("POST", `/v1/conferences/${id}/generate`, {});
+    expect(
+      json<{ blocked: string | null }>(await admin("GET", `/v1/conferences/${id}/invite`)),
+    ).toMatchObject({ blocked: "not_open" });
+    await admin("POST", `/v1/conferences/${id}/state`, { state: "open" });
+    // a teacher does not see it
+    expect((await tara("GET", `/v1/conferences/${id}/invite`)).statusCode).toBe(404);
+    // Mai (L1, L6) and the Zalo-only parent (L2); L3, L7 have no parent linked
+    expect(json(await admin("GET", `/v1/conferences/${id}/invite`))).toEqual({
+      blocked: null,
+      families: 2,
+      learners: 3,
+      noParent: 2,
+    });
+    await admin("POST", `/v1/conferences/${id}/invite`, {});
+    let d = json<ConferenceDetail>(await admin("GET", `/v1/conferences/${id}`));
+    expect(d.mail).toMatchObject({ invitesQueued: 2 });
+    expect(reason(await tara("POST", `/v1/conferences/${id}/invite/cancel`, {}))).toBe(
+      "not_allowed",
+    );
+    expect(
+      json<{ cancelled: number }>(await admin("POST", `/v1/conferences/${id}/invite/cancel`, {})),
+    ).toMatchObject({ ok: true, cancelled: 2 });
+    d = json<ConferenceDetail>(await admin("GET", `/v1/conferences/${id}`));
+    // nothing went out: inviting again need not wait 12 hours
+    expect(d.mail).toMatchObject({ invitesQueued: 0, skipped: 2 });
+    expect(d.conference.invitedAt).toBeNull();
+    expect(json(await admin("GET", `/v1/conferences/${id}/invite`))).toMatchObject({
+      blocked: null,
+    });
+    const left = await su.query(
+      "select state, reason, count(*)::int as n from k12_conference_mail where conference_id = $1 and kind = 'invite' group by 1, 2",
+      [id],
+    );
+    expect(left.rows).toEqual([{ state: "skipped", reason: "cancelled_by_school", n: 2 }]);
+  });
+
   it("PTC-2: the mail layout escapes what it is given", () => {
     const m = layout({
       school: "A <b>school</b>",

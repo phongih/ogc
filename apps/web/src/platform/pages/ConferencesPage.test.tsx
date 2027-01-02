@@ -322,7 +322,7 @@ describe("Parent–teacher conferences", () => {
         byHomeroom: [],
         notBooked: [],
       },
-      mail: { queued: 2, sent: 7, failed: 0, skipped: 1, noAddress: 1 },
+      mail: { queued: 2, sent: 7, failed: 0, skipped: 1, noAddress: 1, invitesQueued: 2 },
     };
     vi.spyOn(platformApi, "conference").mockResolvedValue(d);
     const write = vi
@@ -332,10 +332,36 @@ describe("Parent–teacher conferences", () => {
     expect(await screen.findByText("E-mail to families")).toBeTruthy();
     expect(screen.getByText("6 students have no booking yet.")).toBeTruthy();
     expect(screen.getByText("No e-mail address: 1")).toBeTruthy();
+    vi.spyOn(platformApi, "conferenceInvitePreview").mockResolvedValue({
+      blocked: null,
+      families: 5,
+      learners: 6,
+      noParent: 1,
+    });
+    const press = () =>
+      userEvent.click(screen.getByRole("button", { name: "E-mail families without a booking" }));
+    // a confirmation first: nothing is queued by the first press
+    await press();
+    const ask = await screen.findByRole("alertdialog");
+    expect(within(ask).getByText("Send invitations to 5 families (6 students) now?")).toBeTruthy();
+    await userEvent.click(within(ask).getByRole("button", { name: "Don't send" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    await press();
     await userEvent.click(
-      screen.getByRole("button", { name: "E-mail families without a booking" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Send now" }),
     );
     expect(write).toHaveBeenCalledWith(session, "/c1/invite", {});
     expect(await screen.findByText("Invitations queued for 5 families (6 students).")).toBeTruthy();
+    // invitations still waiting can be taken back
+    expect(screen.getByText("2 invitations are waiting to go out.")).toBeTruthy();
+    write.mockResolvedValue({ ok: true, cancelled: 2 });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Take back invitations not sent yet" }),
+    );
+    expect(write).toHaveBeenCalledWith(session, "/c1/invite/cancel", {});
+    expect(
+      await screen.findByText("2 invitations taken back; none of them was sent."),
+    ).toBeTruthy();
   });
 });
