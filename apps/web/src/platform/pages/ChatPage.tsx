@@ -6,7 +6,7 @@
  * CH-1b: photos and files (📎, paste or drop; sent in chunks to the school's Shared Drive, read by
  * a short signed link), the daily e-mail summary switch.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -28,9 +28,17 @@ import { useSignedIn } from "../App";
 import { platformApi } from "../client";
 import { uploadAll, type Progress } from "./portfolioParts";
 import { CHAT_UNREAD_EVENT } from "../chatEvents";
+import { INPUT, Modal, PeoplePicker, hue, initials } from "./chatParts";
+import {
+  DecisionsList,
+  MyActionsList,
+  RECORD_MENU,
+  RecordCard,
+  RecordForm,
+  type RecordKind,
+} from "./chatRecords";
 
 const TZ = "Asia/Ho_Chi_Minh";
-const INPUT = "w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm";
 const hm = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 const day = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: TZ });
@@ -51,6 +59,7 @@ const REASON: Record<string, string> = {
     "This kind of file cannot be sent (photos, videos, audio, PDF and Office files).",
   no_storage: "Files are not set up for this school yet.",
   storage_unreachable: "Google Drive did not answer. Try again.",
+  agreed: "An agreed decision stays in the conversation.",
 };
 const sizeOf = (n: number) =>
   n >= 1024 * 1024
@@ -81,24 +90,6 @@ function Linked({ text }: { text: string }) {
   );
 }
 
-const initials = (name: string) =>
-  name
-    .replace(/\(.*?\)/g, "")
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("") || "?";
-const HUES = [
-  "bg-brand",
-  "bg-emerald-500",
-  "bg-amber-500",
-  "bg-rose-500",
-  "bg-violet-500",
-  "bg-sky-500",
-];
-const hue = (s: string) => HUES[[...s].reduce((n, ch) => n + ch.charCodeAt(0), 0) % HUES.length]!;
-
 function Avatar({ t }: { t: Pick<ChatThreadSummary, "kind" | "title"> }) {
   if (t.kind === "channel")
     return (
@@ -116,129 +107,6 @@ function Avatar({ t }: { t: Pick<ChatThreadSummary, "kind" | "title"> }) {
     >
       {t.kind === "group" ? "👥" : initials(t.title)}
     </span>
-  );
-}
-
-function Modal({
-  title,
-  onClose,
-  children,
-  wide,
-}: {
-  title: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  const { t } = useI18n();
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center p-0 sm:p-4">
-      <button
-        type="button"
-        aria-label={t("Close")}
-        className="absolute inset-0 bg-black/30"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={typeof title === "string" ? title : undefined}
-        className={`relative flex max-h-full w-full flex-col overflow-hidden bg-surface shadow-xl sm:max-h-[90vh] sm:rounded-ogc ${wide ? "h-full sm:h-[90vh] sm:max-w-5xl" : "sm:max-w-lg"}`}
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button
-            type="button"
-            aria-label={t("Close")}
-            onClick={onClose}
-            className="rounded-full px-2 text-xl leading-none text-muted hover:bg-surface-2"
-          >
-            ×
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-/** pick staff by name (search as you type) */
-function PeoplePicker({
-  value,
-  onChange,
-  max,
-  label,
-}: {
-  value: ChatPerson[];
-  onChange: (v: ChatPerson[]) => void;
-  max?: number;
-  label: string;
-}) {
-  const { t } = useI18n();
-  const s = useSignedIn();
-  const [q, setQ] = useState("");
-  const found = useQuery({
-    queryKey: ["chat", "people", q],
-    queryFn: () => platformApi.chatPeople(s, q),
-  });
-  const chosen = new Set(value.map((p) => p.pid));
-  return (
-    <div className="space-y-2">
-      <input
-        className={INPUT}
-        aria-label={t(label)}
-        placeholder={t("Type a name…")}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      {value.length ? (
-        <div className="flex flex-wrap gap-1.5">
-          {value.map((p) => (
-            <button
-              key={p.pid}
-              type="button"
-              className="rounded-full bg-brand-weak px-3 py-1 text-xs font-medium"
-              onClick={() => onChange(value.filter((x) => x.pid !== p.pid))}
-              aria-label={`${t("Remove")} ${p.name}`}
-            >
-              {p.name} ×
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-ogc border border-border">
-        {(found.data ?? [])
-          .filter((p) => !chosen.has(p.pid))
-          .map((p) => (
-            <li key={p.pid}>
-              <button
-                type="button"
-                disabled={!!max && value.length >= max}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-surface-2 disabled:opacity-50"
-                onClick={() => onChange([...value, p])}
-              >
-                <span
-                  className={`grid h-7 w-7 place-items-center rounded-full text-xs font-semibold text-white ${hue(p.name)}`}
-                >
-                  {initials(p.name)}
-                </span>
-                <span className="flex-1">{p.name}</span>
-                <span className="text-xs text-muted">
-                  {t(p.role === "teacher" ? "Teacher" : "Staff")}
-                </span>
-              </button>
-            </li>
-          ))}
-        {found.data && found.data.length === 0 ? (
-          <li className="px-3 py-2 text-sm text-muted">{t("Nobody found.")}</li>
-        ) : null}
-      </ul>
-    </div>
   );
 }
 
@@ -328,7 +196,7 @@ function ThreadList({
   const { t, locale } = useI18n();
   const s = useSignedIn();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"all" | "channels">("all");
+  const [tab, setTab] = useState<"all" | "channels" | "actions" | "decisions">("all");
   const [q, setQ] = useState("");
   const [making, setMaking] = useState<"chat" | "channel" | null>(null);
   const hits = useQuery({
@@ -344,15 +212,23 @@ function ThreadList({
     <div className="flex min-h-0 min-w-0 flex-col rounded-ogc border border-border bg-surface">
       <div className="space-y-3 border-b border-border p-3">
         <div className="flex flex-wrap items-center gap-2">
-          {(["all", "channels"] as const).map((k) => (
+          {(["all", "channels", "actions", "decisions"] as const).map((k) => (
             <button
               key={k}
               type="button"
               aria-pressed={tab === k}
               onClick={() => setTab(k)}
-              className={`rounded-full px-4 py-1.5 text-sm ${tab === k ? "bg-brand font-semibold text-white" : "bg-surface-2 text-muted"}`}
+              className={`rounded-full px-3.5 py-1.5 text-sm ${tab === k ? "bg-brand font-semibold text-white" : "bg-surface-2 text-muted"}`}
             >
-              {t(k === "all" ? "Chats" : "Channels")}
+              {t(
+                k === "all"
+                  ? "Chats"
+                  : k === "channels"
+                    ? "Channels"
+                    : k === "actions"
+                      ? "Actions"
+                      : "Decisions",
+              )}
               {k === "all" && v.unread ? ` · ${v.unread}` : ""}
             </button>
           ))}
@@ -405,7 +281,11 @@ function ThreadList({
         ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {q.trim().length >= 2 ? (
+        {tab === "actions" ? (
+          <MyActionsList me={v.me.pid} onOpen={onOpen} />
+        ) : tab === "decisions" ? (
+          <DecisionsList onOpen={onOpen} />
+        ) : q.trim().length >= 2 ? (
           <ul className="divide-y divide-border">
             {(hits.data ?? []).map((h) => (
               <li key={h.messageId}>
@@ -854,6 +734,11 @@ function ThreadPane({
   const [settings, setSettings] = useState(false);
   const [announcing, setAnnouncing] = useState(false);
   const [confirms, setConfirms] = useState<string | null>(null);
+  // CH-2: the record form open (with what it starts from)
+  const [making, setMaking] = useState<{
+    kind: RecordKind;
+    preset?: { title?: string; decisionId?: string; meetingId?: string; linkTitle?: string };
+  } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const v = q.data;
   const lastSeq = v?.messages.at(-1)?.seq ?? 0;
@@ -984,14 +869,23 @@ function ThreadPane({
                   })}
                 </p>
               ) : null}
-              <Message m={m} th={th} onConfirms={() => setConfirms(m.id)} />
+              <Message
+                m={m}
+                th={th}
+                onConfirms={() => setConfirms(m.id)}
+                onMake={(kind, preset) => setMaking({ kind, preset })}
+              />
             </div>
           );
         })}
         <div ref={end} />
       </div>
       {th.canPost ? (
-        <Composer id={id} files={list.files} />
+        <Composer
+          id={id}
+          files={list.files}
+          onMake={(kind, title) => setMaking({ kind, preset: title ? { title } : undefined })}
+        />
       ) : (
         <p className="border-t border-border px-4 py-3 text-center text-xs text-muted">
           {t(
@@ -1022,6 +916,15 @@ function ThreadPane({
         />
       ) : null}
       {confirms ? <ConfirmList id={confirms} onClose={() => setConfirms(null)} /> : null}
+      {making ? (
+        <RecordForm
+          kind={making.kind}
+          th={th}
+          me={{ pid: list.me.pid, name: list.me.name, role: "staff" }}
+          preset={making.preset}
+          onClose={() => setMaking(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1073,10 +976,15 @@ function Message({
   m,
   th,
   onConfirms,
+  onMake,
 }: {
   m: ChatMessage;
   th: ChatThreadView["thread"];
   onConfirms: () => void;
+  onMake: (
+    kind: RecordKind,
+    preset: { decisionId?: string; meetingId?: string; linkTitle: string },
+  ) => void;
 }) {
   const { t } = useI18n();
   const s = useSignedIn();
@@ -1117,6 +1025,23 @@ function Message({
         ) : null}
       </span>
     ) : null;
+  // CH-2: a record's card, with its author and time
+  if (m.record && !m.deleted)
+    return (
+      <div className={`group flex ${m.mine ? "justify-end" : "justify-start"}`}>
+        <div className="w-full max-w-md space-y-1">
+          <p
+            className={`flex items-center gap-2 px-1 text-xs text-muted ${m.mine ? "justify-end" : ""}`}
+          >
+            {!m.mine ? <span className="font-semibold">{m.authorName}</span> : null}
+            {hm(m.at)}
+            {tools}
+          </p>
+          <RecordCard r={m.record} th={th} onMake={onMake} />
+          {err ? <p className="text-xs text-danger">{err}</p> : null}
+        </div>
+      </div>
+    );
   if (m.kind === "announcement" && !m.deleted)
     return (
       <div className="group mx-auto max-w-2xl space-y-3 rounded-ogc border border-border bg-surface p-4 shadow-sm">
@@ -1298,7 +1223,15 @@ function FileChip({ f }: { f: ChatFile }) {
   );
 }
 
-function Composer({ id, files: canAttach }: { id: string; files: boolean }) {
+function Composer({
+  id,
+  files: canAttach,
+  onMake,
+}: {
+  id: string;
+  files: boolean;
+  onMake: (kind: RecordKind, title?: string) => void;
+}) {
   const { t } = useI18n();
   const narrow = useNarrow();
   const s = useSignedIn();
@@ -1309,6 +1242,18 @@ function Composer({ id, files: canAttach }: { id: string; files: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const [menu, setMenu] = useState(false);
+  // CH-2: "/action Nộp rubric" opens the action form with its title
+  const slash = /^\/(\w*)(?:\s+([\s\S]*))?$/.exec(text);
+  const commands = slash
+    ? RECORD_MENU.filter((c) => c.cmd.slice(1).startsWith(slash[1]!.toLowerCase()))
+    : [];
+  const run = (kind: RecordKind) => {
+    const title = slash?.[2]?.trim();
+    setText("");
+    setMenu(false);
+    onMake(kind, title || undefined);
+  };
   const add = (list: File[]) => {
     setErr("");
     const ok: File[] = [];
@@ -1418,7 +1363,39 @@ function Composer({ id, files: canAttach }: { id: string; files: boolean }) {
           ))}
         </ul>
       ) : null}
+      {commands.length || menu ? (
+        <ul
+          role="menu"
+          aria-label={t("Post a record")}
+          className="mb-2 grid grid-cols-2 gap-1 rounded-ogc border border-border bg-surface p-1 shadow-sm sm:grid-cols-4"
+        >
+          {(commands.length ? commands : RECORD_MENU).map((c) => (
+            <li key={c.kind}>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => run(c.kind)}
+                className="flex w-full items-center gap-2 rounded-ogc px-3 py-2 text-left text-sm hover:bg-surface-2"
+              >
+                <span aria-hidden="true">{c.icon}</span>
+                <span className="font-medium">{t(c.label)}</span>
+                <span className="ml-auto hidden text-xs text-muted sm:inline">{c.cmd}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className="flex items-end gap-2">
+        <button
+          type="button"
+          title={t("Action, decision, meeting, poll")}
+          aria-label={t("Action, decision, meeting, poll")}
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+          className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border text-xl text-muted hover:bg-surface-2 ${menu ? "bg-brand-weak text-brand" : ""}`}
+        >
+          +
+        </button>
         {canAttach ? (
           <>
             <input
@@ -1466,7 +1443,8 @@ function Composer({ id, files: canAttach }: { id: string; files: boolean }) {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void send();
+              if (commands.length) run(commands[0]!.kind);
+              else void send();
             }
           }}
         />

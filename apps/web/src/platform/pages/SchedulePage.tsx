@@ -18,6 +18,7 @@ import { platformApi } from "../client";
 import { useSignedIn } from "../App";
 import { LoadHintView } from "../../features/workforce/LoadHintView";
 import { PlatformWorkforceApi, PolicyBanner } from "../workforce";
+import { UpcomingMeetings } from "./chatRecords";
 import { useI18n, useT } from "../../i18n";
 
 const field =
@@ -429,6 +430,8 @@ export function SchedulePage() {
         <div className="mb-4">
           <PolicyBanner />
         </div>
+        {/* CH-2: meetings set in staff chat */}
+        <UpcomingMeetings />
         <Summary classes={data.classes} />
         {data.classes.map((c, i) => (
           <ClassCard key={c.classId} cls={c} teachers={data.teachers} tone={i % 4} />

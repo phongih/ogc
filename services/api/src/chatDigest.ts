@@ -5,6 +5,8 @@
  *    read, at least 30 minutes old and newer than their last e-mail (or the last 24 hours).
  *  - The e-mail lists the conversations and how many messages, and the announcements waiting for
  *    "I have read this" — never a message's words — with a link to the chat.
+ *  - CH-2: it also lists the caller's actions due today or tomorrow or late (up to 7 days) and
+ *    tomorrow's meetings they did not decline — a person with only these gets it too.
  *  - Who: people in chat_digest (written when someone posts to them), less those who turned it
  *    off in the chat. Addresses come from IIOS at send time and are never kept or printed.
  */
@@ -95,7 +97,42 @@ export async function runChatDigest(
                    group by m.principal_id`.execute(tx)
               ).rows
             : [];
-          const out: { pid: string; lines: Line[]; confirm: number }[] = [];
+          const today = vnDay(now);
+          const tomorrow = vnDay(now + 86_400_000);
+          const weekAgo = vnDay(now - 7 * 86_400_000);
+          const due = pids.length
+            ? (
+                await sql<{ pid: string; title: string; due_on: string }>`
+                  select a.assignee_pid as pid, a.title, to_char(a.due_on, 'YYYY-MM-DD') as due_on
+                    from chat_action a
+                    join chat_message g on g.id = a.message_id and g.deleted_at is null
+                   where a.assignee_pid = any(${pids}::text[])
+                     and a.status not in ('done', 'cancelled')
+                     and a.due_on between ${weekAgo}::date and ${tomorrow}::date
+                   order by a.due_on, a.title`.execute(tx)
+              ).rows
+            : [];
+          const meets = pids.length
+            ? (
+                await sql<{ pid: string; title: string; starts_at: Date; location: string | null }>`
+                  select m.principal_id as pid, g.title, g.starts_at, g.location
+                    from chat_meeting g
+                    join chat_member m on m.thread_id = g.thread_id and m.left_at is null
+                    join chat_message s on s.id = g.message_id and s.deleted_at is null
+                   where m.principal_id = any(${pids}::text[]) and g.cancelled_at is null
+                     and (g.starts_at + interval '7 hours')::date = ${tomorrow}::date
+                     and not exists (select 1 from chat_meeting_rsvp r where r.meeting_id = g.id
+                                       and r.principal_id = m.principal_id and r.answer = 'no')
+                   order by g.starts_at`.execute(tx)
+              ).rows
+            : [];
+          const out: {
+            pid: string;
+            lines: Line[];
+            confirm: number;
+            actions: { title: string; due: string; late: boolean }[];
+            meetings: { title: string; at: string }[];
+          }[] = [];
           for (const pid of pids) {
             const lines = new Map<string, Line>();
             for (const r of rows) {
@@ -107,11 +144,29 @@ export async function runChatDigest(
               l.n++;
               lines.set(k, l);
             }
-            if (!lines.size) continue;
+            const actions = due
+              .filter((a) => a.pid === pid)
+              .map((a) => ({
+                title: a.title,
+                due: `${a.due_on.slice(8, 10)}/${a.due_on.slice(5, 7)}`,
+                late: a.due_on < today,
+              }));
+            const meetings = meets
+              .filter((m) => m.pid === pid)
+              .map((m) => ({
+                title: m.title,
+                at:
+                  new Date(new Date(m.starts_at).getTime() + 7 * 3_600_000)
+                    .toISOString()
+                    .slice(11, 16) + (m.location ? ` · ${m.location}` : ""),
+              }));
+            if (!lines.size && !actions.length && !meetings.length) continue;
             out.push({
               pid,
               lines: [...lines.values()],
               confirm: confirms.find((c) => c.pid === pid)?.n ?? 0,
+              actions,
+              meetings,
             });
           }
           return { school, out };
@@ -133,7 +188,7 @@ export async function runChatDigest(
           res.skipped++;
           continue;
         }
-        const m = digestMail(composed.school, o.lines, o.confirm, d.appUrl);
+        const m = digestMail(composed.school, o.lines, o.confirm, d.appUrl, o.actions, o.meetings);
         if (await d.mailer.send(to, m.subject, m.text, m.html)) {
           await mark(o.pid);
           res.sent++;
@@ -147,7 +202,14 @@ export async function runChatDigest(
 }
 
 /** the e-mail: conversations and counts, never the words (exported for tests) */
-export function digestMail(school: string | null, lines: Line[], confirm: number, appUrl: string) {
+export function digestMail(
+  school: string | null,
+  lines: Line[],
+  confirm: number,
+  appUrl: string,
+  actions: { title: string; due: string; late: boolean }[] = [],
+  meetings: { title: string; at: string }[] = [],
+) {
   const total = lines.reduce((n, l) => n + l.n, 0);
   const shown = lines.slice(0, 12);
   const more = lines.length - shown.length;
@@ -155,12 +217,26 @@ export function digestMail(school: string | null, lines: Line[], confirm: number
   const kindEn = (k: string) => (k === "channel" ? "Channel" : k === "group" ? "Group" : "Chat");
   return layout({
     school,
-    heading: ["Tin nhắn chưa đọc", "Unread messages"],
+    heading: total
+      ? ["Tin nhắn chưa đọc", "Unread messages"]
+      : ["Việc và lịch họp", "Actions and meetings"],
     intro: [
-      `Bạn có ${total} tin nhắn chưa đọc trong ${lines.length} cuộc trò chuyện.` +
-        (confirm ? ` ${confirm} thông báo đang chờ bạn xác nhận đã đọc.` : ""),
-      `You have ${total} unread messages in ${lines.length} conversations.` +
-        (confirm ? ` ${confirm} announcements are waiting for you to confirm you read them.` : ""),
+      [
+        total ? `Bạn có ${total} tin nhắn chưa đọc trong ${lines.length} cuộc trò chuyện.` : "",
+        confirm ? `${confirm} thông báo đang chờ bạn xác nhận đã đọc.` : "",
+        actions.length ? `${actions.length} việc đến hạn hoặc quá hạn.` : "",
+        meetings.length ? `${meetings.length} cuộc họp ngày mai.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      [
+        total ? `You have ${total} unread messages in ${lines.length} conversations.` : "",
+        confirm ? `${confirm} announcements are waiting for you to confirm you read them.` : "",
+        actions.length ? `${actions.length} actions due or late.` : "",
+        meetings.length ? `${meetings.length} meetings tomorrow.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     ],
     facts: [
       ...shown.map((l): [string, string, string] => [
@@ -171,6 +247,18 @@ export function digestMail(school: string | null, lines: Line[], confirm: number
       ...(more > 0
         ? [[`… và ${more} cuộc khác`, `… and ${more} more`, ""] as [string, string, string]]
         : []),
+      ...actions
+        .slice(0, 10)
+        .map((a): [string, string, string] => [
+          `${a.late ? "Việc quá hạn" : "Việc đến hạn"} · ${a.title}`,
+          `${a.late ? "Late" : "Due"} · ${a.title}`,
+          a.due,
+        ]),
+      ...meetings.map((m): [string, string, string] => [
+        `Họp ngày mai · ${m.title}`,
+        `Meeting tomorrow · ${m.title}`,
+        m.at,
+      ]),
     ],
     note: "Mỗi ngày tối đa một e-mail, khi có tin chưa đọc. Tắt ở Chat › ⚙ E-mail tóm tắt. · At most one e-mail a day, when there is something unread. Turn it off in Chat › ⚙ E-mail summary.",
     link: `${appUrl.replace(/\/$/, "")}/chat`,

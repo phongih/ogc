@@ -86,6 +86,7 @@ const view = (id: string): ChatThreadView =>
             editedAt: null,
             deleted: false,
             files: [],
+            record: null,
           },
         ],
       }
@@ -116,6 +117,7 @@ const view = (id: string): ChatThreadView =>
             editedAt: null,
             deleted: false,
             files: [],
+            record: null,
           },
         ],
       };
@@ -250,5 +252,98 @@ describe("staff chat", () => {
     // the daily e-mail summary: off
     await userEvent.click(screen.getByLabelText(/E-mail me a summary/));
     expect(write).toHaveBeenCalledWith(session, "/digest", { on: false });
+  });
+
+  it("CH-2: slash commands open the forms; a poll and an action card act", async () => {
+    vi.spyOn(platformApi, "chat").mockResolvedValue(list);
+    vi.spyOn(platformApi, "chatPulse").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(platformApi, "chatRead").mockResolvedValue({ ok: true });
+    vi.spyOn(platformApi, "chatThread").mockImplementation(async (_s, id) => {
+      const v = view(id);
+      v.thread.members = [
+        { pid: "p-olivia", name: "Olivia", role: "member" },
+        { pid: "p-ben", name: "Ben", role: "member" },
+      ];
+      const base = v.messages[0]!;
+      v.messages = [
+        {
+          ...base,
+          id: "r1",
+          kind: "poll",
+          body: "📊 Bình chọn: Ngày dã ngoại",
+          record: {
+            kind: "poll",
+            id: "p1",
+            question: "Ngày dã ngoại",
+            options: [
+              { text: "Thứ Sáu", votes: null, voters: null },
+              { text: "Thứ Bảy", votes: null, voters: null },
+            ],
+            multi: false,
+            anonymous: true,
+            hideResults: true,
+            closesAt: null,
+            closed: false,
+            mine: [],
+            voted: 3,
+            showResults: false,
+            canClose: false,
+          },
+        },
+        {
+          ...base,
+          id: "r2",
+          seq: 2,
+          kind: "action",
+          body: "✅ Việc: Nộp rubric",
+          record: {
+            kind: "action",
+            id: "a1",
+            title: "Nộp rubric",
+            detail: null,
+            assignee: { pid: "p-olivia", name: "Olivia" },
+            creator: { pid: "p-ben", name: "Ben" },
+            dueOn: "2027-01-04",
+            priority: "high",
+            status: "not_started",
+            blockedReason: null,
+            overdue: true,
+            canEdit: true,
+            decision: null,
+            meeting: null,
+          },
+        },
+      ];
+      return v;
+    });
+    const write = vi.spyOn(platformApi, "chatWrite").mockResolvedValue({ ok: true });
+    page("/chat?t=d1");
+    expect((await screen.findAllByText("Ngày dã ngoại")).length).toBeGreaterThan(0);
+    expect(screen.getByText("3 voted")).toBeTruthy();
+    await userEvent.click(screen.getByRole("radio", { name: "Thứ Bảy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Vote" }));
+    expect(write).toHaveBeenCalledWith(session, "/polls/p1", { action: "vote", choices: [1] });
+    expect(screen.getByText(/late, due 04\/01/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mark done" }));
+    expect(write).toHaveBeenCalledWith(session, "/actions/a1", { status: "done" });
+    // "/action Nộp kế hoạch" + Enter: the action form, with its title
+    const box = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(box, "/act");
+    expect(screen.getByRole("menuitem", { name: /Action/ })).toBeTruthy();
+    await userEvent.type(box, "ion Nộp kế hoạch{Enter}");
+    const dlg = screen.getByRole("dialog");
+    expect(
+      (within(dlg).getByRole("textbox", { name: "What needs doing" }) as HTMLInputElement).value,
+    ).toBe("Nộp kế hoạch");
+    await userEvent.selectOptions(
+      within(dlg).getByRole("combobox", { name: "Who does it" }),
+      "p-ben",
+    );
+    await userEvent.click(within(dlg).getByRole("button", { name: "Post" }));
+    expect(write).toHaveBeenCalledWith(session, "/threads/d1/actions", {
+      title: "Nộp kế hoạch",
+      assignee: "p-ben",
+      priority: "medium",
+    });
   });
 });

@@ -47,6 +47,7 @@ import {
 import { withTenant, type Db, type TenantTx } from "../db.js";
 import type { DriveClient } from "../gdrive.js";
 import type { Api, Caller } from "../server.js";
+import { recordOnDelete, recordsFor } from "./chatRecords.js";
 
 // ── CH-1b: links to read a file (signed by this process, 30 minutes) ─────────────────────────
 const LINK_KEY = randomBytes(32);
@@ -182,7 +183,7 @@ const audienceOfRow = (v: unknown): ChatAudience | null => {
 const hasAudience = (a: ChatAudience | null) =>
   !!a && (a.all || a.programmes.length > 0 || a.roles.length > 0);
 
-type ThreadRow = {
+export type ThreadRow = {
   id: string;
   kind: "direct" | "group" | "channel";
   title: string | null;
@@ -195,7 +196,7 @@ type ThreadRow = {
 };
 
 /** bring a channel's audience members in line with its audience */
-async function syncAudience(
+export async function syncAudience(
   tx: TenantTx,
   orgId: string,
   t: ThreadRow,
@@ -274,8 +275,8 @@ async function joinMine(tx: TenantTx, c: Caller, everyone: Map<string, ChatPerso
   for (const t of chans) await syncAudience(tx, c.ctx.orgId, t, everyone, new Date(now));
 }
 
-type Seat = { role: "owner" | "poster" | "member"; last_read_seq: number };
-async function seatOf(tx: TenantTx, threadId: string, pid: string): Promise<Seat | null> {
+export type Seat = { role: "owner" | "poster" | "member"; last_read_seq: number };
+export async function seatOf(tx: TenantTx, threadId: string, pid: string): Promise<Seat | null> {
   const m = await tx
     .selectFrom("chat_member")
     .select(["role", "last_read_seq"])
@@ -285,11 +286,11 @@ async function seatOf(tx: TenantTx, threadId: string, pid: string): Promise<Seat
     .executeTakeFirst();
   return m ? { role: m.role, last_read_seq: num(m.last_read_seq) } : null;
 }
-const canPostIn = (t: ThreadRow, s: Seat | null) =>
+export const canPostIn = (t: ThreadRow, s: Seat | null) =>
   !!s &&
   !t.archived_at &&
   (t.kind !== "channel" || t.post_policy === "all" || s.role === "owner" || s.role === "poster");
-const canManageIn = (t: ThreadRow, s: Seat | null, c: Caller) =>
+export const canManageIn = (t: ThreadRow, s: Seat | null, c: Caller) =>
   t.kind === "channel" ? isAdmin(c) : t.kind === "group" ? s?.role === "owner" : false;
 
 async function summaries(
@@ -353,7 +354,7 @@ async function summaries(
 
 // ── announcement blocks ─────────────────────────────────────────────────────────────────────
 // control characters (except tab and new line) are dropped
-const clean = (s: string) =>
+export const clean = (s: string) =>
   [...s]
     .filter((ch) => {
       const c = ch.charCodeAt(0);
@@ -402,6 +403,42 @@ const BlockZ = z.discriminatedUnion("type", [
   z.object({ type: z.literal("divider") }).strict(),
 ]);
 
+// a write: audit with ids only; then the pulse
+type Out = { status: number; body: unknown; audit: object };
+export type ChatWork = (
+  tx: TenantTx,
+  no: (reason: string, status?: number) => Out,
+  ok: (body?: object) => Out,
+) => Promise<Out>;
+export async function chatWrite(
+  caller: Caller,
+  route: string,
+  body: unknown,
+  resource: Record<string, unknown>,
+  work: ChatWork,
+): Promise<void> {
+  await caller.write<unknown>(route, body, async (tx) => {
+    const audit = (outcome: "allowed" | "denied", extra: object = {}) => ({
+      action: "chat:write" as const,
+      resource: { step: "chat", ...resource },
+      outcome,
+      ...extra,
+    });
+    return (await work(
+      tx,
+      (reason, status = 422) => ({
+        status,
+        body: { ok: false, reason },
+        audit: audit("denied", { reason }),
+      }),
+      (b = {}) => ({ status: 200, body: { ok: true, ...b }, audit: audit("allowed") }),
+    )) as { status: number; body: unknown; audit: ReturnType<typeof audit> };
+  });
+  bump(caller.ctx.orgId);
+}
+export const badRequest = (reply: { code: (n: number) => { send: (b: unknown) => unknown } }) =>
+  reply.code(400).send({ ok: false, reason: "invalid" });
+
 export function registerChat(
   app: Api,
   db: Db,
@@ -412,6 +449,8 @@ export function registerChat(
   const notFound = { ok: false, reason: "not_found" };
   const meName = (everyone: Map<string, ChatPerson>, c: Caller) =>
     everyone.get(c.ctx.principalId)?.name ?? "—";
+  const write = chatWrite;
+  const bad = badRequest;
 
   // the list, the people, the pulse ───────────────────────────────────────────────────────
   app.secured("GET", "/v1/chat", async (caller, _req, reply) => {
@@ -581,6 +620,7 @@ export function registerChat(
             received: num(x.received),
           },
         ]);
+      const records = await recordsFor(tx, caller, manage, id, msgs, everyone);
       const members = (
         await tx
           .selectFrom("chat_member")
@@ -616,6 +656,7 @@ export function registerChat(
           editedAt: m.edited_at ? iso(m.edited_at) : null,
           deleted: !!m.deleted_at,
           files: m.deleted_at ? [] : (filesOf.get(m.id) ?? []),
+          record: records.get(m.id) ?? null,
         })),
       };
     });
@@ -641,42 +682,6 @@ export function registerChat(
     );
     return { ok: true };
   });
-
-  // a write: audit with ids only; then the pulse
-  type Out = { status: number; body: unknown; audit: object };
-  type Work = (
-    tx: TenantTx,
-    no: (reason: string, status?: number) => Out,
-    ok: (body?: object) => Out,
-  ) => Promise<Out>;
-  const write = async (
-    caller: Caller,
-    route: string,
-    body: unknown,
-    resource: Record<string, unknown>,
-    work: Work,
-  ) => {
-    await caller.write<unknown>(route, body, async (tx) => {
-      const audit = (outcome: "allowed" | "denied", extra: object = {}) => ({
-        action: "chat:write" as const,
-        resource: { step: "chat", ...resource },
-        outcome,
-        ...extra,
-      });
-      return (await work(
-        tx,
-        (reason, status = 422) => ({
-          status,
-          body: { ok: false, reason },
-          audit: audit("denied", { reason }),
-        }),
-        (b = {}) => ({ status: 200, body: { ok: true, ...b }, audit: audit("allowed") }),
-      )) as { status: number; body: unknown; audit: ReturnType<typeof audit> };
-    });
-    bump(caller.ctx.orgId);
-  };
-  const bad = (reply: { code: (n: number) => { send: (b: unknown) => unknown } }) =>
-    reply.code(400).send({ ok: false, reason: "invalid" });
 
   // ── open a conversation ────────────────────────────────────────────────────────────────
   const OpenBody = z.discriminatedUnion("kind", [
@@ -1192,6 +1197,9 @@ export function registerChat(
           return ok();
         }
         if (!mine && !canManageIn(f.t, f.seat, caller)) return no("not_allowed", 403);
+        // CH-2: the record follows (an agreed decision's message stays)
+        const stop = await recordOnDelete(tx, id, f.m.kind, now);
+        if (stop) return no(stop);
         await tx
           .updateTable("chat_message")
           .set({ deleted_at: now, deleted_by: caller.ctx.principalId })

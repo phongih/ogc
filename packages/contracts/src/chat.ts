@@ -97,7 +97,7 @@ export interface ChatMessage {
   authorPid: string;
   authorName: string;
   mine: boolean;
-  kind: "text" | "announcement";
+  kind: "text" | "announcement" | ChatRecordKind;
   body: string;
   blocks: ChatBlock[] | null;
   /** asks readers to confirm they read it */
@@ -111,6 +111,123 @@ export interface ChatMessage {
   deleted: boolean;
   /** CH-1b: attached photos and files (none once deleted) */
   files: ChatFile[];
+  /** CH-2: the record's current state, for /action, /decision, /meeting, /poll messages */
+  record: ChatRecord | null;
+}
+
+// ── CH-2: records made in a conversation ───────────────────────────────────────────────────
+export type ChatRecordKind = "action" | "decision" | "meeting" | "poll";
+export const CHAT_ACTION_STATUSES = [
+  "not_started",
+  "in_progress",
+  "blocked",
+  "done",
+  "cancelled",
+] as const;
+export type ChatActionStatus = (typeof CHAT_ACTION_STATUSES)[number];
+export const CHAT_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+export type ChatPriority = (typeof CHAT_PRIORITIES)[number];
+export interface ChatWho {
+  pid: string;
+  name: string;
+}
+export interface ChatRef {
+  id: string;
+  title: string;
+}
+export interface ChatActionCard {
+  kind: "action";
+  id: string;
+  title: string;
+  detail: string | null;
+  assignee: ChatWho;
+  creator: ChatWho;
+  dueOn: string | null;
+  priority: ChatPriority;
+  status: ChatActionStatus;
+  blockedReason: string | null;
+  overdue: boolean;
+  /** the creator or the assignee */
+  canEdit: boolean;
+  decision: ChatRef | null;
+  meeting: ChatRef | null;
+}
+export interface ChatDecisionCard {
+  kind: "decision";
+  id: string;
+  title: string;
+  decision: string | null;
+  context: string | null;
+  owner: ChatWho;
+  creator: ChatWho;
+  status: "proposed" | "agreed" | "withdrawn";
+  agreedAt: string | null;
+  canAgree: boolean;
+  canWithdraw: boolean;
+  actions: { total: number; done: number };
+  meeting: ChatRef | null;
+}
+export interface ChatMeetingCard {
+  kind: "meeting";
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  location: string | null;
+  joinUrl: string | null;
+  cancelled: boolean;
+  /** the caller's answer */
+  mine: "yes" | "no" | "maybe" | null;
+  counts: { yes: number; no: number; maybe: number; invited: number };
+  answers: { name: string; answer: "yes" | "no" | "maybe" }[];
+  notes: string | null;
+  notesBy: string | null;
+  notesAt: string | null;
+  /** minutes: the creator, the conversation's managers, anyone who answered yes */
+  canEdit: boolean;
+  /** cancel: the creator and the conversation's managers */
+  canCancel: boolean;
+  actions: { id: string; title: string; status: ChatActionStatus; assignee: string }[];
+  decisions: { id: string; title: string; status: ChatDecisionCard["status"] }[];
+}
+export interface ChatPollCard {
+  kind: "poll";
+  id: string;
+  question: string;
+  /** votes and voters are null while results are hidden; voters null when anonymous */
+  options: { text: string; votes: number | null; voters: string[] | null }[];
+  multi: boolean;
+  anonymous: boolean;
+  hideResults: boolean;
+  closesAt: string | null;
+  closed: boolean;
+  /** the caller's choices (indexes) */
+  mine: number[];
+  /** how many voted (always shown) */
+  voted: number;
+  showResults: boolean;
+  canClose: boolean;
+}
+export type ChatRecord = ChatActionCard | ChatDecisionCard | ChatMeetingCard | ChatPollCard;
+
+/** where a record was made, for the lists (my actions, decisions, meetings) */
+export interface ChatWhere {
+  threadId: string;
+  threadTitle: string;
+  messageId: string;
+}
+export interface ChatMyActions {
+  items: (ChatActionCard & ChatWhere)[];
+}
+export interface ChatDecisionList {
+  items: (ChatDecisionCard & ChatWhere & { at: string })[];
+}
+export interface ChatMeetingList {
+  items: (Pick<
+    ChatMeetingCard,
+    "id" | "title" | "startsAt" | "endsAt" | "location" | "joinUrl" | "mine" | "counts"
+  > &
+    ChatWhere)[];
 }
 
 export interface ChatThreadView {

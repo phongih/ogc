@@ -7,7 +7,14 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   CHAT_CHUNK,
+  type ChatActionCard,
   type ChatConfirmList,
+  type ChatDecisionCard,
+  type ChatDecisionList,
+  type ChatMeetingCard,
+  type ChatMeetingList,
+  type ChatMyActions,
+  type ChatPollCard,
   type ChatList,
   type ChatPosted,
   type ChatSearchHit,
@@ -470,5 +477,215 @@ describe.skipIf(!hasPg)("staff chat — API (CH-1)", () => {
     expect((await api.inject({ method: "GET", url })).statusCode).toBe(404);
     v = json<ChatThreadView>(await ben("GET", `/v1/chat/threads/${d}`));
     expect(v.messages.find((m) => m.id === p.id)!.files).toEqual([]);
+  });
+
+  it("CH-2: /action, /decision, /meeting, /poll — cards, lists, rights, the daily e-mail", async () => {
+    const tara = await as(TARA);
+    const ben = await as(BEN);
+    const sam = await as(SAM);
+    const olivia = await as(OLIVIA);
+    const g = json<{ id: string }>(
+      await tara("POST", "/v1/chat/threads", {
+        kind: "group",
+        title: "Tổ Khoa học",
+        members: [BEN, SAM],
+      }),
+    ).id;
+    const card = async <T>(who: typeof tara, messageId: string) =>
+      json<ChatThreadView>(await who("GET", `/v1/chat/threads/${g}`)).messages.find(
+        (m) => m.id === messageId,
+      )!.record as T;
+    const today = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
+    const yesterday = new Date(now - 17 * 3_600_000).toISOString().slice(0, 10);
+
+    // /action: only to a member; the creator and the assignee change it
+    expect(
+      reason(await tara("POST", `/v1/chat/threads/${g}/actions`, { title: "X", assignee: OLIVIA })),
+    ).toBe("not_a_member");
+    const a = json<{ id: string; messageId: string }>(
+      await tara("POST", `/v1/chat/threads/${g}/actions`, {
+        title: "Nộp rubric MYP",
+        assignee: BEN,
+        dueOn: yesterday,
+        priority: "high",
+      }),
+    );
+    let ac = await card<ChatActionCard>(ben, a.messageId);
+    expect(ac).toMatchObject({
+      kind: "action",
+      assignee: { pid: BEN, name: "Ben" },
+      status: "not_started",
+      overdue: true,
+      canEdit: true,
+    });
+    expect((await card<ChatActionCard>(sam, a.messageId)).canEdit).toBe(false);
+    expect(reason(await sam("POST", `/v1/chat/actions/${a.id}`, { status: "done" }))).toBe(
+      "not_allowed",
+    );
+    await ben("POST", `/v1/chat/actions/${a.id}`, { status: "blocked", blockedReason: "Chờ mẫu" });
+    ac = await card<ChatActionCard>(tara, a.messageId);
+    expect(ac).toMatchObject({ status: "blocked", blockedReason: "Chờ mẫu" });
+    const mine = json<ChatMyActions>(await ben("GET", "/v1/chat/actions"));
+    expect(mine.items.map((x) => [x.title, x.threadTitle])).toEqual([
+      ["Nộp rubric MYP", "Tổ Khoa học"],
+    ]);
+    expect(json<ChatMyActions>(await olivia("GET", "/v1/chat/actions")).items).toEqual([]);
+
+    // /decision: the owner agrees; actions carry it out
+    const d = json<{ id: string; messageId: string }>(
+      await tara("POST", `/v1/chat/threads/${g}/decisions`, {
+        title: "Dùng rubric chung cho khối 8",
+        decision: "Từ học kỳ 2",
+        owner: SAM,
+      }),
+    );
+    expect(reason(await tara("POST", `/v1/chat/decisions/${d.id}`, { action: "agree" }))).toBe(
+      "not_allowed",
+    );
+    expect((await card<ChatDecisionCard>(sam, d.messageId)).canAgree).toBe(true);
+    await sam("POST", `/v1/chat/decisions/${d.id}`, { action: "agree" });
+    const a2 = json<{ id: string; messageId: string }>(
+      await sam("POST", `/v1/chat/threads/${g}/actions`, {
+        title: "Gửi rubric cho khối 8",
+        assignee: TARA,
+        decisionId: d.id,
+      }),
+    );
+    await tara("POST", `/v1/chat/actions/${a2.id}`, { status: "done" });
+    expect(await card<ChatDecisionCard>(ben, d.messageId)).toMatchObject({
+      status: "agreed",
+      actions: { total: 1, done: 1 },
+    });
+    expect(json<ChatDecisionList>(await ben("GET", "/v1/chat/decisions")).items[0]).toMatchObject({
+      title: "Dùng rubric chung cho khối 8",
+      status: "agreed",
+      threadTitle: "Tổ Khoa học",
+    });
+    expect(json<ChatDecisionList>(await olivia("GET", "/v1/chat/decisions")).items).toEqual([]);
+    // an agreed decision's message stays
+    expect(
+      reason(await sam("POST", `/v1/chat/messages/${d.messageId}`, { action: "delete" })),
+    ).toBe("not_allowed");
+    expect(
+      reason(await tara("POST", `/v1/chat/messages/${d.messageId}`, { action: "delete" })),
+    ).toBe("agreed");
+
+    // /meeting: tomorrow 15:30 in Viet Nam; answers; minutes by who comes; actions from it
+    const tomorrow = new Date(now + 31 * 3_600_000).toISOString().slice(0, 10);
+    const m = json<{ id: string; messageId: string }>(
+      await tara("POST", `/v1/chat/threads/${g}/meetings`, {
+        title: "Họp tổ tuần 2",
+        startsAt: `${tomorrow}T15:30:00+07:00`,
+        endsAt: `${tomorrow}T16:30:00+07:00`,
+        location: "Phòng 201",
+        joinUrl: "https://meet.example.test/abc",
+      }),
+    );
+    await ben("POST", `/v1/chat/meetings/${m.id}`, { action: "rsvp", answer: "maybe" });
+    await sam("POST", `/v1/chat/meetings/${m.id}`, { action: "rsvp", answer: "no" });
+    let mc = await card<ChatMeetingCard>(ben, m.messageId);
+    expect(mc).toMatchObject({
+      mine: "maybe",
+      counts: { yes: 1, no: 1, maybe: 1, invited: 3 },
+      canEdit: false,
+    });
+    expect(
+      reason(await ben("POST", `/v1/chat/meetings/${m.id}`, { action: "notes", notes: "x" })),
+    ).toBe("not_allowed");
+    await ben("POST", `/v1/chat/meetings/${m.id}`, { action: "rsvp", answer: "yes" });
+    await ben("POST", `/v1/chat/meetings/${m.id}`, {
+      action: "notes",
+      notes: "1. Rubric\n2. Lịch kiểm tra",
+    });
+    await ben("POST", `/v1/chat/threads/${g}/actions`, {
+      title: "Soạn lịch kiểm tra",
+      assignee: BEN,
+      dueOn: today,
+      meetingId: m.id,
+    });
+    mc = await card<ChatMeetingCard>(tara, m.messageId);
+    expect(mc).toMatchObject({ notes: "1. Rubric\n2. Lịch kiểm tra", notesBy: "Ben" });
+    expect(mc.actions.map((x) => x.title)).toEqual(["Soạn lịch kiểm tra"]);
+    // the schedule pages: not for who declined
+    expect(json<ChatMeetingList>(await ben("GET", "/v1/chat/meetings")).items[0]).toMatchObject({
+      title: "Họp tổ tuần 2",
+      mine: "yes",
+      threadId: g,
+    });
+    expect(json<ChatMeetingList>(await sam("GET", "/v1/chat/meetings")).items).toEqual([]);
+
+    // /poll: anonymous, results after voting; one choice; the creator closes it
+    const p = json<{ id: string; messageId: string }>(
+      await tara("POST", `/v1/chat/threads/${g}/polls`, {
+        question: "Chọn ngày dã ngoại",
+        options: ["Thứ Sáu", "Thứ Bảy"],
+        multi: false,
+        anonymous: true,
+        hideResults: true,
+      }),
+    );
+    let pc = await card<ChatPollCard>(ben, p.messageId);
+    expect(pc).toMatchObject({ showResults: false, voted: 0 });
+    expect(pc.options[0]!.votes).toBeNull();
+    expect(
+      reason(await ben("POST", `/v1/chat/polls/${p.id}`, { action: "vote", choices: [0, 1] })),
+    ).toBe("invalid");
+    await ben("POST", `/v1/chat/polls/${p.id}`, { action: "vote", choices: [1] });
+    await sam("POST", `/v1/chat/polls/${p.id}`, { action: "vote", choices: [1] });
+    pc = await card<ChatPollCard>(ben, p.messageId);
+    expect(pc).toMatchObject({ showResults: true, voted: 2, mine: [1] });
+    expect(pc.options.map((o) => [o.votes, o.voters])).toEqual([
+      [0, null],
+      [2, null],
+    ]);
+    expect(reason(await ben("POST", `/v1/chat/polls/${p.id}`, { action: "close" }))).toBe(
+      "not_allowed",
+    );
+    await tara("POST", `/v1/chat/polls/${p.id}`, { action: "close" });
+    expect(
+      reason(await ben("POST", `/v1/chat/polls/${p.id}`, { action: "vote", choices: [0] })),
+    ).toBe("closed");
+    const anonymous = await su.query(
+      "select count(*)::int as n from audit_event where resource::text like '%choices%'",
+    );
+    expect(anonymous.rows[0].n).toBe(0);
+
+    // deleting a proposed decision's message withdraws it; an action's cancels it
+    const d2 = json<{ id: string; messageId: string }>(
+      await ben("POST", `/v1/chat/threads/${g}/decisions`, { title: "Đổi giờ họp", owner: BEN }),
+    );
+    await ben("POST", `/v1/chat/messages/${d2.messageId}`, { action: "delete" });
+    expect(
+      (await su.query("select status from chat_decision where id = $1", [d2.id])).rows[0].status,
+    ).toBe("withdrawn");
+
+    // the daily e-mail: Ben's late action, today's one, tomorrow's meeting — never the words
+    const sent: { to: string; text: string }[] = [];
+    const owner = connect(t.ownerUrl, 1);
+    try {
+      await su.query("update chat_digest set sent_at = null, off = false");
+      const at17 = Date.parse(`${today}T10:00:00Z`) > now ? Date.parse(`${today}T10:00:00Z`) : now;
+      await runChatDigest({
+        db: owner,
+        mailer: {
+          send: async (to, _s, text) => {
+            sent.push({ to, text });
+            return true;
+          },
+        },
+        addresses: async (_o, pids) => new Map(pids.map((x) => [x, `${x}@example.test`])),
+        appUrl: "https://app.example.test",
+        now: () => at17,
+        log: () => {},
+      });
+      const toBen = sent.find((x) => x.to.startsWith(BEN))!;
+      expect(toBen.text).toContain("Việc quá hạn · Nộp rubric MYP");
+      expect(toBen.text).toContain("Việc đến hạn · Soạn lịch kiểm tra");
+      expect(toBen.text).toContain("Họp ngày mai · Họp tổ tuần 2");
+      expect(sent.find((x) => x.to.startsWith(SAM))?.text ?? "").not.toContain("Họp ngày mai");
+      expect(sent.some((x) => x.text.includes("Lịch kiểm tra\n"))).toBe(false);
+    } finally {
+      await owner.destroy();
+    }
   });
 });
