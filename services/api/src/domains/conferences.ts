@@ -701,14 +701,15 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
         .execute();
       let mail: ConferenceDetail["mail"] = null;
       if (a.manage) {
-        const m = { queued: 0, sent: 0, failed: 0, skipped: 0, noAddress: 0 };
+        const m = { queued: 0, sent: 0, failed: 0, skipped: 0, noAddress: 0, invitesQueued: 0 };
         for (const r of await tx
           .selectFrom("k12_conference_mail")
-          .select(["state", "reason"])
+          .select(["state", "reason", "kind"])
           .where("conference_id", "=", c.id)
           .execute()) {
           m[r.state]++;
           if (r.reason === "no_address") m.noAddress++;
+          if (r.kind === "invite" && r.state === "queued") m.invitesQueued++;
         }
         mail = m;
         const lt = await learnerTeachers(tx, c.programme_ids, null);
@@ -1067,6 +1068,130 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
   });
 
   // ── PTC-2: invite the families of invited students without a booking, by e-mail ──────────
+  /** why families cannot be invited now, or null */
+  const inviteBlocked = (c: ConfRow, now: number): string | null =>
+    c.state !== "open"
+      ? "not_open"
+      : !c.notify_email
+        ? "email_off"
+        : c.invited_at && now - c.invited_at.getTime() < 12 * 3_600_000
+          ? "invited_recently"
+          : c.closes_at && c.closes_at.getTime() <= now
+            ? "booking_closed"
+            : null;
+  /** the verified guardians of invited students without a booking (who have a teacher taking part) */
+  async function inviteTargets(tx: TenantTx, c: ConfRow) {
+    const part = new Set(
+      (
+        await tx
+          .selectFrom("k12_conference_teacher")
+          .select("teacher_id")
+          .where("conference_id", "=", c.id)
+          .execute()
+      ).map((r) => r.teacher_id),
+    );
+    const booked = new Set(
+      (
+        await tx
+          .selectFrom("k12_conference_booking")
+          .select("learner_id")
+          .where("conference_id", "=", c.id)
+          .where("state", "<>", "cancelled")
+          .execute()
+      ).map((r) => r.learner_id),
+    );
+    const lt = await learnerTeachers(tx, c.programme_ids, null);
+    const learners = [
+      ...new Set(
+        lt
+          .filter((r) => part.has(r.teacher_id) && !booked.has(r.learner_id))
+          .map((r) => r.learner_id),
+      ),
+    ];
+    const links = learners.length
+      ? await tx
+          .selectFrom("guardian_link")
+          .select(["guardian_principal_id", "learner_id"])
+          .where("learner_id", "in", learners)
+          .execute()
+      : [];
+    const fam = new Map<string, string[]>();
+    for (const l of links) {
+      const x = fam.get(l.guardian_principal_id) ?? [];
+      x.push(l.learner_id);
+      fam.set(l.guardian_principal_id, x);
+    }
+    return { fam, links, learners };
+  }
+
+  // PTC-2b: what "E-mail families" would do, for the confirmation before sending
+  app.secured("GET", "/v1/conferences/:id/invite", async (caller, req, reply) => {
+    if (!(await gate(caller)) || caller.ctx.role === "guardian")
+      return reply.code(404).send(notFound);
+    const id = String((req.params as { id: string }).id);
+    const out = await caller.tenant(async (tx) => {
+      const c = await confById(tx, id);
+      const a = c && (await accessTo(tx, caller, c));
+      if (!c || !a?.manage) return null;
+      const { fam, links, learners } = await inviteTargets(tx, c);
+      const withParent = new Set(links.map((l) => l.learner_id));
+      return {
+        blocked: inviteBlocked(c, caller.now()),
+        families: fam.size,
+        learners: withParent.size,
+        /** students without a booking and without a linked parent: nobody to write to */
+        noParent: learners.filter((l) => !withParent.has(l)).length,
+      };
+    });
+    if (!out) return reply.code(404).send(notFound);
+    return out;
+  });
+
+  // PTC-2b: take back the invitations not sent yet (pressed by mistake)
+  app.secured("POST", "/v1/conferences/:id/invite/cancel", async (caller, req, reply) => {
+    if (!(await gate(caller)) || caller.ctx.role === "guardian")
+      return reply.code(404).send(notFound);
+    const id = String((req.params as { id: string }).id);
+    await write(
+      caller,
+      `POST /v1/conferences/${id}/invite/cancel`,
+      {},
+      { conference: id, do: "invite-cancel" },
+      async (tx, no, ok) => {
+        const c = await confById(tx, id);
+        const a = c && (await accessTo(tx, caller, c));
+        if (!c || !a) return no("not_found", 404);
+        if (!a.manage) return no("not_allowed", 403);
+        const r = await tx
+          .updateTable("k12_conference_mail")
+          .set({ state: "skipped", reason: "cancelled_by_school" })
+          .where("conference_id", "=", id)
+          .where("kind", "=", "invite")
+          .where("state", "=", "queued")
+          .executeTakeFirst();
+        const cancelled = Number(r.numUpdatedRows ?? 0);
+        // nothing of the last round went out: inviting again need not wait 12 hours
+        const sent = c.invited_at
+          ? await tx
+              .selectFrom("k12_conference_mail")
+              .select("id")
+              .where("conference_id", "=", id)
+              .where("kind", "=", "invite")
+              .where("state", "=", "sent")
+              .where("created_at", ">=", c.invited_at)
+              .executeTakeFirst()
+          : undefined;
+        if (cancelled && !sent)
+          await tx
+            .updateTable("k12_conference")
+            .set({ invited_at: null })
+            .where("id", "=", id)
+            .execute();
+        return ok({ cancelled }, { cancelled });
+      },
+    );
+  });
+
   app.secured("POST", "/v1/conferences/:id/invite", async (caller, req, reply) => {
     if (!(await gate(caller)) || caller.ctx.role === "guardian")
       return reply.code(404).send(notFound);
@@ -1084,49 +1209,9 @@ export function registerConferences(app: Api, isK12: (c: Caller) => Promise<bool
         if (c.state !== "open") return no("not_open");
         if (!c.notify_email) return no("email_off");
         const now = caller.now();
-        if (c.invited_at && now - c.invited_at.getTime() < 12 * 3_600_000)
-          return no("invited_recently");
-        if (c.closes_at && c.closes_at.getTime() <= now) return no("booking_closed");
-        const part = new Set(
-          (
-            await tx
-              .selectFrom("k12_conference_teacher")
-              .select("teacher_id")
-              .where("conference_id", "=", id)
-              .execute()
-          ).map((r) => r.teacher_id),
-        );
-        const booked = new Set(
-          (
-            await tx
-              .selectFrom("k12_conference_booking")
-              .select("learner_id")
-              .where("conference_id", "=", id)
-              .where("state", "<>", "cancelled")
-              .execute()
-          ).map((r) => r.learner_id),
-        );
-        const lt = await learnerTeachers(tx, c.programme_ids, null);
-        const learners = [
-          ...new Set(
-            lt
-              .filter((r) => part.has(r.teacher_id) && !booked.has(r.learner_id))
-              .map((r) => r.learner_id),
-          ),
-        ];
-        const links = learners.length
-          ? await tx
-              .selectFrom("guardian_link")
-              .select(["guardian_principal_id", "learner_id"])
-              .where("learner_id", "in", learners)
-              .execute()
-          : [];
-        const fam = new Map<string, string[]>();
-        for (const l of links) {
-          const x = fam.get(l.guardian_principal_id) ?? [];
-          x.push(l.learner_id);
-          fam.set(l.guardian_principal_id, x);
-        }
+        const why = inviteBlocked(c, now);
+        if (why) return no(why);
+        const { fam, links } = await inviteTargets(tx, c);
         if (!fam.size) return no("nobody_to_invite");
         const r = await tx
           .insertInto("k12_conference_mail")

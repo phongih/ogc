@@ -28,6 +28,7 @@ import type {
   ConferencesOverview,
   ConferenceDetail,
   ConferenceEligible,
+  ConferenceInvitePreview,
   FamilyConferences,
   ContactDailyView,
   ConductOverview,
@@ -2125,6 +2126,8 @@ export const platformApi = {
       s,
       `/v1/conferences/${encodeURIComponent(id)}/eligible?${new URLSearchParams({ teacher, q })}`,
     ),
+  conferenceInvitePreview: (s: PlatformSession, id: string) =>
+    read<ConferenceInvitePreview>(s, `/v1/conferences/${encodeURIComponent(id)}/invite`),
   familyConferences: (s: PlatformSession) => read<FamilyConferences>(s, "/v1/conferences/family"),
   conferencesWrite: (s: PlatformSession, path: string, body: object) =>
     result<
@@ -2136,6 +2139,7 @@ export const platformApi = {
           busy?: number;
           families?: number;
           learners?: number;
+          cancelled?: number;
         }
       | { ok: false; reason: string }
     >(s, "POST", `/v1/conferences${path}`, body),

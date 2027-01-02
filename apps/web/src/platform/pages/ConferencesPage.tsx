@@ -12,6 +12,7 @@ import type {
   ConferenceBookingState,
   ConferenceDetail,
   ConferenceEntry,
+  ConferenceInvitePreview,
   ConferenceKind,
   ConferenceSlot,
   ConferenceSummary,
@@ -461,6 +462,7 @@ type Act = (
   busy?: number;
   families?: number;
   learners?: number;
+  cancelled?: number;
 } | null>;
 
 export function ConferencePage() {
@@ -691,7 +693,10 @@ function MailCard({ d, act }: { d: ConferenceDetail; act: Act }) {
   const { t, locale } = useI18n();
   const c = d.conference;
   const m = d.mail!;
+  const s = useSignedIn();
   const [done, setDone] = useState<string>("");
+  const [ask, setAsk] = useState<ConferenceInvitePreview | null>(null);
+  const [busy, setBusy] = useState(false);
   const waiting = d.analytics ? d.analytics.learners - d.analytics.withBooking : null;
   const recent = c.invitedAt ? Date.now() - Date.parse(c.invitedAt) < 12 * 3_600_000 : false;
   return (
@@ -713,16 +718,15 @@ function MailCard({ d, act }: { d: ConferenceDetail; act: Act }) {
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <Button
-              disabled={c.state !== "open" || recent || waiting === 0}
+              disabled={c.state !== "open" || recent || waiting === 0 || !!ask || busy}
               onClick={async () => {
-                const r = await act(`/${c.id}/invite`, {});
-                if (r)
-                  setDone(
-                    t("Invitations queued for {a} families ({b} students).", {
-                      a: r.families ?? 0,
-                      b: r.learners ?? 0,
-                    }),
-                  );
+                setDone("");
+                setBusy(true);
+                try {
+                  setAsk(await platformApi.conferenceInvitePreview(s, c.id));
+                } finally {
+                  setBusy(false);
+                }
               }}
             >
               {t("E-mail families without a booking")}
@@ -738,6 +742,90 @@ function MailCard({ d, act }: { d: ConferenceDetail; act: Act }) {
                 : ""}
             </span>
           </div>
+          {ask ? (
+            <div
+              role="alertdialog"
+              aria-label={t("E-mail families without a booking")}
+              className="space-y-2 rounded-ogc border border-amber/40 bg-amber-weak p-3 text-sm"
+            >
+              {ask.blocked ? (
+                <p>{t(REASON[ask.blocked] ?? "That step is not possible now.")}</p>
+              ) : ask.families === 0 ? (
+                <p>{t(REASON.nobody_to_invite!)}</p>
+              ) : (
+                <>
+                  <p className="font-semibold">
+                    {t("Send invitations to {a} families ({b} students) now?", {
+                      a: ask.families,
+                      b: ask.learners,
+                    })}
+                  </p>
+                  <p className="text-muted">
+                    {t(
+                      "They go out within about 5 minutes. Until then you can still take them back; once sent, they cannot be recalled.",
+                    )}
+                    {ask.noParent
+                      ? ` ${t("{n} students have no linked parent and get nothing.", { n: ask.noParent })}`
+                      : ""}
+                  </p>
+                </>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {!ask.blocked && ask.families > 0 ? (
+                  <Button
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const r = await act(`/${c.id}/invite`, {});
+                        setAsk(null);
+                        if (r)
+                          setDone(
+                            t("Invitations queued for {a} families ({b} students).", {
+                              a: r.families ?? 0,
+                              b: r.learners ?? 0,
+                            }),
+                          );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t("Send now")}
+                  </Button>
+                ) : null}
+                <Button variant="ghost" onClick={() => setAsk(null)}>
+                  {t(!ask.blocked && ask.families > 0 ? "Don't send" : "Close")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {m.invitesQueued ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span>{t("{n} invitations are waiting to go out.", { n: m.invitesQueued })}</span>
+              <Button
+                variant="ghost"
+                className="px-4 py-1.5 text-danger"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const r = await act(`/${c.id}/invite/cancel`, {});
+                    if (r)
+                      setDone(
+                        t("{n} invitations taken back; none of them was sent.", {
+                          n: r.cancelled ?? 0,
+                        }),
+                      );
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {t("Take back invitations not sent yet")}
+              </Button>
+            </div>
+          ) : null}
           {done ? (
             <p role="status" className="text-sm text-success-ink">
               {done}
