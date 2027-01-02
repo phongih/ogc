@@ -6354,6 +6354,8 @@ export const VI: Record<string, string> = {
   "That mobile number does not look right (8–15 digits, + allowed).":
     "Số điện thoại không hợp lệ (8–15 chữ số, có thể bắt đầu bằng +).",
   // CH-1: staff chat
+  "Replace the template text in [square brackets] in the blocks marked in orange.":
+    "Hãy thay phần chữ mẫu trong [ngoặc vuông] ở các khối viền cam.",
   "Fill in or remove the blocks marked in orange (a button needs a https link).":
     "Hãy điền hoặc xoá các khối viền cam (nút cần link https).",
   "Write a message…": "Viết tin nhắn…",

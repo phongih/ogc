@@ -164,8 +164,27 @@ describe("staff chat", () => {
     await userEvent.click(screen.getByRole("button", { name: /New announcement/ }));
     const dlg = screen.getByRole("dialog");
     await userEvent.click(within(dlg).getByRole("button", { name: "Meeting or event" }));
-    await userEvent.click(within(dlg).getByLabelText("Require read confirmation"));
-    await userEvent.click(within(dlg).getByRole("button", { name: "Post" }));
+    // a template turns read confirmation on, and template text in [brackets] blocks posting
+    const box = within(dlg).getByLabelText("Require read confirmation") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    const postBtn = within(dlg).getByRole("button", { name: "Post" }) as HTMLButtonElement;
+    expect(postBtn.disabled).toBe(true);
+    expect(within(dlg).getByText(/square brackets/)).toBeTruthy();
+    const fill = async (el: HTMLElement, v: string) => {
+      await userEvent.clear(el);
+      await userEvent.type(el, v);
+    };
+    await fill(within(dlg).getByLabelText("Heading"), "Họp tổ");
+    await fill(within(dlg).getByLabelText("Box title"), "Thứ Năm 07/01");
+    await fill(within(dlg).getByLabelText("Box text"), "15:30 · Phòng 201");
+    await fill(within(dlg).getAllByLabelText("Text")[0]!, "Nội dung: kế hoạch tuần");
+    expect(postBtn.disabled).toBe(false);
+    // turning confirmation off removes the "please confirm" line; on again keeps the blocks
+    expect(within(dlg).getAllByLabelText("Text")).toHaveLength(2);
+    await userEvent.click(box);
+    expect(within(dlg).getAllByLabelText("Text")).toHaveLength(1);
+    await userEvent.click(box);
+    await userEvent.click(postBtn);
     const [, path, body] = write.mock.calls.at(-1)!;
     expect(path).toBe("/threads/c1/messages");
     expect(body).toMatchObject({
