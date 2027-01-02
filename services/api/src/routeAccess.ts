@@ -66,6 +66,8 @@ const RULES: { m?: RegExp; p: RegExp; need: RouteNeed }[] = [
   { p: /^\/v1\/(letters|notify)(\/|$)/, need: ["students:view"] },
   // K12-4a: the contact book (the handler narrows to the learners the caller reaches)
   { p: /^\/v1\/contact-book(\/|$)/, need: ["students:view"] },
+  // CH-1: staff chat — every staff member (membership decides what they read)
+  { p: /^\/v1\/chat(\/|$)/, need: "basic" },
   // PTC-1: parent–teacher conferences (the handler decides: manager, front desk, teacher, family)
   { p: /^\/v1\/conferences(\/|$)/, need: ["students:view"] },
   // K12-4b: conduct (the handler narrows to the learners the caller reaches)

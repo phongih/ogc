@@ -1815,6 +1815,53 @@ export interface K12ConferenceMailTable {
   created_at: Date;
   sent_at: Date | null;
 }
+export interface ChatThreadTable {
+  org_id: string;
+  id: string;
+  kind: "direct" | "group" | "channel";
+  title: string | null;
+  about: string | null;
+  direct_key: string | null;
+  audience: unknown;
+  post_policy: "all" | "posters";
+  last_seq: string | number;
+  last_at: Date | null;
+  created_by: string;
+  created_at: Date;
+  archived_at: Date | null;
+}
+export interface ChatMemberTable {
+  org_id: string;
+  thread_id: string;
+  principal_id: string;
+  role: "owner" | "poster" | "member";
+  source: "manual" | "audience";
+  last_read_seq: string | number;
+  joined_at: Date;
+  left_at: Date | null;
+}
+export interface ChatMessageTable {
+  org_id: string;
+  id: string;
+  thread_id: string;
+  seq: string | number;
+  author_pid: string;
+  author_name: string;
+  kind: "text" | "announcement";
+  body: string;
+  blocks: unknown;
+  confirm: boolean;
+  created_at: Date;
+  edited_at: Date | null;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+export interface ChatConfirmTable {
+  org_id: string;
+  message_id: string;
+  principal_id: string;
+  at: Date;
+}
 export interface K12ConductTable {
   org_id: string;
   id: string;
@@ -2588,6 +2635,10 @@ export interface DB {
   k12_conference_booking: K12ConferenceBookingTable;
   k12_conference_entry: K12ConferenceEntryTable;
   k12_conference_mail: K12ConferenceMailTable;
+  chat_thread: ChatThreadTable;
+  chat_member: ChatMemberTable;
+  chat_message: ChatMessageTable;
+  chat_confirm: ChatConfirmTable;
   k12_conduct: K12ConductTable;
   k12_behaviour: K12BehaviourTable;
   k12_award_type: K12AwardTypeTable;

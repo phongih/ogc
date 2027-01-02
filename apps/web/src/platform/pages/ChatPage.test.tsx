@@ -1,0 +1,176 @@
+// CH-1: staff chat — the list, a conversation, sending, an announcement from a template, "I have
+// read this".
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChatList, ChatThreadView } from "@ogc/contracts";
+import { I18nProvider } from "../../i18n";
+import { platformApi } from "../client";
+import { ChatPage } from "./ChatPage";
+
+const session = vi.hoisted(() => ({
+  grant: "g",
+  expiresAt: "2099-01-01T00:00:00Z",
+  orgId: "o",
+  orgName: "Trường Thử",
+  principalId: "p-olivia",
+  displayName: "Olivia",
+  role: "staff" as const,
+  orgAdmin: true,
+}));
+vi.mock("../App", () => ({
+  useSession: () => ({ session, setSession: () => {} }),
+  useSignedIn: () => session,
+}));
+afterEach(() => vi.restoreAllMocks());
+
+const channel = {
+  id: "c1",
+  kind: "channel" as const,
+  title: "Toàn trường",
+  about: null,
+  audience: { all: true, programmes: [], roles: [] },
+  postPolicy: "posters" as const,
+  readers: 12,
+  canPost: true,
+  canManage: true,
+  unread: 0,
+  lastAt: "2027-01-05T02:00:00.000Z",
+  last: { author: "Olivia", preview: "Lịch họp", announcement: true },
+  archived: false,
+};
+const direct = {
+  ...channel,
+  id: "d1",
+  kind: "direct" as const,
+  title: "Ben",
+  audience: null,
+  postPolicy: "all" as const,
+  readers: 2,
+  canManage: false,
+  unread: 2,
+  last: { author: "Ben", preview: "Chào chị", announcement: false },
+};
+const list: ChatList = {
+  me: { pid: "p-olivia", name: "Olivia" },
+  threads: [direct, channel],
+  unread: 2,
+  canMakeChannel: true,
+  programmes: [],
+  roles: [],
+  pulse: 7,
+};
+const view = (id: string): ChatThreadView =>
+  id === "d1"
+    ? {
+        thread: { ...direct, members: [], lastReadSeq: 0 },
+        hasMore: false,
+        messages: [
+          {
+            id: "m1",
+            seq: 1,
+            authorPid: "p-ben",
+            authorName: "Ben",
+            mine: false,
+            kind: "text",
+            body: "Chào chị, xem https://example.test/plan",
+            blocks: null,
+            confirm: false,
+            confirmed: false,
+            confirmedCount: null,
+            at: "2027-01-05T01:00:00.000Z",
+            editedAt: null,
+            deleted: false,
+          },
+        ],
+      }
+    : {
+        thread: {
+          ...channel,
+          members: [{ pid: "p-olivia", name: "Olivia", role: "poster" }],
+          lastReadSeq: 3,
+        },
+        hasMore: false,
+        messages: [
+          {
+            id: "a1",
+            seq: 3,
+            authorPid: "p-sam",
+            authorName: "Sam",
+            mine: false,
+            kind: "announcement",
+            body: "Lịch họp",
+            blocks: [
+              { type: "heading", text: "Lịch họp tổ" },
+              { type: "callout", tone: "date", title: "Thứ Năm", text: "15:30" },
+            ],
+            confirm: true,
+            confirmed: false,
+            confirmedCount: 4,
+            at: "2027-01-05T02:00:00.000Z",
+            editedAt: null,
+            deleted: false,
+          },
+        ],
+      };
+
+const page = (path = "/chat") =>
+  render(
+    <I18nProvider initial="en">
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/chat" element={<ChatPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nProvider>,
+  );
+
+describe("staff chat", () => {
+  it("opens a conversation, marks it read and sends a message", async () => {
+    vi.spyOn(platformApi, "chat").mockResolvedValue(list);
+    vi.spyOn(platformApi, "chatPulse").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(platformApi, "chatThread").mockImplementation(async (_s, id) => view(id));
+    const read = vi.spyOn(platformApi, "chatRead").mockResolvedValue({ ok: true });
+    const write = vi
+      .spyOn(platformApi, "chatWrite")
+      .mockResolvedValue({ ok: true, id: "m2", seq: 2 });
+    page();
+    await userEvent.click(await screen.findByRole("button", { name: /Ben/ }));
+    expect(await screen.findByRole("link", { name: "https://example.test/plan" })).toBeTruthy();
+    expect(read).toHaveBeenCalledWith(session, "d1", 1);
+    await userEvent.type(screen.getByLabelText("Message"), "Vâng, em xem rồi{Enter}");
+    expect(write).toHaveBeenCalledWith(session, "/threads/d1/messages", {
+      body: "Vâng, em xem rồi",
+    });
+  });
+
+  it("an announcement from a template asks to confirm; readers confirm", async () => {
+    vi.spyOn(platformApi, "chat").mockResolvedValue(list);
+    vi.spyOn(platformApi, "chatPulse").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(platformApi, "chatThread").mockImplementation(async (_s, id) => view(id));
+    vi.spyOn(platformApi, "chatRead").mockResolvedValue({ ok: true });
+    const write = vi.spyOn(platformApi, "chatWrite").mockResolvedValue({ ok: true });
+    page("/chat?t=c1");
+    expect(await screen.findByRole("heading", { name: "Lịch họp tổ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "4 of 11 confirmed" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "I have read this" }));
+    expect(write).toHaveBeenCalledWith(session, "/messages/a1/confirm", {});
+    await userEvent.click(screen.getByRole("button", { name: /New announcement/ }));
+    const dlg = screen.getByRole("dialog");
+    await userEvent.click(within(dlg).getByRole("button", { name: "Meeting or event" }));
+    await userEvent.click(within(dlg).getByLabelText("Require read confirmation"));
+    await userEvent.click(within(dlg).getByRole("button", { name: "Post" }));
+    const [, path, body] = write.mock.calls.at(-1)!;
+    expect(path).toBe("/threads/c1/messages");
+    expect(body).toMatchObject({
+      announcement: { confirm: true, blocks: expect.arrayContaining([{ type: "divider" }]) },
+    });
+    expect(JSON.stringify(body)).not.toContain('"key"');
+  });
+});

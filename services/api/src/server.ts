@@ -69,6 +69,7 @@ import { registerSchoolReportAtl } from "./domains/schoolReportAtl.js";
 import { registerSchoolQaPeriod } from "./domains/schoolQaPeriod.js";
 import { registerContactBook } from "./domains/contactBook.js";
 import { registerConferences } from "./domains/conferences.js";
+import { registerChat } from "./domains/chat.js";
 import { registerConduct } from "./domains/conduct.js";
 import { registerAwards } from "./domains/awards.js";
 import { registerSchoolFees } from "./domains/schoolFees.js";
@@ -1119,6 +1120,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerConferences(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
+  registerChat(app);
   registerSchoolQaPeriod(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
