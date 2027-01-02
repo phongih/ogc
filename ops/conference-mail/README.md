@@ -19,6 +19,14 @@ codes (`OGC_MAIL_PROVIDER` … in `/etc/ogc/iios-mock.env`; today `ogc@eduos.vn`
   day per mailbox); a failed send is retried after 10 min, 1 h, 6 h.
 - The queue (`k12_conference_mail`) keeps ids only; addresses are never stored or printed.
 
+## Chat summary (CH-1b)
+
+Each run also sends the daily e-mail of unread staff-chat messages (`chatDigest.ts`): once a Viet
+Nam day, 16:00–21:59, to a member of staff with messages from others they have not read (at least
+30 minutes old, newer than their last summary). It lists conversations and counts — never a
+message's words — and links to `/chat`. Each person turns it off in Chat ("E-mail me a summary…").
+`status` prints `chat_digest` (people, off, sent today). Nothing to install: same timer.
+
 ## Install (owner, on VM2, once, after the release with migration 0111)
 
 ```

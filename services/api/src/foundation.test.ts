@@ -154,6 +154,7 @@ describe.skipIf(!hasPg)("foundation — PostgreSQL", () => {
           "0112_k12_conference_mail_cancel.sql",
           "0113_guardian_phone_manual.sql",
           "0114_chat.sql",
+          "0115_chat_files_digest.sql",
         ],
       });
     });

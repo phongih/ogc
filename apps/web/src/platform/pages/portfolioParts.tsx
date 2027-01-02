@@ -174,6 +174,8 @@ export async function uploadAll(
   chunk: number,
   onProgress: (p: Progress[]) => void,
   stopped: string,
+  /** CH-1b: chat files send their chunks to their own route */
+  put: typeof platformApi.portfolioChunk = platformApi.portfolioChunk,
 ): Promise<boolean> {
   const prog: Progress[] = uploads.map((u) => ({
     name: u.name,
@@ -188,9 +190,7 @@ export async function uploadAll(
     let off = 0;
     let tries = 0;
     while (off < f.size) {
-      const a = await platformApi
-        .portfolioChunk(s, u.id, off, f.slice(off, off + chunk))
-        .catch(() => null);
+      const a = await put(s, u.id, off, f.slice(off, off + chunk)).catch(() => null);
       if (a && a.ok) {
         off = a.done ? f.size : a.received;
         tries = 0;

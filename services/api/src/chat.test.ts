@@ -1,11 +1,21 @@
 // CH-1 (owner 02/01/2027): staff chat — one-to-one, groups, channels by audience, announcements
 // with "I have read this", unread counts, the long poll, search; learners have no chat; members
 // only read a conversation; audits keep no words.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ChatConfirmList, ChatList, ChatSearchHit, ChatThreadView } from "@ogc/contracts";
+import {
+  CHAT_CHUNK,
+  type ChatConfirmList,
+  type ChatList,
+  type ChatPosted,
+  type ChatSearchHit,
+  type ChatThreadView,
+} from "@ogc/contracts";
+import { runChatDigest } from "./chatDigest.js";
+import { connect } from "./db.js";
+import type { DriveClient } from "./gdrive.js";
 import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
@@ -24,6 +34,46 @@ const LINH = "iios-principal-learner-1";
 const MAI = "iios-principal-guardian-1";
 let seq = 0;
 const key = () => `chat-${Date.now()}-${++seq}-abc`;
+
+/** CH-1b: an in-memory Shared Drive */
+const driveFiles = new Map<string, { bytes: Buffer; trashed: boolean }>();
+const driveSessions = new Map<string, Buffer[]>();
+const folders: string[][] = [];
+const fakeDrive: DriveClient = {
+  async ensureFolder(parts) {
+    folders.push(parts);
+    return "folder";
+  },
+  async startUpload() {
+    const id = `session-${randomUUID()}`;
+    driveSessions.set(id, []);
+    return id;
+  },
+  async putChunk(session, bytes, start, total) {
+    const got = driveSessions.get(session)!;
+    const have = got.reduce((n, b) => n + b.length, 0);
+    if (start !== have) throw new Error("gap");
+    got.push(Buffer.from(bytes));
+    if (have + bytes.length < total) return { received: have + bytes.length, fileId: null };
+    const fileId = `drv${randomUUID().replace(/-/g, "")}`;
+    driveFiles.set(fileId, { bytes: Buffer.concat(got), trashed: false });
+    return { received: total, fileId };
+  },
+  async stat(id) {
+    const f = driveFiles.get(id);
+    return f ? { id, size: f.bytes.length, mimeType: "x", driveId: "d", trashed: f.trashed } : null;
+  },
+  async download(id) {
+    const f = driveFiles.get(id)!;
+    return new Response(f.bytes, { status: 200 });
+  },
+  async thumbnail() {
+    return null;
+  },
+  async trash(id) {
+    driveFiles.get(id)!.trashed = true;
+  },
+};
 
 describe.skipIf(!hasPg)("staff chat — API (CH-1)", () => {
   let t: TestDb;
@@ -54,6 +104,7 @@ describe.skipIf(!hasPg)("staff chat — API (CH-1)", () => {
       iios: httpIiosClient({ baseUrl: iiosUrl, clientSecret: SECRET }),
       now: () => now,
       platform: { orgId: PLATFORM, orgName: "OGC Platform" },
+      drive: fakeDrive,
     });
     await api.ready();
   });
@@ -71,7 +122,7 @@ describe.skipIf(!hasPg)("staff chat — API (CH-1)", () => {
       body: JSON.stringify({ principalId, orgId }),
     });
     const g = ((await r.json()) as { grant: string }).grant;
-    return (method: "GET" | "POST", url: string, body?: unknown) =>
+    return (method: "GET" | "POST" | "PUT", url: string, body?: unknown) =>
       api.inject({
         method,
         url,
@@ -79,6 +130,7 @@ describe.skipIf(!hasPg)("staff chat — API (CH-1)", () => {
           authorization: `Bearer ${g}`,
           "x-ogc-org": orgId,
           ...(method !== "GET" ? { "idempotency-key": key() } : {}),
+          ...(Buffer.isBuffer(body) ? { "content-type": "application/octet-stream" } : {}),
         },
         ...(body !== undefined ? { payload: body as object } : {}),
       });
@@ -277,5 +329,146 @@ describe.skipIf(!hasPg)("staff chat — API (CH-1)", () => {
       "select count(*)::int as n from audit_event where resource::text like '%rubric%' or resource::text like '%Chào%'",
     );
     expect(words.rows[0].n).toBe(0);
+  });
+
+  it("CH-1b: files on Drive for members only, the menu's count, the daily e-mail", async () => {
+    const tara = await as(TARA);
+    const ben = await as(BEN);
+    const sam = await as(SAM);
+    const d = json<{ id: string }>(
+      await tara("POST", "/v1/chat/threads", { kind: "direct", with: BEN }),
+    ).id;
+    expect(json<ChatList>(await tara("GET", "/v1/chat"))).toMatchObject({
+      files: true,
+      digest: true,
+    });
+    // a type that is not allowed, too many files
+    expect(
+      reason(
+        await tara("POST", `/v1/chat/threads/${d}/messages`, {
+          files: [{ name: "x.exe", mime: "application/x-msdownload", size: 10 }],
+        }),
+      ),
+    ).toBe("file_not_allowed");
+    // files only: an empty body; the browser sends chunks
+    const size = CHAT_CHUNK + 1000;
+    const bytes = randomBytes(size);
+    const p = json<ChatPosted>(
+      await tara("POST", `/v1/chat/threads/${d}/messages`, {
+        files: [{ name: "Kế hoạch.pdf", mime: "application/pdf", size }],
+      }),
+    );
+    expect(p.uploads).toHaveLength(1);
+    expect(folders.at(-1)).toEqual(["ogc-chat", NOVA, d]);
+    const fid = p.uploads[0]!.id;
+    let v = json<ChatThreadView>(await ben("GET", `/v1/chat/threads/${d}`));
+    const msg = v.messages.find((m) => m.id === p.id)!;
+    expect(msg).toMatchObject({ body: "", files: [{ id: fid, state: "uploading", kind: "file" }] });
+    expect(v.thread.last?.preview).toBe("📎");
+    // only the author sends chunks; in order
+    expect(
+      (
+        await ben(
+          "PUT",
+          `/v1/portfolio/files/chat/${fid}/chunk?offset=0`,
+          bytes.subarray(0, CHAT_CHUNK),
+        )
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      reason(
+        await tara("PUT", `/v1/portfolio/files/chat/${fid}/chunk?offset=5`, bytes.subarray(0, 10)),
+      ),
+    ).toBe("offset");
+    expect(
+      json<{ done: boolean }>(
+        await tara(
+          "PUT",
+          `/v1/portfolio/files/chat/${fid}/chunk?offset=0`,
+          bytes.subarray(0, CHAT_CHUNK),
+        ),
+      ).done,
+    ).toBe(false);
+    expect(
+      json<{ done: boolean }>(
+        await tara(
+          "PUT",
+          `/v1/portfolio/files/chat/${fid}/chunk?offset=${CHAT_CHUNK}`,
+          bytes.subarray(CHAT_CHUNK),
+        ),
+      ).done,
+    ).toBe(true);
+    // members read by a signed link; others get nothing
+    expect((await sam("POST", `/v1/chat/files/${fid}/link`, {})).statusCode).toBe(404);
+    const url = json<{ url: string }>(await ben("POST", `/v1/chat/files/${fid}/link`, {})).url;
+    expect(url).toMatch(/^\/v1\/public\/portfolio\/chat\//);
+    const got = await api.inject({ method: "GET", url });
+    expect(got.statusCode).toBe(200);
+    expect(got.rawPayload.equals(bytes)).toBe(true);
+    expect(got.headers["content-disposition"]).toContain("inline");
+    expect((await api.inject({ method: "GET", url: url.replace(/.$/, "x") })).statusCode).toBe(404);
+
+    // the menu's count
+    expect(json<{ unread: number }>(await ben("GET", "/v1/chat/unread")).unread).toBeGreaterThan(0);
+
+    // the daily e-mail: after 16:00 Viet Nam time, once a day, no words, not for who turned it off
+    await tara("POST", `/v1/chat/threads/${d}/messages`, { body: "bí mật rubric" });
+    const sent: { to: string; text: string }[] = [];
+    const owner = connect(t.ownerUrl, 1);
+    const run = (at: number) =>
+      runChatDigest({
+        db: owner,
+        mailer: {
+          send: async (to, _subject, text) => {
+            sent.push({ to, text });
+            return true;
+          },
+        },
+        addresses: async (_org, pids) => new Map(pids.map((x) => [x, `${x}@example.test`])),
+        appUrl: "https://app.example.test",
+        now: () => at,
+        log: () => {},
+      });
+    try {
+      // 17:00 in Viet Nam (10:00 UTC), the first one at least an hour after the messages
+      const at17 = (ms: number) => {
+        const d = Date.parse(
+          `${new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10)}T10:00:00Z`,
+        );
+        return d >= ms + 3_600_000 ? d : d + 86_400_000;
+      };
+      const evening = at17(now);
+      expect((await run(evening - 5 * 3_600_000)).sent).toBe(0); // 12:00: not yet
+      await run(evening);
+      const toBen = sent.filter((m) => m.to.startsWith(BEN));
+      expect(toBen).toHaveLength(1);
+      expect(toBen[0]!.text).toContain("Tara");
+      expect(toBen[0]!.text).toContain("https://app.example.test/chat");
+      expect(sent.some((m) => m.text.includes("bí mật"))).toBe(false);
+      expect(sent.some((m) => m.to.startsWith(TARA) && m.text.includes("Chat · Ben"))).toBe(false);
+      // once a day
+      expect((await run(evening + 3600_000)).sent).toBe(0);
+      // the next day: only what is new; Ben turned it off
+      await ben("POST", "/v1/chat/digest", { on: false });
+      expect(json<ChatList>(await ben("GET", "/v1/chat")).digest).toBe(false);
+      now = evening + 3_600_000;
+      await tara("POST", `/v1/chat/threads/${d}/messages`, { body: "ngày mai" });
+      sent.length = 0;
+      await run(evening + 86_400_000);
+      expect(sent.filter((m) => m.to.startsWith(BEN))).toHaveLength(0);
+    } finally {
+      await owner.destroy();
+    }
+
+    // deleting the message puts its file in Drive's trash; the link stops
+    const before = [...driveFiles.values()].filter((f) => f.trashed).length;
+    expect(
+      json<{ ok: boolean }>(await tara("POST", `/v1/chat/messages/${p.id}`, { action: "delete" }))
+        .ok,
+    ).toBe(true);
+    expect([...driveFiles.values()].filter((f) => f.trashed).length).toBe(before + 1);
+    expect((await api.inject({ method: "GET", url })).statusCode).toBe(404);
+    v = json<ChatThreadView>(await ben("GET", `/v1/chat/threads/${d}`));
+    expect(v.messages.find((m) => m.id === p.id)!.files).toEqual([]);
   });
 });

@@ -1120,7 +1120,7 @@ export function buildApi(deps: ApiDeps): Api {
   registerConferences(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );
-  registerChat(app);
+  registerChat(app, deps.db, deps.drive ?? null, deps.now ?? Date.now);
   registerSchoolQaPeriod(app, async (c) =>
     (await packagesOf(c.ctx.orgId, c.requestId)).includes("k12"),
   );

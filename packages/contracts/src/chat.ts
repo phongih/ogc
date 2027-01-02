@@ -3,6 +3,8 @@
  * channels, plain messages and block announcements with "I have read this". Staff and teachers
  * only; learners and parents have no chat.
  */
+import { PORTFOLIO_FILES, portfolioKindOf } from "./portfolio.js";
+
 export type ChatKind = "direct" | "group" | "channel";
 
 /** who reads a channel (kept in sync): the whole school, programmes' teachers, department roles */
@@ -26,7 +28,34 @@ export const CHAT_LIMITS = {
   groupMembers: 50,
   posters: 10,
   editHours: 24,
+  /** CH-1b: files on one message */
+  files: 10,
 } as const;
+
+/** CH-1b: what may be attached, and how big (the Portfolio's list: photos, videos, audio, files) */
+export const CHAT_FILES = PORTFOLIO_FILES;
+export const chatKindOf = portfolioKindOf;
+/** bytes per upload chunk (a multiple of 256 KiB, Drive's rule) */
+export const CHAT_CHUNK = 4 * 1024 * 1024;
+
+export interface ChatFile {
+  id: string;
+  kind: "photo" | "video" | "audio" | "file";
+  name: string;
+  mime: string;
+  size: number;
+  state: "uploading" | "ready";
+  received: number;
+}
+
+/** the answer to a post: the message, and the files the browser now sends in chunks */
+export interface ChatPosted {
+  ok: true;
+  id: string;
+  seq: number;
+  uploads: { id: string; name: string; size: number }[];
+  chunk: number;
+}
 
 export interface ChatThreadSummary {
   id: string;
@@ -56,6 +85,10 @@ export interface ChatList {
   programmes: { id: string; name: string }[];
   roles: { key: string; label: string }[];
   pulse: number;
+  /** CH-1b: photos and files can be attached (the school's Shared Drive is set up) */
+  files: boolean;
+  /** CH-1b: the caller gets the daily e-mail of unread messages */
+  digest: boolean;
 }
 
 export interface ChatMessage {
@@ -76,6 +109,8 @@ export interface ChatMessage {
   at: string;
   editedAt: string | null;
   deleted: boolean;
+  /** CH-1b: attached photos and files (none once deleted) */
+  files: ChatFile[];
 }
 
 export interface ChatThreadView {

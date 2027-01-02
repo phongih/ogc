@@ -14,18 +14,29 @@
  *  - Long poll: GET /v1/chat/pulse?after=n waits up to 25 s for the organization's counter.
  *  - Only members read a conversation (administrators do not read others' chats); search is in the
  *    caller's conversations. Audits keep ids, never words.
+ *  - CH-1b: photos and files go to the school's Shared Drive (gdrive.ts, as the Portfolio), in
+ *    ogc-chat/<org>/<thread>/<file id> — no names on Drive. The browser sends 4 MiB chunks to
+ *    PUT /v1/portfolio/files/chat/:id/chunk and reads a file by a link signed here (30 minutes)
+ *    under /v1/public/portfolio/chat/…: both under the Portfolio's nginx blocks, so the VM needs no
+ *    new nginx lines. Only the thread's members get a link. Deleting a message puts its files in
+ *    Drive's trash. The daily e-mail of unread messages is chatDigest.ts.
  */
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { Readable } from "node:stream";
 import { sql } from "kysely";
 import { z } from "zod";
 import {
   authorize,
+  CHAT_CHUNK,
+  CHAT_FILES,
   CHAT_LIMITS,
+  chatKindOf,
   chatBlocksText,
   STAFF_ROLES,
   type ChatAudience,
   type ChatBlock,
   type ChatConfirmList,
+  type ChatFile,
   type ChatList,
   type ChatMessage,
   type ChatPerson,
@@ -33,8 +44,30 @@ import {
   type ChatThreadSummary,
   type ChatThreadView,
 } from "@ogc/contracts";
-import type { TenantTx } from "../db.js";
+import { withTenant, type Db, type TenantTx } from "../db.js";
+import type { DriveClient } from "../gdrive.js";
 import type { Api, Caller } from "../server.js";
+
+// ── CH-1b: links to read a file (signed by this process, 30 minutes) ─────────────────────────
+const LINK_KEY = randomBytes(32);
+const LINK_MS = 30 * 60_000;
+const signLink = (s: string) => createHmac("sha256", LINK_KEY).update(s).digest("base64url");
+export function chatFileLink(orgId: string, fileId: string, now: number): string {
+  const p = `${orgId}/${fileId}/${now + LINK_MS}`;
+  return `/v1/public/portfolio/chat/${p}/${signLink(p)}`;
+}
+function readLink(token: string, now: number): { orgId: string; fileId: string } | null {
+  const m = /^([0-9a-f-]{36})\/([0-9a-f-]{36})\/(\d{13})\/([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!m) return null;
+  const p = `${m[1]}/${m[2]}/${m[3]}`;
+  const a = Buffer.from(signLink(p));
+  const b = Buffer.from(m[4]!);
+  if (a.length !== b.length || !timingSafeEqual(a, b) || Number(m[3]) < now) return null;
+  return { orgId: m[1]!, fileId: m[2]! };
+}
+/** why a Drive call failed, for the API's log: the step and Google's status, never a token */
+const driveWhy = (e: unknown) =>
+  e instanceof Error ? e.message.replace(/Bearer\s+\S+/g, "Bearer …").slice(0, 200) : String(e);
 
 // ── the pulse: an organization's change counter, for the long poll ─────────────────────────
 const pulses = new Map<string, number>();
@@ -73,7 +106,7 @@ const isAdmin = (c: Caller) =>
   (c.ctx.role === "staff" && authorize(c.ctx, "school:manage", { orgId: c.ctx.orgId }).allow);
 
 /** the staff and teachers of the school (less removed people) */
-async function people(tx: TenantTx): Promise<Map<string, ChatPerson>> {
+export async function people(tx: TenantTx): Promise<Map<string, ChatPerson>> {
   const rows = (
     await sql<{ pid: string; name: string; role: "staff" | "teacher" }>`
       select pid, name, role from (
@@ -309,7 +342,7 @@ async function summaries(
         r.last_author && r.last_body !== null
           ? {
               author: r.last_author,
-              preview: r.last_deleted ? "" : r.last_body.slice(0, 140),
+              preview: r.last_deleted ? "" : r.last_body.slice(0, 140) || "📎",
               announcement: r.last_kind === "announcement",
             }
           : null,
@@ -369,7 +402,12 @@ const BlockZ = z.discriminatedUnion("type", [
   z.object({ type: z.literal("divider") }).strict(),
 ]);
 
-export function registerChat(app: Api): void {
+export function registerChat(
+  app: Api,
+  db: Db,
+  drive: DriveClient | null = null,
+  now: () => number = Date.now,
+): void {
   const gate = (c: Caller) => c.ctx.role === "staff" || c.ctx.role === "teacher";
   const notFound = { ok: false, reason: "not_found" };
   const meName = (everyone: Map<string, ChatPerson>, c: Caller) =>
@@ -388,6 +426,11 @@ export function registerChat(app: Api): void {
         .orderBy("sort")
         .orderBy("name")
         .execute();
+      const dg = await tx
+        .selectFrom("chat_digest")
+        .select("off")
+        .where("principal_id", "=", caller.ctx.principalId)
+        .executeTakeFirst();
       return {
         me: { pid: caller.ctx.principalId, name: meName(everyone, caller) },
         threads,
@@ -396,7 +439,37 @@ export function registerChat(app: Api): void {
         programmes: progs,
         roles: STAFF_ROLES.map((r) => ({ key: r.key, label: r.label })),
         pulse: pulseOf(caller.ctx.orgId),
+        files: !!drive,
+        digest: !dg?.off,
       };
+    });
+  });
+
+  // CH-1b: the menu's count (cheap: no audience sync, no summaries)
+  app.secured("GET", "/v1/chat/unread", async (caller, _req, reply) => {
+    if (!gate(caller)) return reply.code(404).send(notFound);
+    return caller.tenant(async (tx) => {
+      const r = await sql<{ n: number }>`
+        select coalesce(sum(greatest(t.last_seq - m.last_read_seq, 0)), 0)::int as n
+          from chat_member m join chat_thread t on t.id = m.thread_id
+         where m.principal_id = ${caller.ctx.principalId} and m.left_at is null
+           and t.archived_at is null`.execute(tx);
+      return { unread: r.rows[0]?.n ?? 0, pulse: pulseOf(caller.ctx.orgId) };
+    });
+  });
+
+  // CH-1b: the daily e-mail of unread messages, on or off
+  app.secured("POST", "/v1/chat/digest", async (caller, req, reply) => {
+    if (!gate(caller)) return reply.code(404).send(notFound);
+    const B = z.object({ on: z.boolean() }).strict().safeParse(req.body);
+    if (!B.success) return bad(reply);
+    await write(caller, "POST /v1/chat/digest", B.data, { do: "digest" }, async (tx, _no, ok) => {
+      await tx
+        .insertInto("chat_digest")
+        .values({ org_id: caller.ctx.orgId, principal_id: caller.ctx.principalId, off: !B.data.on })
+        .onConflict((oc) => oc.columns(["org_id", "principal_id"]).doUpdateSet({ off: !B.data.on }))
+        .execute();
+      return ok();
     });
   });
 
@@ -481,6 +554,33 @@ export function registerChat(app: Api): void {
             ).map((r) => [r.message_id, r.n])
           : [],
       );
+      const fileRows = msgs.length
+        ? await tx
+            .selectFrom("chat_file")
+            .select(["id", "message_id", "kind", "name", "mime", "size", "state", "received"])
+            .where(
+              "message_id",
+              "in",
+              msgs.map((m) => m.id),
+            )
+            .where("trashed_at", "is", null)
+            .orderBy("sort")
+            .execute()
+        : [];
+      const filesOf = new Map<string, ChatFile[]>();
+      for (const x of fileRows)
+        filesOf.set(x.message_id, [
+          ...(filesOf.get(x.message_id) ?? []),
+          {
+            id: x.id,
+            kind: x.kind,
+            name: x.name,
+            mime: x.mime,
+            size: num(x.size),
+            state: x.state,
+            received: num(x.received),
+          },
+        ]);
       const members = (
         await tx
           .selectFrom("chat_member")
@@ -515,6 +615,7 @@ export function registerChat(app: Api): void {
           at: iso(m.created_at),
           editedAt: m.edited_at ? iso(m.edited_at) : null,
           deleted: !!m.deleted_at,
+          files: m.deleted_at ? [] : (filesOf.get(m.id) ?? []),
         })),
       };
     });
@@ -883,10 +984,21 @@ export function registerChat(app: Api): void {
   });
 
   // ── post ───────────────────────────────────────────────────────────────────────────────
+  const FileIn = z
+    .object({
+      name: z.string().trim().min(1).max(200),
+      mime: z.string().trim().min(1).max(120),
+      size: z.number().int().positive(),
+    })
+    .strict();
   const PostBody = z.union([
     z
-      .object({ body: z.string().transform(clean).pipe(z.string().min(1).max(CHAT_LIMITS.body)) })
-      .strict(),
+      .object({
+        body: z.string().transform(clean).pipe(z.string().max(CHAT_LIMITS.body)).optional(),
+        files: z.array(FileIn).max(CHAT_LIMITS.files).optional(),
+      })
+      .strict()
+      .refine((b) => !!b.body || !!b.files?.length),
     z
       .object({
         announcement: z
@@ -904,11 +1016,44 @@ export function registerChat(app: Api): void {
     const B = PostBody.safeParse(req.body);
     if (!B.success) return bad(reply);
     const b = B.data;
+    const files = ("files" in b ? (b.files ?? []) : []).map((x) => ({
+      ...x,
+      mime: x.mime.split(";")[0]!.trim().toLowerCase(),
+      kind: chatKindOf(x.mime),
+    }));
+    for (const x of files)
+      if (!x.kind || x.size > CHAT_FILES[x.kind].maxBytes)
+        return reply.code(400).send({ ok: false, reason: "file_not_allowed", file: x.name });
+    if (files.length && !drive) return reply.code(409).send({ ok: false, reason: "no_storage" });
+    // the Drive sessions first (no transaction is held over the network), for members only
+    const ups: ((typeof files)[number] & { id: string; session: string })[] = [];
+    if (files.length) {
+      const may = await caller.tenant(async (tx) => {
+        const f = await threadFor(tx, caller, id);
+        return !!f && canPostIn(f.t, f.seat);
+      });
+      if (!may) return reply.code(404).send(notFound);
+      try {
+        const folder = await drive!.ensureFolder(["ogc-chat", caller.ctx.orgId, id]);
+        for (const x of files) {
+          const fid = randomUUID();
+          const ext = /(\.[A-Za-z0-9]{1,8})$/.exec(x.name)?.[1]?.toLowerCase() ?? "";
+          ups.push({
+            ...x,
+            id: fid,
+            session: await drive!.startUpload(folder, `${fid}${ext}`, x.mime, x.size),
+          });
+        }
+      } catch (e) {
+        req.log.warn({ drive: driveWhy(e) }, "chat: Drive upload session failed");
+        return reply.code(502).send({ ok: false, reason: "storage_unreachable" });
+      }
+    }
     await write(
       caller,
       `POST /v1/chat/threads/${id}/messages`,
       b,
-      { thread: id, do: "post" },
+      { thread: id, do: "post", files: ups.length },
       async (tx, no, ok) => {
         const f = await threadFor(tx, caller, id);
         if (!f) return no("not_found", 404);
@@ -945,7 +1090,7 @@ export function registerChat(app: Api): void {
             kind: ann ? "announcement" : "text",
             body: ann
               ? chatBlocksText(ann.blocks as ChatBlock[]).slice(0, 20000) || "—"
-              : (b as { body: string }).body,
+              : ((b as { body?: string }).body ?? ""),
             blocks: ann ? JSON.stringify(ann.blocks) : null,
             confirm: ann?.confirm ?? false,
             created_at: now,
@@ -960,7 +1105,38 @@ export function registerChat(app: Api): void {
           .where("thread_id", "=", id)
           .where("principal_id", "=", caller.ctx.principalId)
           .execute();
-        return ok({ id: mid, seq });
+        let sort = 0;
+        for (const u of ups)
+          await tx
+            .insertInto("chat_file")
+            .values({
+              org_id: caller.ctx.orgId,
+              id: u.id,
+              thread_id: id,
+              message_id: mid,
+              author_pid: caller.ctx.principalId,
+              kind: u.kind!,
+              name: u.name,
+              mime: u.mime,
+              size: u.size,
+              session: u.session,
+              drive_id: null,
+              sort: sort++,
+              created_at: now,
+              trashed_at: null,
+            })
+            .execute();
+        // everyone posted to may get the daily e-mail (chatDigest.ts)
+        await sql`
+          insert into chat_digest (org_id, principal_id)
+          select org_id, principal_id from chat_member where thread_id = ${id} and left_at is null
+          on conflict do nothing`.execute(tx);
+        return ok({
+          id: mid,
+          seq,
+          uploads: ups.map((u) => ({ id: u.id, name: u.name, size: u.size })),
+          chunk: CHAT_CHUNK,
+        });
       },
     );
   });
@@ -992,6 +1168,7 @@ export function registerChat(app: Api): void {
     const B = ChangeBody.safeParse(req.body);
     if (!B.success) return bad(reply);
     const b = B.data;
+    const trash: string[] = [];
     await write(
       caller,
       `POST /v1/chat/messages/${id}`,
@@ -1020,9 +1197,22 @@ export function registerChat(app: Api): void {
           .set({ deleted_at: now, deleted_by: caller.ctx.principalId })
           .where("id", "=", id)
           .execute();
+        const gone = await tx
+          .updateTable("chat_file")
+          .set({ trashed_at: now, session: null })
+          .where("message_id", "=", id)
+          .where("trashed_at", "is", null)
+          .returning("drive_id")
+          .execute();
+        trash.push(...gone.map((g) => g.drive_id).filter((d): d is string => !!d));
         return ok();
       },
     );
+    // Drive's trash, after the change is saved (a failure leaves the file, never the message)
+    for (const d of trash)
+      await drive?.trash(d).catch((e: unknown) => {
+        req.log.warn({ drive: driveWhy(e) }, "chat: Drive trash failed");
+      });
   });
 
   app.secured("POST", "/v1/chat/messages/:id/confirm", async (caller, req, reply) => {
@@ -1087,6 +1277,175 @@ export function registerChat(app: Api): void {
   });
 
   // ── search in the caller's conversations ───────────────────────────────────────────────
+  // ── CH-1b: files — chunks from the author, links for members, the bytes by a signed link ──
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  app.secured(
+    "PUT",
+    "/v1/portfolio/files/chat/:id/chunk",
+    async (caller, req, reply) => {
+      if (!gate(caller)) return reply.code(404).send(notFound);
+      const fid = String((req.params as { id: string }).id);
+      const offset = Number((req.query as { offset?: string }).offset);
+      const bytes = req.body;
+      if (
+        !drive ||
+        !UUID_RE.test(fid) ||
+        !Number.isInteger(offset) ||
+        offset < 0 ||
+        !Buffer.isBuffer(bytes) ||
+        !bytes.length
+      )
+        return bad(reply);
+      const f = await caller.tenant((tx) =>
+        tx
+          .selectFrom("chat_file")
+          .select(["size", "received", "state", "session", "author_pid", "trashed_at"])
+          .where("id", "=", fid)
+          .executeTakeFirst(),
+      );
+      if (!f || f.author_pid !== caller.ctx.principalId || f.trashed_at)
+        return reply.code(404).send(notFound);
+      const size = num(f.size);
+      const received = num(f.received);
+      if (f.state === "ready") return { ok: true, received: size, done: true };
+      if (offset !== received)
+        return reply.code(409).send({ ok: false, reason: "offset", received });
+      const last = offset + bytes.length >= size;
+      if (offset + bytes.length > size || (!last && bytes.length % (256 * 1024) !== 0))
+        return reply.code(400).send({ ok: false, reason: "chunk_size" });
+      let r: { received: number; fileId: string | null };
+      try {
+        r = await drive.putChunk(f.session!, bytes, offset, size);
+      } catch (e) {
+        req.log.warn({ drive: driveWhy(e) }, "chat: Drive chunk failed");
+        return reply.code(502).send({ ok: false, reason: "storage_unreachable" });
+      }
+      let ready = false;
+      if (r.fileId) {
+        const st = await drive.stat(r.fileId).catch((e: unknown) => {
+          req.log.warn({ drive: driveWhy(e) }, "chat: Drive stat failed");
+          return null;
+        });
+        if (!st || st.size !== size)
+          return reply.code(502).send({ ok: false, reason: "storage_mismatch" });
+        ready = true;
+      }
+      await caller.write<unknown>(
+        "PUT /v1/portfolio/files/chat/:id/chunk",
+        { fid, offset, n: bytes.length },
+        async (tx) => {
+          await tx
+            .updateTable("chat_file")
+            .set(
+              ready
+                ? { state: "ready", received: size, drive_id: r.fileId, session: null }
+                : { received: r.received },
+            )
+            .where("id", "=", fid)
+            .execute();
+          return {
+            status: 200,
+            body: { ok: true, received: ready ? size : r.received, done: ready },
+            audit: {
+              action: "chat:upload",
+              resource: { fileId: fid },
+              outcome: "allowed" as const,
+              after: { received: ready ? size : r.received, done: ready },
+            },
+          };
+        },
+      );
+      if (ready) bump(caller.ctx.orgId);
+    },
+    { bodyLimit: CHAT_CHUNK + 1024 },
+  );
+
+  // a short link to one file, for the thread's members
+  app.secured("POST", "/v1/chat/files/:id/link", async (caller, req, reply) => {
+    if (!gate(caller)) return reply.code(404).send(notFound);
+    const fid = String((req.params as { id: string }).id);
+    if (!drive || !UUID_RE.test(fid)) return reply.code(404).send(notFound);
+    const ok = await caller.tenant(async (tx) => {
+      const f = await tx
+        .selectFrom("chat_file as f")
+        .innerJoin("chat_message as m", "m.id", "f.message_id")
+        .select(["f.state", "f.thread_id", "f.trashed_at", "m.deleted_at"])
+        .where("f.id", "=", fid)
+        .executeTakeFirst();
+      if (!f || f.state !== "ready" || f.trashed_at || f.deleted_at) return false;
+      return !!(await seatOf(tx, f.thread_id, caller.ctx.principalId));
+    });
+    if (!ok) return reply.code(404).send(notFound);
+    return { ok: true, url: chatFileLink(caller.ctx.orgId, fid, caller.now()) };
+  });
+
+  const serve = async (
+    token: string,
+    thumb: boolean,
+    req: {
+      id: string;
+      headers: Record<string, unknown>;
+      log: { warn: (o: object, m: string) => void };
+    },
+    reply: import("fastify").FastifyReply,
+  ) => {
+    reply.header("cache-control", "private, max-age=600");
+    const l = readLink(token, now());
+    if (!l || !drive) return reply.code(404).send({ error: "not_found" });
+    const f = await withTenant(
+      db,
+      { orgId: l.orgId, principalId: "chat-link", requestId: req.id },
+      (tx) =>
+        tx
+          .selectFrom("chat_file")
+          .select(["drive_id", "mime", "name"])
+          .where("id", "=", l.fileId)
+          .where("state", "=", "ready")
+          .where("trashed_at", "is", null)
+          .executeTakeFirst(),
+    );
+    if (!f?.drive_id) return reply.code(404).send({ error: "not_found" });
+    if (thumb) {
+      const t = await drive.thumbnail(f.drive_id, 800).catch(() => null);
+      if (!t) return reply.code(404).send({ error: "no_preview" });
+      return reply.type(t.type).send(Buffer.from(t.bytes));
+    }
+    const range =
+      typeof req.headers.range === "string" && /^bytes=\d*-\d*$/.test(req.headers.range)
+        ? req.headers.range
+        : undefined;
+    const r = await drive.download(f.drive_id, range).catch((e: unknown) => {
+      req.log.warn({ drive: driveWhy(e) }, "chat: Drive download failed");
+      return null;
+    });
+    if (!r || !(r.status === 200 || r.status === 206) || !r.body)
+      return reply.code(502).send({ error: "storage_unreachable" });
+    reply.code(r.status).type(f.mime);
+    for (const h of ["content-length", "content-range", "accept-ranges"]) {
+      const v = r.headers.get(h);
+      if (v) reply.header(h, v);
+    }
+    const inline = /^(image|video|audio)\//.test(f.mime) || f.mime === "application/pdf";
+    reply.header(
+      "content-disposition",
+      `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+    );
+    reply.header("x-content-type-options", "nosniff");
+    return reply.send(Readable.fromWeb(r.body as import("node:stream/web").ReadableStream));
+  };
+  type P = { org: string; file: string; exp: string; sig: string };
+  const tokenOf = (p: P) => `${p.org}/${p.file}/${p.exp}/${p.sig}`;
+  app.get(
+    "/v1/public/portfolio/chat/:org/:file/:exp/:sig",
+    { config: { public: true } },
+    async (req, reply) => serve(tokenOf(req.params as P), false, req, reply),
+  );
+  app.get(
+    "/v1/public/portfolio/chatthumb/:org/:file/:exp/:sig",
+    { config: { public: true } },
+    async (req, reply) => serve(tokenOf(req.params as P), true, req, reply),
+  );
+
   app.secured("GET", "/v1/chat/search", async (caller, req, reply) => {
     if (!gate(caller)) return reply.code(404).send(notFound);
     const q = String((req.query as { q?: string }).q ?? "").trim();

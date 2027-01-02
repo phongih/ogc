@@ -1,7 +1,7 @@
 // CH-1: staff chat — the list, a conversation, sending, an announcement from a template, "I have
 // read this".
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -61,6 +61,8 @@ const list: ChatList = {
   programmes: [],
   roles: [],
   pulse: 7,
+  files: true,
+  digest: true,
 };
 const view = (id: string): ChatThreadView =>
   id === "d1"
@@ -83,6 +85,7 @@ const view = (id: string): ChatThreadView =>
             at: "2027-01-05T01:00:00.000Z",
             editedAt: null,
             deleted: false,
+            files: [],
           },
         ],
       }
@@ -112,6 +115,7 @@ const view = (id: string): ChatThreadView =>
             at: "2027-01-05T02:00:00.000Z",
             editedAt: null,
             deleted: false,
+            files: [],
           },
         ],
       };
@@ -191,5 +195,60 @@ describe("staff chat", () => {
       announcement: { confirm: true, blocks: expect.arrayContaining([{ type: "divider" }]) },
     });
     expect(JSON.stringify(body)).not.toContain('"key"');
+  });
+
+  it("CH-1b: attaches a file and sends it in chunks; the e-mail summary switch", async () => {
+    vi.spyOn(platformApi, "chat").mockResolvedValue(list);
+    vi.spyOn(platformApi, "chatPulse").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(platformApi, "chatThread").mockImplementation(async (_s, id) => {
+      const v = view(id);
+      v.messages[0]!.files = [
+        {
+          id: "f9",
+          kind: "file",
+          name: "Rubric.pdf",
+          mime: "application/pdf",
+          size: 2048,
+          state: "ready",
+          received: 2048,
+        },
+      ];
+      return v;
+    });
+    vi.spyOn(platformApi, "chatRead").mockResolvedValue({ ok: true });
+    vi.spyOn(platformApi, "chatFileLink").mockResolvedValue("/v1/public/portfolio/chat/x");
+    const write = vi.spyOn(platformApi, "chatWrite").mockImplementation(async (_s, path) =>
+      path.endsWith("/messages")
+        ? {
+            ok: true,
+            id: "m2",
+            seq: 2,
+            uploads: [{ id: "u1", name: "plan.pdf", size: 5 }],
+            chunk: 4,
+          }
+        : { ok: true },
+    );
+    const chunk = vi
+      .spyOn(platformApi, "chatChunk")
+      .mockResolvedValue({ ok: true, received: 5, done: true });
+    page("/chat?t=d1");
+    // a received file opens by its link
+    const chip = await screen.findByRole("link", { name: /Rubric\.pdf/ });
+    expect(chip.getAttribute("href")).toBe("/v1/public/portfolio/chat/x");
+    // attach, then send a file without words
+    const file = new File(["hello"], "plan.pdf", { type: "application/pdf" });
+    await userEvent.upload(screen.getByTestId("chat-files"), file);
+    expect(
+      within(screen.getByRole("list", { name: "Files to send" })).getByText("plan.pdf"),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(chunk).toHaveBeenCalled());
+    expect(write).toHaveBeenCalledWith(session, "/threads/d1/messages", {
+      files: [{ name: "plan.pdf", mime: "application/pdf", size: 5 }],
+    });
+    expect(chunk.mock.calls[0]!.slice(1, 3)).toEqual(["u1", 0]);
+    // the daily e-mail summary: off
+    await userEvent.click(screen.getByLabelText(/E-mail me a summary/));
+    expect(write).toHaveBeenCalledWith(session, "/digest", { on: false });
   });
 });

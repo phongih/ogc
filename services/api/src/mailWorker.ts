@@ -1,5 +1,6 @@
 /*
- * PTC-2: the conference mail worker's command (see conferenceMail.ts). Runs with the IIOS env (the
+ * PTC-2: the conference mail worker's command (see conferenceMail.ts); CH-1b adds the daily
+ * e-mail of unread chat messages (chatDigest.ts) to each run. Runs with the IIOS env (the
  * mailbox, IIOS_MOCK_DATABASE_URL) and DATABASE_URL_MIGRATE; prints counts only, never an address.
  *
  *   node dist/mailWorker.mjs              one run
@@ -11,6 +12,7 @@ import { sql } from "kysely";
 import { connect } from "./db.js";
 import { mailerFromEnv } from "./mail.js";
 import { layout, runConferenceMail } from "./conferenceMail.js";
+import { runChatDigest } from "./chatDigest.js";
 
 /** sign-in e-mails of principals: the linked one, else the latest invited one; none when blocked */
 export function iiosAddresses(pool: pg.Pool) {
@@ -60,9 +62,14 @@ async function main() {
       const q = await sql<{ kind: string; state: string; reason: string | null; n: string }>`
         select kind, state, reason, count(*)::text as n from k12_conference_mail
          group by kind, state, reason order by kind, state`.execute(db);
+      const dg = await sql<{ people: string; off: string; today: string }>`
+        select count(*)::text as people, count(*) filter (where off)::text as off,
+               count(*) filter (where (sent_at + interval '7 hours')::date = (now() + interval '7 hours')::date)::text as today
+          from chat_digest`.execute(db);
       console.log(
         JSON.stringify(
           {
+            chat_digest: dg.rows[0],
             mailer: mailer ? (process.env.OGC_MAIL_PROVIDER ?? "") : "not set",
             dry_run: process.env.OGC_MAIL_DRY_RUN === "1",
             queue: q.rows.map(
@@ -92,6 +99,16 @@ async function main() {
       console.log(
         `mail: sent ${r.sent}, skipped ${r.skipped}, failed ${r.failed}, retry later ${r.retried}`,
       );
+      const c = await runChatDigest({
+        db,
+        mailer,
+        addresses: iiosAddresses(pool),
+        appUrl,
+        now: Date.now,
+        log: console.log,
+        dryRun: process.env.OGC_MAIL_DRY_RUN === "1",
+      });
+      console.log(`chat digest: sent ${c.sent}, skipped ${c.skipped}, failed ${c.failed}`);
     } finally {
       await pool.end();
     }

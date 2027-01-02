@@ -8,6 +8,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { OgcLogo } from "../ui";
 import { useI18n, useT, type Lang } from "../i18n";
 import { platformApi } from "./client";
+import { CHAT_UNREAD_EVENT } from "./chatEvents";
 import { BRANDING_EVENT, logoSeen } from "./branding";
 import type { PlatformSession } from "./session";
 import { homeFor, useSession } from "./App";
@@ -371,7 +372,41 @@ function LangToggle() {
   );
 }
 
-function NavGroups({ groups, compact = false }: { groups: NavGroup[]; compact?: boolean }) {
+function useChatUnread(session: PlatformSession | null, on: boolean): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!session || !on) return;
+    let stop = false;
+    const load = () =>
+      platformApi
+        .chatUnread(session)
+        .then((r) => !stop && setN(r.unread))
+        .catch(() => {});
+    void load();
+    const timer = setInterval(load, 60_000);
+    const onEvent = (e: Event) => setN(Number((e as CustomEvent).detail) || 0);
+    const onFocus = () => void load();
+    window.addEventListener(CHAT_UNREAD_EVENT, onEvent);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+      window.removeEventListener(CHAT_UNREAD_EVENT, onEvent);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [session?.principalId, session?.orgId, on]);
+  return n;
+}
+
+function NavGroups({
+  groups,
+  compact = false,
+  badges = {},
+}: {
+  groups: NavGroup[];
+  compact?: boolean;
+  badges?: Record<string, number>;
+}) {
   const t = useT();
   return (
     <div className={compact ? "space-y-2" : "space-y-5"}>
@@ -408,11 +443,27 @@ function NavGroups({ groups, compact = false }: { groups: NavGroup[]; compact?: 
                   }
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${TONE_CLASS[TONE[it.to] ?? "ink"]}`}
+                    className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${TONE_CLASS[TONE[it.to] ?? "ink"]}`}
                   >
                     <AppIcon to={it.to} size={16} />
+                    {badges[it.to] && compact ? (
+                      <span
+                        aria-label={t("{n} unread", { n: badges[it.to]! })}
+                        className="absolute -right-1.5 -top-1.5 min-w-[1.1rem] rounded-full bg-danger px-1 text-center text-[10px] font-bold leading-[1.1rem] text-white"
+                      >
+                        {badges[it.to]! > 99 ? "99+" : badges[it.to]}
+                      </span>
+                    ) : null}
                   </span>
                   {compact ? null : t(it.label)}
+                  {badges[it.to] && !compact ? (
+                    <span
+                      aria-label={t("{n} unread", { n: badges[it.to]! })}
+                      className="ml-auto min-w-[1.25rem] rounded-full bg-danger px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                    >
+                      {badges[it.to]! > 99 ? "99+" : badges[it.to]}
+                    </span>
+                  ) : null}
                 </NavLink>
               </li>
             ))}
@@ -703,6 +754,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const navSession = useNavSession(session);
   const k12 = usePackages(session).includes("k12");
   const groups = navSession ? navFor({ ...navSession, k12 }) : [];
+  const chatUnread = useChatUnread(
+    session,
+    groups.some((g) => g.items.some((i) => i.to === "/chat")),
+  );
+  const badges: Record<string, number> = chatUnread ? { "/chat": chatUnread } : {};
   const home = navSession?.platformOrg ? "/platform" : session ? homeFor(session.role) : "/login";
   // ADR-056: in the OGC Platform organization, school pages do not exist — go to the platform's
   useEffect(() => {
@@ -799,7 +855,7 @@ export function Shell({ children }: { children: ReactNode }) {
               aria-label={t("Main menu")}
               className="-mx-2 flex-1 overflow-y-auto overflow-x-hidden px-2 py-1"
             >
-              <NavGroups groups={groups} compact={!expanded} />
+              <NavGroups groups={groups} compact={!expanded} badges={badges} />
             </nav>
             <div className={`mt-4 ${expanded ? "space-y-3 px-2" : "flex justify-center"}`}>
               {expanded ? (
@@ -898,7 +954,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </p>
             </div>
             <nav aria-label={t("Main menu")} className="flex-1 overflow-y-auto">
-              <NavGroups groups={groups} />
+              <NavGroups groups={groups} badges={badges} />
             </nav>
             <div className="mt-4 flex items-center justify-between gap-2 px-2">
               <LangSwitch />
