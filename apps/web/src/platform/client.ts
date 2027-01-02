@@ -25,6 +25,10 @@ import type {
   QaReportDetail,
   ContactInbox,
   ContactBookView,
+  ConferencesOverview,
+  ConferenceDetail,
+  ConferenceEligible,
+  FamilyConferences,
   ContactDailyView,
   ConductOverview,
   LearnerConductView,
@@ -2112,6 +2116,21 @@ export const platformApi = {
       `/v1/conduct${path}`,
       body,
     ),
+  // PTC-1: parent–teacher conferences
+  conferences: (s: PlatformSession) => read<ConferencesOverview>(s, "/v1/conferences"),
+  conference: (s: PlatformSession, id: string) =>
+    read<ConferenceDetail>(s, `/v1/conferences/${encodeURIComponent(id)}`),
+  conferenceEligible: (s: PlatformSession, id: string, teacher: string, q: string) =>
+    read<ConferenceEligible[]>(
+      s,
+      `/v1/conferences/${encodeURIComponent(id)}/eligible?${new URLSearchParams({ teacher, q })}`,
+    ),
+  familyConferences: (s: PlatformSession) => read<FamilyConferences>(s, "/v1/conferences/family"),
+  conferencesWrite: (s: PlatformSession, path: string, body: object) =>
+    result<
+      | { ok: true; id?: string; created?: number; removed?: number; busy?: number }
+      | { ok: false; reason: string }
+    >(s, "POST", `/v1/conferences${path}`, body),
   // K12-4a: the contact book
   contactInbox: (s: PlatformSession) => read<ContactInbox>(s, "/v1/contact-book"),
   contactLearners: (s: PlatformSession, q: string) =>

@@ -49,6 +49,7 @@ export * from "./live.js";
 export * from "./packages.js";
 export * from "./school.js";
 export * from "./contactBook.js";
+export * from "./conferences.js";
 export * from "./conduct.js";
 export * from "./awards.js";
 export * from "./schoolFees.js";

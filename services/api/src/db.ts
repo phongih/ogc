@@ -1722,6 +1722,82 @@ export interface K12ContactMeetingTable {
   decided_at: Date | null;
   created_at: Date;
 }
+export interface K12ConferenceTable {
+  org_id: string;
+  id: string;
+  name: string;
+  kind: "parent_teacher" | "three_way";
+  programme_ids: string[];
+  windows: unknown; // jsonb: [{ start, end }]
+  slot_min: number;
+  buffer_min: number;
+  opens_at: Date | null;
+  closes_at: Date | null;
+  max_per_learner: number | null;
+  respect_timetable: boolean;
+  note: string | null;
+  state: "draft" | "open" | "closed" | "completed" | "cancelled";
+  created_by: string;
+  created_at: Date;
+  updated_at: Date;
+}
+export interface K12ConferenceTeacherTable {
+  org_id: string;
+  conference_id: string;
+  teacher_id: string;
+  room: string | null;
+  meeting_url: string | null;
+}
+export interface K12ConferenceSlotTable {
+  org_id: string;
+  id: string;
+  conference_id: string;
+  teacher_id: string;
+  starts_at: Date;
+  ends_at: Date;
+  state: "open" | "blocked";
+  blocked_reason: string | null;
+  source: "generated" | "manual";
+}
+export interface K12ConferenceBookingTable {
+  org_id: string;
+  id: string;
+  conference_id: string;
+  slot_id: string;
+  teacher_id: string;
+  learner_id: string;
+  booked_by_pid: string;
+  booked_by_role: "guardian" | "staff" | "teacher";
+  booked_by_name: string;
+  channel: "web" | "miniapp" | "staff";
+  mode: "in_person" | "online";
+  question: string | null;
+  state: "booked" | "checked_in" | "completed" | "no_show" | "cancelled";
+  cancel_reason: string | null;
+  cancelled_by: string | null;
+  created_at: Date;
+  checked_in_at: Date | null;
+  completed_at: Date | null;
+  cancelled_at: Date | null;
+  shared_at: Date | null;
+  shared_by: string | null;
+}
+export interface K12ConferenceEntryTable {
+  org_id: string;
+  id: string;
+  booking_id: string;
+  kind: "note" | "parent_view" | "action";
+  body: string;
+  shared: boolean;
+  owner: "school" | "family" | "learner" | null;
+  due_on: string | null;
+  done_at: Date | null;
+  author_pid: string;
+  author_name: string;
+  created_at: Date;
+  updated_at: Date;
+  hidden_at: Date | null;
+}
 export interface K12ConductTable {
   org_id: string;
   id: string;
@@ -2488,6 +2564,11 @@ export interface DB {
   k12_contact_entry: K12ContactEntryTable;
   k12_contact_read: K12ContactReadTable;
   k12_contact_meeting: K12ContactMeetingTable;
+  k12_conference: K12ConferenceTable;
+  k12_conference_teacher: K12ConferenceTeacherTable;
+  k12_conference_slot: K12ConferenceSlotTable;
+  k12_conference_booking: K12ConferenceBookingTable;
+  k12_conference_entry: K12ConferenceEntryTable;
   k12_conduct: K12ConductTable;
   k12_behaviour: K12BehaviourTable;
   k12_award_type: K12AwardTypeTable;
