@@ -2141,8 +2141,40 @@ export const platformApi = {
     result<{ ok: true }>(s, "POST", `/v1/chat/threads/${encodeURIComponent(id)}/read`, { seq }),
   chatWrite: (s: PlatformSession, path: string, body: object) =>
     result<
-      { ok: true; id?: string; seq?: number; created?: number } | { ok: false; reason: string }
+      | {
+          ok: true;
+          id?: string;
+          seq?: number;
+          created?: number;
+          uploads?: { id: string; name: string; size: number }[];
+          chunk?: number;
+        }
+      | { ok: false; reason: string }
     >(s, "POST", `/v1/chat${path}`, body),
+  // CH-1b: the menu's count, files (chunks ride under the Portfolio's nginx block), links
+  chatUnread: (s: PlatformSession) => read<{ unread: number; pulse: number }>(s, "/v1/chat/unread"),
+  chatChunk: async (s: PlatformSession, fileId: string, offset: number, bytes: Blob) => {
+    const r = await sendRaw(
+      s,
+      "PUT",
+      `/v1/portfolio/files/chat/${encodeURIComponent(fileId)}/chunk?offset=${offset}`,
+      "application/octet-stream",
+      bytes,
+    );
+    return r.body as
+      | { ok: true; received: number; done: boolean }
+      | { ok: false; reason: string; received?: number }
+      | null;
+  },
+  chatFileLink: async (s: PlatformSession, fileId: string) => {
+    const r = await result<{ ok: true; url: string } | { ok: false; reason: string }>(
+      s,
+      "POST",
+      `/v1/chat/files/${encodeURIComponent(fileId)}/link`,
+      {},
+    );
+    return r.ok ? `${BASE}${r.url}` : null;
+  },
   // PTC-1: parent–teacher conferences
   conferences: (s: PlatformSession) => read<ConferencesOverview>(s, "/v1/conferences"),
   conference: (s: PlatformSession, id: string) =>

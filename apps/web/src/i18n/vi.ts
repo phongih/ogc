@@ -6354,6 +6354,20 @@ export const VI: Record<string, string> = {
   "That mobile number does not look right (8–15 digits, + allowed).":
     "Số điện thoại không hợp lệ (8–15 chữ số, có thể bắt đầu bằng +).",
   // CH-1: staff chat
+  // CH-1b: files, the menu's count, the daily e-mail
+  "Attach photos or files": "Đính kèm ảnh hoặc tệp",
+  "E-mail me a summary of unread messages (at most once a day)":
+    "Gửi e-mail tóm tắt tin chưa đọc (tối đa mỗi ngày một lần)",
+  "Files to send": "Tệp sẽ gửi",
+  "Photo or file": "Ảnh hoặc tệp",
+  "Remove {name}": "Bỏ {name}",
+  "Stopped — try again": "Đã dừng — hãy thử lại",
+  "{name} is too big (up to {mb} MB).": "{name} quá lớn (tối đa {mb} MB).",
+  "{n} unread": "{n} tin chưa đọc",
+  "This kind of file cannot be sent (photos, videos, audio, PDF and Office files).":
+    "Không gửi được loại tệp này (chỉ ảnh, video, âm thanh, PDF và tệp Office).",
+  "Files are not set up for this school yet.": "Trường chưa thiết lập nơi lưu tệp.",
+  "Google Drive did not answer. Try again.": "Google Drive không phản hồi. Hãy thử lại.",
   "Replace the template text in [square brackets] in the blocks marked in orange.":
     "Hãy thay phần chữ mẫu trong [ngoặc vuông] ở các khối viền cam.",
   "Fill in or remove the blocks marked in orange (a button needs a https link).":

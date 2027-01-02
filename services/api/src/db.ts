@@ -1862,6 +1862,30 @@ export interface ChatConfirmTable {
   principal_id: string;
   at: Date;
 }
+export interface ChatFileTable {
+  org_id: string;
+  id: string;
+  thread_id: string;
+  message_id: string;
+  author_pid: string;
+  kind: "photo" | "video" | "audio" | "file";
+  name: string;
+  mime: string;
+  size: string | number;
+  received: Generated<string | number>;
+  state: Generated<"uploading" | "ready">;
+  session: string | null;
+  drive_id: string | null;
+  sort: Generated<number>;
+  created_at: Date;
+  trashed_at: Date | null;
+}
+export interface ChatDigestTable {
+  org_id: string;
+  principal_id: string;
+  off: Generated<boolean>;
+  sent_at: Date | null;
+}
 export interface K12ConductTable {
   org_id: string;
   id: string;
@@ -2639,6 +2663,8 @@ export interface DB {
   chat_member: ChatMemberTable;
   chat_message: ChatMessageTable;
   chat_confirm: ChatConfirmTable;
+  chat_file: ChatFileTable;
+  chat_digest: ChatDigestTable;
   k12_conduct: K12ConductTable;
   k12_behaviour: K12BehaviourTable;
   k12_award_type: K12AwardTypeTable;

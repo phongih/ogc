@@ -3,23 +3,31 @@
  * conversations (one-to-one, groups, channels), a conversation with its messages and
  * announcements, a composer, new chat / new channel, the announcement builder, read confirmation.
  * The long poll (GET /v1/chat/pulse) keeps it current. Staff and teachers only.
+ * CH-1b: photos and files (📎, paste or drop; sent in chunks to the school's Shared Drive, read by
+ * a short signed link), the daily e-mail summary switch.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type {
-  ChatAudience,
-  ChatBlock,
-  ChatList,
-  ChatMessage,
-  ChatPerson,
-  ChatThreadSummary,
-  ChatThreadView,
+import {
+  CHAT_FILES,
+  CHAT_LIMITS,
+  chatKindOf,
+  type ChatAudience,
+  type ChatBlock,
+  type ChatFile,
+  type ChatList,
+  type ChatMessage,
+  type ChatPerson,
+  type ChatThreadSummary,
+  type ChatThreadView,
 } from "@ogc/contracts";
 import { Button, Chip, EmptyState, ErrorState, Spinner, useNarrow } from "../../ui";
 import { useI18n } from "../../i18n";
 import { useSignedIn } from "../App";
 import { platformApi } from "../client";
+import { uploadAll, type Progress } from "./portfolioParts";
+import { CHAT_UNREAD_EVENT } from "../chatEvents";
 
 const TZ = "Asia/Ho_Chi_Minh";
 const INPUT = "w-full rounded-ogc border border-border bg-surface px-3 py-2 text-sm";
@@ -39,7 +47,15 @@ const REASON: Record<string, string> = {
   deleted: "This message was deleted.",
   not_staff: "Only staff and teachers use chat.",
   not_a_channel: "Only channels have these settings.",
+  file_not_allowed:
+    "This kind of file cannot be sent (photos, videos, audio, PDF and Office files).",
+  no_storage: "Files are not set up for this school yet.",
+  storage_unreachable: "Google Drive did not answer. Try again.",
 };
+const sizeOf = (n: number) =>
+  n >= 1024 * 1024
+    ? `${(n / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(n / 1024))} KB`;
 
 /** https links in plain text become links; the rest stays text (never HTML) */
 function Linked({ text }: { text: string }) {
@@ -236,6 +252,13 @@ export function ChatPage() {
   const setOpen = (id: string | null) => setParams(id ? { t: id } : {}, { replace: false });
   const list = useQuery({ queryKey: ["chat", "list"], queryFn: () => platformApi.chat(s) });
 
+  // CH-1b: the menu's count follows the list
+  const unread = list.data?.unread;
+  useEffect(() => {
+    if (unread !== undefined)
+      window.dispatchEvent(new CustomEvent(CHAT_UNREAD_EVENT, { detail: unread }));
+  }, [unread]);
+
   // the long poll: a change anywhere in the school's chat refetches what is shown
   const pulse = list.data?.pulse;
   useEffect(() => {
@@ -346,6 +369,17 @@ function ThreadList({
             {t("New chat")}
           </Button>
         </div>
+        <label className="flex items-center gap-2 text-xs text-muted">
+          <input
+            type="checkbox"
+            checked={v.digest}
+            onChange={async (e) => {
+              await platformApi.chatWrite(s, "/digest", { on: e.target.checked });
+              await qc.invalidateQueries({ queryKey: ["chat"] });
+            }}
+          />
+          ✉ {t("E-mail me a summary of unread messages (at most once a day)")}
+        </label>
         {v.canMakeChannel ? (
           <div className="flex flex-wrap gap-3 text-xs">
             <button
@@ -429,7 +463,7 @@ function ThreadList({
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm text-muted">
                         {x.last
-                          ? `${x.last.announcement ? "📣 " : ""}${x.kind !== "direct" ? `${x.last.author}: ` : ""}${x.last.preview || t("Message deleted")}`
+                          ? `${x.last.announcement ? "📣 " : ""}${x.kind !== "direct" ? `${x.last.author}: ` : ""}${x.last.preview === "📎" ? `📎 ${t("Photo or file")}` : x.last.preview || t("Message deleted")}`
                           : x.kind === "channel"
                             ? t("{n} readers", { n: x.readers })
                             : t("No messages yet")}
@@ -957,7 +991,7 @@ function ThreadPane({
         <div ref={end} />
       </div>
       {th.canPost ? (
-        <Composer id={id} />
+        <Composer id={id} files={list.files} />
       ) : (
         <p className="border-t border-border px-4 py-3 text-center text-xs text-muted">
           {t(
@@ -1154,6 +1188,7 @@ function Message({
           </div>
         ) : (
           <div
+            hidden={!m.deleted && !m.body}
             className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm ${
               m.deleted
                 ? "border border-dashed border-border italic text-muted"
@@ -1165,6 +1200,7 @@ function Message({
             {m.deleted ? t("Message deleted") : <Linked text={m.body} />}
           </div>
         )}
+        {!editing && !m.deleted && m.files.length ? <Files files={m.files} mine={m.mine} /> : null}
         <p
           className={`flex items-center gap-2 px-1 text-[11px] text-muted ${m.mine ? "justify-end" : ""}`}
         >
@@ -1178,36 +1214,236 @@ function Message({
   );
 }
 
-function Composer({ id }: { id: string }) {
+function Files({ files, mine }: { files: ChatFile[]; mine: boolean }) {
+  const photos = files.filter((f) => f.kind === "photo");
+  const others = files.filter((f) => f.kind !== "photo");
+  return (
+    <div className={`space-y-1.5 ${mine ? "flex flex-col items-end" : ""}`}>
+      {photos.length ? (
+        <div className={`grid gap-1.5 ${photos.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+          {photos.map((f) => (
+            <Photo key={f.id} f={f} />
+          ))}
+        </div>
+      ) : null}
+      {others.map((f) => (
+        <FileChip key={f.id} f={f} />
+      ))}
+    </div>
+  );
+}
+function useFileLink(f: ChatFile) {
+  const s = useSignedIn();
+  return useQuery({
+    queryKey: ["chatfile", f.id],
+    queryFn: () => platformApi.chatFileLink(s, f.id),
+    enabled: f.state === "ready",
+    staleTime: 20 * 60_000,
+  });
+}
+function Uploading({ f }: { f: ChatFile }) {
+  const { t } = useI18n();
+  return (
+    <span className="text-xs text-muted">
+      {t("Uploading…")} {Math.floor((f.received / f.size) * 100)}%
+    </span>
+  );
+}
+function Photo({ f }: { f: ChatFile }) {
+  const link = useFileLink(f);
+  const [full, setFull] = useState(false);
+  if (f.state !== "ready" || !link.data)
+    return (
+      <div className="grid h-40 w-48 place-items-center rounded-2xl bg-surface-2">
+        {f.state !== "ready" ? <Uploading f={f} /> : <Spinner label="Loading" />}
+      </div>
+    );
+  const thumb = link.data.replace("/v1/public/portfolio/chat/", "/v1/public/portfolio/chatthumb/");
+  return (
+    <a href={link.data} target="_blank" rel="noreferrer" title={f.name}>
+      <img
+        src={full ? link.data : thumb}
+        alt={f.name}
+        loading="lazy"
+        onError={() => setFull(true)}
+        className="max-h-64 w-full max-w-xs rounded-2xl border border-border object-cover"
+      />
+    </a>
+  );
+}
+function FileChip({ f }: { f: ChatFile }) {
+  const link = useFileLink(f);
+  const icon = f.kind === "video" ? "🎬" : f.kind === "audio" ? "🎧" : "📄";
+  const inner = (
+    <>
+      <span aria-hidden="true" className="text-lg">
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-semibold">{f.name}</span>
+        <span className="block text-xs text-muted">
+          {f.state === "ready" ? sizeOf(f.size) : <Uploading f={f} />}
+        </span>
+      </span>
+    </>
+  );
+  const cls =
+    "flex max-w-xs items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-left text-sm shadow-sm";
+  return f.state === "ready" && link.data ? (
+    <a href={link.data} target="_blank" rel="noreferrer" className={`${cls} hover:bg-surface-2`}>
+      {inner}
+    </a>
+  ) : (
+    <div className={cls}>{inner}</div>
+  );
+}
+
+function Composer({ id, files: canAttach }: { id: string; files: boolean }) {
   const { t } = useI18n();
   const narrow = useNarrow();
   const s = useSignedIn();
   const qc = useQueryClient();
   const [text, setText] = useState("");
+  const [picked, setPicked] = useState<File[]>([]);
+  const [progress, setProgress] = useState<Progress[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const add = (list: File[]) => {
+    setErr("");
+    const ok: File[] = [];
+    for (const f of list) {
+      const kind = chatKindOf(f.type || "application/octet-stream");
+      if (!kind) {
+        setErr(`${f.name}: ${t(REASON.file_not_allowed!)}`);
+        continue;
+      }
+      if (f.size > CHAT_FILES[kind].maxBytes) {
+        setErr(
+          t("{name} is too big (up to {mb} MB).", {
+            name: f.name,
+            mb: CHAT_FILES[kind].maxBytes / 1024 / 1024,
+          }),
+        );
+        continue;
+      }
+      ok.push(f);
+    }
+    setPicked((p) => [...p, ...ok].slice(0, CHAT_LIMITS.files));
+  };
   const send = async () => {
     const body = text.trim();
-    if (!body || busy) return;
+    if ((!body && !picked.length) || busy) return;
     setBusy(true);
     setErr("");
     try {
-      const r = await platformApi.chatWrite(s, `/threads/${id}/messages`, { body });
-      if (!r.ok) setErr(t(REASON[r.reason] ?? "Could not send."));
-      else setText("");
+      const files = picked;
+      const r = await platformApi.chatWrite(s, `/threads/${id}/messages`, {
+        ...(body ? { body } : {}),
+        ...(files.length
+          ? { files: files.map((f) => ({ name: f.name, mime: f.type, size: f.size })) }
+          : {}),
+      });
+      if (!r.ok) {
+        setErr(t(REASON[r.reason] ?? "Could not send."));
+        return;
+      }
+      setText("");
+      setPicked([]);
       await qc.invalidateQueries({ queryKey: ["chat"] });
+      if (r.uploads?.length) {
+        const done = await uploadAll(
+          s,
+          r.uploads,
+          files,
+          r.chunk!,
+          setProgress,
+          t("Stopped — try again"),
+          platformApi.chatChunk,
+        );
+        if (done) setProgress([]);
+        await qc.invalidateQueries({ queryKey: ["chat"] });
+      }
     } finally {
       setBusy(false);
     }
   };
   return (
-    <div className="border-t border-border p-3">
+    <div
+      className="border-t border-border p-3"
+      onDragOver={(e) => {
+        if (canAttach && e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!canAttach || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        add([...e.dataTransfer.files]);
+      }}
+    >
       {err ? (
         <p role="alert" className="mb-2 text-xs text-danger">
           {err}
         </p>
       ) : null}
+      {progress.length ? (
+        <ul className="mb-2 space-y-1 text-xs">
+          {progress.map((p, i) => (
+            <li key={i} className="flex justify-between gap-2">
+              <span className="truncate">{p.name}</span>
+              <span className={p.error ? "text-danger" : "text-muted"}>
+                {p.error ?? `${Math.floor((p.sent / p.size) * 100)}%`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {picked.length ? (
+        <ul className="mb-2 flex flex-wrap gap-2" aria-label={t("Files to send")}>
+          {picked.map((f, i) => (
+            <li
+              key={`${f.name}-${i}`}
+              className="flex max-w-[14rem] items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-xs"
+            >
+              <span className="truncate">{f.name}</span>
+              <span className="shrink-0 text-muted">· {sizeOf(f.size)}</span>
+              <button
+                type="button"
+                aria-label={t("Remove {name}", { name: f.name })}
+                className="rounded-full px-1.5 text-muted hover:bg-surface hover:text-danger"
+                onClick={() => setPicked(picked.filter((_, j) => j !== i))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className="flex items-end gap-2">
+        {canAttach ? (
+          <>
+            <input
+              ref={input}
+              type="file"
+              multiple
+              hidden
+              data-testid="chat-files"
+              onChange={(e) => {
+                add([...(e.target.files ?? [])]);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              title={t("Attach photos or files")}
+              aria-label={t("Attach photos or files")}
+              disabled={picked.length >= CHAT_LIMITS.files}
+              onClick={() => input.current?.click()}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border text-lg text-muted hover:bg-surface-2 disabled:opacity-40"
+            >
+              📎
+            </button>
+          </>
+        ) : null}
         <textarea
           className={`${INPUT} max-h-40 min-h-[2.75rem] resize-none`}
           rows={1}
@@ -1220,6 +1456,13 @@ function Composer({ id }: { id: string }) {
           )}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const fs = [...e.clipboardData.files];
+            if (canAttach && fs.length) {
+              e.preventDefault();
+              add(fs);
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -1227,7 +1470,11 @@ function Composer({ id }: { id: string }) {
             }
           }}
         />
-        <Button className="shrink-0 px-5" disabled={!text.trim() || busy} onClick={send}>
+        <Button
+          className="shrink-0 px-5"
+          disabled={(!text.trim() && !picked.length) || busy}
+          onClick={send}
+        >
           {t("Send")}
         </Button>
       </div>
