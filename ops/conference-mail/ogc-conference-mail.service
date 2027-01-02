@@ -1,0 +1,15 @@
+# PTC-2 — sends parent–teacher conference e-mails (invitation, confirmation, cancellation,
+# reminder the day before, "notes sent") from OGC's mailbox. See README.md.
+[Unit]
+Description=OGC conference mail worker
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/ogc-platform/current/services/api
+# the mailbox (OGC_MAIL_*, OGC_SMTP_*) and IIOS_MOCK_DATABASE_URL live in the IIOS env only;
+# the owner DB role in migrate.env
+EnvironmentFile=/etc/ogc/iios-mock.env
+EnvironmentFile=/etc/ogc/migrate.env
+ExecStart=/usr/bin/node dist/mailWorker.mjs

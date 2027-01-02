@@ -118,4 +118,7 @@ export const REASON: Record<string, string> = {
   nothing_shared: "Mark at least one note as shared first.",
   not_taking_part: "This teacher does not take part.",
   not_an_action: "Only actions can be marked done.",
+  email_off: "E-mails are off for this conference.",
+  invited_recently: "Families were invited less than 12 hours ago.",
+  nobody_to_invite: "Every invited student has a booking, or no parent is linked.",
 };

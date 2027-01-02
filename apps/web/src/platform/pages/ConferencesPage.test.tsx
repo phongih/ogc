@@ -214,6 +214,8 @@ describe("Parent–teacher conferences", () => {
         note: null,
         maxPerLearner: null,
         respectTimetable: true,
+        notifyEmail: true,
+        invitedAt: null,
         locked: true,
       },
       access: { manage: false, desk: false, teacherId: "t1" },
@@ -253,6 +255,7 @@ describe("Parent–teacher conferences", () => {
       candidates: [],
       programmes: [{ id: "p1", name: "MYP" }],
       analytics: null,
+      mail: null,
     };
     vi.spyOn(platformApi, "conference").mockResolvedValue(d);
     const write = vi.spyOn(platformApi, "conferencesWrite").mockResolvedValue({ ok: true });
@@ -278,5 +281,61 @@ describe("Parent–teacher conferences", () => {
     expect(write).toHaveBeenCalledWith(session, "/bookings/b1/share", {});
     await userEvent.click(within(panel).getByRole("button", { name: "Mark met" }));
     expect(write).toHaveBeenCalledWith(session, "/bookings/b1", { action: "complete" });
+  });
+
+  it("a manager e-mails the families without a booking (PTC-2)", async () => {
+    session.role = "staff";
+    const base = {
+      id: "c1",
+      name: "PTC Semester 1",
+      kind: "parent_teacher" as const,
+      state: "open" as const,
+      windows: [W],
+      slotMin: 15,
+      bufferMin: 5,
+      opensAt: null,
+      closesAt: null,
+      programmeIds: [],
+      teachers: 0,
+      slots: 0,
+      booked: 0,
+      mine: false,
+      note: null,
+      maxPerLearner: null,
+      respectTimetable: true,
+      notifyEmail: true,
+      invitedAt: null,
+      locked: false,
+    };
+    const d: ConferenceDetail = {
+      conference: base,
+      access: { manage: true, desk: false, teacherId: null },
+      teachers: [],
+      slots: [],
+      candidates: [],
+      programmes: [],
+      analytics: {
+        learners: 10,
+        withBooking: 4,
+        byState: { booked: 4, checked_in: 0, completed: 0, no_show: 0, cancelled: 0 },
+        byChannel: { web: 4, miniapp: 0, staff: 0 },
+        byHomeroom: [],
+        notBooked: [],
+      },
+      mail: { queued: 2, sent: 7, failed: 0, skipped: 1, noAddress: 1 },
+    };
+    vi.spyOn(platformApi, "conference").mockResolvedValue(d);
+    const write = vi
+      .spyOn(platformApi, "conferencesWrite")
+      .mockResolvedValue({ ok: true, families: 5, learners: 6 });
+    at("/conferences/c1");
+    expect(await screen.findByText("E-mail to families")).toBeTruthy();
+    expect(screen.getByText("6 students have no booking yet.")).toBeTruthy();
+    expect(screen.getByText("No e-mail address: 1")).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "E-mail families without a booking" }),
+    );
+    expect(write).toHaveBeenCalledWith(session, "/c1/invite", {});
+    expect(await screen.findByText("Invitations queued for 5 families (6 students).")).toBeTruthy();
   });
 });

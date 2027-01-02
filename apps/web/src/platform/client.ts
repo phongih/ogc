@@ -2128,7 +2128,15 @@ export const platformApi = {
   familyConferences: (s: PlatformSession) => read<FamilyConferences>(s, "/v1/conferences/family"),
   conferencesWrite: (s: PlatformSession, path: string, body: object) =>
     result<
-      | { ok: true; id?: string; created?: number; removed?: number; busy?: number }
+      | {
+          ok: true;
+          id?: string;
+          created?: number;
+          removed?: number;
+          busy?: number;
+          families?: number;
+          learners?: number;
+        }
       | { ok: false; reason: string }
     >(s, "POST", `/v1/conferences${path}`, body),
   // K12-4a: the contact book

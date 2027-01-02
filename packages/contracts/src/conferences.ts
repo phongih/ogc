@@ -131,6 +131,10 @@ export interface ConferenceDetail {
     note: string | null;
     maxPerLearner: number | null;
     respectTimetable: boolean;
+    /** PTC-2: e-mail families (confirmation, cancellation, reminder, notes sent) */
+    notifyEmail: boolean;
+    /** when families without a booking were last invited by e-mail */
+    invitedAt: string | null;
     /** bookings exist: kind, programmes, slot length and buffer stay as they are */
     locked: boolean;
   };
@@ -149,6 +153,8 @@ export interface ConferenceDetail {
   candidates: { id: string; name: string; what: string }[];
   programmes: { id: string; name: string }[];
   analytics: ConferenceAnalytics | null;
+  /** PTC-2: the conference's e-mails to families (managers); skipped ones include no address */
+  mail: { queued: number; sent: number; failed: number; skipped: number; noAddress: number } | null;
 }
 
 /** a learner staff may book for a teacher's slot */

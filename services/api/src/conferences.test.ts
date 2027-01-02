@@ -15,6 +15,8 @@ import { buildIiosMock, type IiosMockState } from "@ogc/iios-mock";
 import { httpIiosClient } from "./iios.js";
 import { buildApi } from "./server.js";
 import { slotGrid } from "./domains/conferences.js";
+import { layout, runConferenceMail } from "./conferenceMail.js";
+import { connect } from "./db.js";
 import { A2E, A2M, BEN, L, NOVA, seedDev, TARA } from "./seed.js";
 import { ADMIN_URL, freshDb, hasPg, type TestDb } from "./test/pg.js";
 
@@ -478,5 +480,172 @@ describe.skipIf(!hasPg)("parent–teacher conferences — API (PTC-1)", () => {
       { state: "cancelled", n: 2 },
       { state: "completed", n: 1 },
     ]);
+  });
+  it("PTC-2: e-mails to families — invitation, confirmation, reminder, notes, cancellation", async () => {
+    const admin = await as(ADMIN);
+    const tara = await as(TARA_P);
+    const mai = await as(MAI);
+    // L2's guardian signs in with Zalo only: no address
+    await su.query(
+      `insert into guardian_link (org_id, guardian_principal_id, learner_id, guardian_name) values ($1, 'g-zalo-only', $2, 'Zalo parent')`,
+      [NOVA, L(2)],
+    );
+    const W2 = { start: "2027-01-22T01:00:00.000Z", end: "2027-01-22T02:00:00.000Z" };
+    const id = json<{ id: string }>(
+      await admin("POST", "/v1/conferences", { ...settings, name: "PTC mail", windows: [W2] }),
+    ).id;
+    await admin("POST", `/v1/conferences/${id}/teachers`, { add: [TARA, BEN] });
+    await admin("POST", `/v1/conferences/${id}/generate`, {});
+    await tara("POST", `/v1/conferences/${id}/teachers/${TARA}`, {
+      room: null,
+      meetingUrl: "https://meet.example/tara",
+    });
+    expect(reason(await admin("POST", `/v1/conferences/${id}/invite`, {}))).toBe("not_open");
+    await admin("POST", `/v1/conferences/${id}/state`, { state: "open" });
+    // invitations: one per family, listing their children without a booking
+    const inv = json<{ families: number; learners: number }>(
+      await admin("POST", `/v1/conferences/${id}/invite`, {}),
+    );
+    expect(inv).toMatchObject({ ok: true, families: 2, learners: 3 });
+    expect(reason(await admin("POST", `/v1/conferences/${id}/invite`, {}))).toBe(
+      "invited_recently",
+    );
+    const d = json<ConferenceDetail>(await admin("GET", `/v1/conferences/${id}`));
+    expect(d.conference).toMatchObject({ notifyEmail: true, invitedAt: expect.any(String) });
+    const tSlot = d.slots.find((x) => x.teacherId === TARA)!;
+    const bSlot = d.slots.find((x) => x.teacherId === BEN && x.start !== tSlot.start)!;
+    const b1 = json<{ id: string }>(
+      await mai("POST", `/v1/conferences/${id}/book`, {
+        slotId: tSlot.id,
+        learnerId: L(1),
+        mode: "online",
+      }),
+    ).id;
+    const rows = async () =>
+      (
+        await su.query(
+          "select kind, guardian_pid, state, reason from k12_conference_mail where conference_id = $1 order by kind, guardian_pid",
+          [id],
+        )
+      ).rows as { kind: string; guardian_pid: string; state: string; reason: string | null }[];
+    expect((await rows()).map((r) => `${r.kind}:${r.guardian_pid}:${r.state}`)).toEqual([
+      `confirm:${MAI}:queued`,
+      "invite:g-zalo-only:queued",
+      `invite:${MAI}:queued`,
+      `reminder:${MAI}:queued`,
+    ]);
+
+    // the first test's mails are not this test's business
+    await su.query(
+      "update k12_conference_mail set state = 'skipped', reason = 'test' where conference_id <> $1",
+      [id],
+    );
+    // the worker: a fake mailbox; addresses from "IIOS"
+    const sent: { to: string; subject: string; text: string }[] = [];
+    const owner = connect(t.ownerUrl, 1);
+    const run = (at: number, dryRun = false) =>
+      runConferenceMail({
+        db: owner,
+        mailer: {
+          send: async (to, subject, text) => {
+            sent.push({ to, subject, text });
+            return true;
+          },
+        },
+        addresses: async (_org, pids) =>
+          new Map(pids.filter((p) => p === MAI).map((p) => [p, "mai@example.test"])),
+        appUrl: "https://app.example.test",
+        now: () => at,
+        log: () => {},
+        dryRun,
+      });
+    try {
+      // 23:00 in Viet Nam: nothing goes out
+      expect(await run(Date.parse("2027-01-05T16:00:00Z"))).toMatchObject({ sent: 0 });
+      expect(await run(NOW)).toMatchObject({ sent: 2, skipped: 1 });
+      const invite = sent.find((m) => m.subject.includes("Mời đặt lịch"))!;
+      // Linh has booked by now: the invitation names L6 only
+      expect(invite.text).toContain("https://app.example.test/conferences");
+      expect(invite.text).not.toContain("Linh");
+      const confirm = sent.find((m) => m.subject.includes("Đã đặt lịch"))!;
+      expect(confirm.to).toBe("mai@example.test");
+      expect(confirm.text).toContain("https://meet.example/tara");
+      expect(confirm.text).toContain("08:00–08:15");
+      expect((await rows()).find((r) => r.guardian_pid === "g-zalo-only")).toMatchObject({
+        state: "skipped",
+        reason: "no_address",
+      });
+      // the reminder: due 24 h before, not earlier
+      expect(await run(NOW + 60_000)).toMatchObject({ sent: 0 });
+      expect(await run(Date.parse(tSlot.start) - 86_400_000 + 60_000)).toMatchObject({ sent: 1 });
+      expect(sent.at(-1)!.subject).toContain("Nhắc lịch họp");
+
+      // notes sent: the mail has a link, never the notes
+      await tara("POST", `/v1/conferences/bookings/${b1}/entries`, {
+        kind: "note",
+        body: "Secret-ish detail about reading",
+        shared: true,
+      });
+      await tara("POST", `/v1/conferences/bookings/${b1}/share`, {});
+      // a booking for L6, then cancelled by the family: the reminder is dropped
+      const b2 = json<{ id: string }>(
+        await mai("POST", `/v1/conferences/${id}/book`, {
+          slotId: bSlot.id,
+          learnerId: L(6),
+          mode: "in_person",
+        }),
+      ).id;
+      await mai("POST", `/v1/conferences/bookings/${b2}`, { action: "cancel" });
+      // the family cancelled before the confirmation went: only the cancellation goes
+      expect(await run(NOW + 120_000)).toMatchObject({ sent: 2, skipped: 1 });
+      const notes = sent.find((m) => m.subject.includes("ghi chú"))!;
+      expect(notes.text).not.toContain("Secret-ish");
+      expect(sent.filter((m) => m.subject.includes("đã huỷ"))).toHaveLength(1);
+      expect(sent.filter((m) => m.subject.includes("Đã đặt lịch"))).toHaveLength(1);
+      const left = await rows();
+      expect(
+        left
+          .filter((r) => r.kind === "reminder")
+          .map((r) => r.state)
+          .sort(),
+      ).toEqual(["queued", "sent"]);
+      expect(await run(Date.parse(bSlot.start) - 86_400_000 + 60_000)).toMatchObject({
+        sent: 0,
+        skipped: 1,
+      });
+      // e-mail off: nothing more is queued
+      await admin("POST", `/v1/conferences/${id}`, {
+        ...settings,
+        name: "PTC mail",
+        windows: [W2],
+        notifyEmail: false,
+      });
+      const before = (await rows()).length;
+      await mai("POST", `/v1/conferences/bookings/${b1}`, { action: "cancel" });
+      expect((await rows()).length).toBe(before);
+      // managers see the counts; no address stored anywhere
+      const d2 = json<ConferenceDetail>(await admin("GET", `/v1/conferences/${id}`));
+      expect(d2.mail).toMatchObject({ noAddress: 1, queued: 0 });
+      const cols = await su.query(
+        "select count(*)::int as n from k12_conference_mail where learner_ids::text like '%@%'",
+      );
+      expect(cols.rows[0].n).toBe(0);
+    } finally {
+      await owner.destroy();
+    }
+  });
+
+  it("PTC-2: the mail layout escapes what it is given", () => {
+    const m = layout({
+      school: "A <b>school</b>",
+      heading: ["Tiêu đề", "Title"],
+      intro: ["x", "y"],
+      facts: [["Học sinh", "Student", '<script>"x"</script>']],
+      link: "https://app.example.test/conferences",
+      button: ["Mở", "Open"],
+    });
+    expect(m.html).not.toContain("<script>");
+    expect(m.html).toContain("&lt;script&gt;");
+    expect(m.subject).toBe("A <b>school</b> · Tiêu đề / Title");
   });
 });
